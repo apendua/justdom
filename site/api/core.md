@@ -86,9 +86,11 @@ has no value yet renders the first time all of its values can be read.
 Names are derived from the template's text, so a call site renders the same name on a server and in
 a browser, and a template with no interpolations shares its rule across call sites. The `<style>`
 element is stamped with the name, which is how a server-rendered sheet is found again while
-hydrating. A template whose values move re-renders its rule in place while anything reads the name,
-and catches up when something reads it again. A sheet is never taken out of the head, since a panel
-pays a full restyle for every sheet added or removed among the classes it wears (see
+hydrating. A call site has one rule, shared by every call made from it, so values that differ per
+instance belong in a `style` attribute rather than in the template. A template whose values move
+re-renders its rule in place, and a rule nothing reads stops following them and catches up when
+something reads it again. A sheet is never taken out of the head, since a panel pays a full restyle
+for every sheet added or removed among the classes it wears (see
 [Stylesheets](./three/css#stylesheets)); `fontFace` keeps its rule the same way.
 
 ## Suspense

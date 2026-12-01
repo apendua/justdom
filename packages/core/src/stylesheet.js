@@ -135,6 +135,11 @@ const collisions = new Map();
  * name in another process running the same source. That is what makes the name
  * usable across a server render and a client hydration.
  *
+ * It also means one rule per call site, shared by every call made from it: a
+ * call site reached once per instance, each with values of its own, writes
+ * them all into the one `<style>`, and every instance shows whichever wrote
+ * last. Values that differ per instance belong in a `style` attribute.
+ *
  * @param {string} prefix
  * @param {TemplateStringsArray} strings
  * @param {boolean} isStatic Whether the template has no interpolations.
@@ -185,9 +190,9 @@ export function className(strings, ...values) {
  * used by every element that wears it, and each of them holding its own copy
  * of the rule would fill `document.head` with duplicates — so the sharing is
  * explicit and local: a `Derived` whose evaluation follows the sheet's values
- * and whose refcount is the subscribers. `just` is deliberately cold and no help
- * here; if cross-call-site sharing is ever wanted, `memoizeDerived` is the
- * tool to reach for.
+ * and whose refcount is the subscribers. `just` is deliberately cold and no
+ * help here; if cross-call-site sharing is ever wanted, `memoizeDerived` is
+ * the tool to reach for.
  *
  * @param {string} key
  * @param {Subscribable<string>} content

@@ -607,7 +607,9 @@ describe("createPortal", () => {
     // The other half of the same event, and the other tag: `stylesheet`
     // writes whole rules rather than the body of one, and a sheet of them
     // can be mounted and unmounted while the panel it dresses stands still.
-    // A component whose styles are subscribed alongside it is exactly that.
+    // A component whose styles are subscribed alongside it is exactly that
+    // on the way in. `justdom-core` keeps a sheet in the head once it is
+    // there, so the way out is the page taking the `<style>` out itself.
     const manager = new InteractionManager();
     const ctx = InteractionContext.set({}, manager);
     const portal = createPortal(ctx);
@@ -647,6 +649,11 @@ describe("createPortal", () => {
     assert.equal(dependent.get(), "rgb(7, 8, 9)", "the sheet landed on a panel already standing");
 
     sheetSubscription.unsubscribe();
+    const kept = Array.from(document.head.querySelectorAll("style")).find((style) =>
+      style.textContent?.includes(".late"),
+    );
+    assert.ok(kept, "the sheet stays in the head with nothing subscribed");
+    kept.remove();
     await pump();
     assert.equal(dependent.get(), "rgba(0, 0, 0, 0)", "and the rule left with it");
 

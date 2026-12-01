@@ -92,6 +92,9 @@ How much a change costs depends on what its rules start from:
   reach pays nothing. That is every sheet a `className` writes whose body nests no rule, and a
   `stylesheet` written from `.${CLASS_NAME}`, so a component that brings its own styles when it
   mounts, such as a keyboard opening, restyles its own panel and leaves the other panels alone.
+  `className` and `stylesheet` add a sheet the first time its class is worn and never take it out,
+  so a panel pays this once per class, not each time an element swaps one state's class for
+  another's.
 - Any other rule (one starting from a tag, an attribute, `:root` or a descendant, a nested rule, an
   `@keyframes` or an `@font-face`) and a `<link>` restyle and re-measure every panel on the page. So
   does a rule that starts from a class but has an attribute value in its selector, as

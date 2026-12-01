@@ -1,6 +1,13 @@
 # Change Log - justdom-core
 
-This log was last generated on Sun, 15 Nov 2026 10:04:51 GMT and should not be manually modified.
+This log was last generated on Tue, 01 Dec 2026 23:48:04 GMT and should not be manually modified.
+
+## 0.9.0
+Tue, 01 Dec 2026 23:48:04 GMT
+
+### Minor changes
+
+- className, stylesheet and fontFace keep their <style> in the head once added, so a panel no longer restyles in full each time an element swaps one class for another
 
 ## 0.8.0
 Sun, 15 Nov 2026 10:04:51 GMT

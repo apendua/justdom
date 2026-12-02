@@ -20,12 +20,12 @@ import { matrixScratch, readMatrix } from "./css/cssNumbers.js";
  * hears cannot reach above the root, so the chain is not read on every
  * mutation inside the panel. It is read at the next measurement after a
  * portal claims a root, the window resizes, the document's stylesheets
- * change, or the root's own reflow signal moves (a change to its
- * attributes, or a transition the clock samples on it), and at once when
- * the ray probes the root. A rotation, a skew, a flip or a perspective has
- * no scale to divide by: the frame then reads at 1, which is how every rect
- * was read before frames existed, and a panel's root warns once, naming the
- * element that carries it.
+ * change, an attribute above the root changes, or the root's own reflow
+ * signal moves (a change to its attributes, or a transition the clock
+ * samples on it), and at once when the ray probes the root. A rotation, a
+ * skew, a flip or a perspective has no scale to divide by: the frame then
+ * reads at 1, which is how every rect was read before frames existed, and a
+ * panel's root warns once, naming the element that carries it.
  *
  * Nothing else in `src` calls `getBoundingClientRect` or `getClientRects`,
  * and `panelFrame.test.js` fails the build when something does, because a

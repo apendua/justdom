@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Panels restyle when an attribute above their root changes, such as a theme class on <html>",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

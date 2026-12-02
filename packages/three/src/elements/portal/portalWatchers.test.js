@@ -661,4 +661,46 @@ describe("createPortal", () => {
     subscription.unsubscribe();
     portal.disconnect();
   });
+
+  test("a sheet that restyles the panel has the clock look for the transition it starts", async () => {
+    // In a session no `transitionrun` arrives, so the clock learns of a
+    // transition only by looking. A rule rewritten behind a class the panel
+    // wears can start one, as a `className` whose value follows a signal
+    // does; a sheet for a class the panel does not wear cannot.
+    const root = document.createElement("div");
+    const card = document.createElement("div");
+    card.className = "kb_tinted";
+    root.append(card);
+    document.body.append(root);
+    let looks = 0;
+    Object.assign(root, {
+      getAnimations: () => {
+        looks += 1;
+        return [];
+      },
+    });
+    const style = document.createElement("style");
+    style.textContent = ".kb_tinted { color: rgb(1, 2, 3); transition: color 1s; }";
+    document.head.append(style);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const elsewhere = document.createElement("style");
+    try {
+      looks = 0;
+      elsewhere.textContent = ".kb_elsewhere { color: rgb(4, 5, 6); }";
+      document.head.append(elsewhere);
+      await pump();
+      assert.equal(looks, 0, "a sheet the panel's classes do not meet");
+
+      style.textContent = ".kb_tinted { color: rgb(7, 8, 9); transition: color 1s; }";
+      await pump();
+      assert.ok(looks > 0, `the rewritten rule, looked ${looks} times`);
+    } finally {
+      portal.disconnect();
+      root.remove();
+      style.remove();
+      elsewhere.remove();
+    }
+  });
 });

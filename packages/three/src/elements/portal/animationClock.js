@@ -971,9 +971,10 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
   return {
     /**
      * Look for animations the events cannot report. The portal calls this on
-     * every mutation batch: a class swap is what starts most transitions, and
-     * while the document is suspended the mutation is the only trace of it
-     * that reaches us.
+     * every mutation batch, and after a stylesheet change restyles its
+     * panel: a class swap is what starts most transitions, a rule rewritten
+     * under a `transition` starts others, and while the document is
+     * suspended the change is the only trace of one that reaches us.
      */
     sweep() {
       sweep();

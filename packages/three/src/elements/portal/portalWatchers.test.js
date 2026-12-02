@@ -661,4 +661,77 @@ describe("createPortal", () => {
     subscription.unsubscribe();
     portal.disconnect();
   });
+
+  test("a theme class on <html> restyles the panel under it", async () => {
+    // A page that themes from the top: one class on `<html>` and rules that
+    // descend from it. The class is outside the subtree the portal's
+    // observer watches, so the panel went on drawing the old theme.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_dark #themed { color: rgb(9, 8, 7); }";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "themed";
+    root.append(label);
+    document.body.append(root);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const observing = new UpdateChannel({ name: "observing", order: 1 });
+    const dependent = withChannel(
+      observing,
+      () => new Derived(() => getComputedStyleCached(label).color),
+    );
+    const dependentSubscription = dependent.subscribe({ next: () => dependent.get() });
+    try {
+      assert.notEqual(dependent.get(), "rgb(9, 8, 7)");
+
+      document.documentElement.classList.add("kb_dark");
+      await pump();
+      assert.equal(dependent.get(), "rgb(9, 8, 7)", "dark");
+
+      document.documentElement.classList.remove("kb_dark");
+      await pump();
+      assert.notEqual(dependent.get(), "rgb(9, 8, 7)", "and light again");
+    } finally {
+      document.documentElement.classList.remove("kb_dark");
+      dependentSubscription.unsubscribe();
+      portal.disconnect();
+      root.remove();
+      style.remove();
+    }
+  });
+
+  test("an attribute above the root restyles only when its value changes", async () => {
+    // Whatever wraps a page handed over, here a `data-theme` on a wrapper
+    // that is not `<body>`. A write of the value it already has, and the
+    // portal's own markers on an outer panel's container, are no change.
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-theme", "light");
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "wrapped";
+    root.append(label);
+    wrapper.append(root);
+    document.body.append(wrapper);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const off = enableOutlinesMode();
+    const restyled = () => outlinesReport(Infinity).map((row) => row.element.split("#").pop());
+    try {
+      wrapper.setAttribute("data-theme", "light");
+      wrapper.setAttribute(BUSY_ATTRIBUTE, "");
+      await drain();
+      assert.ok(!restyled().includes("wrapped"), `unchanged, among ${restyled()}`);
+
+      wrapper.setAttribute("data-theme", "dark");
+      await drain();
+      assert.ok(restyled().includes("wrapped"), `changed, among ${restyled()}`);
+    } finally {
+      off();
+      portal.disconnect();
+      wrapper.remove();
+    }
+  });
 });

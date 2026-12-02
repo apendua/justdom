@@ -11,6 +11,7 @@ import { createMirror } from "../mirror.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
 import { createAnimationClock } from "./animationClock.js";
 import { watchDocumentStyles } from "../css/documentStyles.js";
+import { watchAncestorAttributes } from "./ancestorAttributes.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
 import { pressInit, registerPanel } from "../input/dragAndDrop.js";
@@ -1089,6 +1090,13 @@ function buildPortal(ctx, ownOptions = {}) {
         state.mirror.documentStylesChanged();
       }
     });
+  });
+
+  // And one with a node to blame that the observer above cannot see: an
+  // attribute above the root, such as a theme class on `<html>`, restyling
+  // the panel through inheritance or a descendant selector.
+  state.stopWatchingAncestors = watchAncestorAttributes(state.containerElement, () => {
+    projectChanges(state, () => state.mirror.documentStylesChanged());
   });
 
   // An element the page handed over may already have content in it, and no

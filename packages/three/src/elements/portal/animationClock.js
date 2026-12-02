@@ -659,8 +659,9 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
    *
    * It is also the *only* way membership is learned while the document is
    * not being rendered, where no animation event is ever dispatched — which
-   * is why the portal calls it on every mutation, the one signal that still
-   * arrives (observer callbacks are microtasks, owing nothing to frames).
+   * is why the portal calls it on every mutation and every stylesheet
+   * change that restyles its panel, the signals that still arrive (observer
+   * callbacks are microtasks, owing nothing to frames).
    *
    * Called with nothing, it only looks. Called to drive, it takes all three
    * of what follows, or the types refuse it: without `now`, an animation

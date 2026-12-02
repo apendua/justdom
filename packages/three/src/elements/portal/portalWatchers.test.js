@@ -696,6 +696,13 @@ describe("createPortal", () => {
       style.textContent = ".kb_tinted { color: rgb(7, 8, 9); transition: color 1s; }";
       await pump();
       assert.ok(looks > 0, `the rewritten rule, looked ${looks} times`);
+
+      // A rule that starts from a tag names no class, and restyles every
+      // panel without asking `classRulesChanged`.
+      looks = 0;
+      elsewhere.textContent = "div { color: rgb(1, 1, 1); transition: color 1s; }";
+      await pump();
+      assert.ok(looks > 0, `a rule from a tag, looked ${looks} times`);
     } finally {
       portal.disconnect();
       root.remove();

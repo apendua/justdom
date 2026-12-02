@@ -10,6 +10,7 @@ import {
   parseTextShadow,
   scaleTextRenderStyle,
 } from "./textHelpers.js";
+import { stubCanvas } from "../test/stubCanvas.js";
 
 /**
  * @param {Partial<CSSStyleDeclaration>} style
@@ -452,14 +453,6 @@ describe("generateTextTexture", () => {
     const scaled = canvasWidth(4, 8);
     assert.ok(scaled >= base * 8 - 8 && scaled <= base * 8, `${scaled} is about ${base} * 8`);
   });
-});
-
-describe("generateTextTexture's colours", () => {
-  before(() => {
-    if (typeof globalThis.getComputedStyle === "undefined") {
-      globalThis.getComputedStyle = window.getComputedStyle;
-    }
-  });
 
   test("every line of a run is drawn in the text's colour, not its decoration's", () => {
     // A run that wraps, underlined in a colour of its own, so it is baked
@@ -474,20 +467,7 @@ describe("generateTextTexture's colours", () => {
         textDecorationColor: "#ff0000",
       }),
     );
-    const prototype = Object.getPrototypeOf(createTextCanvas(1, 1).context);
-    const fillText = prototype.fillText;
-    /** @type {{ text: string, fillStyle: unknown }[]} */
-    const drawn = [];
-    /**
-     * @this {CanvasRenderingContext2D}
-     * @param {string} text
-     * @param {number} x
-     * @param {number} y
-     */
-    prototype.fillText = function (text, x, y) {
-      drawn.push({ text, fillStyle: this.fillStyle });
-      return fillText.call(this, text, x, y);
-    };
+    const canvas = stubCanvas();
     try {
       const { texture } = generateTextTexture(
         [
@@ -501,12 +481,10 @@ describe("generateTextTexture's colours", () => {
       );
       texture.dispose();
     } finally {
-      prototype.fillText = fillText;
+      canvas.restore();
     }
-    assert.deepEqual(drawn, [
-      { text: "before the", fillStyle: "#000000" },
-      { text: "sortie is", fillStyle: "#000000" },
-      { text: "cleared", fillStyle: "#000000" },
-    ]);
+    assert.deepEqual(canvas.drawn, ["before the", "sortie is", "cleared"]);
+    assert.notEqual(style.color, style.textDecorationColor);
+    assert.deepEqual(canvas.fills, [style.color, style.color, style.color]);
   });
 });

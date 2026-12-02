@@ -674,8 +674,11 @@ function notify(scope) {
  *    under it starts from (`collectLeadingClasses`), joined over every
  *    `@media` that names it, or null when one rule starts anywhere else or
  *    the condition is a whole sheet's.
- *  - The flips one task brings, several breakpoints crossed by one resize,
- *    are one announcement, in a microtask, with their scopes joined.
+ *  - The flips one rendering step reports, several breakpoints crossed by
+ *    one resize, are one announcement with their scopes joined. A browser
+ *    reports each flip as a callback of its own, with a microtask
+ *    checkpoint after each, so the announcement waits for a frame callback,
+ *    which the same step runs after it has reported every flip.
  *  - A browser reports a flip in its rendering step, which an immersive
  *    session stops (see `renderingUpdates.js`). A flip there is announced
  *    when the page renders again. `@container` conditions are not followed.
@@ -786,8 +789,8 @@ function syncMediaWatches() {
 }
 
 /**
- * A followed condition flipped: announce it, with whatever else flips in
- * the same task.
+ * A followed condition flipped: announce it at the next frame callback,
+ * with whatever else flips before it.
  *
  * @param {StyleScope} scope
  * @returns {void}
@@ -798,7 +801,7 @@ function flipped(scope) {
   if (!first) {
     return;
   }
-  queueMicrotask(() => {
+  requestAnimationFrame(() => {
     const flips = pendingFlips;
     pendingFlips = undefined;
     if (flips !== undefined && listeners.size > 0) {

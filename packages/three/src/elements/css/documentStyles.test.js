@@ -743,11 +743,21 @@ function reach() {
 }
 
 /**
- * A `matchMedia` whose lists flip when told to, since jsdom has none.
+ * A `matchMedia` whose lists flip when told to, since jsdom has none, and a
+ * `requestAnimationFrame` whose frame comes when the flips are done. A flip
+ * dispatches each list's `change` in a task of its own, as a browser does
+ * in its rendering step, which then runs the frame callbacks.
  *
- * @returns {{ listening: () => string[], flip: (part: string) => void, restore: () => void }}
+ * @returns {{ listening: () => string[], flip: (part: string) => Promise<void>, restore: () => void }}
  */
 function fakeMatchMedia() {
+  /** @type {FrameRequestCallback[]} */
+  let frames = [];
+  Object.defineProperty(globalThis, "requestAnimationFrame", {
+    value: (/** @type {FrameRequestCallback} */ callback) => frames.push(callback),
+    configurable: true,
+    writable: true,
+  });
   /** @type {Map<string, EventTarget & { media: string, matches: boolean, listeners: number }>} */
   const lists = new Map();
   Object.defineProperty(globalThis, "matchMedia", {
@@ -775,17 +785,26 @@ function fakeMatchMedia() {
         .filter((list) => list.listeners > 0)
         .map((list) => list.media)
         .sort(),
-    flip: (part) => {
+    flip: async (part) => {
       for (const list of lists.values()) {
         if (list.media.includes(part)) {
+          await flush();
           list.matches = !list.matches;
           list.dispatchEvent(new window.Event("change"));
         }
+      }
+      await flush();
+      const due = frames;
+      frames = [];
+      for (const callback of due) {
+        callback(0);
       }
     },
     restore: () => {
       // @ts-expect-error -- putting the environment back as jsdom left it.
       delete globalThis.matchMedia;
+      // @ts-expect-error -- the same.
+      delete globalThis.requestAnimationFrame;
     },
   };
 }
@@ -802,9 +821,9 @@ describe("watchDocumentStyles, for media conditions", () => {
     const heard = [];
     const stop = watchDocumentStyles((scope) => heard.push(scope));
     try {
-      media.flip("600px");
+      await media.flip("600px");
       await flush();
-      media.flip("600px");
+      await media.flip("600px");
       await flush();
       assert.deepEqual(
         heard.map((scope) => scope && [...scope]),
@@ -817,7 +836,7 @@ describe("watchDocumentStyles, for media conditions", () => {
     }
   });
 
-  test("flips in one task are one announcement, scoped by every rule under them", async () => {
+  test("flips in one rendering step are one announcement, scoped by every rule under them", async () => {
     const media = fakeMatchMedia();
     const style = document.createElement("style");
     style.innerHTML =
@@ -829,9 +848,9 @@ describe("watchDocumentStyles, for media conditions", () => {
     const heard = [];
     const stop = watchDocumentStyles((scope) => heard.push(scope));
     try {
-      media.flip("min-width");
+      await media.flip("min-width");
       await flush();
-      media.flip("dark");
+      await media.flip("dark");
       await flush();
       assert.deepEqual(
         heard.map((scope) => scope && [...scope].sort()),
@@ -862,9 +881,9 @@ describe("watchDocumentStyles, for media conditions", () => {
     const stop = watchDocumentStyles((scope) => heard.push(scope));
     try {
       assert.deepEqual(media.listening(), ["(hover: none)", "print"]);
-      media.flip("print");
+      await media.flip("print");
       await flush();
-      media.flip("hover");
+      await media.flip("hover");
       await flush();
       assert.deepEqual(
         heard.map((scope) => scope && [...scope]),
@@ -899,7 +918,7 @@ describe("watchDocumentStyles, for media conditions", () => {
       stop();
       assert.deepEqual(media.listening(), [], "the last panel stopped watching");
       heard.length = 0;
-      media.flip("600px");
+      await media.flip("600px");
       await flush();
       assert.deepEqual(heard, [], "so a flip after that is not heard");
     } finally {

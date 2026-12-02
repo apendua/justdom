@@ -742,6 +742,174 @@ function reach() {
   return names && [...names].sort();
 }
 
+/**
+ * A `matchMedia` whose lists flip when told to, since jsdom has none.
+ *
+ * @returns {{ listening: () => string[], flip: (part: string) => void, restore: () => void }}
+ */
+function fakeMatchMedia() {
+  /** @type {Map<string, EventTarget & { media: string, matches: boolean, listeners: number }>} */
+  const lists = new Map();
+  Object.defineProperty(globalThis, "matchMedia", {
+    value: (/** @type {string} */ media) => {
+      const list = Object.assign(new window.EventTarget(), { media, matches: false, listeners: 0 });
+      const add = list.addEventListener.bind(list);
+      const remove = list.removeEventListener.bind(list);
+      list.addEventListener = (type, listener) => {
+        list.listeners += 1;
+        add(type, listener);
+      };
+      list.removeEventListener = (type, listener) => {
+        list.listeners -= 1;
+        remove(type, listener);
+      };
+      lists.set(media, list);
+      return list;
+    },
+    configurable: true,
+    writable: true,
+  });
+  return {
+    listening: () =>
+      [...lists.values()]
+        .filter((list) => list.listeners > 0)
+        .map((list) => list.media)
+        .sort(),
+    flip: (part) => {
+      for (const list of lists.values()) {
+        if (list.media.includes(part)) {
+          list.matches = !list.matches;
+          list.dispatchEvent(new window.Event("change"));
+        }
+      }
+    },
+    restore: () => {
+      // @ts-expect-error -- putting the environment back as jsdom left it.
+      delete globalThis.matchMedia;
+    },
+  };
+}
+
+describe("watchDocumentStyles, for media conditions", () => {
+  test("a condition that flips is announced with the classes under it", async () => {
+    // The colour scheme switched, or the window resized across a
+    // breakpoint: no rule changed, and which ones apply did.
+    const media = fakeMatchMedia();
+    const style = document.createElement("style");
+    style.innerHTML = "@media (min-width: 600px) { .kbm_wide { color: red; } }";
+    document.head.appendChild(style);
+    /** @type {(ReadonlySet<string> | null)[]} */
+    const heard = [];
+    const stop = watchDocumentStyles((scope) => heard.push(scope));
+    try {
+      media.flip("600px");
+      await flush();
+      media.flip("600px");
+      await flush();
+      assert.deepEqual(
+        heard.map((scope) => scope && [...scope]),
+        [["kbm_wide"], ["kbm_wide"]],
+      );
+    } finally {
+      stop();
+      style.remove();
+      media.restore();
+    }
+  });
+
+  test("flips in one task are one announcement, scoped by every rule under them", async () => {
+    const media = fakeMatchMedia();
+    const style = document.createElement("style");
+    style.innerHTML =
+      "@media (min-width: 600px) { .kbm_a { color: red; } }" +
+      " @media (min-width: 900px) { .kbm_b { color: red; } }" +
+      " @media (prefers-color-scheme: dark) { body { color: white; } }";
+    document.head.appendChild(style);
+    /** @type {(ReadonlySet<string> | null)[]} */
+    const heard = [];
+    const stop = watchDocumentStyles((scope) => heard.push(scope));
+    try {
+      media.flip("min-width");
+      await flush();
+      media.flip("dark");
+      await flush();
+      assert.deepEqual(
+        heard.map((scope) => scope && [...scope].sort()),
+        [["kbm_a", "kbm_b"], null],
+        "one for the resize, and a whole restyle for a rule from a tag",
+      );
+    } finally {
+      stop();
+      style.remove();
+      media.restore();
+    }
+  });
+
+  test("a sheet's own media, and a condition nested in another rule, are followed", async () => {
+    const media = fakeMatchMedia();
+    const sheetWide = document.createElement("style");
+    sheetWide.setAttribute("media", "print");
+    sheetWide.innerHTML = ".kbm_c { color: red; }";
+    const nested = document.createElement("style");
+    nested.innerHTML =
+      "@supports (display: grid) { @media (hover: none) { .kbm_d { color: red; } } }";
+    document.head.append(sheetWide, nested);
+    // A browser reflects the attribute into the sheet's media list, and
+    // jsdom leaves the list out.
+    Object.defineProperty(sheetWide.sheet, "media", { value: { mediaText: "print" } });
+    /** @type {(ReadonlySet<string> | null)[]} */
+    const heard = [];
+    const stop = watchDocumentStyles((scope) => heard.push(scope));
+    try {
+      assert.deepEqual(media.listening(), ["(hover: none)", "print"]);
+      media.flip("print");
+      await flush();
+      media.flip("hover");
+      await flush();
+      assert.deepEqual(
+        heard.map((scope) => scope && [...scope]),
+        [null, ["kbm_d"]],
+        "a whole sheet's condition names no class",
+      );
+    } finally {
+      stop();
+      sheetWide.remove();
+      nested.remove();
+      media.restore();
+    }
+  });
+
+  test("a condition is followed while a rule names it and a panel watches", async () => {
+    const media = fakeMatchMedia();
+    const style = document.createElement("style");
+    style.innerHTML = "@media (min-width: 600px) { .kbm_e { color: red; } }";
+    /** @type {(ReadonlySet<string> | null)[]} */
+    const heard = [];
+    const stop = watchDocumentStyles((scope) => heard.push(scope));
+    try {
+      assert.deepEqual(media.listening(), [], "nothing names one yet");
+      document.head.appendChild(style);
+      await flush();
+      assert.deepEqual(media.listening(), ["(min-width: 600px)"], "a sheet arrived with one");
+      style.innerHTML = ".kbm_e { color: red; }";
+      await flush();
+      assert.deepEqual(media.listening(), [], "and its rule was rewritten without it");
+      style.innerHTML = "@media (min-width: 600px) { .kbm_e { color: red; } }";
+      await flush();
+      stop();
+      assert.deepEqual(media.listening(), [], "the last panel stopped watching");
+      heard.length = 0;
+      media.flip("600px");
+      await flush();
+      assert.deepEqual(heard, [], "so a flip after that is not heard");
+    } finally {
+      stop();
+      style.remove();
+      media.restore();
+    }
+  });
+});
+
 describe("getSiblingReach", () => {
   test("every attribute reaches the siblings while no panel watches", () => {
     assert.equal(getSiblingReach(), null);

@@ -104,6 +104,12 @@ How much a change costs depends on what its rules start from:
 Either way, animate through an inline `style` instead of a rule, which restyles only the element it
 is on.
 
+A media condition that flips is followed the same way: `prefers-color-scheme` switched, or the
+window resized across an `@media (min-width: …)` breakpoint. The flip restyles what the rules under
+the condition reach, by the classes they start from as above, and a sheet's own `media` attribute
+restyles every panel. The flips one resize brings are one restyle. Inside an immersive session the
+browser reports no flip until the page renders again, and `@container` conditions are not followed.
+
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in
 the browser's developer tools. A panel keeps showing the rules it read before any of these, unless

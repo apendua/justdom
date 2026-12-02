@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Lines after the first of a wrapped run with a coloured decoration are drawn in the text's colour, not the decoration's",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

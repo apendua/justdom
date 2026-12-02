@@ -704,8 +704,8 @@ describe("createPortal", () => {
 
   test("an attribute above the root restyles only when its value changes", async () => {
     // Whatever wraps a page handed over, here a `data-theme` on a wrapper
-    // that is not `<body>`. A write of the value it already has, and the
-    // portal's own markers on an outer panel's container, are no change.
+    // that is not `<body>`. A write of the value it already has is no
+    // change.
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-theme", "light");
     const root = document.createElement("div");
@@ -721,7 +721,6 @@ describe("createPortal", () => {
     const restyled = () => outlinesReport(Infinity).map((row) => row.element.split("#").pop());
     try {
       wrapper.setAttribute("data-theme", "light");
-      wrapper.setAttribute(BUSY_ATTRIBUTE, "");
       await drain();
       assert.ok(!restyled().includes("wrapped"), `unchanged, among ${restyled()}`);
 
@@ -732,6 +731,36 @@ describe("createPortal", () => {
       off();
       portal.disconnect();
       wrapper.remove();
+    }
+  });
+
+  test("a class above the root has the clock look for the transition it starts", async () => {
+    // In a session no `transitionrun` arrives, so a mutation is the only
+    // trace of a transition starting, and a theme switch starts one more
+    // often than not. The clock looks after the panel's own mutations, and
+    // has to after one above the root as well.
+    const root = document.createElement("div");
+    root.append(document.createElement("div"));
+    document.body.append(root);
+    let looks = 0;
+    Object.assign(root, {
+      getAnimations: () => {
+        looks += 1;
+        return [];
+      },
+    });
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    try {
+      looks = 0;
+      document.documentElement.classList.add("kb_dark");
+      await pump();
+      assert.ok(looks > 0, `the clock looked ${looks} times`);
+    } finally {
+      document.documentElement.classList.remove("kb_dark");
+      portal.disconnect();
+      root.remove();
     }
   });
 });

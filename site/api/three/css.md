@@ -108,8 +108,10 @@ A panel also follows the attributes of the elements above its root: a class or a
 `<html>`, a custom property written to `document.documentElement.style`, a state class on `<body>`
 or on a wrapper around a root the page handed over. A change to one restyles and re-measures the
 whole panel, since a selector through an ancestor can reach any element in it, so a value a page
-rewrites every frame belongs on an element inside the panel. The siblings of those elements are not
-followed: `.menu-open ~ main` restyles a panel when its sheet changes, not when the class does.
+rewrites every frame belongs on an element inside the panel. The ancestors followed are the ones the
+root had when the panel was set up, so a root the page moves afterwards goes on following its old
+ones. The siblings of those elements are not followed: `.menu-open ~ main` restyles a panel when its
+sheet changes, not when the class does.
 
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in

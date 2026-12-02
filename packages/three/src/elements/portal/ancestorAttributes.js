@@ -15,14 +15,13 @@
  *    `<html>` included. A root the page moves afterwards keeps the old
  *    chain, and the move itself restyles nothing, as before.
  *  - Every attribute counts, the inline `style` with it, since any of them
- *    can be in a selector. The portal's own markers on a container
- *    (`PORTAL_BOOKKEEPING_ATTRIBUTES`) do not: a panel whose root sits inside
- *    another panel would otherwise restyle each time the outer one loads or
- *    goes busy.
+ *    can be in a selector. None of the portal's own: a root is never inside
+ *    another panel (`claimRoot` refuses one), so no ancestor carries them.
  *  - A value written again unchanged is no change.
  *  - One flush with any change is one announcement, which the portal turns
  *    into a whole-panel restyle and re-measure, as for a stylesheet with no
- *    scope (`mirror.documentStylesChanged`). There is no telling which
+ *    scope (`mirror.documentStylesChanged`), and a look for transitions the
+ *    change started (`animationClock.sweep`). There is no telling which
  *    elements of the panel a selector through an ancestor reaches. A value
  *    a page rewrites every frame, a custom property following the scroll
  *    say, belongs on an element inside the panel, where it restyles only
@@ -35,8 +34,6 @@
  * step, so this keeps working inside an immersive session, where the page
  * is no longer rendered and transition events stop.
  */
-
-import { PORTAL_BOOKKEEPING_ATTRIBUTES } from "../mirror/mutationRules.js";
 
 /** @type {MutationObserverInit} */
 const OPTIONS = { attributes: true, attributeOldValue: true };
@@ -73,8 +70,6 @@ export function watchAncestorAttributes(root, onChange) {
 function changedAny(records) {
   return records.some(
     ({ attributeName: name, target, oldValue }) =>
-      name !== null &&
-      !PORTAL_BOOKKEEPING_ATTRIBUTES.has(name) &&
-      /** @type {Element} */ (target).getAttribute(name) !== oldValue,
+      name !== null && /** @type {Element} */ (target).getAttribute(name) !== oldValue,
   );
 }

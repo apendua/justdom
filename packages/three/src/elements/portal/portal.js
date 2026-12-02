@@ -1095,8 +1095,11 @@ function buildPortal(ctx, ownOptions = {}) {
   // And one with a node to blame that the observer above cannot see: an
   // attribute above the root, such as a theme class on `<html>`, restyling
   // the panel through inheritance or a descendant selector.
+  // A theme switch is where a transition is likely to start, so the clock
+  // looks as it does after the panel's own mutations (see `contentChanged`).
   state.stopWatchingAncestors = watchAncestorAttributes(state.containerElement, () => {
     projectChanges(state, () => state.mirror.documentStylesChanged());
+    state.animationClock.sweep();
   });
 
   // An element the page handed over may already have content in it, and no

@@ -38,9 +38,9 @@ function fakeAnimation(property, duration = 1000, startTime = null) {
  * Unless `still`, each root reports a new width each time it is measured,
  * so every frame has something that moved, as an animation does.
  *
- * @param {{ panels?: number, held?: () => boolean, still?: boolean }} [options]
+ * @param {{ panels?: number, held?: () => boolean, behind?: () => boolean, still?: boolean }} [options]
  */
-function setup({ panels = 1, held, still = false } = {}) {
+function setup({ panels = 1, held, behind, still = false } = {}) {
   const wrapper = document.createElement("div");
   document.body.appendChild(wrapper);
   /** @type {ReturnType<typeof fakeAnimation>[]} */
@@ -71,7 +71,7 @@ function setup({ panels = 1, held, still = false } = {}) {
       root,
       (batches) => emitted.push(batches),
       frames.requestFrames,
-      { held },
+      { held, behind },
     );
     return { root, emitted, frames, watcher };
   });
@@ -242,6 +242,32 @@ describe("watchAncestorAnimations", () => {
       frames.step();
       frames.step();
       assert.equal(emitted.length, ended + 2, "smooth again");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("no sample while the panel is still building the last one", () => {
+    let building = false;
+    const { emitted, frames, watcher, run, cleanup } = setup({ behind: () => building });
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      frames.step();
+      assert.equal(emitted.length, 1);
+      building = true;
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1, "none while it builds");
+      building = false;
+      frames.step();
+      assert.equal(emitted.length, 2, "and the next frame after it has");
+
+      // The end is announced whatever the panel is doing.
+      building = true;
+      run([]);
+      frames.step();
+      assert.equal(emitted.length, 3);
     } finally {
       cleanup();
     }

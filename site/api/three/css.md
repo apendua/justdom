@@ -115,12 +115,14 @@ of those elements are not followed: `.menu-open ~ main` restyles a panel when it
 when the class does.
 
 A transition or an animation that runs on one of those elements is followed while it moves something
-a panel inherits: with `body { transition: color .3s }` under a theme class on `<html>`, the panel
-fades with the page. Every frame of it restyles the whole panel, so a transition declared on the
-elements inside the panel, which restyles only those, is the cheaper way to write it. One that moves
-nothing inherited, a `background-color` on `<body>`, is not followed, and neither is a `transform`
-above the root. Inside an immersive session the browser sends no `transitionrun`, so one is found
-there only when an attribute above the root starts it.
+that can reach a panel: a property the panel inherits, such as `color`, or one that can move layout,
+such as `font-size`, a `margin` or a custom property. With `body { transition: color .3s }` under a
+theme class on `<html>`, the panel fades with the page. Every frame of it restyles the whole panel,
+and re-measures it too for a layout property, so a transition declared on the elements inside the
+panel, which restyles only those, is the cheaper way to write it. One that moves only paint that
+stays on its element, a `background-color` on `<body>`, is not followed, and neither is a
+`transform` above the root. Inside an immersive session the browser sends no `transitionrun`, so one
+is found there only when an attribute above the root starts it.
 
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in

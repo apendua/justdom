@@ -14,10 +14,13 @@
  *  - The elements are the root's ancestors when watching starts, the ones
  *    `ancestorAttributes.js` watches (`ancestorsOf`).
  *  - An animation counts while it is running or pending on one of them and
- *    moves a property a panel inherits (`animatedBy` answers `inherited`):
- *    `color`, `visibility`, the font and text properties, a custom property.
- *    One that moves nothing inherited, a `background-color` on `<body>`,
- *    is not followed, a `transform` above the root with it.
+ *    moves something that can reach the panel, which is what `animatedBy`
+ *    calls `inherited`: a property a panel inherits (`color`,
+ *    `visibility`), and every property that is neither paint nor a
+ *    transform, since any of those may inherit or move the root's own box
+ *    (`font-size`, a custom property, a `margin` or a `padding`). One that
+ *    moves only paint that stays on its element, a `background-color` on
+ *    `<body>`, is not followed, a `transform` above the root with it.
  *  - A look reads `getAnimations()` of each ancestor. The portal asks for
  *    one after an attribute above the root changes, and the events that
  *    bubble from an ancestor (`transitionrun`, `transitionstart`,
@@ -37,13 +40,27 @@
  *  - Where the page is not rendered (`renderingUpdates.js`), each frame
  *    first moves every running animation on an ancestor by the time the
  *    browser did not, counted animation or not, since an animation that
- *    stands still never ends. The account is kept per animation and shared
- *    by every panel (`drive`), so an animation on `<body>` above ten panels
- *    moves once per frame's worth of time and not ten times. The first
- *    frame to see an animation opens its account and moves nothing. A held
- *    panel moves nothing and leaves the account open, so the time is made
- *    up by its first frame after the hold, or by another panel's frame
- *    before that. A frame on a rendered page closes the account.
+ *    stands still never ends.
+ *  - The time is kept on an account per animation, shared by every panel
+ *    under it (`drive`), and an account lasts from one frame to the next.
+ *    A frame here is every watcher's frame that comes with no microtask in
+ *    between, as the frames of one renderer do (`frameNumber`).
+ *     - A frame that finds a running animation with no account from the
+ *       frame before opens one and moves nothing.
+ *     - With one, the first watcher of the frame moves the animation by
+ *       the time since the account was settled and settles it. A later
+ *       watcher in the same frame leaves both alone, so an animation on
+ *       `<body>` above ten panels is written once a frame.
+ *     - A held panel moves nothing and keeps the account, so the time is
+ *       made up by its first frame after the hold, or by another panel's
+ *       frame before that.
+ *     - An account no frame kept is gone: the animation was paused, the
+ *       page was rendered, or no watcher above it held a frame, which is
+ *       also what follows the last watcher letting its frames go or
+ *       stopping. An animation that runs again starts a new account, and
+ *       the time in between is not owed. One that is moved and does not
+ *       count, a `background-color` beside a `color`, therefore stands
+ *       still from the frame the watchers let go until one looks again.
  *  - Stopping takes the listeners off and lets the frames go. It announces
  *    nothing: the panel is going away.
  */
@@ -57,34 +74,83 @@ import { animatedBy } from "./animationClock.js";
  */
 
 /**
- * When each animation on an ancestor was last moved on by hand, or first
- * seen by a frame on a page that is not rendered, with the document time
- * read then. Shared by every panel under the ancestor (see the rules).
+ * The account of one animation on an ancestor (see the rules).
  *
- * @type {WeakMap<Animation, { at: number, documentTime: number | null }>}
+ * @typedef {object} Account
+ * @property {number} at When it was opened or last settled, in real time.
+ * @property {number | null} documentTime The document time read then.
+ * @property {number} kept The last frame that found the animation running.
+ * @property {number} settled The frame that opened it or last moved the
+ *   animation.
  */
+
+/** @type {WeakMap<Animation, Account>} */
 const accounts = new WeakMap();
 
+/** The number of the frame the watchers are in, or were last in. */
+let frame = 0;
+/** Whether a watcher's frame has run since the last microtask. */
+let inFrame = false;
+/** How many watchers hold frames. */
+let holders = 0;
+
+const endFrame = () => {
+  inFrame = false;
+};
+
 /**
- * Move `animation` on by the real time since its account was last settled,
- * less what the document's timeline covered of it. An animation the
- * timeline does not carry, one with no start time, is owed all of it (see
- * `sweep` in `animationClock.js`, which keeps the same account for the
- * animations inside one panel).
+ * The number of the frame this call is in: one more than the last for the
+ * first watcher's frame since a microtask ran, the same for the rest.
  *
- * @param {Animation} animation
- * @param {number} now
- * @param {number | null} documentNow
- * @param {boolean} move False to open the account and move nothing.
+ * @returns {number}
+ */
+function frameNumber() {
+  if (!inFrame) {
+    inFrame = true;
+    frame += 1;
+    queueMicrotask(endFrame);
+  }
+  return frame;
+}
+
+/**
+ * A watcher took frames, or let them go. With none held no frame is
+ * counted, so the last one's accounts would look kept for as long as that
+ * lasts: a frame is skipped instead, which leaves every account behind.
+ *
+ * @param {1 | -1} change
  * @returns {void}
  */
-function drive(animation, now, documentNow, move) {
+function hold(change) {
+  holders += change;
+  if (holders === 0) {
+    frame += 1;
+  }
+}
+
+/**
+ * Settle `animation`'s account for frame `number`: open it, or move the
+ * animation on by the real time since it was last settled, less what the
+ * document's timeline covered of it. An animation the timeline does not
+ * carry, one with no start time, is owed all of it (see `sweep` in
+ * `animationClock.js`, which keeps such an account for the animations
+ * inside one panel).
+ *
+ * @param {Animation} animation
+ * @param {number} number The frame's number.
+ * @param {number} now
+ * @param {number | null} documentNow
+ * @param {boolean} move False to keep the account and move nothing.
+ * @returns {void}
+ */
+function drive(animation, number, now, documentNow, move) {
   const account = accounts.get(animation);
-  if (!account) {
-    accounts.set(animation, { at: now, documentTime: documentNow });
+  if (!account || account.kept < number - 1) {
+    accounts.set(animation, { at: now, documentTime: documentNow, kept: number, settled: number });
     return;
   }
-  if (!move) {
+  account.kept = number;
+  if (!move || account.settled === number) {
     return;
   }
   const elapsed = now - account.at;
@@ -94,6 +160,7 @@ function drive(animation, now, documentNow, move) {
       : Math.max(0, documentNow - account.documentTime);
   account.at = now;
   account.documentTime = documentNow;
+  account.settled = number;
   const anchored = typeof animation.startTime === "number";
   const delta = anchored ? Math.max(0, elapsed - covered) : elapsed;
   if (delta <= 0) {
@@ -144,27 +211,24 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
   /**
    * Read what runs on the ancestors now, into `sample`.
    *
-   * @param {boolean | null} driving From a frame, whether the page is not
-   *   rendered, so that the accounts are settled first: moved on where it
-   *   is not, closed where it is. Null from a look outside a frame, which
-   *   leaves the accounts alone.
-   * @param {boolean} move Whether to move the animations, or only open
+   * @param {number | null} number The frame's number where the page is not
+   *   rendered, so that the accounts are settled first. Null on a rendered
+   *   page and from a look outside a frame, which leave them alone.
+   * @param {boolean} move Whether to move the animations, or only keep
    *   their accounts.
    * @returns {void}
    */
-  function find(driving, move) {
-    const now = driving ? performance.now() : 0;
-    const documentNow = driving ? documentTime() : null;
+  function find(number, move) {
+    const now = number === null ? 0 : performance.now();
+    const documentNow = number === null ? null : documentTime();
     sample = null;
     for (const ancestor of ancestors) {
       if (typeof ancestor.getAnimations !== "function") {
         continue;
       }
       for (const animation of ancestor.getAnimations()) {
-        if (driving === false) {
-          accounts.delete(animation);
-        } else if (driving && animation.playState === "running") {
-          drive(animation, now, documentNow, move);
+        if (number !== null && animation.playState === "running") {
+          drive(animation, number, now, documentNow, move);
         }
         // Read after the move, which may have carried it past its end.
         if (animation.playState !== "running" && !animation.pending) {
@@ -183,18 +247,28 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     }
   }
 
+  function release() {
+    if (stopFrames) {
+      stopFrames();
+      stopFrames = null;
+      hold(-1);
+    }
+  }
+
   function tick() {
     const last = sample;
     const isHeld = held();
-    find(sampleRenderingUpdates(), !isHeld);
+    // Counted on a rendered page too, where it settles nothing: that is
+    // the frame no account is kept through.
+    const number = frameNumber();
+    find(sampleRenderingUpdates() ? number : null, !isHeld);
     if (sample !== null) {
       if (!isHeld) {
         emit(sample);
       }
       return;
     }
-    stopFrames?.();
-    stopFrames = null;
+    release();
     if (last !== null) {
       emit(last);
     }
@@ -204,6 +278,7 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     if (!stopFrames) {
       find(null, false);
       stopFrames = requestFrames(tick);
+      hold(1);
     }
   }
 
@@ -225,8 +300,7 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
       for (const type of EVENTS) {
         top?.removeEventListener(type, onEvent);
       }
-      stopFrames?.();
-      stopFrames = null;
+      release();
       sample = null;
     },
   };

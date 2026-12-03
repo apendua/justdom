@@ -162,13 +162,16 @@ const INHERITED_PAINT_PROPERTIES = new Set(["color", "visibility"]);
  * @property {AnimationClass} cls
  * @property {boolean} inherited
  * @property {string[]} properties the non-inherited ones, kebab-case
+ * @property {string[] | null} names every property it moves, kebab-case,
+ *   or null when they cannot be read: an effect with no keyframes, or a
+ *   transition of no property
  */
 
 /**
  * @param {string} name a CSS property name, camelCased or not
  * @returns {string}
  */
-export function kebab(name) {
+function kebab(name) {
   return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
@@ -206,13 +209,14 @@ export function classify(property) {
  */
 function animatedProperty(property) {
   const cls = classify(property);
-  if (cls === "layout" || !property) {
-    return { cls, inherited: true, properties: [] };
+  if (!property) {
+    return { cls, inherited: true, properties: [], names: null };
   }
   const name = kebab(property);
-  return INHERITED_PAINT_PROPERTIES.has(name)
-    ? { cls, inherited: true, properties: [] }
-    : { cls, inherited: false, properties: [name] };
+  if (cls === "layout" || INHERITED_PAINT_PROPERTIES.has(name)) {
+    return { cls, inherited: true, properties: [], names: [name] };
+  }
+  return { cls, inherited: false, properties: [name], names: [name] };
 }
 
 /**
@@ -230,6 +234,8 @@ function combine(animations) {
   let inherited = false;
   /** @type {Set<string>} */
   const properties = new Set();
+  /** @type {Set<string> | null} */
+  let names = new Set();
   for (const animation of animations) {
     if (CLASS_RANK[animation.cls] > CLASS_RANK[cls]) {
       cls = animation.cls;
@@ -240,8 +246,15 @@ function combine(animations) {
     for (const property of animation.properties) {
       properties.add(property);
     }
+    if (animation.names === null) {
+      names = null;
+    } else if (names !== null) {
+      for (const name of animation.names) {
+        names.add(name);
+      }
+    }
   }
-  return { cls, inherited, properties: [...properties] };
+  return { cls, inherited, properties: [...properties], names: names && [...names] };
 }
 
 /**
@@ -257,7 +270,7 @@ function classifyKeyframes(effect) {
   // same question and one that survives a document without the constructor.
   const keyframed = /** @type {KeyframeEffect | null} */ (effect);
   if (!keyframed || typeof keyframed.getKeyframes !== "function") {
-    return { cls: "layout", inherited: true, properties: [] };
+    return { cls: "layout", inherited: true, properties: [], names: null };
   }
   /** @type {Animated[]} */
   const animated = [];
@@ -962,6 +975,7 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
       cls: "layout",
       inherited: true,
       properties: [],
+      names: null,
     });
     sweep();
   }

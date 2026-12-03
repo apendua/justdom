@@ -278,6 +278,27 @@ function classifyKeyframes(effect) {
 }
 
 /**
+ * @param {Animation} animation
+ * @returns {animation is CSSTransition}
+ */
+function isTransition(animation) {
+  return typeof CSSTransition !== "undefined" && animation instanceof CSSTransition;
+}
+
+/**
+ * What one animation moves: a transition its one property, anything else
+ * what its keyframes name.
+ *
+ * @param {Animation} animation
+ * @returns {Animated}
+ */
+export function animatedBy(animation) {
+  return isTransition(animation)
+    ? animatedProperty(animation.transitionProperty)
+    : classifyKeyframes(animation.effect);
+}
+
+/**
  * Whether a child of `element` takes one of these properties from it — an
  * explicit `inherit` on something that does not inherit by default, which
  * the restyle of the element alone would never reach.
@@ -796,15 +817,12 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
         keys = new Map();
         seen.set(target, keys);
       }
-      if (typeof CSSTransition !== "undefined" && animation instanceof CSSTransition) {
-        keys.set(
-          `transition:${animation.transitionProperty}`,
-          animatedProperty(animation.transitionProperty),
-        );
+      if (isTransition(animation)) {
+        keys.set(`transition:${animation.transitionProperty}`, animatedBy(animation));
       } else if (typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation) {
-        keys.set(`animation:${animation.animationName}`, classifyKeyframes(effect));
+        keys.set(`animation:${animation.animationName}`, animatedBy(animation));
       } else {
-        keys.set("waapi", classifyKeyframes(effect));
+        keys.set("waapi", animatedBy(animation));
       }
     }
     // Anything that was running and no longer is has just landed on its final

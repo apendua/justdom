@@ -34,6 +34,20 @@
  *    and everything re-measured as well when a layout property moves
  *    (`font-size`, a custom property). A held panel, one still loading,
  *    announces no sample, as for the panel's own clock.
+ *  - A sample is announced only when what the panel reads has moved since
+ *    the last one: the root's computed value of a property a counted
+ *    animation names, or the root's size. A `margin` moving on `<body>`
+ *    moves neither for a panel in the portal's own container, and an
+ *    animation holding a value, at the turn of an `alternate` say, moves
+ *    nothing. One whose properties cannot be read, an effect with no
+ *    keyframes, is announced every frame.
+ *  - A sample costs the whole panel, so an animation that runs on is
+ *    followed less often: after the first `SMOOTH_FRAMES` frames the
+ *    watcher holds without letting go, only every `LONG_RUN_STRIDE`th
+ *    frame may announce one. A theme's transition ends well inside the
+ *    smooth frames; an infinite animation above the root is followed at a
+ *    fraction of the frame rate for as long as it runs. Letting the frames
+ *    go starts the count again.
  *  - The frame whose look finds none any more lets the frames go and
  *    announces one last sample, held or not, since the value has landed and
  *    no later frame will read it.
@@ -67,7 +81,7 @@
 
 import { documentTime, sampleRenderingUpdates } from "../renderingUpdates.js";
 import { ancestorsOf } from "./ancestorAttributes.js";
-import { animatedBy } from "./animationClock.js";
+import { animatedBy, kebab } from "./animationClock.js";
 
 /**
  * @import {MutationBatch} from './animationClock.js';
@@ -176,6 +190,42 @@ function drive(animation, number, now, documentNow, move) {
 
 const EVENTS = ["transitionrun", "transitionstart", "animationstart"];
 
+/** How many frames a watcher may announce a sample on each (see the rules). */
+export const SMOOTH_FRAMES = 72;
+
+/** After `SMOOTH_FRAMES`, a sample may be announced on every this many frames. */
+export const LONG_RUN_STRIDE = 4;
+
+/** The keys of a keyframe that are not properties. */
+const NOT_PROPERTIES = new Set(["offset", "computedOffset", "easing", "composite"]);
+
+/**
+ * Add the properties `animation` moves, kebab-case, to `into`.
+ *
+ * @param {Animation} animation
+ * @param {string[]} into
+ * @returns {boolean} False when they cannot be read.
+ */
+function addProperties(animation, into) {
+  const property = /** @type {Partial<CSSTransition>} */ (animation).transitionProperty;
+  if (typeof property === "string") {
+    into.push(property);
+    return true;
+  }
+  const effect = /** @type {KeyframeEffect | null} */ (animation.effect);
+  if (!effect || typeof effect.getKeyframes !== "function") {
+    return false;
+  }
+  for (const frame of effect.getKeyframes()) {
+    for (const key of Object.keys(frame)) {
+      if (!NOT_PROPERTIES.has(key)) {
+        into.push(kebab(key));
+      }
+    }
+  }
+  return true;
+}
+
 /**
  * Follow the animations on `root`'s ancestors that reach the panel (see the
  * rules above).
@@ -207,6 +257,28 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
   let sample = null;
   /** @type {(() => void) | null} */
   let stopFrames = null;
+  /** The frames held since the watcher last let go (see the rules). */
+  let heldFrames = 0;
+  /**
+   * What the counted animations move, as the last look read it, kept so
+   * that a frame allocates no list of its own; and whether all of it could
+   * be read.
+   *
+   * @type {string[]}
+   */
+  const moved = [];
+  let readable = true;
+  /**
+   * The properties and the root's values of them, and its size, as the
+   * last sample announced read them.
+   *
+   * @type {string[]}
+   */
+  const shownProperties = [];
+  /** @type {string[]} */
+  const shownValues = [];
+  let shownWidth = -1;
+  let shownHeight = -1;
 
   /**
    * Read what runs on the ancestors now, into `sample`.
@@ -222,6 +294,8 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     const now = number === null ? 0 : performance.now();
     const documentNow = number === null ? null : documentTime();
     sample = null;
+    moved.length = 0;
+    readable = true;
     for (const ancestor of ancestors) {
       if (typeof ancestor.getAnimations !== "function") {
         continue;
@@ -243,6 +317,9 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
         } else if (sample === null) {
           sample = paint;
         }
+        if (!addProperties(animation, moved)) {
+          readable = false;
+        }
       }
     }
   }
@@ -253,6 +330,43 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
       stopFrames = null;
       hold(-1);
     }
+    heldFrames = 0;
+  }
+
+  /**
+   * Whether the root's value of a property the counted animations move, or
+   * its size, differs from what the last sample read; and if so, take them
+   * as read.
+   *
+   * @returns {boolean}
+   */
+  function moves() {
+    if (!readable) {
+      return true;
+    }
+    const view = root.ownerDocument.defaultView;
+    if (!view) {
+      return true;
+    }
+    let changed = moved.length !== shownProperties.length;
+    const style = view.getComputedStyle(root);
+    for (let index = 0; index < moved.length; index++) {
+      const value = style.getPropertyValue(moved[index]);
+      if (shownProperties[index] !== moved[index] || shownValues[index] !== value) {
+        shownProperties[index] = moved[index];
+        shownValues[index] = value;
+        changed = true;
+      }
+    }
+    shownProperties.length = moved.length;
+    shownValues.length = moved.length;
+    const box = root.getBoundingClientRect();
+    if (box.width !== shownWidth || box.height !== shownHeight) {
+      shownWidth = box.width;
+      shownHeight = box.height;
+      changed = true;
+    }
+    return changed;
   }
 
   function tick() {
@@ -261,9 +375,11 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     // Counted on a rendered page too, where it settles nothing: that is
     // the frame no account is kept through.
     const number = frameNumber();
+    heldFrames += 1;
     find(sampleRenderingUpdates() ? number : null, !isHeld);
     if (sample !== null) {
-      if (!isHeld) {
+      const due = heldFrames <= SMOOTH_FRAMES || heldFrames % LONG_RUN_STRIDE === 0;
+      if (!isHeld && due && moves()) {
         emit(sample);
       }
       return;

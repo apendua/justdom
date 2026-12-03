@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { watchAncestorAnimations } from "./ancestorAnimations.js";
+import { LONG_RUN_STRIDE, SMOOTH_FRAMES, watchAncestorAnimations } from "./ancestorAnimations.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
 import { fakeClock } from "../../test/clock.js";
 import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
@@ -35,9 +35,12 @@ function fakeAnimation(property, duration = 1000, startTime = null) {
  * A wrapper in the document with `panels` roots in it, each followed by a
  * watcher of its own, and the animations the wrapper reports.
  *
- * @param {{ panels?: number, held?: () => boolean }} [options]
+ * Unless `still`, each root reports a new width each time it is measured,
+ * so every frame has something that moved, as an animation does.
+ *
+ * @param {{ panels?: number, held?: () => boolean, still?: boolean }} [options]
  */
-function setup({ panels = 1, held } = {}) {
+function setup({ panels = 1, held, still = false } = {}) {
   const wrapper = document.createElement("div");
   document.body.appendChild(wrapper);
   /** @type {ReturnType<typeof fakeAnimation>[]} */
@@ -52,6 +55,15 @@ function setup({ panels = 1, held } = {}) {
   const watched = Array.from({ length: panels }, () => {
     const root = document.createElement("div");
     wrapper.appendChild(root);
+    if (!still) {
+      let width = 0;
+      Object.assign(root, {
+        getBoundingClientRect: () => {
+          width += 1;
+          return { width, height: 10 };
+        },
+      });
+    }
     /** @type {MutationBatch[][]} */
     const emitted = [];
     const frames = fakeFrames();
@@ -175,6 +187,61 @@ describe("watchAncestorAnimations", () => {
       assert.equal(emitted.length, 3, "one last sample");
       assert.deepEqual(shape(emitted[2], root), ["animated:root"]);
       assert.equal(frames.running, false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a frame on which nothing the panel reads moved announces no sample", () => {
+    // A `margin` on the wrapper, or a value held at the turn of an
+    // alternating animation: the root's colour and size stay as they are.
+    const { wrapper, root, emitted, frames, watcher, run, cleanup } = setup({ still: true });
+    try {
+      wrapper.style.color = "rgb(1, 2, 3)";
+      run([fakeAnimation("color")]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1, "the first frame reads it, and no other");
+
+      wrapper.style.color = "rgb(4, 5, 6)";
+      frames.step();
+      assert.equal(emitted.length, 2, "until the colour the root inherits moves");
+
+      Object.assign(root, { getBoundingClientRect: () => ({ width: 5, height: 5 }) });
+      frames.step();
+      assert.equal(emitted.length, 3, "or the root's size does");
+      frames.step();
+      assert.equal(emitted.length, 3);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("an animation that runs on is sampled on every few frames after the first ones", () => {
+    const { emitted, frames, watcher, run, cleanup } = setup();
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      for (let frame = 0; frame < SMOOTH_FRAMES; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, SMOOTH_FRAMES, "every frame at first");
+      for (let frame = 0; frame < LONG_RUN_STRIDE * 10; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, SMOOTH_FRAMES + 10, "then one in every stride");
+
+      // Letting go starts the count again.
+      run([]);
+      frames.step();
+      const ended = emitted.length;
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, ended + 2, "smooth again");
     } finally {
       cleanup();
     }

@@ -168,7 +168,7 @@ const INHERITED_PAINT_PROPERTIES = new Set(["color", "visibility"]);
  * @param {string} name a CSS property name, camelCased or not
  * @returns {string}
  */
-function kebab(name) {
+export function kebab(name) {
   return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 

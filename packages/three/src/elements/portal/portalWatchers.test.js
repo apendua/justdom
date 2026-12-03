@@ -880,6 +880,15 @@ describe("createPortal", () => {
       effect: { getKeyframes: () => [{ color: "red" }, { color: "blue" }] },
     };
     Object.assign(document.body, { getAnimations: () => (fading ? [fade] : []) });
+    // What the fade moves, which jsdom does not animate: the root's size
+    // stands in for its colour, read anew on every frame.
+    let width = 0;
+    Object.assign(root, {
+      getBoundingClientRect: () => {
+        width += 1;
+        return { width, height: 10, left: 0, top: 0, right: width, bottom: 10, x: 0, y: 0 };
+      },
+    });
     const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
     portal.addTo(new THREE.Group());
     await settle(portal);

@@ -41,6 +41,13 @@
  *    animation holding a value, at the turn of an `alternate` say, moves
  *    nothing. One whose properties cannot be read, an effect with no
  *    keyframes, is announced every frame.
+ *  - Nor while the panel is still building what an earlier sample, or
+ *    anything else, asked of it (`behind`, the portal's pump has work
+ *    queued): a whole-panel re-measure of a large panel takes several
+ *    frames of the pump's budget, and a sample each frame on top of it kept
+ *    the pump at its budget for as long as the animation ran. The next due
+ *    frame once it has built announces one, from the values as they are
+ *    then.
  *  - A sample costs the whole panel, so an animation that runs on is
  *    followed less often: after the first `SMOOTH_FRAMES` frames the
  *    watcher holds without letting go, only every `LONG_RUN_STRIDE`th
@@ -237,11 +244,19 @@ function addProperties(animation, into) {
  * @param {object} [options]
  * @param {() => boolean} [options.held] Whether the panel is held, asked
  *   every frame.
+ * @param {() => boolean} [options.behind] Whether the panel is still
+ *   building what it was last asked for, asked on a frame that may
+ *   announce a sample.
  * @returns {{ look: () => void, stop: () => void }} `look` after a change
  *   that may have started an animation above the root; `stop` to stop
  *   following.
  */
-export function watchAncestorAnimations(root, emit, requestFrames, { held = () => false } = {}) {
+export function watchAncestorAnimations(
+  root,
+  emit,
+  requestFrames,
+  { held = () => false, behind = () => false } = {},
+) {
   const ancestors = ancestorsOf(root);
   const targets = new Set([root]);
   /** @type {MutationBatch[]} What a sample of paint asks for. */
@@ -379,7 +394,7 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     find(sampleRenderingUpdates() ? number : null, !isHeld);
     if (sample !== null) {
       const due = heldFrames <= SMOOTH_FRAMES || heldFrames % LONG_RUN_STRIDE === 0;
-      if (!isHeld && due && moves()) {
+      if (!isHeld && due && !behind() && moves()) {
         emit(sample);
       }
       return;

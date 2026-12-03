@@ -126,8 +126,9 @@ such as `font-size`, a `margin` or a custom property. With `body { transition: c
 theme class on `<html>`, the panel fades with the page. Every frame on which the value the panel
 inherits, or the root's size, has moved restyles the whole panel, and re-measures it too for a
 layout property, so a transition declared on the elements inside the panel, which restyles only
-those, is the cheaper way to write it. One that runs on, past the first 72 frames, is followed on
-every fourth frame only, so an infinite animation above the root costs a quarter of what it would.
+those, is the cheaper way to write it. No sample is taken while the panel is still building the last
+one, so a large panel follows such an animation as fast as it can re-measure rather than once a
+frame, and one that runs on, past the first 72 frames, is followed on every fourth frame at most.
 One that moves only paint that stays on its element, a `background-color` on `<body>`, is not
 followed, and neither is a `transform` above the root. Inside an immersive session the browser sends
 no `transitionrun`, so one is found there only when an attribute above the root starts it.

@@ -1118,7 +1118,7 @@ function buildPortal(ctx, ownOptions = {}) {
     state.containerElement,
     emitSample,
     requestSampleFrames,
-    { held },
+    { held, behind: () => state.pumpQueued },
   );
   const stopWatchingAttributes = watchAncestorAttributes(state.containerElement, () => {
     projectChanges(state, () => state.mirror.documentStylesChanged());

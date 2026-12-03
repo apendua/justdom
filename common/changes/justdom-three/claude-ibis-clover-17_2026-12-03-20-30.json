@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An animation above a panel's root is sampled only when it moves what the panel reads, not while the panel is still building the last sample, and every fourth frame once it has run for 72 frames",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

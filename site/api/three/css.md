@@ -198,12 +198,13 @@ touched.
   timeline's advance, the `transitionrun`, `animationstart` and `transitionend` events and `scroll`.
   An animation started in a session would never move off its first value. The portal watches a frame
   request of its own, which runs in the rendering step and nowhere else: one unanswered for longer
-  than any frame could take means the step has stopped. It then finds animations by looking,
-  advances each one by however much of the elapsed time the browser did not, and has every scroll it
-  performs itself — the drag gesture and the `scrollable` widget's arrows alike — announce that
-  scroll. Nothing here asks whether a session is presenting, which is why it behaves under an
-  emulator, where the page is presenting and rendering both. `sampleRenderingUpdates(now)` and
-  `isRenderingSuspended()` are that reading, exported for a scene that wants the same answer.
+  than any frame could take means the step has stopped. It then finds animations by looking, after
+  each mutation in a panel and each stylesheet change that restyles one, advances each one by
+  however much of the elapsed time the browser did not, and has every scroll it performs itself —
+  the drag gesture and the `scrollable` widget's arrows alike — announce that scroll. Nothing here
+  asks whether a session is presenting, which is why it behaves under an emulator, where the page is
+  presenting and rendering both. `sampleRenderingUpdates(now)` and `isRenderingSuspended()` are that
+  reading, exported for a scene that wants the same answer.
 
 ## Revealing text
 

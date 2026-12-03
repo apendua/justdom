@@ -1,6 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { LONG_RUN_STRIDE, SMOOTH_FRAMES, watchAncestorAnimations } from "./ancestorAnimations.js";
+import {
+  LONG_RUN_STRIDE,
+  MAX_BEHIND_FRAMES,
+  SMOOTH_FRAMES,
+  watchAncestorAnimations,
+} from "./ancestorAnimations.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
 import { fakeClock } from "../../test/clock.js";
 import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
@@ -264,6 +269,52 @@ describe("watchAncestorAnimations", () => {
       frames.step();
       assert.equal(emitted.length, 3);
     } finally {
+      cleanup();
+    }
+  });
+
+  test("a panel behind on every frame is sampled once in every few all the same", () => {
+    const { emitted, frames, watcher, run, cleanup } = setup({ behind: () => true });
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      for (let frame = 0; frame < (MAX_BEHIND_FRAMES + 1) * 3; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, 3);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("what the panel reads past the root moving is a sample too", () => {
+    // `rem` reads the document element's font size, and a percentage or a
+    // container unit the size of an element above the root.
+    const { wrapper, emitted, frames, watcher, run, cleanup } = setup({ still: true });
+    const html = document.documentElement;
+    try {
+      run([fakeAnimation("fontSize", Infinity)]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1);
+
+      html.style.fontSize = "20px";
+      frames.step();
+      assert.equal(emitted.length, 2, "the root element's font size");
+
+      html.style.lineHeight = "2";
+      frames.step();
+      assert.equal(emitted.length, 3, "and its line height");
+
+      Object.defineProperty(wrapper, "offsetWidth", { get: () => 300 });
+      frames.step();
+      assert.equal(emitted.length, 4, "an ancestor's size");
+      frames.step();
+      assert.equal(emitted.length, 4);
+    } finally {
+      html.style.removeProperty("font-size");
+      html.style.removeProperty("line-height");
       cleanup();
     }
   });

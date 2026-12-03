@@ -2,6 +2,26 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.41.0",
+      "tag": "justdom-three_v0.41.0",
+      "date": "Thu, 03 Dec 2026 21:54:43 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "A stylesheet change that restyles a panel has the animation clock look for transitions it started, so one started in an immersive session plays instead of staying at its first value"
+          },
+          {
+            "comment": "Lines after the first of a wrapped run with a coloured decoration are drawn in the text's colour, not the decoration's"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "Panels restyle when an @media condition in the page's rules flips, such as the colour scheme or a width breakpoint"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.40.2",
       "tag": "justdom-three_v0.40.2",
       "date": "Tue, 01 Dec 2026 23:48:04 GMT",

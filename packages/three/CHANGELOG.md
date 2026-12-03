@@ -1,6 +1,18 @@
 # Change Log - justdom-three
 
-This log was last generated on Tue, 01 Dec 2026 23:48:04 GMT and should not be manually modified.
+This log was last generated on Thu, 03 Dec 2026 21:54:43 GMT and should not be manually modified.
+
+## 0.41.0
+Thu, 03 Dec 2026 21:54:43 GMT
+
+### Minor changes
+
+- Panels restyle when an @media condition in the page's rules flips, such as the colour scheme or a width breakpoint
+
+### Patches
+
+- A stylesheet change that restyles a panel has the animation clock look for transitions it started, so one started in an immersive session plays instead of staying at its first value
+- Lines after the first of a wrapped run with a coloured decoration are drawn in the text's colour, not the decoration's
 
 ## 0.40.2
 Tue, 01 Dec 2026 23:48:04 GMT

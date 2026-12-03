@@ -108,11 +108,17 @@ A panel also follows the attributes of the elements above its root: a class or a
 `<html>`, a custom property written to `document.documentElement.style`, a state class on `<body>`
 or on a wrapper around a root the page handed over. A change to one restyles and re-measures the
 whole panel, since a selector through an ancestor can reach any element in it, so a value a page
-rewrites every frame belongs on an element inside the panel. The ancestors followed are the ones the
-root had when the panel was set up, so a root the page moves afterwards goes on following its old
-ones, and a root inside a shadow tree follows its ancestors up to the shadow root only. The siblings
-of those elements are not followed: `.menu-open ~ main` restyles a panel when its sheet changes, not
-when the class does.
+rewrites every frame belongs on an element inside the panel. Only a change a rule can see counts, by
+the text of the document's rules: a class no selector names, an attribute no `[name]` selector reads
+and a custom property no `var()` in a rule or in an inline `style` inside the panel reads restyle
+nothing. A change to any other inline property counts, since the panel inherits it, and so do
+`hidden`, `lang`, `dir` and `open`, which the browser's own rules read. While a sheet's rules cannot
+be read, which is a cross-origin `<link>` without a `crossorigin` attribute, every change counts;
+Google Fonts and most font services answer such a request, so give their `<link>` the attribute. The
+ancestors followed are the ones the root had when the panel was set up, so a root the page moves
+afterwards goes on following its old ones, and a root inside a shadow tree follows its ancestors up
+to the shadow root only. The siblings of those elements are not followed: `.menu-open ~ main`
+restyles a panel when its sheet changes, not when the class does.
 
 A transition or an animation that runs on one of those elements is followed while it moves something
 that can reach a panel: a property the panel inherits, such as `color`, or one that can move layout,

@@ -104,6 +104,14 @@ How much a change costs depends on what its rules start from:
 Either way, animate through an inline `style` instead of a rule, which restyles only the element it
 is on.
 
+A media condition that flips is followed the same way: `prefers-color-scheme` switched, or the
+window resized across an `@media (min-width: …)` breakpoint. The flip restyles what the rules under
+the condition reach, by the classes they start from as above, and a sheet's own `media` attribute
+restyles every panel. So does a switch of the colour scheme, with or without a rule that names it,
+since `light-dark()`, `color-scheme` and the system colours such as `Canvas` follow it too. The
+flips one resize brings are one restyle. Inside an immersive session the browser reports no flip
+until the page renders again, and `@container` conditions are not followed.
+
 A panel also follows the attributes of the elements above its root: a class or a `data-theme` on
 `<html>`, a custom property written to `document.documentElement.style`, a state class on `<body>`
 or on a wrapper around a root the page handed over. A change to one restyles and re-measures the
@@ -210,12 +218,13 @@ touched.
   timeline's advance, the `transitionrun`, `animationstart` and `transitionend` events and `scroll`.
   An animation started in a session would never move off its first value. The portal watches a frame
   request of its own, which runs in the rendering step and nowhere else: one unanswered for longer
-  than any frame could take means the step has stopped. It then finds animations by looking,
-  advances each one by however much of the elapsed time the browser did not, and has every scroll it
-  performs itself — the drag gesture and the `scrollable` widget's arrows alike — announce that
-  scroll. Nothing here asks whether a session is presenting, which is why it behaves under an
-  emulator, where the page is presenting and rendering both. `sampleRenderingUpdates(now)` and
-  `isRenderingSuspended()` are that reading, exported for a scene that wants the same answer.
+  than any frame could take means the step has stopped. It then finds animations by looking, after
+  each mutation in a panel and each stylesheet change that restyles one, advances each one by
+  however much of the elapsed time the browser did not, and has every scroll it performs itself —
+  the drag gesture and the `scrollable` widget's arrows alike — announce that scroll. Nothing here
+  asks whether a session is presenting, which is why it behaves under an emulator, where the page is
+  presenting and rendering both. `sampleRenderingUpdates(now)` and `isRenderingSuspended()` are that
+  reading, exported for a scene that wants the same answer.
 
 ## Revealing text
 

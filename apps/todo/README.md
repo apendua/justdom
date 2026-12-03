@@ -42,6 +42,7 @@ a long press, and two fingers pinch the view in and out.
 | `src/components/TodoApp.ts`      | The app, written for the page: a field, an Add button, a count, and the list behind `scrollable` from `justdom-three-ui`, reordered by dragging.                                                                                                                                                                                      |
 | `src/components/TodoItem.ts`     | A row: a drag handle, a checkbox drawn honestly in both builds, a label, a Delete button.                                                                                                                                                                                                                                             |
 | `tests/drag-check.mjs`           | Reorders the list by dragging, with the mouse on the page and with the controller in the emulator.                                                                                                                                                                                                                                    |
+| `tests/theme-check.mjs`          | Switches the system colour scheme during an emulated session and checks that the panel follows.                                                                                                                                                                                                                                       |
 | `src/focusDiagnostics.ts`        | Under `?keylog`, a log in the card of keys, focus and the system keyboard, to read in a headset.                                                                                                                                                                                                                                      |
 | `src/components/Scene.ts`        | The scene: `dom(ctx, panel, …)`. A backdrop, lights, a cursor, the panel, and the frame rate while a session runs.                                                                                                                                                                                                                    |
 | `src/components/TodoKeyboard.ts` | What the headset's keyboard looks like: `keyboard` from `justdom-three-ui` dressed for this panel.                                                                                                                                                                                                                                    |
@@ -80,6 +81,16 @@ top-right corner, an ordinary `<button>` hidden on the page, which ends the sess
 The app cannot ask the renderer whether there is a session, since it is mounted before there is one,
 so the scene tells it: it passes `getXRSession(ctx)` to `enterSession`, which sets `xrSession`, and
 the button's `hidden` follows that.
+
+**It follows the system's colour scheme.** `src/index.css` names the card's colours as custom
+properties on `:root`, light by default, and redefines them under
+`@media (prefers-color-scheme: dark)`; the components read only the properties. No class or
+attribute changes when the scheme does, so the panel hears of it only through justdom-three's watch
+on the document's media conditions. Turn on dark mode, or pick it under DevTools' Rendering tab, and
+the page and the panel both turn dark; in a session the panel follows once the session has ended,
+since the browser reports a media flip only while it renders the page. `node tests/theme-check.mjs`
+photographs the panel in an emulated session in light, dark and light again, and fails unless the
+dark photograph is the darker one; `SHOT=theme.png` keeps the photographs.
 
 **Nothing runs until a session does.** The renderer is made with `presentingOnly`, so no frame is
 drawn and no frame callback runs between sessions, and the panel is mounted when a session starts

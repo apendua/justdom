@@ -24,23 +24,30 @@
  *  - None of the portal's own attributes: a root is never inside another
  *    panel (`claimRoot` refuses one), so no ancestor carries them.
  *  - A value written again unchanged is no change.
- *  - A change counts only if the document's rules can see it, by the text
- *    of every rule (`rulesMention` in `documentStyles.js`):
+ *  - A change to the page's own attributes counts only if the document's
+ *    rules can see it, by the text of every rule (`rulesMention` in
+ *    `documentStyles.js`):
  *      - a `class` when a class added or removed is in the text as `.name`,
- *        or the text has a `[class` selector;
+ *        or the text has `[class` or `attr(class`;
  *      - a `style` when it changed a property other than a custom one,
  *        which an inherited one reaches the panel by through no rule at all,
- *        and no list here says which ones inherit; or a custom
- *        property the text names, or that an inline `style` in the panel
- *        names, since a `var()` can read it from either; or the text has a
- *        `[style` selector;
- *      - an `id` when the old or the new one is in the text as `#name`;
- *      - `hidden`, `lang`, `dir`, `open` and `xml:lang` always, since the
- *        browser's own rules and `:lang()` / `:dir()` read them;
- *      - any other attribute when the text has it as `[name`.
- *    A sheet whose rules cannot be read, a cross-origin `<link>` without
- *    `crossorigin` say, could name anything, so every change counts while
- *    there is one, as before the rules were read for this.
+ *        and no list here says which ones inherit; or a custom property the
+ *        text names, or that an inline `style` naming a `var()` names,
+ *        inside the panel or on one of the ancestors, since a `var()` can
+ *        read it from any of those; or the text has `[style`;
+ *      - an `id` when the old or the new one is in the text as `#name`, or
+ *        the text has `[id` or `attr(id`;
+ *      - a `data-` or an `aria-` attribute when the text has it as `[name`
+ *        or as `attr(name`.
+ *    Every other attribute counts: the browser reads them itself, through
+ *    its own rules, a pseudo-class or a presentational hint (`hidden`,
+ *    `disabled` on a `<fieldset>` for `:disabled`, `contenteditable` for
+ *    `:read-write`, `href` for `:link`, `align`, `lang`), and no list here
+ *    keeps up with them all. So does every change above a root inside a
+ *    shadow tree, which its shadow root's sheets style and the text does
+ *    not hold. A sheet whose rules cannot be read, a cross-origin `<link>`
+ *    without `crossorigin` say, could name anything, so every change
+ *    counts while there is one, as before the rules were read for this.
  *  - One flush with any change is one announcement, which the portal turns
  *    into a whole-panel restyle and re-measure, as for a stylesheet with no
  *    scope (`mirror.documentStylesChanged`), and a look for transitions the
@@ -75,12 +82,14 @@ const OPTIONS = { attributes: true, attributeOldValue: true };
  * @returns {() => void} Stops watching.
  */
 export function watchAncestorAttributes(root, onChange) {
+  const ancestors = ancestorsOf(root);
+  const inShadowTree = root.getRootNode() !== root.ownerDocument;
   const observer = new MutationObserver((records) => {
-    if (changedAny(records, root)) {
+    if (changedAny(records, root, ancestors, inShadowTree)) {
       onChange();
     }
   });
-  for (const ancestor of ancestorsOf(root)) {
+  for (const ancestor of ancestors) {
     observer.observe(ancestor, OPTIONS);
   }
   return () => observer.disconnect();
@@ -110,20 +119,25 @@ export function ancestorsOf(root) {
  *
  * @param {MutationRecord[]} records
  * @param {Element} root
+ * @param {readonly Element[]} ancestors
+ * @param {boolean} inShadowTree
  * @returns {boolean}
  */
-function changedAny(records, root) {
+function changedAny(records, root, ancestors, inShadowTree) {
   return records.some(({ attributeName: name, target, oldValue }) => {
     if (name === null) {
       return false;
     }
     const value = /** @type {Element} */ (target).getAttribute(name);
-    return value !== oldValue && isSeen(name, oldValue ?? "", value ?? "", root);
+    return (
+      value !== oldValue &&
+      (inShadowTree || isSeen(name, oldValue ?? "", value ?? "", root, ancestors))
+    );
   });
 }
 
-/** Attributes the browser's own rules or a pseudo-class read by name. */
-const ALWAYS_SEEN = new Set(["hidden", "lang", "dir", "open", "xml:lang"]);
+/** The attributes that are the page's alone, which only its rules read. */
+const PAGE_OWN = /^(data|aria)-/;
 
 /**
  * Whether the rules can see `name` going from `before` to `after` on an
@@ -133,15 +147,14 @@ const ALWAYS_SEEN = new Set(["hidden", "lang", "dir", "open", "xml:lang"]);
  * @param {string} before
  * @param {string} after
  * @param {Element} root
+ * @param {readonly Element[]} ancestors
  * @returns {boolean}
  */
-function isSeen(name, before, after, root) {
-  if (ALWAYS_SEEN.has(name)) {
-    return true;
-  }
+function isSeen(name, before, after, root, ancestors) {
   if (name === "class") {
     return (
       rulesMention("[class") ||
+      rulesMention("attr(class") ||
       changedTokens(before, after).some((token) => rulesMention(`.${token}`))
     );
   }
@@ -150,16 +163,38 @@ function isSeen(name, before, after, root) {
       rulesMention("[style") ||
       changedProperties(before, after).some(
         (property) =>
-          !property.startsWith("--") || rulesMention(property) || stylesInside(root, property),
+          !property.startsWith("--") ||
+          rulesMention(property) ||
+          stylesInside(root, property) ||
+          ancestors.some((ancestor) => readsInline(ancestor.getAttribute("style"), property)),
       )
     );
   }
   if (name === "id") {
     return (
-      (before !== "" && rulesMention(`#${before}`)) || (after !== "" && rulesMention(`#${after}`))
+      rulesMention("[id") ||
+      rulesMention("attr(id") ||
+      (before !== "" && rulesMention(`#${before}`)) ||
+      (after !== "" && rulesMention(`#${after}`))
     );
   }
-  return rulesMention(`[${name}`);
+  if (PAGE_OWN.test(name)) {
+    return rulesMention(`[${name}`) || rulesMention(`attr(${name}`);
+  }
+  return true;
+}
+
+/**
+ * Whether an inline `style` may read `property` through a `var()`: it names
+ * both. One that only sets the property, as the ancestor written to does,
+ * reads nothing.
+ *
+ * @param {string | null} style
+ * @param {string} property
+ * @returns {boolean}
+ */
+function readsInline(style, property) {
+  return style !== null && style.includes("var(") && style.includes(property);
 }
 
 /**
@@ -194,7 +229,9 @@ let parser = null;
 function changedProperties(before, after) {
   parser ??= document.createElement("div");
   const styles = [before, after].map((text) => {
-    /** @type {HTMLElement} */ (parser).setAttribute("style", text);
+    // Through the CSSOM rather than the attribute, which a `style-src`
+    // policy without 'unsafe-inline' refuses.
+    /** @type {HTMLElement} */ (parser).style.cssText = text;
     const style = /** @type {HTMLElement} */ (parser).style;
     const values = new Map();
     for (let index = 0; index < style.length; index++) {

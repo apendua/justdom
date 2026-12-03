@@ -57,12 +57,7 @@ function setup({ panels = 1, held, behind, still = false } = {}) {
     wrapper.appendChild(root);
     if (!still) {
       let width = 0;
-      Object.assign(root, {
-        getBoundingClientRect: () => {
-          width += 1;
-          return { width, height: 10 };
-        },
-      });
+      Object.defineProperty(root, "offsetWidth", { get: () => (width += 1) });
     }
     /** @type {MutationBatch[][]} */
     const emitted = [];
@@ -209,7 +204,7 @@ describe("watchAncestorAnimations", () => {
       frames.step();
       assert.equal(emitted.length, 2, "until the colour the root inherits moves");
 
-      Object.assign(root, { getBoundingClientRect: () => ({ width: 5, height: 5 }) });
+      Object.defineProperty(root, "offsetWidth", { get: () => 5 });
       frames.step();
       assert.equal(emitted.length, 3, "or the root's size does");
       frames.step();

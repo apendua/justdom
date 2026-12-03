@@ -12,8 +12,10 @@
  * The rules:
  *
  *  - The elements watched are the root's ancestors when watching starts,
- *    `<html>` included. A root the page moves afterwards keeps the old
- *    chain, and the move itself restyles nothing, as before.
+ *    `<html>` included. A root inside a shadow tree stops at the shadow
+ *    root: its host and what is above the host are not watched. A root the
+ *    page moves afterwards keeps the old chain, and the move itself
+ *    restyles nothing, as before.
  *  - Every attribute counts, the inline `style` with it, since any of them
  *    can be in a selector. None of the portal's own: a root is never inside
  *    another panel (`claimRoot` refuses one), so no ancestor carries them.
@@ -29,6 +31,10 @@
  *  - The siblings of the root and of its ancestors are not watched, so a
  *    rule like `.menu-open ~ main` is followed when its sheet changes and
  *    not when the class does.
+ *  - A transition or an animation that runs on an ancestor is not followed.
+ *    The clock looks only inside the panel, so the panel reads the value
+ *    the ancestor's transition starts from and keeps it. A theme that
+ *    transitions declares the transition on elements inside the panel.
  *
  * A mutation observer's flush runs as a microtask, not in the rendering
  * step, so this keeps working inside an immersive session, where the page

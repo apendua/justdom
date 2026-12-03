@@ -42,9 +42,10 @@
  *       and `rlh` read past the root;
  *     - the layout size of the root and of every ancestor, which a
  *       percentage, a container unit and an `@container` rule read.
- *    A `margin` moving on `<body>` moves none of them for a panel in the
- *    portal's own container, and an animation holding a value, at the turn
- *    of an `alternate` say, moves nothing. One whose properties cannot be
+ *    A `margin-top` moving on `<body>` moves none of them for a panel in
+ *    the portal's own container, though a `margin-left` does, since it
+ *    narrows the body; and an animation holding a value, at the turn of an
+ *    `alternate` say, moves nothing. One whose properties cannot be
  *    read, an effect with no keyframes, is announced every frame.
  *  - Nor while the panel is behind: the pump has ticked on work and not
  *    finished it (`behind`), which a whole-panel re-measure of a large

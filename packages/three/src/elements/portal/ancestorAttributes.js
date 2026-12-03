@@ -31,10 +31,9 @@
  *  - The siblings of the root and of its ancestors are not watched, so a
  *    rule like `.menu-open ~ main` is followed when its sheet changes and
  *    not when the class does.
- *  - A transition or an animation that runs on an ancestor is not followed.
- *    The clock looks only inside the panel, so the panel reads the value
- *    the ancestor's transition starts from and keeps it. A theme that
- *    transitions declares the transition on elements inside the panel.
+ *  - A transition or an animation that runs on an ancestor is followed by
+ *    `ancestorAnimations.js`, which the portal has look after each
+ *    announcement here: a class is what starts most of them.
  *
  * A mutation observer's flush runs as a microtask, not in the rendering
  * step, so this keeps working inside an immersive session, where the page
@@ -58,10 +57,25 @@ export function watchAncestorAttributes(root, onChange) {
       onChange();
     }
   });
-  for (let current = root.parentElement; current; current = current.parentElement) {
-    observer.observe(current, OPTIONS);
+  for (const ancestor of ancestorsOf(root)) {
+    observer.observe(ancestor, OPTIONS);
   }
   return () => observer.disconnect();
+}
+
+/**
+ * The elements above `root` as they are now, nearest first, up to `<html>`
+ * or to the shadow root that holds `root`.
+ *
+ * @param {Element} root
+ * @returns {Element[]}
+ */
+export function ancestorsOf(root) {
+  const ancestors = [];
+  for (let current = root.parentElement; current; current = current.parentElement) {
+    ancestors.push(current);
+  }
+  return ancestors;
 }
 
 /**

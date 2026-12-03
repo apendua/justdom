@@ -112,9 +112,15 @@ rewrites every frame belongs on an element inside the panel. The ancestors follo
 root had when the panel was set up, so a root the page moves afterwards goes on following its old
 ones, and a root inside a shadow tree follows its ancestors up to the shadow root only. The siblings
 of those elements are not followed: `.menu-open ~ main` restyles a panel when its sheet changes, not
-when the class does. Nor is a transition or an animation that runs on one of those elements: with
-`body { transition: color .3s }`, a panel keeps the colour the transition started from, so declare
-the transition on elements inside the panel.
+when the class does.
+
+A transition or an animation that runs on one of those elements is followed while it moves something
+a panel inherits: with `body { transition: color .3s }` under a theme class on `<html>`, the panel
+fades with the page. Every frame of it restyles the whole panel, so a transition declared on the
+elements inside the panel, which restyles only those, is the cheaper way to write it. One that moves
+nothing inherited, a `background-color` on `<body>`, is not followed, and neither is a `transform`
+above the root. Inside an immersive session the browser sends no `transitionrun`, so one is found
+there only when an attribute above the root starts it.
 
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in

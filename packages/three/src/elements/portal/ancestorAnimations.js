@@ -375,10 +375,12 @@ export function watchAncestorAnimations(
     }
     shownProperties.length = moved.length;
     shownValues.length = moved.length;
-    const box = root.getBoundingClientRect();
-    if (box.width !== shownWidth || box.height !== shownHeight) {
-      shownWidth = box.width;
-      shownHeight = box.height;
+    // Its layout size, in whole px: a client rect is the panel frame's to
+    // read (`panelFrame.js`), and a change of size is all this asks.
+    const { offsetWidth: width, offsetHeight: height } = /** @type {HTMLElement} */ (root);
+    if (width !== shownWidth || height !== shownHeight) {
+      shownWidth = width;
+      shownHeight = height;
       changed = true;
     }
     return changed;

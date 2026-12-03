@@ -1,53 +1,29 @@
-/* The palette, light by default and dark when the system asks for it. The
-   panel in a headset reads the same computed colours, so it follows the
-   switch as the page does. */
+/* The palette: each colour is a `light-dark()` pair, and `color-scheme` lets
+   the system pick which half is used. No rule names the scheme, so the
+   panel in a session follows a switch only through justdom-three's watch on
+   `(prefers-color-scheme: dark)`. */
 :root {
   color-scheme: light dark;
-  --todo-page: #f4f6fa;
-  --todo-card: #eef2f7;
-  --todo-card-light: #f6f9fd;
-  --todo-card-mid: #e6edf7;
-  --todo-card-dark: #d8e2f0;
-  --todo-ink: #333;
-  --todo-muted: #666;
-  --todo-faint: #8a8f98;
-  --todo-field: #f9f9f9;
-  --todo-field-ink: #222;
-  --todo-edge: #ccc;
-  --todo-row: #ffffff;
-  --todo-row-stripe: #eef2f8;
-  --todo-divider: #eee;
-  --todo-handle: #9aa3b0;
-  --todo-track: #dfe6ef;
-  --todo-track-hover: #cbd7e6;
-  --todo-metal-light: #eef2f7;
-  --todo-metal-dark: #c3cedc;
-  --todo-metal-ink: #4a5260;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --todo-page: #11151c;
-    --todo-card: #1b212b;
-    --todo-card-light: #242b36;
-    --todo-card-mid: #1d232d;
-    --todo-card-dark: #161b23;
-    --todo-ink: #e6e9ef;
-    --todo-muted: #a3abb8;
-    --todo-faint: #77808d;
-    --todo-field: #262d38;
-    --todo-field-ink: #e6e9ef;
-    --todo-edge: #4a5462;
-    --todo-row: #262d38;
-    --todo-row-stripe: #2d3541;
-    --todo-divider: #343c48;
-    --todo-handle: #6f7886;
-    --todo-track: #2c3440;
-    --todo-track-hover: #3a4452;
-    --todo-metal-light: #3a4350;
-    --todo-metal-dark: #232a35;
-    --todo-metal-ink: #c3cad6;
-  }
+  --todo-page: light-dark(#f4f6fa, #11151c);
+  --todo-card: light-dark(#eef2f7, #262d39);
+  --todo-card-light: light-dark(#f6f9fd, #2a3140);
+  --todo-card-mid: light-dark(#e6edf7, #272e3b);
+  --todo-card-dark: light-dark(#d8e2f0, #232a36);
+  --todo-ink: light-dark(#333, #e6e9ef);
+  --todo-muted: light-dark(#666, #a3abb8);
+  --todo-faint: light-dark(#8a8f98, #77808d);
+  --todo-field: light-dark(#f9f9f9, #303846);
+  --todo-field-ink: light-dark(#222, #e6e9ef);
+  --todo-edge: light-dark(#ccc, #4a5462);
+  --todo-row: light-dark(#ffffff, #303846);
+  --todo-row-stripe: light-dark(#eef2f8, #363f4d);
+  --todo-divider: light-dark(#eee, #3d4553);
+  --todo-handle: light-dark(#9aa3b0, #6f7886);
+  --todo-track: light-dark(#dfe6ef, #2c3440);
+  --todo-track-hover: light-dark(#cbd7e6, #3a4452);
+  --todo-metal-light: light-dark(#eef2f7, #3a4350);
+  --todo-metal-dark: light-dark(#c3cedc, #232a35);
+  --todo-metal-ink: light-dark(#4a5260, #c3cad6);
 }
 
 body {

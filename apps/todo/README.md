@@ -43,6 +43,7 @@ a long press, and two fingers pinch the view in and out.
 | `src/components/TodoItem.ts`     | A row: a drag handle, a checkbox drawn honestly in both builds, a label, a Delete button.                                                                                                                                                                                                                                             |
 | `tests/drag-check.mjs`           | Reorders the list by dragging, with the mouse on the page and with the controller in the emulator.                                                                                                                                                                                                                                    |
 | `tests/theme-check.mjs`          | Switches the system colour scheme during an emulated session and checks that the panel follows.                                                                                                                                                                                                                                       |
+| `tests/browser.mjs`              | What the two checks share: the dev server, the Chromium they launch and a wait for frames.                                                                                                                                                                                                                                            |
 | `src/focusDiagnostics.ts`        | Under `?keylog`, a log in the card of keys, focus and the system keyboard, to read in a headset.                                                                                                                                                                                                                                      |
 | `src/components/Scene.ts`        | The scene: `dom(ctx, panel, …)`. A backdrop, lights, a cursor, the panel, and the frame rate while a session runs.                                                                                                                                                                                                                    |
 | `src/components/TodoKeyboard.ts` | What the headset's keyboard looks like: `keyboard` from `justdom-three-ui` dressed for this panel.                                                                                                                                                                                                                                    |
@@ -72,8 +73,9 @@ two attributes, `data-dragging` and `data-drop-marker`. The handlers write two s
 carried and which slot it would land in, and each row's attributes follow those.
 `node tests/drag-check.mjs` does both, the mouse on the page and the controller in the emulator, and
 prints the events and the order the todos ended up in; `SHOT=drag.png` photographs the drag half
-way. It launches the Chromium at `/opt/pw-browsers/chromium-1194/chrome-linux/chrome`;
-`CHROMIUM=<path>` points it at one installed elsewhere.
+way. Both browser checks launch the Chromium at
+`/opt/pw-browsers/chromium-1243/chrome-linux64/chrome`, from `tests/browser.mjs`; `CHROMIUM=<path>`
+points them at one installed elsewhere.
 
 **Two things are there only in a session.** The frame rate, from justdom-three-ui's
 `useDiagnostics`, hangs in the upper left of the view. And the card grows an exit button in its
@@ -82,15 +84,16 @@ The app cannot ask the renderer whether there is a session, since it is mounted 
 so the scene tells it: it passes `getXRSession(ctx)` to `enterSession`, which sets `xrSession`, and
 the button's `hidden` follows that.
 
-**It follows the system's colour scheme.** `src/index.css` names the card's colours as custom
-properties on `:root`, light by default, and redefines them under
-`@media (prefers-color-scheme: dark)`; the components read only the properties. No class or
-attribute changes when the scheme does, so the panel hears of it only through justdom-three's watch
-on the document's media conditions. Turn on dark mode, or pick it under DevTools' Rendering tab, and
-the page and the panel both turn dark; in a session the panel follows once the session has ended,
-since the browser reports a media flip only while it renders the page. `node tests/theme-check.mjs`
-photographs the panel in an emulated session in light, dark and light again, and fails unless the
-dark photograph is the darker one; `SHOT=theme.png` keeps the photographs.
+**It follows the system's colour scheme.** `src/index.css` gives each of the card's colours as a
+`light-dark()` pair in a custom property on `:root`, and `color-scheme: light dark` lets the system
+pick the half; the components read only the properties. No rule names the scheme, so the panel hears
+of a switch only through justdom-three's watch on `(prefers-color-scheme: dark)`. Turn on dark mode,
+or pick it under DevTools' Rendering tab: the card on the page follows at once, and so does the
+panel in the emulator, since the page goes on rendering there. In a headset the browser reports the
+switch only once the session has ended, so the panel keeps its scheme for that session and the next
+session builds its panel in the new one. `node tests/theme-check.mjs` photographs the panel in an
+emulated session in light, dark and light again, and fails unless the dark photograph is the darker
+one; `SHOT=theme.png` keeps the photographs.
 
 **Nothing runs until a session does.** The renderer is made with `presentingOnly`, so no frame is
 drawn and no frame callback runs between sessions, and the panel is mounted when a session starts

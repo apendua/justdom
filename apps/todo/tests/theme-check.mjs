@@ -1,9 +1,9 @@
 /**
  * Switches the system colour scheme while the todo card is a panel in the
- * emulated headset, and checks that the panel follows. The card's palette is
- * a set of custom properties that `index.css` redefines under
- * `@media (prefers-color-scheme: dark)`, so no rule changes when the scheme
- * does: the panel hears the switch only through justdom-three's media watch.
+ * emulated headset, and checks that the panel follows. Each colour of the
+ * card's palette is a `light-dark()` pair in `index.css`, and no rule names
+ * the scheme, so the panel hears the switch only through justdom-three's
+ * standing watch on `(prefers-color-scheme: dark)`.
  *
  *   node tests/theme-check.mjs
  *   SHOT=theme.png node tests/theme-check.mjs  # and photograph both schemes
@@ -13,30 +13,8 @@
  * dark, then light again, and fails unless the dark photograph is darker than
  * both light ones. A manual check like `drag-check.mjs`: it needs a browser.
  */
-import { join, resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { createServer } from "vite";
-
-const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { chromium } = await import(
-  resolve(HERE, "../showcase/node_modules/playwright-core/index.mjs")
-);
-
-/**
- * @param {import("playwright-core").Page} page
- * @param {number} count
- */
-async function frames(page, count) {
-  await page.evaluate(
-    (n) =>
-      new Promise((done) => {
-        let left = n;
-        const step = () => (--left <= 0 ? done(undefined) : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    count,
-  );
-}
+import { resolve } from "node:path";
+import { HERE, frames, launch, serve } from "./browser.mjs";
 
 const { PNG } = await import(resolve(HERE, "../showcase/node_modules/pngjs/lib/png.js"));
 
@@ -61,26 +39,14 @@ async function middleBrightness(page) {
   return sum / count;
 }
 
-const server = await createServer({
-  root: HERE,
-  configFile: join(HERE, "vite.config.mts"),
-  logLevel: "warn",
-  server: { port: 0, strictPort: false },
-});
-await server.listen();
-const url = server.resolvedUrls?.local?.[0];
-if (!url) throw new Error("no vite url");
-
-const browser = await chromium.launch({
-  executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium-1243/chrome-linux64/chrome",
-  args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-});
+const server = await serve();
+const browser = await launch();
 let ok = false;
 try {
   const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
   page.on("pageerror", (error) => console.log("[pageerror]", error.message));
   await page.emulateMedia({ colorScheme: "light" });
-  await page.goto(`${url}?emulator=bare`, { waitUntil: "load" });
+  await page.goto(`${server.url}?emulator=bare`, { waitUntil: "load" });
   await page.waitForSelector("li span[draggable]");
   await page.waitForSelector("#ARButton, #VRButton");
   await page.click("#ARButton, #VRButton");

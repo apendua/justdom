@@ -20,31 +20,9 @@
  * A manual check rather than part of `npm test`: it needs a browser, and
  * takes about a minute under SwiftShader.
  */
-import { join, resolve, dirname } from "node:path";
-import { fileURLToPath } from "node:url";
-import { build, createServer } from "vite";
+import { build } from "vite";
 import { precache } from "justdom-xr/driver";
-
-const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const { chromium } = await import(
-  resolve(HERE, "../showcase/node_modules/playwright-core/index.mjs")
-);
-
-/**
- * @param {import("playwright-core").Page} page
- * @param {number} count
- */
-async function frames(page, count) {
-  await page.evaluate(
-    (n) =>
-      new Promise((done) => {
-        let left = n;
-        const step = () => (--left <= 0 ? done(undefined) : requestAnimationFrame(step));
-        requestAnimationFrame(step);
-      }),
-    count,
-  );
-}
+import { HERE, frames, launch, serve } from "./browser.mjs";
 
 /**
  * Record every drag event the list hears, as `type: text of the row`.
@@ -103,26 +81,14 @@ async function main() {
       : "  FAIL: the service worker's precache is not the chunks the page loads",
   );
 
-  const server = await createServer({
-    root: HERE,
-    configFile: join(HERE, "vite.config.mts"),
-    logLevel: "warn",
-    server: { port: 0, strictPort: false },
-  });
-  await server.listen();
-  const url = server.resolvedUrls?.local?.[0];
-  if (!url) throw new Error("no vite url");
-
-  const browser = await chromium.launch({
-    executablePath: process.env.CHROMIUM ?? "/opt/pw-browsers/chromium-1194/chrome-linux/chrome",
-    args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-  });
+  const server = await serve();
+  const browser = await launch();
   try {
     // On the page, with the mouse.
     {
       const page = await browser.newPage({ viewport: { width: 1024, height: 900 } });
       page.on("pageerror", (error) => console.log("[pageerror]", error.message));
-      await page.goto(url, { waitUntil: "load" });
+      await page.goto(server.url, { waitUntil: "load" });
       await page.waitForSelector("li span[draggable]");
       await recordDrags(page);
       const before = await order(page);
@@ -138,7 +104,7 @@ async function main() {
     {
       const page = await browser.newPage({ viewport: { width: 1024, height: 640 } });
       page.on("pageerror", (error) => console.log("[pageerror]", error.message));
-      await page.goto(`${url}?emulator=bare`, { waitUntil: "load" });
+      await page.goto(`${server.url}?emulator=bare`, { waitUntil: "load" });
       await page.waitForSelector("li span[draggable]");
       await page.waitForSelector("#ARButton, #VRButton");
       await page.click("#ARButton, #VRButton");

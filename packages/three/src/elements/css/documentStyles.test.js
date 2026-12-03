@@ -810,6 +810,8 @@ function fakeMatchMedia() {
 }
 
 describe("watchDocumentStyles, for media conditions", () => {
+  const COLOR_SCHEME = "(prefers-color-scheme: dark)";
+
   test("a condition that flips is announced with the classes under it", async () => {
     // The colour scheme switched, or the window resized across a
     // breakpoint: no rule changed, and which ones apply did.
@@ -880,7 +882,11 @@ describe("watchDocumentStyles, for media conditions", () => {
     const heard = [];
     const stop = watchDocumentStyles((scope) => heard.push(scope));
     try {
-      assert.deepEqual(media.listening(), ["(hover: none)", "print"]);
+      assert.deepEqual(media.listening(), [
+        "(hover: none)",
+        "(prefers-color-scheme: dark)",
+        "print",
+      ]);
       await media.flip("print");
       await flush();
       await media.flip("hover");
@@ -898,6 +904,26 @@ describe("watchDocumentStyles, for media conditions", () => {
     }
   });
 
+  test("the colour scheme is followed with no rule naming it, and restyles everything", async () => {
+    // `light-dark()`, `color-scheme` and `Canvas` answer the scheme from a
+    // rule whose text never names it.
+    const media = fakeMatchMedia();
+    const style = document.createElement("style");
+    style.innerHTML = ".kbm_f { color: red; }";
+    document.head.appendChild(style);
+    /** @type {(ReadonlySet<string> | null)[]} */
+    const heard = [];
+    const stop = watchDocumentStyles((scope) => heard.push(scope));
+    try {
+      await media.flip("prefers-color-scheme");
+      assert.deepEqual(heard, [null]);
+    } finally {
+      stop();
+      style.remove();
+      media.restore();
+    }
+  });
+
   test("a condition is followed while a rule names it and a panel watches", async () => {
     const media = fakeMatchMedia();
     const style = document.createElement("style");
@@ -906,13 +932,17 @@ describe("watchDocumentStyles, for media conditions", () => {
     const heard = [];
     const stop = watchDocumentStyles((scope) => heard.push(scope));
     try {
-      assert.deepEqual(media.listening(), [], "nothing names one yet");
+      assert.deepEqual(media.listening(), [COLOR_SCHEME], "nothing names one yet");
       document.head.appendChild(style);
       await flush();
-      assert.deepEqual(media.listening(), ["(min-width: 600px)"], "a sheet arrived with one");
+      assert.deepEqual(
+        media.listening(),
+        ["(min-width: 600px)", COLOR_SCHEME],
+        "a sheet arrived with one",
+      );
       style.innerHTML = ".kbm_e { color: red; }";
       await flush();
-      assert.deepEqual(media.listening(), [], "and its rule was rewritten without it");
+      assert.deepEqual(media.listening(), [COLOR_SCHEME], "and its rule was rewritten without it");
       style.innerHTML = "@media (min-width: 600px) { .kbm_e { color: red; } }";
       await flush();
       stop();

@@ -670,6 +670,11 @@ function notify(scope) {
  *    other CSSOM edit (see the header).
  *  - A condition keeps its list for as long as some rule names it, so a
  *    flip between two announcements is heard.
+ *  - The colour scheme is followed whether or not a rule names it
+ *    (`COLOR_SCHEME`), with no scope: `light-dark()`, `color-scheme` and
+ *    the system colours answer it from any rule, and say nothing in a
+ *    rule's text. So a switch of the scheme restyles every panel, which a
+ *    page does rarely.
  *  - A flip is announced with the condition's scope: the classes every rule
  *    under it starts from (`collectLeadingClasses`), joined over every
  *    `@media` that names it, or null when one rule starts anywhere else or
@@ -696,14 +701,20 @@ const mediaWatches = new Map();
 let pendingFlips = undefined;
 
 /**
- * The media conditions of the document's rules, each with what a flip of it
- * can restyle (see `mediaWatches`).
+ * The condition every panel follows whatever the rules say (see
+ * `mediaWatches`). Its list flips when the scheme does, either way.
+ */
+const COLOR_SCHEME = "(prefers-color-scheme: dark)";
+
+/**
+ * The media conditions of the document's rules, and the colour scheme, each
+ * with what a flip of it can restyle (see `mediaWatches`).
  *
  * @returns {Map<string, StyleScope>}
  */
 function readMediaConditions() {
   /** @type {Map<string, StyleScope>} */
-  const conditions = new Map();
+  const conditions = new Map([[COLOR_SCHEME, null]]);
   /**
    * @param {string} text
    * @param {StyleScope} scope

@@ -100,9 +100,9 @@ function shape(batches, root) {
  * Run `body` on a page that is not rendered: the rendering step never
  * runs, and real time is the test's to move.
  *
- * @param {(time: ReturnType<typeof fakeClock>) => void} body
+ * @param {(time: ReturnType<typeof fakeClock>) => Promise<void>} body
  */
-function withStalledClocks(body) {
+async function withStalledClocks(body) {
   const time = fakeClock();
   const step = renderingStep();
   resetRenderingUpdatesForTests();
@@ -111,12 +111,47 @@ function withStalledClocks(body) {
     value: { currentTime: 500 },
   });
   try {
-    body(time);
+    await body(time);
   } finally {
     time.restore();
     step.restore();
     resetRenderingUpdatesForTests();
   }
+}
+
+/**
+ * One frame at `at` ms for every watcher given, as one renderer gives its
+ * panels theirs a millisecond apart, and the microtasks that end it.
+ *
+ * @param {ReturnType<typeof fakeClock>} time
+ * @param {number} at
+ * @param {{ frames: ReturnType<typeof fakeFrames> }[]} watched
+ * @returns {Promise<void>}
+ */
+async function frameAt(time, at, ...watched) {
+  time.set(at);
+  for (const { frames } of watched) {
+    if (frames.running) {
+      frames.step();
+    }
+    // Each panel's frame takes a while.
+    time.advance(1);
+  }
+  await Promise.resolve();
+}
+
+/**
+ * The two frames it takes for the page to count as not rendered: the one
+ * that puts the detector's request in, and one long enough after it that
+ * no rendering step can be coming. The second opens the accounts.
+ *
+ * @param {ReturnType<typeof fakeClock>} time
+ * @param {{ frames: ReturnType<typeof fakeFrames> }[]} watched
+ * @returns {Promise<void>}
+ */
+async function stall(time, ...watched) {
+  await frameAt(time, 16, ...watched);
+  await frameAt(time, PAST_THE_TIMEOUT, ...watched);
 }
 
 describe("watchAncestorAnimations", () => {
@@ -257,39 +292,40 @@ describe("watchAncestorAnimations", () => {
 });
 
 describe("watchAncestorAnimations where the page is not rendered", () => {
-  test("moves an animation by the time that passed, once for every panel under it", () => {
+  test("moves an animation by the time that passed, once a frame for every panel under it", async () => {
     const { watched, run, cleanup } = setup({ panels: 3 });
-    withStalledClocks((time) => {
+    await withStalledClocks(async (time) => {
       try {
         const fade = fakeAnimation("color", 100);
+        let writes = 0;
+        let position = 0;
+        Object.defineProperty(fade, "currentTime", {
+          get: () => position,
+          set: (value) => {
+            writes += 1;
+            position = value;
+          },
+        });
         run([fade]);
-        const frame = () => {
-          for (const { frames } of watched) {
-            frames.step();
-          }
-        };
         for (const { watcher } of watched) {
           watcher.look();
         }
         // The frame request has only just gone in: not a stopped page yet.
-        time.set(16);
-        frame();
+        await frameAt(time, 16, ...watched);
         assert.equal(fade.currentTime, 0);
         // Stopped. The first frame to see the animation opens its account.
-        time.set(PAST_THE_TIMEOUT);
-        frame();
+        await frameAt(time, PAST_THE_TIMEOUT, ...watched);
         assert.equal(fade.currentTime, 0);
-        time.set(PAST_THE_TIMEOUT + 16);
-        frame();
+        await frameAt(time, PAST_THE_TIMEOUT + 16, ...watched);
         assert.equal(fade.currentTime, 16, "16 ms, not 16 for each of three panels");
-        time.set(PAST_THE_TIMEOUT + 48);
-        frame();
+        await frameAt(time, PAST_THE_TIMEOUT + 48, ...watched);
         assert.equal(fade.currentTime, 48);
+        // Each write dirties the style of everything under the ancestor.
+        assert.equal(writes, 2, "one write a frame, by the first panel's");
 
         // Carried past its end by the first panel's frame, and every
         // panel says so.
-        time.set(PAST_THE_TIMEOUT + 216);
-        frame();
+        await frameAt(time, PAST_THE_TIMEOUT + 216, ...watched);
         assert.equal(fade.playState, "finished");
         for (const { emitted, frames } of watched) {
           assert.equal(emitted.length, 5, "four samples and the end");
@@ -301,21 +337,15 @@ describe("watchAncestorAnimations where the page is not rendered", () => {
     });
   });
 
-  test("moves what the panel does not inherit too, so that it ends", () => {
+  test("moves what the panel does not inherit too, so that it ends", async () => {
     const { emitted, frames, watcher, run, cleanup } = setup();
-    withStalledClocks((time) => {
+    await withStalledClocks(async (time) => {
       try {
         const background = fakeAnimation("backgroundColor", 1000);
         run([fakeAnimation("color", 1000), background]);
         watcher.look();
-        // The frame that puts the detector's request in, then one long
-        // enough after it that no rendering step can be coming.
-        time.set(16);
-        frames.step();
-        time.set(PAST_THE_TIMEOUT);
-        frames.step();
-        time.set(PAST_THE_TIMEOUT + 16);
-        frames.step();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
         assert.equal(background.currentTime, 16);
         assert.equal(emitted.length, 3, "and the colour beside it is sampled");
       } finally {
@@ -324,26 +354,20 @@ describe("watchAncestorAnimations where the page is not rendered", () => {
     });
   });
 
-  test("an animation the timeline carries is moved only by what the timeline did not", () => {
+  test("an animation the timeline carries is moved only by what the timeline did not", async () => {
     const { frames, watcher, run, cleanup } = setup();
-    withStalledClocks((time) => {
+    await withStalledClocks(async (time) => {
       try {
         const fade = fakeAnimation("color", 1000, 0);
         run([fade]);
         watcher.look();
-        // The frame that puts the detector's request in, then one long
-        // enough after it that no rendering step can be coming.
-        time.set(16);
-        frames.step();
-        time.set(PAST_THE_TIMEOUT);
-        frames.step();
+        await stall(time, { frames });
         // 16 ms passed and the timeline covered 10 of them.
         Object.defineProperty(document, "timeline", {
           configurable: true,
           value: { currentTime: 510 },
         });
-        time.set(PAST_THE_TIMEOUT + 16);
-        frames.step();
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
         assert.equal(fade.currentTime, 6);
       } finally {
         cleanup();
@@ -351,26 +375,19 @@ describe("watchAncestorAnimations where the page is not rendered", () => {
     });
   });
 
-  test("a held panel moves nothing, and its first frame after makes up the hold", () => {
+  test("a held panel moves nothing, and its first frame after makes up the hold", async () => {
     let held = true;
     const { frames, watcher, run, cleanup } = setup({ held: () => held });
-    withStalledClocks((time) => {
+    await withStalledClocks(async (time) => {
       try {
         const fade = fakeAnimation("color", 1000);
         run([fade]);
         watcher.look();
-        // The frame that puts the detector's request in, then one long
-        // enough after it that no rendering step can be coming.
-        time.set(16);
-        frames.step();
-        time.set(PAST_THE_TIMEOUT);
-        frames.step();
-        time.set(PAST_THE_TIMEOUT + 100);
-        frames.step();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 100, { frames });
         assert.equal(fade.currentTime, 0, "held");
         held = false;
-        time.set(PAST_THE_TIMEOUT + 116);
-        frames.step();
+        await frameAt(time, PAST_THE_TIMEOUT + 116, { frames });
         assert.equal(fade.currentTime, 116);
       } finally {
         cleanup();
@@ -378,7 +395,145 @@ describe("watchAncestorAnimations where the page is not rendered", () => {
     });
   });
 
-  test("a frame on a rendered page closes the account", () => {
+  test("a panel that is not held moves it for one that is", async () => {
+    const heldBy = [true, false];
+    let asked = 0;
+    const { watched, run, cleanup } = setup({ panels: 2, held: () => heldBy[asked++ % 2] });
+    await withStalledClocks(async (time) => {
+      try {
+        const fade = fakeAnimation("color", 1000);
+        run([fade]);
+        for (const { watcher } of watched) {
+          watcher.look();
+        }
+        await stall(time, ...watched);
+        await frameAt(time, PAST_THE_TIMEOUT + 16, ...watched);
+        // The second panel's frame comes a millisecond into each frame.
+        assert.equal(fade.currentTime, 17);
+        assert.equal(watched[0].emitted.length, 0, "the held one announces nothing");
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  test("a pause is not owed: an animation that resumes starts a new account", async () => {
+    const { frames, watcher, run, cleanup } = setup();
+    await withStalledClocks(async (time) => {
+      try {
+        let paused = false;
+        const fade = Object.defineProperty(fakeAnimation("color", 100_000), "playState", {
+          get: () => (paused ? "paused" : "running"),
+        });
+        run([fade]);
+        watcher.look();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
+        assert.equal(fade.currentTime, 16);
+
+        // Paused: nothing counts, so the frames go.
+        paused = true;
+        await frameAt(time, PAST_THE_TIMEOUT + 32, { frames });
+        assert.equal(frames.running, false);
+
+        // And resumed half a minute later.
+        paused = false;
+        time.set(PAST_THE_TIMEOUT + 30_032);
+        watcher.look();
+        await frameAt(time, PAST_THE_TIMEOUT + 30_032, { frames });
+        assert.equal(fade.currentTime, 16, "the frame that finds it running again");
+        await frameAt(time, PAST_THE_TIMEOUT + 30_048, { frames });
+        assert.equal(fade.currentTime, 32);
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  test("a pause among frames that go on is not owed either", async () => {
+    const { frames, watcher, run, cleanup } = setup();
+    await withStalledClocks(async (time) => {
+      try {
+        let paused = false;
+        const spin = Object.defineProperty(fakeAnimation("backgroundColor", 100_000), "playState", {
+          get: () => (paused ? "paused" : "running"),
+        });
+        run([fakeAnimation("color", 100_000), spin]);
+        watcher.look();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
+        paused = true;
+        await frameAt(time, PAST_THE_TIMEOUT + 32, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 1032, { frames });
+        paused = false;
+        await frameAt(time, PAST_THE_TIMEOUT + 1048, { frames });
+        assert.equal(spin.currentTime, 16, "a new account, which moves nothing yet");
+        await frameAt(time, PAST_THE_TIMEOUT + 1064, { frames });
+        assert.equal(spin.currentTime, 32);
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  test("what does not count stands still once the frames go, and that time is not owed", async () => {
+    const { frames, watcher, run, cleanup } = setup();
+    await withStalledClocks(async (time) => {
+      try {
+        const fade = fakeAnimation("color", 32);
+        const background = fakeAnimation("backgroundColor", 100_000);
+        run([fade, background]);
+        watcher.look();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 32, { frames });
+        assert.equal(fade.playState, "finished");
+        assert.equal(frames.running, false);
+        assert.equal(background.currentTime, 32);
+
+        // A minute later another fade starts beside it.
+        run([fakeAnimation("color", 1000), background]);
+        time.set(PAST_THE_TIMEOUT + 60_032);
+        watcher.look();
+        await frameAt(time, PAST_THE_TIMEOUT + 60_032, { frames });
+        assert.equal(background.currentTime, 32, "not the minute at once");
+        await frameAt(time, PAST_THE_TIMEOUT + 60_048, { frames });
+        assert.equal(background.currentTime, 48);
+      } finally {
+        cleanup();
+      }
+    });
+  });
+
+  test("a panel built later does not take up a stopped one's account", async () => {
+    const { wrapper, frames, watcher, run, cleanup } = setup();
+    await withStalledClocks(async (time) => {
+      const root = document.createElement("div");
+      wrapper.appendChild(root);
+      const later = fakeFrames();
+      const second = watchAncestorAnimations(root, () => {}, later.requestFrames);
+      try {
+        const fade = fakeAnimation("color", 100_000);
+        run([fade]);
+        watcher.look();
+        await stall(time, { frames });
+        await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
+        watcher.stop();
+
+        time.set(PAST_THE_TIMEOUT + 10_016);
+        second.look();
+        await frameAt(time, PAST_THE_TIMEOUT + 10_016, { frames: later });
+        assert.equal(fade.currentTime, 16);
+        await frameAt(time, PAST_THE_TIMEOUT + 10_032, { frames: later });
+        assert.equal(fade.currentTime, 32);
+      } finally {
+        second.stop();
+        cleanup();
+      }
+    });
+  });
+
+  test("a frame on a rendered page keeps no account", async () => {
     const { frames, watcher, run, cleanup } = setup();
     const time = fakeClock();
     const step = renderingStep();
@@ -387,25 +542,18 @@ describe("watchAncestorAnimations where the page is not rendered", () => {
       const fade = fakeAnimation("color", 10_000);
       run([fade]);
       watcher.look();
-      time.set(16);
-      frames.step();
-      time.set(PAST_THE_TIMEOUT);
-      frames.step();
-      time.set(PAST_THE_TIMEOUT + 16);
-      frames.step();
+      await stall(time, { frames });
+      await frameAt(time, PAST_THE_TIMEOUT + 16, { frames });
       assert.equal(fade.currentTime, 16);
 
       // The page renders again for a second, and the browser has the
       // animation. Then it stops: that second is not owed.
       step.run();
-      time.set(PAST_THE_TIMEOUT + 1016);
-      frames.step();
+      await frameAt(time, PAST_THE_TIMEOUT + 1016, { frames });
       assert.equal(fade.currentTime, 16, "rendered: the browser's to move");
-      time.set(2 * PAST_THE_TIMEOUT + 1016);
-      frames.step();
+      await frameAt(time, 2 * PAST_THE_TIMEOUT + 1016, { frames });
       assert.equal(fade.currentTime, 16, "stopped again: a new account");
-      time.set(2 * PAST_THE_TIMEOUT + 1032);
-      frames.step();
+      await frameAt(time, 2 * PAST_THE_TIMEOUT + 1032, { frames });
       assert.equal(fade.currentTime, 32);
     } finally {
       time.restore();

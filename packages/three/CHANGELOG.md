@@ -1,6 +1,13 @@
 # Change Log - justdom-three
 
-This log was last generated on Thu, 03 Dec 2026 21:54:43 GMT and should not be manually modified.
+This log was last generated on Fri, 04 Dec 2026 13:43:42 GMT and should not be manually modified.
+
+## 0.42.0
+Fri, 04 Dec 2026 13:43:42 GMT
+
+### Minor changes
+
+- createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)
 
 ## 0.41.0
 Thu, 03 Dec 2026 21:54:43 GMT

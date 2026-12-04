@@ -2,6 +2,18 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.42.0",
+      "tag": "justdom-three_v0.42.0",
+      "date": "Fri, 04 Dec 2026 13:43:42 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.41.0",
       "tag": "justdom-three_v0.41.0",
       "date": "Thu, 03 Dec 2026 21:54:43 GMT",

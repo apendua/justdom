@@ -930,11 +930,12 @@ export class DomMirror {
    * @param {Element} root The panel's root.
    * @param {ReadonlySet<string>} classes Names `leadingClass` read, which
    *   need no escaping in a selector.
-   * @returns {void}
+   * @returns {boolean} Whether the classes reach the panel, so that it
+   *   restyled.
    */
   classRulesChanged(root, classes) {
     if (classes.size === 0) {
-      return;
+      return false;
     }
     const wears = (/** @type {Element} */ element) =>
       [...classes].some((name) => element.classList.contains(name));
@@ -956,6 +957,7 @@ export class DomMirror {
     if (reaches) {
       this.documentStylesChanged();
     }
+    return reaches;
   }
 
   /**

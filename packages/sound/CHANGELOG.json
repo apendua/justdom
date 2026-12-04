@@ -2,6 +2,51 @@
   "name": "@apendua/sound",
   "entries": [
     {
+      "version": "0.2.11",
+      "tag": "@apendua/sound_v0.2.11",
+      "date": "Thu, 03 Dec 2026 21:54:43 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.41.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.41.0`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "0.2.10",
+      "tag": "@apendua/sound_v0.2.10",
+      "date": "Tue, 01 Dec 2026 23:48:04 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.40.2`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.40.2`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "0.2.9",
+      "tag": "@apendua/sound_v0.2.9",
+      "date": "Fri, 27 Nov 2026 17:43:14 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.40.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.40.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.2.8",
       "tag": "@apendua/sound_v0.2.8",
       "date": "Sat, 21 Nov 2026 12:50:12 GMT",

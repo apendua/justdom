@@ -101,16 +101,67 @@ describe("className()", () => {
     b.unsubscribe();
   });
 
-  it("should remove the style element on teardown", () => {
+  it("should keep the style element in the head once nothing wears the class", () => {
     const style = className`
       color: hotpink;
     `;
 
     const mounted = mount(style);
-    assert.match(mounted.css, /hotpink/);
+    const element = document.head.querySelector(`style[data-style-key="${mounted.name}"]`);
+    assert.ok(element, "expected the sheet to be in the head");
     mounted.unsubscribe();
 
-    assert.doesNotMatch(document.head.innerHTML, /hotpink/);
+    assert.strictEqual(element.isConnected, true, "expected the sheet to stay in the head");
+    assert.match(element.textContent ?? "", /hotpink/);
+  });
+
+  it("should neither add, remove nor rewrite a sheet when its last wearer goes and a new one comes", () => {
+    const style = className`
+      color: rebeccapurple;
+    `;
+
+    const first = mount(style);
+    const element = document.head.querySelector(`style[data-style-key="${first.name}"]`);
+    /** @type {MutationRecord[]} */
+    const records = [];
+    // The test setup puts the document on the globals, not its observer.
+    const { MutationObserver } = /** @type {Window & typeof globalThis} */ (document.defaultView);
+    const observer = new MutationObserver((batch) => records.push(...batch));
+    observer.observe(document.head, { childList: true, subtree: true, characterData: true });
+
+    first.unsubscribe();
+    const second = mount(style);
+    records.push(...observer.takeRecords());
+    observer.disconnect();
+
+    assert.deepStrictEqual(records, [], "expected the head to hear nothing");
+    assert.strictEqual(
+      document.head.querySelectorAll(`style[data-style-key="${first.name}"]`).length,
+      1,
+    );
+    assert.strictEqual(
+      document.head.querySelector(`style[data-style-key="${first.name}"]`),
+      element,
+    );
+    second.unsubscribe();
+  });
+
+  it("should stop following a value once nothing wears the class, and catch up on the next wearer", () => {
+    const color = Signal.of("navy");
+    const style = className`
+      color: ${toObservable(color)};
+    `;
+
+    const first = mount(style);
+    const element = document.head.querySelector(`style[data-style-key="${first.name}"]`);
+    first.unsubscribe();
+
+    color.set("olive");
+    assert.match(element?.textContent ?? "", /navy/, "expected no rewrite with no wearer");
+
+    const second = mount(style);
+    assert.match(element?.textContent ?? "", /olive/, "expected the next wearer to catch up");
+    second.unsubscribe();
   });
 });
 
@@ -140,6 +191,18 @@ describe("fontFace()", () => {
     assert.strictEqual(first.name, second.name);
     first.unsubscribe();
     second.unsubscribe();
+  });
+
+  it("should share one kept element between calls for the same font", () => {
+    const first = mount(fontFace("/fonts/kept.ttf"));
+    const second = mount(fontFace("/fonts/kept.ttf"));
+    first.unsubscribe();
+    second.unsubscribe();
+
+    const elements = Array.from(document.head.querySelectorAll("style")).filter((element) =>
+      element.textContent?.includes("/fonts/kept.ttf"),
+    );
+    assert.strictEqual(elements.length, 1);
   });
 
   it("should derive different names for different inputs", () => {

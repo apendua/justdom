@@ -92,6 +92,9 @@ How much a change costs depends on what its rules start from:
   reach pays nothing. That is every sheet a `className` writes whose body nests no rule, and a
   `stylesheet` written from `.${CLASS_NAME}`, so a component that brings its own styles when it
   mounts, such as a keyboard opening, restyles its own panel and leaves the other panels alone.
+  `className` and `stylesheet` add a sheet the first time its class is worn and never take it out,
+  so a panel pays this once per class, not each time an element swaps one state's class for
+  another's.
 - Any other rule (one starting from a tag, an attribute, `:root` or a descendant, a nested rule, an
   `@keyframes` or an `@font-face`) and a `<link>` restyle and re-measure every panel on the page. So
   does a rule that starts from a class but has an attribute value in its selector, as
@@ -100,6 +103,14 @@ How much a change costs depends on what its rules start from:
 
 Either way, animate through an inline `style` instead of a rule, which restyles only the element it
 is on.
+
+A media condition that flips is followed the same way: `prefers-color-scheme` switched, or the
+window resized across an `@media (min-width: …)` breakpoint. The flip restyles what the rules under
+the condition reach, by the classes they start from as above, and a sheet's own `media` attribute
+restyles every panel. So does a switch of the colour scheme, with or without a rule that names it,
+since `light-dark()`, `color-scheme` and the system colours such as `Canvas` follow it too. The
+flips one resize brings are one restyle. Inside an immersive session the browser reports no flip
+until the page renders again, and `@container` conditions are not followed.
 
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in
@@ -187,12 +198,13 @@ touched.
   timeline's advance, the `transitionrun`, `animationstart` and `transitionend` events and `scroll`.
   An animation started in a session would never move off its first value. The portal watches a frame
   request of its own, which runs in the rendering step and nowhere else: one unanswered for longer
-  than any frame could take means the step has stopped. It then finds animations by looking,
-  advances each one by however much of the elapsed time the browser did not, and has every scroll it
-  performs itself — the drag gesture and the `scrollable` widget's arrows alike — announce that
-  scroll. Nothing here asks whether a session is presenting, which is why it behaves under an
-  emulator, where the page is presenting and rendering both. `sampleRenderingUpdates(now)` and
-  `isRenderingSuspended()` are that reading, exported for a scene that wants the same answer.
+  than any frame could take means the step has stopped. It then finds animations by looking, after
+  each mutation in a panel and each stylesheet change that restyles one, advances each one by
+  however much of the elapsed time the browser did not, and has every scroll it performs itself —
+  the drag gesture and the `scrollable` widget's arrows alike — announce that scroll. Nothing here
+  asks whether a session is presenting, which is why it behaves under an emulator, where the page is
+  presenting and rendering both. `sampleRenderingUpdates(now)` and `isRenderingSuspended()` are that
+  reading, exported for a scene that wants the same answer.
 
 ## Revealing text
 

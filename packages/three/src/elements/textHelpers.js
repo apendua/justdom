@@ -956,7 +956,6 @@ export const generateTextTexture = (
     context.fillRect(0, 0, textureBounds.width, textureBounds.height);
   }
   context.font = style.font;
-  context.fillStyle = style.color;
   context.textAlign = "left";
   context.textBaseline = "alphabetic";
 
@@ -977,6 +976,10 @@ export const generateTextTexture = (
   }
 
   for (const line of drawnLines) {
+    // Set for each line, since the decorations under the line before were
+    // filled in their own colour, and a run that wraps would draw every line
+    // after its first in that colour.
+    context.fillStyle = style.color;
     drawText(context, line.text, line.left, line.baseline, style.letterSpacing, style.wordSpacing);
     drawDecorations(context, line.left, line.width, line.baseline, style);
   }

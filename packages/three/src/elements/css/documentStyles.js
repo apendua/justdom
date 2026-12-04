@@ -61,6 +61,12 @@
  * The same rules say which elements can have a `::before` or an `::after` at
  * all (`getGeneratedSelectors`), so that a panel reads the style of a
  * pseudo-element only where a rule gives it one.
+ *
+ * And they say which media conditions the page styles by. A condition that
+ * flips, the colour scheme switched or the window resized across a
+ * breakpoint, changes which rules apply without changing a rule, so the
+ * watcher follows each condition with a `MediaQueryList` and announces a
+ * flip as it announces a sheet (`syncMediaWatches`).
  */
 
 import { Signal } from "justdom-signal";
@@ -399,8 +405,11 @@ function splitSelectors(list) {
   return parts;
 }
 
+/** `CSSRule.MEDIA_RULE`. */
+const MEDIA_RULE = 4;
+
 /** `CSSRule.MEDIA_RULE` and `CSSRule.SUPPORTS_RULE`, which only group. */
-const GROUPING_RULES = new Set([4, 12]);
+const GROUPING_RULES = new Set([MEDIA_RULE, 12]);
 
 /**
  * Add the class each rule starts from to `classes`, and answer whether every
@@ -622,6 +631,7 @@ function announce(scope) {
  */
 function notify(scope) {
   refreshGeneratedSelectors();
+  syncMediaWatches();
   siblingReach = null;
   unreadableSheets = new WeakSet();
   // A copy, because a listener is free to stop watching from inside the call —
@@ -630,6 +640,185 @@ function notify(scope) {
   for (const listener of [...listeners]) {
     listener(scope);
   }
+}
+
+/**
+ * A media condition the document's rules are styled by, the list that
+ * follows it, and what a flip of it can restyle.
+ *
+ * @typedef {object} MediaWatch
+ * @property {MediaQueryList} list
+ * @property {StyleScope} scope The classes every rule under the condition
+ *   starts from, or null when one starts anywhere else, or the condition is
+ *   a whole sheet's.
+ * @property {() => void} onChange The list's `change` listener, kept so
+ *   that it can be taken off again.
+ */
+
+/**
+ * Every media condition in the document's rules, by its text, while a panel
+ * watches the styles. Empty while none does, and where there is no
+ * `matchMedia`, as under jsdom.
+ *
+ * The rules:
+ *
+ *  - The conditions are read when watching starts and again at every
+ *    announcement, since only a changed rule can bring or take away one: an
+ *    `@media` rule at any depth, a sheet's own `media` (`<style media>`,
+ *    `<link media>`, an `@import` with a media list). A condition added
+ *    through the CSSOM is followed from the next announcement, like every
+ *    other CSSOM edit (see the header).
+ *  - A condition keeps its list for as long as some rule names it, so a
+ *    flip between two announcements is heard.
+ *  - The colour scheme is followed whether or not a rule names it
+ *    (`COLOR_SCHEME`), with no scope: `light-dark()`, `color-scheme` and
+ *    the system colours answer it from any rule, and say nothing in a
+ *    rule's text. So a switch of the scheme restyles every panel, which a
+ *    page does rarely.
+ *  - A flip is announced with the condition's scope: the classes every rule
+ *    under it starts from (`collectLeadingClasses`), joined over every
+ *    `@media` that names it, or null when one rule starts anywhere else or
+ *    the condition is a whole sheet's.
+ *  - The flips one rendering step reports, several breakpoints crossed by
+ *    one resize, are one announcement with their scopes joined. A browser
+ *    reports each flip as a callback of its own, with a microtask
+ *    checkpoint after each, so the announcement waits for a frame callback,
+ *    which the same step runs after it has reported every flip.
+ *  - A browser reports a flip in its rendering step, which an immersive
+ *    session stops (see `renderingUpdates.js`). A flip there is announced
+ *    when the page renders again. `@container` conditions are not followed.
+ *
+ * @type {Map<string, MediaWatch>}
+ */
+const mediaWatches = new Map();
+
+/**
+ * The scopes of the flips heard since the last announcement of them, joined;
+ * undefined when none is waiting.
+ *
+ * @type {StyleScope | undefined}
+ */
+let pendingFlips = undefined;
+
+/**
+ * The condition every panel follows whatever the rules say (see
+ * `mediaWatches`). Its list flips when the scheme does, either way.
+ */
+const COLOR_SCHEME = "(prefers-color-scheme: dark)";
+
+/**
+ * The media conditions of the document's rules, and the colour scheme, each
+ * with what a flip of it can restyle (see `mediaWatches`).
+ *
+ * @returns {Map<string, StyleScope>}
+ */
+function readMediaConditions() {
+  /** @type {Map<string, StyleScope>} */
+  const conditions = new Map([[COLOR_SCHEME, null]]);
+  /**
+   * @param {string} text
+   * @param {StyleScope} scope
+   */
+  const add = (text, scope) => {
+    if (text === "") {
+      return;
+    }
+    const known = conditions.get(text);
+    conditions.set(text, known === undefined ? scope : (joinScopes(known, scope) ?? null));
+  };
+  /** @param {CSSStyleSheet} sheet */
+  const visitSheet = (sheet) => {
+    add(sheet.media?.mediaText ?? "", null);
+    try {
+      visitRules(sheet.cssRules);
+    } catch {
+      // From another origin, or still loading: no conditions to read.
+    }
+  };
+  /** @param {CSSRuleList} rules */
+  const visitRules = (rules) => {
+    for (const rule of rules) {
+      // By the properties, as `walkStyleRules` reads them.
+      const imported = /** @type {Partial<CSSImportRule>} */ (rule).styleSheet;
+      if (imported) {
+        visitSheet(imported);
+        continue;
+      }
+      const nested = /** @type {Partial<CSSGroupingRule>} */ (rule).cssRules;
+      if (!nested) {
+        continue;
+      }
+      if (rule.type === MEDIA_RULE) {
+        /** @type {Set<string>} */
+        const classes = new Set();
+        add(
+          /** @type {CSSMediaRule} */ (rule).media.mediaText,
+          collectLeadingClasses(nested, classes) ? classes : null,
+        );
+      }
+      visitRules(nested);
+    }
+  };
+  for (const sheet of documentSheets()) {
+    visitSheet(sheet);
+  }
+  return conditions;
+}
+
+/**
+ * Follow the media conditions the document's rules name now, while a panel
+ * watches, and none while no panel does (see `mediaWatches`).
+ *
+ * @returns {void}
+ */
+function syncMediaWatches() {
+  if (typeof globalThis.matchMedia !== "function") {
+    return;
+  }
+  const wanted = listeners.size > 0 ? readMediaConditions() : new Map();
+  for (const [text, watch] of mediaWatches) {
+    if (!wanted.has(text)) {
+      watch.list.removeEventListener("change", watch.onChange);
+      mediaWatches.delete(text);
+    }
+  }
+  for (const [text, scope] of wanted) {
+    const known = mediaWatches.get(text);
+    if (known) {
+      known.scope = scope;
+      continue;
+    }
+    /** @type {MediaWatch} */
+    const watch = {
+      list: globalThis.matchMedia(text),
+      scope,
+      onChange: () => flipped(watch.scope),
+    };
+    watch.list.addEventListener("change", watch.onChange);
+    mediaWatches.set(text, watch);
+  }
+}
+
+/**
+ * A followed condition flipped: announce it at the next frame callback,
+ * with whatever else flips before it.
+ *
+ * @param {StyleScope} scope
+ * @returns {void}
+ */
+function flipped(scope) {
+  const first = pendingFlips === undefined;
+  pendingFlips = joinScopes(pendingFlips, scope);
+  if (!first) {
+    return;
+  }
+  requestAnimationFrame(() => {
+    const flips = pendingFlips;
+    pendingFlips = undefined;
+    if (flips !== undefined && listeners.size > 0) {
+      announce(flips);
+    }
+  });
 }
 
 /**
@@ -951,6 +1140,7 @@ export function watchDocumentStyles(listener) {
     // Capturing: `load` does not bubble, and the target is a `<link>` or a
     // `<style>` several levels down from nothing in particular.
     document.head.addEventListener("load", loadCallback, true);
+    syncMediaWatches();
   }
   return () => {
     if (!listeners.delete(listener)) {
@@ -965,6 +1155,7 @@ export function watchDocumentStyles(listener) {
       observer.disconnect();
       observer = null;
       document.head.removeEventListener("load", loadCallback, true);
+      syncMediaWatches();
       copyRule?.remove();
       copyRule = null;
     }

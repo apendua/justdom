@@ -16,21 +16,12 @@ export interface PaintCounts {
  * It is for finding out, on a headset, whether the browser goes on painting
  * the canvas's subtree during a session at all.
  *
- * With `repaint` the canvas is also asked for a paint (`requestPaint`) on
- * every session frame, to tell a browser that paints only when asked from
- * one that does not paint at all.
- *
  * The readout is a 2D canvas of its own on a plane 0.5 m ahead of where the
  * head was as the session started and a little above, drawn again every
  * 30 frames. It is built inside the scene's component, and taken down with
  * it, so a look changed during a session starts every count from zero.
  */
-export function paintDiagnostics(
-  canvas: HTMLCanvasElement,
-  session: XRSession | null,
-  counts: PaintCounts,
-  repaint: boolean,
-): THREE.Mesh {
+export function paintDiagnostics(session: XRSession | null, counts: PaintCounts): THREE.Mesh {
   const board = document.createElement("canvas");
   board.width = 1024;
   board.height = 384;
@@ -56,7 +47,7 @@ export function paintDiagnostics(
       `features: ${features ? features.join(", ") || "(none)" : "(enabledFeatures not exposed)"}`,
       `html-in-canvas granted: ${features ? features.includes("html-in-canvas") : "unknown"}`,
       `paints: ${counts.paints}   listing the desk: ${counts.deskPaints}`,
-      `frames: ${frame}   requestPaint each frame: ${repaint}`,
+      `frames: ${frame}`,
       `document.visibilityState: ${document.visibilityState}`,
     ];
     lines.forEach((line, i) => g.fillText(line, 24, 56 + i * 64, board.width - 48));
@@ -69,9 +60,6 @@ export function paintDiagnostics(
   const tick = () => {
     handle = session?.requestAnimationFrame(tick) ?? 0;
     frame += 1;
-    if (repaint) {
-      (canvas as HTMLCanvasElement & { requestPaint(): void }).requestPaint();
-    }
     if (frame % 30 === 0) {
       draw();
     }

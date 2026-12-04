@@ -94,8 +94,7 @@ function fitToZone(mesh: PanelMesh, zone: HTMLElement, desk: HTMLElement): void 
  * for a hand as they do for a mouse.
  *
  * `?diag` adds a readout to the room of the session's features and the
- * canvas's paints, and `?diag&repaint` also asks for a paint every frame
- * (`diagnostics.ts`).
+ * canvas's paints (`diagnostics.ts`).
  */
 export const TextureScene = (desk: Readable<MountedDesk>) =>
   effectsOnly((ctx: WeakKey) => {
@@ -233,17 +232,7 @@ export const TextureScene = (desk: Readable<MountedDesk>) =>
               children(
                 $(room(look.room), [disposedWithIt]),
                 ...(query.has("diag")
-                  ? [
-                      $(
-                        paintDiagnostics(
-                          canvas,
-                          renderer.xr.getSession(),
-                          counts,
-                          query.has("repaint"),
-                        ),
-                        [],
-                      ),
-                    ]
+                  ? [$(paintDiagnostics(renderer.xr.getSession(), counts), [])]
                   : []),
                 ...(look.mug ? [$(mug(), [disposedWithIt])] : []),
                 ...look.placements.flatMap((placement) => {

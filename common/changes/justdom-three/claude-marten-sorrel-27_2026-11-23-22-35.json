@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which is meant to keep the canvas's own subtree painting during an immersive session (on a Quest the canvas was still seen not to paint with it)",
+      "comment": "createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)",
       "type": "minor",
       "packageName": "justdom-three"
     }

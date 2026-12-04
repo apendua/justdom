@@ -152,9 +152,10 @@ the corner and offers no session. It was tried in Chrome for Testing 157 under t
 `texElementImage2D`), and the desk no longer runs there. A headset browser such as the Quest's stops
 rendering the page during an immersive session. The canvas then fires no `paint`, and the panels
 keep the picture the session started with. The Enter button asks for the `html-in-canvas` feature,
-as an optional feature (`htmlInCanvas: true` on `createXRButton`), which is meant to keep the
-canvas's own subtree laid out and painted during the session. On a Quest the panels were still seen
-frozen with it asked for, and `?diag` (below) is there to find out why.
+as an optional feature (`htmlInCanvas: true` on `createXRButton`), which keeps the canvas's own
+subtree laid out and painted during the session. The Quest Browser grants it only with its "WebXR
+experiments" flag on, so a visitor on a Quest has to turn that flag on first, or the panels stay as
+the session found them. `?diag` (below) shows whether the session was granted the feature.
 
 How it draws (`src/texture/Scene.ts`, with `drawInCanvas` and `createElementTexture` from
 `justdom-three`):
@@ -214,10 +215,8 @@ What it does not do that the mirror does:
 started and a little above it (`src/texture/diagnostics.ts`), for finding out on a headset whether
 the browser paints the desk during a session. Its lines are the features the session was granted,
 whether `html-in-canvas` is among them, how many `paint` events the canvas fired and how many of
-them listed the desk, the frames drawn, and `document.visibilityState`. `&repaint` also calls the
-canvas's `requestPaint()` on every frame. A paint asked for with nothing changed lists no element,
-so it adds to the paints and not to those listing the desk, and uploads nothing. The counts start
-from zero when the look changes.
+them listed the desk, the frames drawn, and `document.visibilityState`. The counts start from zero
+when the look changes.
 
 `CHROMIUM=<path> node tests/texture-check.mjs` checks it on the emulated headset, in a Chromium of
 157 or later, whose version it prints first: for each look the desk is drawn from the canvas, the

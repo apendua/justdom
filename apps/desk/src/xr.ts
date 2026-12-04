@@ -103,9 +103,9 @@ async function mirrorScene(desk: Readable<MountedDesk>): Promise<DeskScene> {
 /**
  * The desk drawn into a texture, or nothing where the browser cannot draw
  * HTML into a canvas: the page says so and offers no session. The session
- * asks for `html-in-canvas`, which is meant to keep the canvas's own
- * subtree, the desk, painted while it runs, so that the panels follow the
- * desk. On a Quest they were still seen frozen with it asked for.
+ * asks for `html-in-canvas`, which keeps the canvas's own subtree, the
+ * desk, painted while it runs, so that the panels follow the desk. The
+ * Quest Browser grants it only with its "WebXR experiments" flag on.
  */
 async function textureScene(desk: Readable<MountedDesk>): Promise<DeskScene | null> {
   if (!canDrawHtmlInCanvas()) {

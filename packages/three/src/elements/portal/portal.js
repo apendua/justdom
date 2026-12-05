@@ -11,6 +11,7 @@ import { createMirror } from "../mirror.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
 import { createAnimationClock } from "./animationClock.js";
 import { watchDocumentStyles } from "../css/documentStyles.js";
+import { watchAncestorAnimations } from "./ancestorAnimations.js";
 import { watchAncestorAttributes } from "./ancestorAttributes.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
@@ -74,6 +75,7 @@ import {
  * @import {PortalPlugin} from '../plugins.js';
  * @import {PanelDragOptions} from '../panelHandles.js';
  * @import {PortalState} from './portalState.js';
+ * @import {MutationBatch} from './animationClock.js';
  * @import {PanelLayer} from '../../drawOrder.js';
  */
 
@@ -1024,27 +1026,40 @@ function buildPortal(ctx, ownOptions = {}) {
   // the styles move while the DOM holds still — so the observer above never
   // hears about them. The clock samples the animating elements once per
   // frame instead, and requests no frames at all while nothing animates.
+  /**
+   * Animated content moves under a stationary ray just like mutated
+   * content does.
+   *
+   * @param {MutationBatch[]} batches
+   */
+  const emitSample = (batches) => {
+    applyAnimationBatches(state, batches);
+    state.interactionManager.updateIntersections();
+  };
+  // Two samplers hold frames, the clock and the watcher of the animations
+  // above the root, and the panel is busy while either does.
+  let samplers = 0;
+  /** @param {() => void} tick */
+  const requestSampleFrames = (tick) => {
+    const stop = state.requestFrames(tick);
+    samplers += 1;
+    state.clockSampling = true;
+    showBusy(state);
+    return () => {
+      stop();
+      samplers -= 1;
+      state.clockSampling = samplers > 0;
+      showBusy(state);
+    };
+  };
+  // Nobody sees the panel until it loads, and the mount reads each style
+  // as it builds it; see `held` in `animationClock.js`.
+  const held = () => state.loading.get();
   state.animationClock = createAnimationClock(
     state.containerElement,
-    (batches) => {
-      applyAnimationBatches(state, batches);
-      // Animated content moves under a stationary ray just like mutated
-      // content does.
-      state.interactionManager.updateIntersections();
-    },
-    (tick) => {
-      const stop = state.requestFrames(tick);
-      state.clockSampling = true;
-      showBusy(state);
-      return () => {
-        stop();
-        state.clockSampling = false;
-        showBusy(state);
-      };
-    },
-    // Nobody sees the panel until it loads, and the mount reads each style
-    // as it builds it; see `held` in `animationClock.js`.
-    { held: () => state.loading.get() },
+    emitSample,
+    requestSampleFrames,
+    { held },
   );
 
   // The listeners keep one identity each, for `takeDownContainer` to take
@@ -1107,10 +1122,23 @@ function buildPortal(ctx, ownOptions = {}) {
   // the panel through inheritance or a descendant selector.
   // A theme switch is where a transition is likely to start, so the clock
   // looks as it does after the panel's own mutations (see `contentChanged`).
-  state.stopWatchingAncestors = watchAncestorAttributes(state.containerElement, () => {
+  // The transition may equally be on the ancestor, a colour fading on
+  // `<body>` that the panel inherits, where the clock does not look.
+  const ancestorAnimations = watchAncestorAnimations(
+    state.containerElement,
+    emitSample,
+    requestSampleFrames,
+    { held },
+  );
+  const stopWatchingAttributes = watchAncestorAttributes(state.containerElement, () => {
     projectChanges(state, () => state.mirror.documentStylesChanged());
     state.animationClock.sweep();
+    ancestorAnimations.look();
   });
+  state.stopWatchingAncestors = () => {
+    stopWatchingAttributes();
+    ancestorAnimations.stop();
+  };
 
   // An element the page handed over may already have content in it, and no
   // observer is going to report what was there before it started watching.

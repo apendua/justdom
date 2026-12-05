@@ -4,7 +4,7 @@
 (`.github/workflows/pages.yml`) deploys it from `develop` to GitHub Pages.
 
 A pull request that changes the site, the demos, the packages or the Rush configuration gets a
-preview: `.github/workflows/ci.yml` deploys the build to the `justdom-dev` Cloudflare Pages project
+preview: `.github/workflows/ci.yml` deploys the build to the `justdom` Cloudflare Pages project
 and comments its URL on the pull request. CI skips a draft, so the preview first appears when the
 pull request is marked ready. The run reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from
 the repository's `staging` environment. A pull request from a fork gets no preview.

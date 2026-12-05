@@ -633,6 +633,7 @@ function notify(scope) {
   refreshGeneratedSelectors();
   syncMediaWatches();
   siblingReach = null;
+  ruleText = null;
   unreadableSheets = new WeakSet();
   // A copy, because a listener is free to stop watching from inside the call —
   // a portal disposed by something a restyle triggered would otherwise mutate
@@ -1022,6 +1023,116 @@ function readSiblingReach() {
 }
 
 /**
+ * Whether the text of the document's rules contains `fragment`, compared
+ * without case and with CSS escapes undone: `.dark` for a class, `[data-theme`
+ * for an attribute, `--scroll` for a custom property. True as well when there
+ * is no telling: while no panel watches the styles, and while a sheet's rules
+ * cannot be read, a cross-origin `<link>` without `crossorigin` say.
+ *
+ * It answers for the whole text, selectors and declarations alike, so it
+ * errs towards yes: `.dark` is found in `.darker` and in `url(a.dark)`. A
+ * no is what it is for, and a no is sure: a name no rule contains is in no
+ * selector and no `var()`.
+ *
+ * Asked on every attribute change of a panel's ancestors, which a page may
+ * make each frame, so the text and the answers are kept between asks, and
+ * dropped as `getSiblingReach` drops its reach: by an announcement, or by a
+ * change in the shape of the sheets (`sheetShape`). What the shape does not
+ * see goes unseen here too.
+ *
+ * @param {string} fragment
+ * @returns {boolean}
+ */
+export function rulesMention(fragment) {
+  if (listeners.size === 0) {
+    return true;
+  }
+  const shape = sheetShape();
+  if (ruleText === null || ruleText.shape !== shape) {
+    ruleText = { shape, text: readRuleText(), answers: new Map() };
+  }
+  const { text, answers } = ruleText;
+  if (text === null) {
+    return true;
+  }
+  let answer = answers.get(fragment);
+  if (answer === undefined) {
+    // A page writing a fresh value each frame, a class with a counter in it
+    // say, would otherwise grow this for as long as the panel lives.
+    if (answers.size >= MAX_ANSWERS) {
+      answers.clear();
+    }
+    answer = text.includes(fragment.toLowerCase());
+    answers.set(fragment, answer);
+  }
+  return answer;
+}
+
+/** How many answers `rulesMention` keeps before it starts again. */
+const MAX_ANSWERS = 1000;
+
+/**
+ * The text `rulesMention` last read, lower case and unescaped, or null when
+ * a sheet could not be read; the shape of the sheets it read it from; and
+ * the answers given from it.
+ *
+ * @type {{ shape: number, text: string | null, answers: Map<string, boolean> } | null}
+ */
+let ruleText = null;
+
+/**
+ * @returns {string | null}
+ */
+function readRuleText() {
+  let text = "";
+  let readable = true;
+  const visit = (/** @type {CSSStyleSheet} */ sheet) => {
+    let rules;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      readable = false;
+      return;
+    }
+    for (const rule of rules) {
+      text += `${rule.cssText}\n`;
+      // Only an `@import` has a sheet of its own (see `readSheet`).
+      const imported = /** @type {Partial<CSSImportRule>} */ (rule).styleSheet;
+      if (imported) {
+        visit(imported);
+      }
+    }
+  };
+  for (const sheet of documentSheets()) {
+    visit(sheet);
+  }
+  return readable ? unescapeCss(text).toLowerCase() : null;
+}
+
+/**
+ * `text` with its CSS escapes undone, `.md\:flex` read as `.md:flex`, so
+ * that a name is found as the DOM spells it.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function unescapeCss(text) {
+  return text.replace(/\\(?:([0-9a-fA-F]{1,6})\s?|(.))/g, (_, hex, char) =>
+    hex ? String.fromCodePoint(codePoint(Number.parseInt(hex, 16))) : char,
+  );
+}
+
+/**
+ * The code point a CSS escape names: one out of range, or zero, is U+FFFD.
+ *
+ * @param {number} value
+ * @returns {number}
+ */
+function codePoint(value) {
+  return value === 0 || value > 0x10ffff || (value >= 0xd800 && value <= 0xdfff) ? 0xfffd : value;
+}
+
+/**
  * Whether the browser reads `selector`. One it does not would make the whole
  * list it is joined into throw at every `matches`.
  *
@@ -1148,8 +1259,9 @@ export function watchDocumentStyles(listener) {
     }
     syncPoller();
     if (listeners.size === 0 && observer) {
-      // Nobody hears of a change from here on, so nothing would drop it.
+      // Nobody hears of a change from here on, so nothing would drop them.
       siblingReach = null;
+      ruleText = null;
       // The last panel: the page gets its rules back as it wrote them.
       restoreUserActions(documentSheets());
       observer.disconnect();

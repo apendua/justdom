@@ -706,6 +706,9 @@ describe("createPortal", () => {
     // Whatever wraps a page handed over, here a `data-theme` on a wrapper
     // that is not `<body>`. A write of the value it already has is no
     // change.
+    const style = document.createElement("style");
+    style.textContent = '[data-theme="dark"] #wrapped { color: rgb(1, 2, 3); }';
+    document.head.appendChild(style);
     const wrapper = document.createElement("div");
     wrapper.setAttribute("data-theme", "light");
     const root = document.createElement("div");
@@ -731,6 +734,95 @@ describe("createPortal", () => {
       off();
       portal.disconnect();
       wrapper.remove();
+      style.remove();
+    }
+  });
+
+  test("a class or an attribute above the root that no rule names restyles nothing", async () => {
+    // A smooth-scrolling library's state class, a data attribute a script
+    // keeps for itself: no selector reads them, and each used to cost the
+    // whole panel a restyle and a re-measure.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_named #plain { color: rgb(1, 2, 3); }";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "plain";
+    root.append(label);
+    document.body.append(root);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const off = enableOutlinesMode();
+    const restyled = () => outlinesReport(Infinity).map((row) => row.element.split("#").pop());
+    const html = document.documentElement;
+    try {
+      html.classList.add("kb_unnamed");
+      html.setAttribute("data-kb-unnamed", "1");
+      await drain();
+      assert.ok(!restyled().includes("plain"), `unnamed, among ${restyled()}`);
+
+      html.classList.add("kb_named");
+      await drain();
+      assert.ok(restyled().includes("plain"), `named, among ${restyled()}`);
+    } finally {
+      off();
+      html.classList.remove("kb_unnamed", "kb_named");
+      html.removeAttribute("data-kb-unnamed");
+      portal.disconnect();
+      root.remove();
+      style.remove();
+    }
+  });
+
+  test("a custom property above the root restyles only where a var() can read it", async () => {
+    // A property a page writes on scroll for a script of its own. One a
+    // rule reads, or an inline style in the panel, restyles; so does any
+    // property that is not a custom one, which the panel inherits.
+    const style = document.createElement("style");
+    style.textContent = "#custom { width: calc(var(--kb-ruled) * 1px); }";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "custom";
+    const inline = document.createElement("div");
+    inline.setAttribute("style", "height: var(--kb-inline)");
+    root.append(label, inline);
+    document.body.append(root);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const off = enableOutlinesMode();
+    const restyled = () => outlinesReport(Infinity).map((row) => row.element.split("#").pop());
+    const html = document.documentElement;
+    try {
+      for (const value of ["1", "2", "3"]) {
+        html.style.setProperty("--kb-unread", value);
+        await drain();
+      }
+      assert.ok(!restyled().includes("custom"), `unread, among ${restyled()}`);
+
+      for (const [property, value] of [
+        ["--kb-ruled", "4"],
+        ["--kb-inline", "5px"],
+        ["letter-spacing", "1px"],
+      ]) {
+        off();
+        const again = enableOutlinesMode();
+        try {
+          html.style.setProperty(property, value);
+          await drain();
+          assert.ok(restyled().includes("custom"), `${property}, among ${restyled()}`);
+        } finally {
+          again();
+        }
+      }
+    } finally {
+      off();
+      html.removeAttribute("style");
+      portal.disconnect();
+      root.remove();
+      style.remove();
     }
   });
 
@@ -739,6 +831,9 @@ describe("createPortal", () => {
     // trace of a transition starting, and a theme switch starts one more
     // often than not. The clock looks after the panel's own mutations, and
     // has to after one above the root as well.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_dark body { color: rgb(1, 2, 3); }";
+    document.head.appendChild(style);
     const root = document.createElement("div");
     root.append(document.createElement("div"));
     document.body.append(root);
@@ -761,6 +856,7 @@ describe("createPortal", () => {
       document.documentElement.classList.remove("kb_dark");
       portal.disconnect();
       root.remove();
+      style.remove();
     }
   });
 
@@ -818,6 +914,9 @@ describe("createPortal", () => {
     // transition on `<body>`, so nothing inside the panel animates. The
     // restyle the class asks for reads the colour the fade starts from,
     // and the panel kept it, since its clock looks only inside the panel.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_dark body { color: rgb(1, 2, 3); }";
+    document.head.appendChild(style);
     const root = document.createElement("div");
     const label = document.createElement("div");
     label.id = "faded";
@@ -859,6 +958,7 @@ describe("createPortal", () => {
       Reflect.deleteProperty(document.body, "getAnimations");
       portal.disconnect();
       root.remove();
+      style.remove();
     }
   });
 });

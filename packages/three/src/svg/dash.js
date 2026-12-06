@@ -3,7 +3,8 @@ import * as THREE from "three";
 /**
  * `stroke-dasharray` in the fragment shader: the stroke is built once,
  * solid, and every vertex carries where it lies along the stroke's centre
- * line and how far across it (`strokeCoordinates`). The fragment finds the
+ * line, how far across it and how long its subpath is
+ * (`strokeCoordinates`). The fragment finds the
  * dash nearest that point and draws it with its caps (`DASH_GLSL`), so a
  * `stroke-dashoffset` animation is a uniform write a frame and builds no
  * geometry.
@@ -19,12 +20,14 @@ import * as THREE from "three";
  * goes on to what is behind, as on a page.
  *
  * The rule: a point at distance `s` along its subpath, `t` across it, is in
- * the pattern at `s + offset`, wrapped into one repeat. It is drawn when it
- * lies within a dash grown by its cap: by nothing under `butt`, by half the
- * width under `square`, and under `round` by a half disc whose reach along
- * the line at `t` is `sqrt(r² - t²)`. A dash of no length is a dot under
- * the caps that have one. Each subpath starts the pattern again, as the
- * specification says.
+ * the pattern at `s + offset`, wrapped into one repeat. Each dash is first
+ * cut to the subpath, from 0 to its length: a dash that has nothing left
+ * on it is dropped, and a dot is kept only where it lies on it. The point
+ * is drawn when it lies within a dash so cut, grown by its cap: by nothing
+ * under `butt`, by half the width under `square`, and under `round` by a
+ * half disc whose reach along the line at `t` is `sqrt(r² - t²)`. A dash
+ * of no length is a dot under the caps that have one. Each subpath starts
+ * the pattern again, as the specification says.
  *
  * Where the browser differs: a cap grows along the line, so one within
  * half a width of a corner follows the line around it, where the browser
@@ -77,21 +80,33 @@ export function normalizeDashArray(values) {
  * @param {number} offset `stroke-dashoffset`.
  * @param {LineCap} cap
  * @param {number} halfWidth
+ * @param {number} length The subpath's length.
  * @returns {number}
  */
-export function dashDistance(s, t, pattern, offset, cap, halfWidth) {
+export function dashDistance(s, t, pattern, offset, cap, halfWidth, length) {
   let total = 0;
   for (const value of pattern) {
     total += value;
   }
-  const at = (((s + offset) % total) + total) % total;
+  // Where the repeat the point is in starts along the subpath. Worked out
+  // from whole repeats rather than from `s`, so that a dash at 0 or at the
+  // subpath's end lies there exactly.
+  const repeat = Math.floor((s + offset) / total) * total - offset;
   let best = Number.POSITIVE_INFINITY;
   let start = 0;
   for (let index = 0; index < pattern.length; index += 2) {
     const end = start + pattern[index];
-    // The dash, and its repeats a period either side.
+    // The dash, and its repeats a period either side, where they lie
+    // along the subpath and cut to it.
     for (let shift = -total; shift <= total; shift += total) {
-      best = Math.min(best, Math.max(start + shift - at, at - end - shift));
+      const from = repeat + shift + start;
+      const to = repeat + shift + end;
+      const cutFrom = Math.max(from, 0);
+      const cutTo = Math.min(to, length);
+      if (cutTo < cutFrom || (cutTo === cutFrom && to > from)) {
+        continue;
+      }
+      best = Math.min(best, Math.max(cutFrom - s, s - cutTo));
     }
     start = end + pattern[index + 1];
   }
@@ -145,7 +160,8 @@ export function strokerPoints(points, minDistance) {
 
 /**
  * Where each vertex of a stroked polyline lies: its distance along the
- * centre line and across it, two numbers a vertex, pushed onto `out`.
+ * centre line and across it, and the line's length, three numbers a
+ * vertex, pushed onto `out`.
  *
  * The stroker's triangles share positions where two legs meet, so a
  * vertex is measured for the triangle it is in, not for its position
@@ -206,7 +222,7 @@ export function strokeCoordinates(points, vertices, uvs, count, out) {
       const y = vertices[vertex * 3 + 1];
       if (leg < 0) {
         const corner = points[low];
-        out.push(along[low], Math.hypot(x - corner.x, y - corner.y));
+        out.push(along[low], Math.hypot(x - corner.x, y - corner.y), along[last]);
         continue;
       }
       const from = points[leg];
@@ -217,6 +233,7 @@ export function strokeCoordinates(points, vertices, uvs, count, out) {
       out.push(
         along[leg] + ((x - from.x) * dx + (y - from.y) * dy) / length,
         ((x - from.x) * dy - (y - from.y) * dx) / length,
+        along[last],
       );
     }
   }
@@ -316,7 +333,7 @@ function patchDash(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms);
   shader.vertexShader = shader.vertexShader.replace(
     "void main() {",
-    `attribute vec2 ${DASH_ATTRIBUTE};\nvarying vec2 vDash;\nvoid main() {\n\tvDash = ${DASH_ATTRIBUTE};`,
+    `attribute vec3 ${DASH_ATTRIBUTE};\nvarying vec3 vDash;\nvoid main() {\n\tvDash = ${DASH_ATTRIBUTE};`,
   );
   shader.fragmentShader = shader.fragmentShader
     .replace("void main() {", `${DASH_GLSL}\nvoid main() {`)
@@ -341,9 +358,17 @@ uniform float dashTotal;
 uniform float dashOffset;
 uniform float dashCap;
 uniform float dashHalfWidth;
-varying vec2 vDash;
-float dashDistance(vec2 st) {
-  float at = mod(st.x + dashOffset, dashTotal);
+varying vec3 vDash;
+float dashCut(float s, float from, float to, float pathLength) {
+  float cutFrom = max(from, 0.0);
+  float cutTo = min(to, pathLength);
+  if (cutTo < cutFrom || (cutTo == cutFrom && to > from)) {
+    return 1e9;
+  }
+  return max(cutFrom - s, s - cutTo);
+}
+float dashDistance(vec3 st) {
+  float repeat = floor((st.x + dashOffset) / dashTotal) * dashTotal - dashOffset;
   float best = 1e9;
   float start = 0.0;
   for (int index = 0; index < ${MAX_DASHES}; index += 2) {
@@ -351,9 +376,11 @@ float dashDistance(vec2 st) {
       break;
     }
     float end = start + dashPattern[index];
-    best = min(best, max(start - at, at - end));
-    best = min(best, max(start - dashTotal - at, at - end + dashTotal));
-    best = min(best, max(start + dashTotal - at, at - end - dashTotal));
+    float from = repeat + start;
+    float to = repeat + end;
+    best = min(best, dashCut(st.x, from, to, st.z));
+    best = min(best, dashCut(st.x, from - dashTotal, to - dashTotal, st.z));
+    best = min(best, dashCut(st.x, from + dashTotal, to + dashTotal, st.z));
     start = end + dashPattern[index + 1];
   }
   float r = dashHalfWidth;

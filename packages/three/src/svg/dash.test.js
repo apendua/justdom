@@ -26,10 +26,11 @@ function polyline(coordinates) {
  * @param {number} offset
  * @param {import("./dash.js").LineCap} [cap]
  * @param {number} [halfWidth]
+ * @param {number} [length] The subpath's; long enough not to matter.
  * @returns {boolean[]}
  */
-function drawn(at, pattern, offset, cap = "butt", halfWidth = 1) {
-  return at.map((s) => dashDistance(s, 0, pattern, offset, cap, halfWidth) <= 0);
+function drawn(at, pattern, offset, cap = "butt", halfWidth = 1, length = 100) {
+  return at.map((s) => dashDistance(s, 0, pattern, offset, cap, halfWidth, length) <= 0);
 }
 
 /**
@@ -56,8 +57,8 @@ function stroked(coordinates, { cap = "butt", join = "miter" } = {}) {
   return Array.from({ length: vertices.length / 3 }, (_, index) => ({
     x: round(vertices[index * 3]),
     y: round(vertices[index * 3 + 1]),
-    s: round(out[index * 2]),
-    t: round(out[index * 2 + 1]),
+    s: round(out[index * 3]),
+    t: round(out[index * 3 + 1]),
   }));
 }
 
@@ -93,7 +94,7 @@ describe("dashDistance", () => {
   test("cuts a straight line into dashes and gaps", () => {
     assert.deepEqual(drawn([0.5, 1.5, 2.5, 3.5, 4.5], [2, 1], 0), [true, true, false, true, true]);
     // How far into the gap, along the line: halfway between dashes 2 and 3.
-    assert.equal(dashDistance(2.5, 0, [2, 1], 0, "butt", 1), 0.5);
+    assert.equal(dashDistance(2.5, 0, [2, 1], 0, "butt", 1, 100), 0.5);
   });
 
   test("a positive offset pulls the pattern back along the line", () => {
@@ -115,16 +116,30 @@ describe("dashDistance", () => {
     assert.deepEqual(drawn([2.5, 3.5], [2, 4], 0, "round"), [true, false]);
     // Across the line, the round cap's reach falls off as a circle's does
     // and the square's does not.
-    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "round", 1) > 0);
-    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "square", 1) <= 0);
+    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "round", 1, 100) > 0);
+    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "square", 1, 100) <= 0);
   });
 
   test("zero-length dashes draw nothing under butt caps and dots otherwise", () => {
     assert.deepEqual(drawn([0.1, 3.9, 4.1], [0, 4], 0, "butt"), [false, false, false]);
     // Dots at 0, 4 and 8, a unit across.
     assert.deepEqual(drawn([0.9, 2, 3.1, 4.9], [0, 4], 0, "round"), [true, false, true, true]);
-    assert.ok(dashDistance(0, 0.9, [0, 4], 0, "round", 1) <= 0, "round across");
-    assert.ok(dashDistance(0.7, 0.8, [0, 4], 0, "round", 1) > 0, "not square");
+    assert.ok(dashDistance(0, 0.9, [0, 4], 0, "round", 1, 100) <= 0, "round across");
+    assert.ok(dashDistance(0.7, 0.8, [0, 4], 0, "round", 1, 100) > 0, "not square");
+  });
+
+  test("a dash is cut to the subpath before its cap grows it", () => {
+    // A line 7 long, `2 6`: the only dash on it is 0 to 2. The next one
+    // starts at 8, past the end, and grows no cap back onto the line.
+    assert.deepEqual(drawn([2.5, 6.5, 7.5], [2, 6], 0, "square", 1, 7), [true, false, false]);
+    assert.deepEqual(drawn([6.5, 7.5], [2, 6], 0, "round", 1, 7), [false, false]);
+    // An offset that ends a dash just before 0 leaves nothing at the start;
+    // a dash that runs past the end is cut there and capped from there.
+    assert.deepEqual(drawn([-0.5, 0.5], [2, 6], 3, "square", 1, 7), [false, false]);
+    assert.deepEqual(drawn([7.5, 8.5], [4, 4], -4, "square", 1, 7), [true, false]);
+    // A dot on the line is kept, one past it is not.
+    assert.deepEqual(drawn([7.5], [0, 7], 0, "round", 1, 7), [true]);
+    assert.deepEqual(drawn([6.5, 7.5], [0, 8], 0, "round", 1, 7), [false, false]);
   });
 
   test("a dotted line with an offset draws where the offset says", () => {

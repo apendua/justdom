@@ -529,6 +529,26 @@ describe("svg shape", () => {
     s.teardown();
   });
 
+  test("a dash past the end of the line draws no cap onto it", () => {
+    // The only dash is 0 to 2. The next would start at 8, past the end at
+    // 7, and is not grown back into the end cap.
+    const s = setup("line", {
+      x1: "0",
+      y1: "25",
+      x2: "7",
+      y2: "25",
+      stroke: "black",
+      "stroke-width": "2",
+      "stroke-linecap": "square",
+      "stroke-dasharray": "2 6",
+    });
+    assert.deepEqual(
+      [-0.5, 2.5, 3.5, 6.5, 7.5].map((x) => dashedAt(s, x, 25)),
+      [true, true, false, false, false],
+    );
+    s.teardown();
+  });
+
   test("a dash on a leg after a corner runs straight across the stroke", () => {
     // The legs share the corner's vertices. Goes red with a vertex measured
     // once for both, where the second leg's dashes came out slanted across

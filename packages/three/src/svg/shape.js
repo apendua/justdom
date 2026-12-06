@@ -1579,7 +1579,7 @@ export function buildStrokeGeometry(path, outline, scale) {
   if (outline.dashed) {
     geometry.setAttribute(
       DASH_ATTRIBUTE,
-      new THREE.BufferAttribute(new Float32Array(coordinates), 2),
+      new THREE.BufferAttribute(new Float32Array(coordinates), 3),
     );
   }
   return geometry;
@@ -1602,7 +1602,9 @@ function coversDash(hit, spec) {
   const { x, y, z } = hit.barycoord;
   const s = coordinates.getX(a) * x + coordinates.getX(b) * y + coordinates.getX(c) * z;
   const t = coordinates.getY(a) * x + coordinates.getY(b) * y + coordinates.getY(c) * z;
-  return dashDistance(s, t, spec.dash, spec.dashOffset, spec.cap, spec.width / 2) <= 0;
+  // The same at every vertex of a subpath.
+  const length = coordinates.getZ(a);
+  return dashDistance(s, t, spec.dash, spec.dashOffset, spec.cap, spec.width / 2, length) <= 0;
 }
 
 /**

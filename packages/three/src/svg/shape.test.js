@@ -529,6 +529,35 @@ describe("svg shape", () => {
     s.teardown();
   });
 
+  test("a dash on a leg after a corner runs straight across the stroke", () => {
+    // The legs share the corner's vertices. Goes red with a vertex measured
+    // once for both, where the second leg's dashes came out slanted across
+    // the stroke by about its width.
+    const s = setup("polyline", {
+      points: "0,0 20,0 20,20",
+      fill: "none",
+      stroke: "black",
+      "stroke-width": "4",
+      "stroke-dasharray": "4 4",
+    });
+    // Down the side, `s` is 20 + y: a gap from y = 8 to 12, a dash from 12
+    // to 16, on the inner edge (x = 18.5) and the outer (21.5) alike.
+    assert.deepEqual(
+      [
+        [18.5, 9],
+        [21.5, 9],
+        [18.5, 11],
+        [21.5, 11],
+        [18.5, 13],
+        [21.5, 13],
+        [18.5, 15],
+        [21.5, 15],
+      ].map(([x, y]) => dashedAt(s, x, y)),
+      [false, false, false, false, true, true, true, true],
+    );
+    s.teardown();
+  });
+
   test("a dash offset moves the dashes without building the stroke again", () => {
     // The march of a flow chart's edges: `stroke-dashoffset` animated every
     // frame. Goes red with the offset read into the geometry, which built

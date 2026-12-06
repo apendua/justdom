@@ -12,8 +12,8 @@ import * as THREE from "three";
  * `SVGLoader` writes a `u` coordinate that advances by one over each point
  * of the polyline, not by distance, so a pattern laid on it would stretch
  * and squeeze with the sampling. That `u` does say which point a vertex
- * was written for, and the vertex is measured against the segments either
- * side of that point.
+ * was written for, and so which leg or which corner the vertex's triangle
+ * is drawn for, and the triangle is measured against that.
  *
  * A hit is tested by the same rule (`dashDistance`), so a ray through a gap
  * goes on to what is behind, as on a page.
@@ -25,6 +25,13 @@ import * as THREE from "three";
  * the line at `t` is `sqrt(r² - t²)`. A dash of no length is a dot under
  * the caps that have one. Each subpath starts the pattern again, as the
  * specification says.
+ *
+ * Where the browser differs: a cap grows along the line, so one within
+ * half a width of a corner follows the line around it, where the browser
+ * draws it straight on in the dash's direction. The solid stroke has no
+ * geometry on the inside of a corner for a straight cap to be drawn on,
+ * so the shader could not draw it there whatever the rule said. A join is
+ * drawn whole when a dash covers its corner.
  */
 
 /**
@@ -138,16 +145,32 @@ export function strokerPoints(points, minDistance) {
 
 /**
  * Where each vertex of a stroked polyline lies: its distance along the
- * centre line and across it, two numbers a vertex, written into `out` from
- * `start`. A vertex is measured against the segments either side of the
- * point the stroker wrote it for, which its `u` says; a cap's vertices,
- * past the line's first or last point, are measured along the line carried
- * on. A closed line's last join is measured at the end of the line, so
- * that no triangle of it runs the whole pattern from the end back to 0.
+ * centre line and across it, two numbers a vertex, pushed onto `out`.
+ *
+ * The stroker's triangles share positions where two legs meet, so a
+ * vertex is measured for the triangle it is in, not for its position
+ * alone: the stroker writes three vertices a triangle, and a triangle is
+ * measured as a whole, by one rule, so that the distances across it
+ * interpolate the way the fragment and a ray need them to.
+ *
+ * - A triangle that spans two points, the `u` the stroker gives each of
+ *   its vertices says which, is part of the leg between them. Each vertex
+ *   is projected onto that leg's line, unclamped, so the distances are
+ *   exact across the whole triangle, the corner's shared vertices
+ *   included.
+ * - A triangle at one point is a join's or a cap's. At the line's first
+ *   or last point of an open line it is the cap, projected onto the first
+ *   or last leg carried on past the end. Anywhere else it is a join, and
+ *   every vertex of it is at the corner's own distance along the line and
+ *   its distance from the corner across, so that the join is drawn when a
+ *   dash covers the corner.
+ *
+ * A closed line's last join is at the end of the line, so that none of
+ * its triangles runs the whole pattern from the end back to 0.
  *
  * @param {THREE.Vector2[]} points As `strokerPoints` returns them.
  * @param {ArrayLike<number>} vertices The stroker's positions, three
- *   numbers a vertex.
+ *   numbers a vertex, three vertices a triangle.
  * @param {ArrayLike<number>} uvs The stroker's uvs, two a vertex.
  * @param {number} count How many vertices.
  * @param {number[]} out
@@ -155,45 +178,47 @@ export function strokerPoints(points, minDistance) {
  */
 export function strokeCoordinates(points, vertices, uvs, count, out) {
   const last = points.length - 1;
+  const closed = last > 0 && points[0].equals(points[last]);
   /** Where each point lies along the line. */
   const along = [0];
   for (let i = 1; i <= last; i += 1) {
     along.push(along[i - 1] + points[i].distanceTo(points[i - 1]));
   }
-  for (let vertex = 0; vertex < count; vertex += 1) {
-    const x = vertices[vertex * 3];
-    const y = vertices[vertex * 3 + 1];
-    const point = Math.min(last, Math.max(0, Math.round(uvs[vertex * 2] * last)));
-    let bestDistance = Number.POSITIVE_INFINITY;
-    let s = 0;
-    let t = 0;
-    // The segment before the point, then the one after it.
-    for (let segment = point - 1; segment <= point; segment += 1) {
-      if (segment < 0 || segment >= last) {
+  /** @param {number} vertex */
+  const pointOf = (vertex) => Math.min(last, Math.max(0, Math.round(uvs[vertex * 2] * last)));
+  for (let first = 0; first < count; first += 3) {
+    const a = pointOf(first);
+    const b = pointOf(Math.min(first + 1, count - 1));
+    const c = pointOf(Math.min(first + 2, count - 1));
+    const low = Math.min(a, b, c);
+    const high = Math.max(a, b, c);
+    /** The leg the triangle is measured along, or -1 for a join. */
+    let leg = -1;
+    if (high > low) {
+      leg = low;
+    } else if (!closed && low === 0) {
+      leg = 0;
+    } else if (!closed && low === last) {
+      leg = last - 1;
+    }
+    for (let vertex = first; vertex < Math.min(first + 3, count); vertex += 1) {
+      const x = vertices[vertex * 3];
+      const y = vertices[vertex * 3 + 1];
+      if (leg < 0) {
+        const corner = points[low];
+        out.push(along[low], Math.hypot(x - corner.x, y - corner.y));
         continue;
       }
-      const from = points[segment];
-      const to = points[segment + 1];
+      const from = points[leg];
+      const to = points[leg + 1];
       const dx = to.x - from.x;
       const dy = to.y - from.y;
       const length = Math.hypot(dx, dy);
-      let lambda = ((x - from.x) * dx + (y - from.y) * dy) / (length * length);
-      // Carried on past the line's ends, held to the segment elsewhere.
-      if (segment > 0) {
-        lambda = Math.max(lambda, 0);
-      }
-      if (segment < last - 1) {
-        lambda = Math.min(lambda, 1);
-      }
-      const across = ((x - from.x) * dy - (y - from.y) * dx) / length;
-      const distance = Math.hypot(x - (from.x + lambda * dx), y - (from.y + lambda * dy));
-      if (distance < bestDistance) {
-        bestDistance = distance;
-        s = along[segment] + lambda * length;
-        t = across;
-      }
+      out.push(
+        along[leg] + ((x - from.x) * dx + (y - from.y) * dy) / length,
+        ((x - from.x) * dy - (y - from.y) * dx) / length,
+      );
     }
-    out.push(s, t);
   }
 }
 

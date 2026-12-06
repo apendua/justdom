@@ -173,21 +173,29 @@ describe("strokeCoordinates", () => {
     assert.equal(Math.max(...along), 11);
   });
 
-  test("measures a corner's join at the corner", () => {
-    // Along the top to (5, 0), then down: the miter's tip at (6, -1) is
-    // five along, and the second side's end ten.
+  test("measures each triangle along one leg, or at the corner for a join", () => {
+    // Along the top to (5, 0), then down. The legs share the corner's
+    // vertices, the miter's tip at (6, -1) among them, and each triangle
+    // measures them along its own leg: along the top `s` is x, down the
+    // side it is 5 + y, and a join's triangle is at the corner, 5.
     const vertices = stroked([
       [0, 0],
       [5, 0],
       [5, 5],
     ]);
-    const tip = vertices.find(({ x, y }) => x === 6 && y === -1);
-    assert.equal(tip?.s, 5);
-    const end = vertices.filter(({ y }) => y === 5);
-    assert.ok(end.length > 0);
-    for (const { s } of end) {
-      assert.equal(s, 10);
+    /** @type {Set<string>} */
+    const rules = new Set();
+    for (let first = 0; first < vertices.length; first += 3) {
+      const triangle = vertices.slice(first, first + 3);
+      const rule = [
+        ["top", triangle.every(({ x, s }) => s === round(x))],
+        ["side", triangle.every(({ y, s }) => s === round(5 + y))],
+        ["corner", triangle.every(({ s }) => s === 5)],
+      ].find(([, holds]) => holds);
+      assert.ok(rule, `${JSON.stringify(triangle)} is measured by one rule`);
+      rules.add(/** @type {string} */ (rule[0]));
     }
+    assert.ok(rules.has("top") && rules.has("side"), [...rules].join());
   });
 
   test("measures a closed line's last join at its end, not back at 0", () => {

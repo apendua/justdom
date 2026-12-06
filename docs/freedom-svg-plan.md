@@ -116,10 +116,14 @@ scale, so an icon scaled up eight times does not show its polygons.
 animation rebuilt the stroke every frame. They are now cut in the fragment shader (`svg/dash.js`):
 the stroke is built once, solid, and each vertex carries its distance along its subpath and across
 it. The stroker's `u` coordinate counts points rather than length, so it only says which point a
-vertex belongs to, and the distance is measured from there. The fragment draws a point within a dash
-grown by its cap, so a zero-length dash under `round` or `square` caps is a dot, which is what a
-dotted line is. An offset animation writes one uniform a frame, and a ray is tested by the same
-rule, so a press in a gap goes through.
+vertex belongs to, and the distance is measured from there. Each triangle is measured along one leg
+of the line, so a dash after a corner runs straight across the stroke; a triangle of a join is
+measured at its corner, and a join is drawn whole when a dash covers the corner. The fragment draws
+a point within a dash grown by its cap, so a zero-length dash under `round` or `square` caps is a
+dot, which is what a dotted line is. A cap grows along the line, so a cap within half a width of a
+corner follows the line around it, where the browser draws it straight on: the solid stroke has no
+geometry on the inside of a corner to draw a straight cap on. An offset animation writes one uniform
+a frame, and a ray is tested by the same rule, so a press in a gap goes through.
 
 **Paint.** `fill`, `fill-opacity`, `fill-rule`, `stroke`, `stroke-opacity` and `opacity` are read
 into the materials in an effect of their own, so a colour animation is a uniform write and rebuilds

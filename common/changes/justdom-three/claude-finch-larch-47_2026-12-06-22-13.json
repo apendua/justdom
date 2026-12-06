@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "SVG dashes are cut in the fragment shader from a solid stroke, so an animated stroke-dashoffset writes a uniform instead of building the stroke again every frame; zero-length dashes under round or square caps are exact dots, and a pattern keeps its first 64 entries",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

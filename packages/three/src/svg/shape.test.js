@@ -242,6 +242,52 @@ function assertBounds(actual, expected, tolerance = 0.1) {
 }
 
 /**
+ * The meshes a ray from in front of the point (x, y) meets, each once,
+ * found by the interaction manager's own walk.
+ *
+ * @param {Object3D} object
+ * @param {number} x
+ * @param {number} y
+ * @returns {Object3D[]}
+ */
+function hitsAt(object, x, y) {
+  object.updateMatrixWorld(true);
+  const raycaster = new THREE.Raycaster(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1));
+  /** @type {THREE.Intersection<Object3D<XREventMap>>[]} */
+  const intersections = [];
+  intersectVisible(raycaster, /** @type {Object3D<XREventMap>} */ (object), intersections);
+  // A mesh is met once per triangle, and a ray down a diagonal meets two.
+  return [...new Set(intersections.map((intersection) => intersection.object))];
+}
+
+/**
+ * The shape's stroke: its one mesh with vertices, where a line's empty
+ * fill mesh is the other.
+ *
+ * @param {{ meshes: Mesh[] }} s
+ * @returns {Mesh}
+ */
+function strokeOf(s) {
+  const stroke = s.meshes.find((mesh) => mesh.geometry.getAttribute("position").count > 0);
+  assert.ok(stroke, "a stroke is drawn");
+  return stroke;
+}
+
+/**
+ * Whether the shape's stroke is drawn at a point of user space, where the
+ * shape is drawn unscaled: whether a ray from in front meets it there,
+ * which a dash cuts by the rule the shader draws with.
+ *
+ * @param {{ object: Object3D, meshes: Mesh[] }} s
+ * @param {number} x
+ * @param {number} y
+ * @returns {boolean}
+ */
+function dashedAt(s, x, y) {
+  return hitsAt(s.object, x, y).includes(strokeOf(s));
+}
+
+/**
  * @param {Mesh} mesh
  */
 function material(mesh) {
@@ -462,7 +508,7 @@ describe("svg shape", () => {
     s.teardown();
   });
 
-  test("a dashed line is stroked in pieces", () => {
+  test("a dashed line draws its dashes and not its gaps", () => {
     const s = setup("line", {
       x1: "0",
       y1: "25",
@@ -472,11 +518,43 @@ describe("svg shape", () => {
       "stroke-width": "1",
       "stroke-dasharray": "1 1",
     });
-    const stroke = s.meshes.find((mesh) => mesh.geometry.getAttribute("position").count > 0);
-    assert.ok(stroke);
-    // Five dashes of a ten-unit line, each a butt-capped quad of two
-    // triangles.
-    assert.equal(stroke.geometry.getAttribute("position").count, 5 * 6);
+    // Five dashes of a ten-unit line, butt-capped: at 0 to 1, 2 to 3 and so
+    // on. The geometry is the solid line, and the dashes are cut where it
+    // is drawn and where a ray meets it, by one rule (`dashDistance`).
+    assert.deepEqual(
+      [0.5, 1.5, 2.5, 3.5, 8.5, 9.5].map((x) => dashedAt(s, x, 25)),
+      [true, false, true, false, true, false],
+    );
+    assertBounds(bounds(strokeOf(s)), { left: 0, top: 24.5, right: 10, bottom: 25.5 });
+    s.teardown();
+  });
+
+  test("a dash offset moves the dashes without building the stroke again", () => {
+    // The march of a flow chart's edges: `stroke-dashoffset` animated every
+    // frame. Goes red with the offset read into the geometry, which built
+    // the stroke again for each frame.
+    const s = setup("line", {
+      x1: "0",
+      y1: "25",
+      x2: "10",
+      y2: "25",
+      stroke: "black",
+      "stroke-width": "1",
+      "stroke-dasharray": "1 1",
+    });
+    const geometry = strokeOf(s).geometry;
+    s.setAttribute("stroke-dashoffset", "0.5");
+    assert.equal(strokeOf(s).geometry, geometry, "the geometry is kept");
+    // Pulled back half a dash: dashes at 0 to 0.5, 1.5 to 2.5 and on.
+    assert.deepEqual(
+      [0.25, 0.75, 1.25, 1.75, 2.25].map((x) => dashedAt(s, x, 25)),
+      [true, false, false, true, true],
+    );
+    s.setAttribute("stroke-dasharray", "2 1");
+    assert.equal(strokeOf(s).geometry, geometry, "a new pattern keeps it too");
+    s.setAttribute("stroke-dasharray", "none");
+    assert.notEqual(strokeOf(s).geometry, geometry, "a solid line drops what places the dashes");
+    assert.equal(dashedAt(s, 1.25, 25), true);
     s.teardown();
   });
 
@@ -491,18 +569,27 @@ describe("svg shape", () => {
       "stroke-dasharray": "0 5",
       "stroke-linecap": "round",
     });
-    const stroke = s.meshes.find((mesh) => mesh.geometry.getAttribute("position").count > 0);
-    assert.ok(stroke, "zero-length dashes with round caps draw something");
     // Dots at 0, 5 and 10, each a stroke's width across — the last one on
     // the line's end, where the browser draws it too.
-    assertBounds(bounds(stroke), { left: -1, top: 24, right: 11, bottom: 26 });
+    assertBounds(bounds(strokeOf(s)), { left: -1, top: 24, right: 11, bottom: 26 });
+    assert.deepEqual(
+      [
+        [-0.7, 25],
+        [5, 25.9],
+        [5.7, 25],
+        [10.9, 25],
+        [5.8, 25.8],
+        [2.5, 25],
+      ].map(([x, y]) => dashedAt(s, x, y)),
+      [true, true, true, true, false, false],
+      "round dots, and nothing between them",
+    );
     s.teardown();
   });
 
   test("square caps on a dashed line cap every dash", () => {
-    // The stroker's square caps rewrite vertices by absolute index, which
-    // is what made a dashed line stroked into one shared buffer throw; each
-    // dash is stroked on its own and grows half a width at both ends.
+    // Each dash grows half a width at both ends: 0 to 2 is drawn from -1
+    // to 3, and 6 to 8 from 5 to 9.
     const s = setup("line", {
       x1: "0",
       y1: "25",
@@ -510,13 +597,14 @@ describe("svg shape", () => {
       y2: "25",
       stroke: "black",
       "stroke-width": "2",
-      "stroke-dasharray": "2 2",
+      "stroke-dasharray": "2 4",
       "stroke-linecap": "square",
     });
-    const stroke = s.meshes.find((mesh) => mesh.geometry.getAttribute("position").count > 0);
-    assert.ok(stroke);
-    assert.equal(stroke.geometry.getAttribute("position").count, 3 * 6);
-    assertBounds(bounds(stroke), { left: -1, top: 24, right: 11, bottom: 26 });
+    assertBounds(bounds(strokeOf(s)), { left: -1, top: 24, right: 11, bottom: 26 });
+    assert.deepEqual(
+      [-0.5, 2.9, 3.5, 4.5, 5.1, 8.9, 9.5].map((x) => dashedAt(s, x, 25)),
+      [true, true, false, false, true, true, false],
+    );
     s.teardown();
   });
 
@@ -591,13 +679,13 @@ describe("svg shape", () => {
       },
       { viewBox: "0 0 100 100" },
     );
-    const stroke = s.meshes.find((mesh) => mesh.geometry.getAttribute("position").count > 0);
-    assert.ok(stroke);
-    assertBounds(bounds(stroke), { left: 0, top: 49, right: 100, bottom: 51 });
+    assertBounds(bounds(strokeOf(s)), { left: 0, top: 49, right: 100, bottom: 51 });
     // Ten-unit dashes and gaps, shifted back by five: half a dash at 0 to
-    // 5, whole ones from 15, 35, 55 and 75, and half of one from 95. Each
-    // dash is a quad of two triangles.
-    assert.equal(stroke.geometry.getAttribute("position").count, 6 * 6);
+    // 5, whole ones from 15, 35, 55 and 75, and half of one from 95.
+    assert.deepEqual(
+      [2.5, 10, 20, 30, 97.5].map((x) => dashedAt(s, x, 50)),
+      [true, false, true, false, true],
+    );
     s.teardown();
   });
 
@@ -1369,25 +1457,6 @@ describe("svg shape as a ray target", () => {
     stroke: "blue",
     "stroke-width": "2",
   };
-
-  /**
-   * The meshes a ray from in front of the point (x, y) meets, each once,
-   * found by the interaction manager's own walk.
-   *
-   * @param {Object3D} object
-   * @param {number} x
-   * @param {number} y
-   * @returns {Object3D[]}
-   */
-  function hitsAt(object, x, y) {
-    object.updateMatrixWorld(true);
-    const raycaster = new THREE.Raycaster(new THREE.Vector3(x, y, 5), new THREE.Vector3(0, 0, -1));
-    /** @type {THREE.Intersection<Object3D<XREventMap>>[]} */
-    const intersections = [];
-    intersectVisible(raycaster, /** @type {Object3D<XREventMap>} */ (object), intersections);
-    // A mesh is met once per triangle, and a ray down a diagonal meets two.
-    return [...new Set(intersections.map((intersection) => intersection.object))];
-  }
 
   test("a shape is a ray target only under cursor: pointer, and follows it", () => {
     const { manager, registrations, registered } = recordingManager();

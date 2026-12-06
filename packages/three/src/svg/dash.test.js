@@ -1,7 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { dashRuns, normalizeDashArray } from "./dash.js";
+import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
+import {
+  dashDistance,
+  MAX_DASHES,
+  normalizeDashArray,
+  strokeCoordinates,
+  strokerPoints,
+} from "./dash.js";
 
 /**
  * @param {number[][]} coordinates
@@ -12,29 +19,53 @@ function polyline(coordinates) {
 }
 
 /**
- * @param {THREE.Vector2[][]} runs
- * @returns {number[][][]}
+ * Whether a pattern draws at each distance along the centre line.
+ *
+ * @param {number[]} at
+ * @param {number[]} pattern
+ * @param {number} offset
+ * @param {import("./dash.js").LineCap} [cap]
+ * @param {number} [halfWidth]
+ * @returns {boolean[]}
  */
-function plain(runs) {
-  return runs.map((run) => run.map((point) => [round(point.x), round(point.y)]));
+function drawn(at, pattern, offset, cap = "butt", halfWidth = 1) {
+  return at.map((s) => dashDistance(s, 0, pattern, offset, cap, halfWidth) <= 0);
+}
+
+/**
+ * A polyline as `buildStrokeGeometry` strokes it, each vertex with where it
+ * lies along the line and across it.
+ *
+ * @param {number[][]} coordinates
+ * @param {object} [style]
+ * @param {"butt" | "round" | "square"} [style.cap]
+ * @param {"miter" | "round" | "bevel"} [style.join]
+ * @returns {{ x: number, y: number, s: number, t: number }[]}
+ */
+function stroked(coordinates, { cap = "butt", join = "miter" } = {}) {
+  const points = strokerPoints(polyline(coordinates), 1e-4);
+  /** @type {number[]} */
+  const vertices = [];
+  /** @type {number[]} */
+  const uvs = [];
+  const style = SVGLoader.getStrokeStyle(2, "#000", join, cap, 4);
+  SVGLoader.pointsToStrokeWithBuffers(points, style, 12, 1e-4, vertices, undefined, uvs);
+  /** @type {number[]} */
+  const out = [];
+  strokeCoordinates(points, vertices, uvs, vertices.length / 3, out);
+  return Array.from({ length: vertices.length / 3 }, (_, index) => ({
+    x: round(vertices[index * 3]),
+    y: round(vertices[index * 3 + 1]),
+    s: round(out[index * 2]),
+    t: round(out[index * 2 + 1]),
+  }));
 }
 
 /**
  * @param {number} value
  */
 function round(value) {
-  return Math.round(value * 1e6) / 1e6;
-}
-
-/**
- * @param {THREE.Vector2[]} run
- */
-function length(run) {
-  let total = 0;
-  for (let i = 1; i < run.length; i++) {
-    total += run[i].distanceTo(run[i - 1]);
-  }
-  return round(total);
+  return Math.round(value * 1e6) / 1e6 + 0;
 }
 
 describe("normalizeDashArray", () => {
@@ -49,310 +80,150 @@ describe("normalizeDashArray", () => {
     assert.equal(normalizeDashArray([0, 0]), null);
     assert.equal(normalizeDashArray([Number.NaN, 2]), null);
   });
+
+  test("keeps the entries the shader holds", () => {
+    const long = Array.from({ length: MAX_DASHES + 1 }, (_, index) => index + 1);
+    const pattern = normalizeDashArray(long);
+    assert.equal(pattern?.length, MAX_DASHES);
+    assert.deepEqual(pattern?.slice(0, 3), [1, 2, 3]);
+  });
 });
 
-describe("dashRuns", () => {
+describe("dashDistance", () => {
   test("cuts a straight line into dashes and gaps", () => {
-    const runs = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [2, 3],
-      0,
-    );
-    assert.deepEqual(plain(runs), [
-      [
-        [0, 0],
-        [2, 0],
-      ],
-      [
-        [5, 0],
-        [7, 0],
-      ],
-    ]);
-  });
-
-  test("a dash that reaches the end is kept", () => {
-    // Pattern 2 on, 2 off, over 6: on 0–2, off 2–4, on 4–6 ends exactly at
-    // the end of the line.
-    const runs = dashRuns(
-      polyline([
-        [0, 0],
-        [6, 0],
-      ]),
-      [2, 2],
-      0,
-    );
-    assert.deepEqual(plain(runs), [
-      [
-        [0, 0],
-        [2, 0],
-      ],
-      [
-        [4, 0],
-        [6, 0],
-      ],
-    ]);
+    assert.deepEqual(drawn([0.5, 1.5, 2.5, 3.5, 4.5], [2, 1], 0), [true, true, false, true, true]);
+    // How far into the gap, along the line: halfway between dashes 2 and 3.
+    assert.equal(dashDistance(2.5, 0, [2, 1], 0, "butt", 1), 0.5);
   });
 
   test("a positive offset pulls the pattern back along the line", () => {
-    // Starting one unit into the first dash leaves one unit of it.
-    const runs = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [2, 3],
-      1,
-    );
-    assert.deepEqual(plain(runs), [
-      [
-        [0, 0],
-        [1, 0],
-      ],
-      [
-        [4, 0],
-        [6, 0],
-      ],
-      [
-        [9, 0],
-        [10, 0],
-      ],
-    ]);
+    // Starting one unit into a 2 on, 2 off pattern leaves one unit of the
+    // first dash.
+    assert.deepEqual(drawn([0.5, 1.5, 2.5, 3.5], [2, 2], 1), [true, false, false, true]);
   });
 
   test("an offset wraps in either direction", () => {
-    const forward = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [2, 3],
-      6,
-    );
-    const backward = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [2, 3],
-      -4,
-    );
-    assert.deepEqual(plain(forward), plain(backward));
-    assert.deepEqual(plain(forward), [
-      [
-        [0, 0],
-        [1, 0],
-      ],
-      [
-        [4, 0],
-        [6, 0],
-      ],
-      [
-        [9, 0],
-        [10, 0],
-      ],
-    ]);
+    const at = [0.25, 1.25, 2.25, 3.25, 4.25, 5.25];
+    assert.deepEqual(drawn(at, [2, 2], 6), drawn(at, [2, 2], -2));
+    assert.deepEqual(drawn(at, [2, 2], -2), [false, false, true, true, false, false]);
   });
 
-  test("an offset into a gap starts off", () => {
-    const runs = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [2, 3],
-      3,
-    );
-    assert.deepEqual(plain(runs), [
-      [
-        [2, 0],
-        [4, 0],
-      ],
-      [
-        [7, 0],
-        [9, 0],
-      ],
-    ]);
+  test("a cap grows each dash: square by half the width, round by a half disc", () => {
+    // A dash from 0 to 2, a gap to 6, under a width of 2.
+    assert.deepEqual(drawn([2.5, 3.5], [2, 4], 0, "butt"), [false, false]);
+    assert.deepEqual(drawn([2.5, 3.5], [2, 4], 0, "square"), [true, false]);
+    assert.deepEqual(drawn([2.5, 3.5], [2, 4], 0, "round"), [true, false]);
+    // Across the line, the round cap's reach falls off as a circle's does
+    // and the square's does not.
+    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "round", 1) > 0);
+    assert.ok(dashDistance(2.5, 0.9, [2, 4], 0, "square", 1) <= 0);
   });
 
-  test("a dash carries across a corner", () => {
-    // 3 on, 1 off, along two sides of a square: the first dash runs to
-    // (3, 0); the second starts at (4, 0), turns the corner at (5, 0) and
-    // ends one unit down.
-    const runs = dashRuns(
-      polyline([
-        [0, 0],
-        [5, 0],
-        [5, 5],
-      ]),
-      [3, 1],
-      0,
-    );
-    assert.deepEqual(plain(runs), [
-      [
-        [0, 0],
-        [3, 0],
-      ],
-      [
-        [4, 0],
-        [5, 0],
-        [5, 2],
-      ],
-      [
-        [5, 3],
-        [5, 5],
-      ],
-    ]);
+  test("zero-length dashes draw nothing under butt caps and dots otherwise", () => {
+    assert.deepEqual(drawn([0.1, 3.9, 4.1], [0, 4], 0, "butt"), [false, false, false]);
+    // Dots at 0, 4 and 8, a unit across.
+    assert.deepEqual(drawn([0.9, 2, 3.1, 4.9], [0, 4], 0, "round"), [true, false, true, true]);
+    assert.ok(dashDistance(0, 0.9, [0, 4], 0, "round", 1) <= 0, "round across");
+    assert.ok(dashDistance(0.7, 0.8, [0, 4], 0, "round", 1) > 0, "not square");
   });
 
-  test("the pattern follows arc length, not the sampling", () => {
-    // The same line sampled at two densities cuts at the same places.
-    const coarse = dashRuns(
-      polyline([
-        [0, 0],
-        [10, 0],
-      ]),
-      [4, 1],
-      0,
-    );
-    const fine = dashRuns(
-      polyline([
-        [0, 0],
-        [1, 0],
-        [2, 0],
-        [3, 0],
-        [4, 0],
-        [5, 0],
-        [6, 0],
-        [7, 0],
-        [8, 0],
-        [9, 0],
-        [10, 0],
-      ]),
-      [4, 1],
-      0,
-    );
-    assert.deepEqual(
-      fine.map((run) => [run[0].x, run[run.length - 1].x]),
-      coarse.map((run) => [run[0].x, run[run.length - 1].x]),
-    );
+  test("a dotted line with an offset draws where the offset says", () => {
+    // `0 6` from 3: the dots are at 3, 9 and on, and none at the start.
+    assert.deepEqual(drawn([0, 3, 6, 9], [0, 6], 3, "round", 0.5), [false, true, false, true]);
   });
+});
 
-  test("zero-length dashes are dropped under butt caps and become dots otherwise", () => {
-    const line = polyline([
+describe("strokeCoordinates", () => {
+  test("measures a vertex along the line and across it", () => {
+    const vertices = stroked([
       [0, 0],
       [10, 0],
     ]);
-    assert.deepEqual(dashRuns(line, [0, 4], 0, 0), []);
-    const dots = dashRuns(line, [0, 4], 0, 0.5);
-    // Dots at 0, 4 and 8, each half a unit long and centred.
-    assert.deepEqual(plain(dots), [
-      [
-        [-0.25, 0],
-        [0.25, 0],
-      ],
-      [
-        [3.75, 0],
-        [4.25, 0],
-      ],
-      [
-        [7.75, 0],
-        [8.25, 0],
-      ],
+    assert.ok(vertices.length > 0);
+    for (const { x, y, s, t } of vertices) {
+      assert.equal(s, x, "along");
+      assert.equal(Math.abs(t), 1, "half the width across");
+    }
+    assert.equal(new Set(vertices.map(({ y, t }) => Math.sign(y * t))).size, 1, "one sign a side");
+  });
+
+  test("follows arc length, not the sampling", () => {
+    // A point a unit in, where the stroker's own `u` would put a tenth.
+    const vertices = stroked([
+      [0, 0],
+      [1, 0],
+      [2, 0],
+      [10, 0],
     ]);
-    for (const dot of dots) {
-      assert.equal(length(dot), 0.5);
+    for (const { x, s } of vertices) {
+      assert.equal(s, x);
     }
   });
 
-  test("a dotted line with an offset starts where the offset says, not before the line", () => {
-    // The walk to the starting dash used to stop on a zero-length entry with
-    // phase still unspent, leaving a negative remainder that closed a "dash"
-    // before the first point — a dot 1.5 units off the start here. Every
-    // intermediate offset of an animated `stroke-dashoffset` on `0 6` hit it.
-    const line = polyline([
-      [0, 0],
-      [20, 0],
-    ]);
-    assert.deepEqual(plain(dashRuns(line, [0, 6], 3, 0.1)), [
+  test("carries the line on past its ends for a cap", () => {
+    const vertices = stroked(
       [
-        [2.95, 0],
-        [3.05, 0],
+        [0, 0],
+        [10, 0],
       ],
-      [
-        [8.95, 0],
-        [9.05, 0],
-      ],
-      [
-        [14.95, 0],
-        [15.05, 0],
-      ],
-    ]);
-    assert.deepEqual(plain(dashRuns(line, [0, 6], 1, 0.1)), [
-      [
-        [4.95, 0],
-        [5.05, 0],
-      ],
-      [
-        [10.95, 0],
-        [11.05, 0],
-      ],
-      [
-        [16.95, 0],
-        [17.05, 0],
-      ],
-    ]);
-    // An offset that lands exactly on a dot still draws it.
-    assert.deepEqual(plain(dashRuns(line, [0, 6], 6, 0.1))[0], [
-      [-0.05, 0],
-      [0.05, 0],
-    ]);
+      { cap: "square" },
+    );
+    const along = vertices.map(({ s }) => s);
+    assert.equal(Math.min(...along), -1);
+    assert.equal(Math.max(...along), 11);
   });
 
-  test("a closed path is dashed like an open one", () => {
-    const square = polyline([
+  test("measures a corner's join at the corner", () => {
+    // Along the top to (5, 0), then down: the miter's tip at (6, -1) is
+    // five along, and the second side's end ten.
+    const vertices = stroked([
+      [0, 0],
+      [5, 0],
+      [5, 5],
+    ]);
+    const tip = vertices.find(({ x, y }) => x === 6 && y === -1);
+    assert.equal(tip?.s, 5);
+    const end = vertices.filter(({ y }) => y === 5);
+    assert.ok(end.length > 0);
+    for (const { s } of end) {
+      assert.equal(s, 10);
+    }
+  });
+
+  test("measures a closed line's last join at its end, not back at 0", () => {
+    // A square of side 4, perimeter 16, closed where it started.
+    const vertices = stroked([
       [0, 0],
       [4, 0],
       [4, 4],
       [0, 4],
       [0, 0],
     ]);
-    const runs = dashRuns(square, [2, 2], 0);
-    // Perimeter 16, pattern 4: four dashes, each of length 2.
-    assert.equal(runs.length, 4);
-    for (const run of runs) {
-      assert.equal(length(run), 2);
+    const atStart = vertices.filter(({ x, y }) => Math.abs(x) <= 1 && Math.abs(y) <= 1);
+    assert.ok(atStart.length > 0);
+    for (const { s } of atStart) {
+      assert.ok(s <= 1 || s >= 15, `${s} near one end or the other`);
     }
   });
 
-  test("duplicate points do not stall the pattern", () => {
-    const runs = dashRuns(
+  test("skips the points the stroker merges", () => {
+    const points = strokerPoints(
       polyline([
         [0, 0],
-        [0, 0],
         [5, 0],
         [5, 0],
+        [5, 0.00001],
         [10, 0],
       ]),
-      [2, 3],
-      0,
+      1e-4,
     );
-    assert.deepEqual(plain(runs), [
+    assert.deepEqual(
+      points.map(({ x, y }) => [x, y]),
       [
         [0, 0],
-        [2, 0],
+        [5, 0.00001],
+        [10, 0],
       ],
-      [
-        [5, 0],
-        [7, 0],
-      ],
-    ]);
-  });
-
-  test("nothing for fewer than two points", () => {
-    assert.deepEqual(dashRuns(polyline([[0, 0]]), [2, 3], 0), []);
-    assert.deepEqual(dashRuns([], [2, 3], 0), []);
+    );
   });
 });

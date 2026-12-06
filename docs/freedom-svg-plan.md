@@ -124,8 +124,9 @@ whole when a dash covers the corner. The fragment draws a point within a dash gr
 zero-length dash under `round` or `square` caps is a dot, which is what a dotted line is. A cap
 grows along the line, so a cap within half a width of a corner follows the line around it, where the
 browser draws it straight on: the solid stroke has no geometry on the inside of a corner to draw a
-straight cap on. An offset animation writes one uniform a frame, and a ray is tested by the same
-rule, so a press in a gap goes through.
+straight cap on. Any dash end within half a width of a corner, a butt end too, is approximate in the
+same way. An offset animation writes one uniform a frame, and a ray is tested by the same rule, so a
+press in a gap goes through.
 
 **Paint.** `fill`, `fill-opacity`, `fill-rule`, `stroke`, `stroke-opacity` and `opacity` are read
 into the materials in an effect of their own, so a colour animation is a uniform write and rebuilds

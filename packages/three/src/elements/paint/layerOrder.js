@@ -594,7 +594,6 @@ export class LayerOrder {
   removeLayer(layer) {
     if (layer !== this.#root && this.#layers.delete(layer)) {
       this.#placed.delete(layer);
-      this.#inner.delete(layer);
       // Its base stays until the next walk: the cut that ends this one
       // still draws it.
       this.#forget = true;
@@ -1110,13 +1109,18 @@ export class LayerOrder {
       }
       pieces.push(piece);
     }
+    for (const [layer, pieces] of inner) {
+      if (pieces.length === 0 || overflowing.has(layer)) {
+        inner.delete(layer);
+      }
+    }
     if (this.#slots.length > 1) {
       // Crossed by another panel: every layer, in every slot.
       const bases = this.#bases;
       for (let index = 0; index < bases.length; index += 1) {
         const { layer, base } = bases[index];
         const pieces = this.#cutOf(layer, before);
-        const own = this.#innerOf(layer);
+        const own = inner.get(layer);
         for (let slot = 0; slot < this.#slots.length; slot += 1) {
           const start = this.#slots[slot];
           const panelPiece = this.#slotPieces[slot];
@@ -1143,9 +1147,6 @@ export class LayerOrder {
       }
     } else {
       for (const [layer, own] of inner) {
-        if (!this.#innerOf(layer)) {
-          continue;
-        }
         const pieces = this.#cutOf(layer, before);
         for (const piece of own) {
           pieces.push(
@@ -1184,19 +1185,6 @@ export class LayerOrder {
     if (changed || cutBases.size !== last.size) {
       this.#batch.invalidate();
     }
-  }
-
-  /**
-   * The pieces of the layer the panel's own tree cuts, if it cuts the layer
-   * short of the slot's last place. `#inner` keeps an empty list for a
-   * layer it cut once, for the next walk to fill.
-   *
-   * @param {PaintNode} layer
-   * @returns {Polygon[] | null}
-   */
-  #innerOf(layer) {
-    const pieces = this.#inner.get(layer);
-    return pieces && pieces.length > 0 && !this.#overflowing.has(layer) ? pieces : null;
   }
 
   /**

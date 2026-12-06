@@ -767,10 +767,9 @@ describe("a panel drawn in paint order", () => {
   test("walks a still panel with a cut layer without adding to a map or emptying an empty one", async () => {
     // A frame's walk runs on a headset's frame budget, and every table a
     // map or set is given is garbage by the next frame. Goes red with the
-    // bases written into a map emptied each walk, the list of a cut
-    // layer's pieces dropped and made again, the layers' objects mapped
-    // afresh for each cut, or the walk's empty scratch emptied, which V8
-    // answers with a new table.
+    // bases written into a map emptied each walk, the layers' objects
+    // mapped afresh for each cut, or the walk's empty scratch emptied,
+    // which V8 answers with a new table.
     const g = await page([
       {
         id: "card",
@@ -844,6 +843,54 @@ describe("a panel drawn in paint order", () => {
         ],
       },
     ]);
+    await g.walk();
+    const cut = drawn(g.panel).filter((mesh) => {
+      if (mesh instanceof THREE.InstancedMesh) {
+        return false;
+      }
+      const uniforms = halfPlanesOf(/** @type {THREE.Material} */ (mesh.material));
+      return uniforms && uniforms.uHalfPlaneCount.value > 0;
+    });
+    assert.equal(cut.length, 2, "the run, drawn twice");
+    g.teardown();
+    restoreRange();
+    canvas.restore();
+  });
+
+  test("cuts a run under a nested layer that stops being one", async () => {
+    // The layers' objects, which stop the search for a layer's meshes at a
+    // nested layer, last from cut to cut. Goes red with an object kept
+    // there once its element is no longer a layer: the card's search stops
+    // at it, and the run under it draws whole across the card's plane.
+    const canvas = stubCanvas();
+    const restoreRange = installRange();
+    const g = await page([
+      {
+        id: "card",
+        style: `${CARD}; transform: ${matrix3d(["rotateY", 30])}; transform-origin: 50px 50px 0px`,
+        at: [100, 100, 100, 100],
+        children: [
+          {
+            id: "inner",
+            style: `position: absolute; transform: ${matrix3d(["translateZ", 10])}`,
+            at: [105, 105, 90, 30],
+            children: [
+              {
+                id: "shadowed",
+                style: "text-shadow: 1px 1px red",
+                at: [110, 110, 80, 20],
+                text: "x",
+              },
+            ],
+          },
+        ],
+      },
+    ]);
+    await g.walk();
+    await g.walk();
+    g.get("inner").style.transform = "none";
+    await g.settle();
+    await g.walk();
     await g.walk();
     const cut = drawn(g.panel).filter((mesh) => {
       if (mesh instanceof THREE.InstancedMesh) {

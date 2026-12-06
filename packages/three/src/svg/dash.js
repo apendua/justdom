@@ -34,7 +34,10 @@ import * as THREE from "three";
  * draws it straight on in the dash's direction. The solid stroke has no
  * geometry on the inside of a corner for a straight cap to be drawn on,
  * so the shader could not draw it there whatever the rule said. A join is
- * drawn whole when a dash covers its corner.
+ * drawn whole when a dash covers its corner. Any dash end within half a
+ * width of a corner is as near as that, a butt end too: the leg before a
+ * miter runs on past the corner to the tip, and is drawn there when the
+ * next leg's dash starts at the corner.
  */
 
 /**

@@ -289,6 +289,17 @@ const middle = new THREE.Vector3();
  */
 
 /**
+ * A layer's base, where its first piece is put, and the walk that gave it.
+ *
+ * @typedef {object} Based
+ * @property {PaintNode} layer
+ * @property {number} base
+ * @property {number} walk The walk that gave `base`.
+ * @property {number} was The base the walk before that one gave, or NaN
+ *   if that walk gave none.
+ */
+
+/**
  * A mesh of a layer cut in pieces, and its copies for the further pieces.
  *
  * @typedef {object} Copied
@@ -364,13 +375,22 @@ export class LayerOrder {
 
   /** The pieces of the last walk, in order. @type {Polygon[]} */
   #order = [];
-  /** Where each layer's first piece was put. @type {Map<PaintNode, number>} */
-  #bases = new Map();
-  /** The last walk's, swapped with them. @type {Map<PaintNode, number>} */
-  #lastBases = new Map();
   /**
-   * Scratch for the layers' objects, each to its layer, which stop a
-   * search for a layer's meshes at a nested layer.
+   * Each layer's base, kept from walk to walk, so that a walk writes into
+   * records and a table it already has. @type {Map<PaintNode, Based>}
+   */
+  #based = new Map();
+  /** The records of the layers the last walk gave a base. @type {Based[]} */
+  #bases = [];
+  /** How many walks the panel has taken, which tells this one's bases. */
+  #walks = 0;
+  /** Whether a layer went since the last walk, for it to forget its base. */
+  #forget = false;
+  /**
+   * The layers' objects, each to its layer, which stop a search for a
+   * layer's meshes at a nested layer. Brought up to date before each
+   * search (`#mapLayers`) rather than emptied after it, so that a walk
+   * that cuts gives the map no new table.
    * @type {Map<THREE.Object3D, PaintNode>}
    */
   #layerOf = new Map();
@@ -574,6 +594,10 @@ export class LayerOrder {
   removeLayer(layer) {
     if (layer !== this.#root && this.#layers.delete(layer)) {
       this.#placed.delete(layer);
+      this.#inner.delete(layer);
+      // Its base stays until the next walk: the cut that ends this one
+      // still draws it.
+      this.#forget = true;
       this.#changed = true;
     }
   }
@@ -883,16 +907,20 @@ export class LayerOrder {
    * move what the panel draws to them (`#rebase`).
    */
   #place() {
-    const last = this.#bases;
-    const bases = this.#lastBases;
-    this.#bases = bases;
-    this.#lastBases = last;
-    bases.clear();
-    let place = 0;
-    for (const piece of this.#order) {
-      if (!bases.has(piece.layer)) {
-        bases.set(piece.layer, this.#baseAt(place));
+    if (this.#forget) {
+      this.#forget = false;
+      for (const layer of this.#based.keys()) {
+        if (!this.#layers.has(layer)) {
+          this.#based.delete(layer);
+        }
       }
+    }
+    this.#walks += 1;
+    this.#bases.length = 0;
+    const order = this.#order;
+    let place = 0;
+    for (let index = 0; index < order.length; index += 1) {
+      this.#giveBase(order[index].layer, place);
       place += 1;
     }
     // A layer with no plane to give, one with no area or past a perspective's
@@ -900,19 +928,62 @@ export class LayerOrder {
     // the base it had, so that it does not draw over the rest until the
     // mirror takes it down.
     for (const layer of this.#layers) {
-      if (!bases.has(layer) && this.#root.contains(nodeOf(layer))) {
-        bases.set(layer, this.#baseAt(place));
+      if (!this.#hasBase(layer) && this.#root.contains(nodeOf(layer))) {
+        this.#giveBase(layer, place);
         place += 1;
       }
     }
+    const bases = this.#bases;
     let moved = false;
-    for (const [layer, base] of bases) {
+    for (let index = 0; index < bases.length; index += 1) {
+      const { layer, base, was } = bases[index];
       setLayerBase(layer, base);
-      moved ||= last.get(layer) !== base;
+      moved ||= was !== base;
     }
     if (moved) {
       this.#rebase();
     }
+  }
+
+  /**
+   * Whether this walk gave the layer a base.
+   *
+   * @param {PaintNode} layer
+   * @returns {boolean}
+   */
+  #hasBase(layer) {
+    return this.#based.get(layer)?.walk === this.#walks;
+  }
+
+  /**
+   * Give the layer the base of `place`, unless this walk gave it one.
+   *
+   * @param {PaintNode} layer
+   * @param {number} place
+   */
+  #giveBase(layer, place) {
+    const walk = this.#walks;
+    let based = this.#based.get(layer);
+    if (!based) {
+      based = { layer, base: Number.NaN, walk: 0, was: Number.NaN };
+      this.#based.set(layer, based);
+    } else if (based.walk === walk) {
+      return;
+    }
+    based.was = based.walk === walk - 1 ? based.base : Number.NaN;
+    based.base = this.#baseAt(place);
+    based.walk = walk;
+    this.#bases.push(based);
+  }
+
+  /**
+   * The base this walk gave a layer it gave one.
+   *
+   * @param {PaintNode} layer
+   * @returns {number}
+   */
+  #baseOf(layer) {
+    return /** @type {Based} */ (this.#based.get(layer)).base;
   }
 
   /**
@@ -958,24 +1029,31 @@ export class LayerOrder {
    */
   #rebase() {
     this.#mapLayers();
-    for (const [layer, base] of this.#bases) {
-      const was = this.#lastBases.get(layer);
+    const bases = this.#bases;
+    for (let index = 0; index < bases.length; index += 1) {
+      const { layer, base, was } = bases[index];
       const object = this.#objectOf(layer);
       if (was === base || !object) {
         continue;
       }
-      this.#from = was ?? FIRST_BASE;
+      this.#from = Number.isNaN(was) ? FIRST_BASE : was;
       this.#to = base;
       eachMesh(object, this.#layerOf, this.#rebaseMesh);
     }
-    this.#layerOf.clear();
     this.#batch.invalidate();
   }
 
-  /** Map each layer's object to its layer, into `#layerOf`. */
+  /**
+   * Map each layer's object to its layer, into `#layerOf`, and let go of
+   * an object that is no longer its layer's, or whose layer went.
+   */
   #mapLayers() {
     const layerOf = this.#layerOf;
-    layerOf.clear();
+    for (const [object, layer] of layerOf) {
+      if (!this.#layers.has(layer) || this.#objectOf(layer) !== object) {
+        layerOf.delete(object);
+      }
+    }
     for (const layer of this.#layers) {
       const object = this.#objectOf(layer);
       if (object) {
@@ -1002,9 +1080,9 @@ export class LayerOrder {
    */
   #findCut() {
     const overflowing = this.#overflowing;
-    overflowing.clear();
+    clearIfAny(overflowing);
     const before = this.#wasCut;
-    before.clear();
+    clearIfAny(before);
     for (const [layer, pieces] of this.#cut) {
       before.add(layer);
       pieces.length = 0;
@@ -1014,7 +1092,9 @@ export class LayerOrder {
     for (const pieces of inner.values()) {
       pieces.length = 0;
     }
-    for (const piece of this.#order) {
+    const order = this.#order;
+    for (let index = 0; index < order.length; index += 1) {
+      const piece = order[index];
       if (piece.halfPlanes.length === 0) {
         continue;
       }
@@ -1030,16 +1110,13 @@ export class LayerOrder {
       }
       pieces.push(piece);
     }
-    for (const [layer, pieces] of inner) {
-      if (pieces.length === 0 || overflowing.has(layer)) {
-        inner.delete(layer);
-      }
-    }
     if (this.#slots.length > 1) {
       // Crossed by another panel: every layer, in every slot.
-      for (const [layer, base] of this.#bases) {
+      const bases = this.#bases;
+      for (let index = 0; index < bases.length; index += 1) {
+        const { layer, base } = bases[index];
         const pieces = this.#cutOf(layer, before);
-        const own = inner.get(layer);
+        const own = this.#innerOf(layer);
         for (let slot = 0; slot < this.#slots.length; slot += 1) {
           const start = this.#slots[slot];
           const panelPiece = this.#slotPieces[slot];
@@ -1066,6 +1143,9 @@ export class LayerOrder {
       }
     } else {
       for (const [layer, own] of inner) {
+        if (!this.#innerOf(layer)) {
+          continue;
+        }
         const pieces = this.#cutOf(layer, before);
         for (const piece of own) {
           pieces.push(
@@ -1087,10 +1167,10 @@ export class LayerOrder {
     const cutBases = this.#lastCutBases;
     this.#cutBases = cutBases;
     this.#lastCutBases = last;
-    cutBases.clear();
+    clearIfAny(cutBases);
     let changed = false;
     for (const layer of this.#cut.keys()) {
-      const base = /** @type {number} */ (this.#bases.get(layer));
+      const base = this.#baseOf(layer);
       cutBases.add(base);
       changed ||= !last.has(base);
     }
@@ -1104,6 +1184,19 @@ export class LayerOrder {
     if (changed || cutBases.size !== last.size) {
       this.#batch.invalidate();
     }
+  }
+
+  /**
+   * The pieces of the layer the panel's own tree cuts, if it cuts the layer
+   * short of the slot's last place. `#inner` keeps an empty list for a
+   * layer it cut once, for the next walk to fill.
+   *
+   * @param {PaintNode} layer
+   * @returns {Polygon[] | null}
+   */
+  #innerOf(layer) {
+    const pieces = this.#inner.get(layer);
+    return pieces && pieces.length > 0 && !this.#overflowing.has(layer) ? pieces : null;
   }
 
   /**
@@ -1155,7 +1248,7 @@ export class LayerOrder {
    */
   #cutPieces() {
     const seen = this.#seen;
-    seen.clear();
+    clearIfAny(seen);
     const wrote = this.#written;
     const written = this.#wrote;
     this.#written = written;
@@ -1171,7 +1264,6 @@ export class LayerOrder {
       for (const [layer, pieces] of this.#cut) {
         this.#cutLayer(layer, pieces, seen, written);
       }
-      this.#layerOf.clear();
       batched.length = 0;
       this.#meshes.length = 0;
     }
@@ -1193,7 +1285,7 @@ export class LayerOrder {
         clearHalfPlanes(uniforms);
       }
     }
-    wrote.clear();
+    clearIfAny(wrote);
   }
 
   /**
@@ -1295,7 +1387,7 @@ export class LayerOrder {
    * @param {Set<THREE.Material>} written Their materials.
    */
   #cutLayer(layer, pieces, seen, written) {
-    const base = /** @type {number} */ (this.#bases.get(layer));
+    const base = this.#baseOf(layer);
     const toWorld = this.#container.matrixWorld;
     for (const mesh of this.#meshesOf(layer, base)) {
       seen.add(mesh);
@@ -1509,6 +1601,19 @@ function fartherFirst(a, b) {
  */
 function lowerLayerFirst(a, b) {
   return a.rank - b.rank || fartherFirst(a, b);
+}
+
+/**
+ * Empty a map or set that holds anything. V8 gives a collection a new table
+ * on every `clear`, even an empty one's, and the walk's scratch is cleared
+ * every frame and empty in most.
+ *
+ * @param {{ size: number, clear(): void }} collection
+ */
+function clearIfAny(collection) {
+  if (collection.size > 0) {
+    collection.clear();
+  }
 }
 
 /**

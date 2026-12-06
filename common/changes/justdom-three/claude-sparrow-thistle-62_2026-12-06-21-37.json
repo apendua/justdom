@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The layer order's walk no longer allocates new tables or lists in a still frame: layer bases live in records kept from walk to walk, a cut layer keeps its list of pieces, and the walk's empty scratch is not cleared",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

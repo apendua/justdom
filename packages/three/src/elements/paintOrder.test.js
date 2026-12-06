@@ -764,6 +764,64 @@ describe("a panel drawn in paint order", () => {
     g.teardown();
   });
 
+  test("walks a still panel with a cut layer without adding to a map or emptying an empty one", async () => {
+    // A frame's walk runs on a headset's frame budget, and every table a
+    // map or set is given is garbage by the next frame. Goes red with the
+    // bases written into a map emptied each walk, the list of a cut
+    // layer's pieces dropped and made again, the layers' objects mapped
+    // afresh for each cut, or the walk's empty scratch emptied, which V8
+    // answers with a new table.
+    const g = await page([
+      {
+        id: "card",
+        style: `${CARD}; transform: ${matrix3d(["rotateY", 30])}; transform-origin: 50px 50px 0px`,
+        at: [100, 100, 100, 100],
+      },
+    ]);
+    const order = await g.walk();
+    await g.walk();
+    assert.ok(
+      order.pieces().some((piece) => piece.halfPlanes.length > 0),
+      "the card is cut",
+    );
+    const from = g.panel.localToWorld(new THREE.Vector3(200, 150, -2000));
+    /** @type {string[]} */
+    const writes = [];
+    const { set } = Map.prototype;
+    const clearMap = Map.prototype.clear;
+    const clearSet = Set.prototype.clear;
+    Map.prototype.set = function (key, value) {
+      if (!this.has(key)) {
+        writes.push("add to a map");
+      }
+      return set.call(this, key, value);
+    };
+    Map.prototype.clear = function () {
+      if (this.size === 0) {
+        writes.push("clear an empty map");
+      }
+      clearMap.call(this);
+    };
+    Set.prototype.clear = function () {
+      if (this.size === 0) {
+        writes.push("clear an empty set");
+      }
+      clearSet.call(this);
+    };
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        order.walk(from);
+        order.cut();
+      }
+    } finally {
+      Map.prototype.set = set;
+      Map.prototype.clear = clearMap;
+      Set.prototype.clear = clearSet;
+    }
+    assert.deepEqual(writes, []);
+    g.teardown();
+  });
+
   test("cuts a run that draws itself in a swung card, as it cuts its box", async () => {
     // A shadowed run is a mesh of its own with a patched material, and the
     // proxy for its second piece gets half-planes of its own the frame it

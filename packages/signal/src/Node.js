@@ -279,7 +279,7 @@ export default class ReactiveNode {
       }
       this.#edges.set(dependency, edge);
       if (this.#connected) {
-        this.#attach(dependency, edge);
+        this.#attach(edge);
       }
     }
     edge.seen = true;
@@ -311,7 +311,7 @@ export default class ReactiveNode {
       return;
     }
     this.#edges.delete(dependency);
-    this.#detach(dependency, edge);
+    this.#detach(edge);
   }
 
   /**
@@ -428,13 +428,12 @@ export default class ReactiveNode {
   settleDependencies() {
     const edges = this.#edges;
     for (const edge of edges.values()) {
-      const dependency = edge.dependency;
       if (!edge.seen) {
-        edges.delete(dependency);
-        this.#detach(dependency, edge);
+        edges.delete(edge.dependency);
+        this.#detach(edge);
         continue;
       }
-      edge.version = versionOf(dependency, edge);
+      edge.version = versionOf(edge);
     }
   }
 
@@ -463,7 +462,7 @@ export default class ReactiveNode {
       if (dependency instanceof ReactiveNode) {
         dependency.updateIfNecessary();
       }
-      if (edge.version !== versionOf(dependency, edge)) {
+      if (edge.version !== versionOf(edge)) {
         return true;
       }
       // Resolving one dependency can invalidate this node outright — a
@@ -627,7 +626,7 @@ export default class ReactiveNode {
     // is settled by `track`'s own bookkeeping, and anything it added attaches
     // on the spot through `addDependency`, this node being connected by now.
     for (const edge of this.#edges.values()) {
-      this.#attach(edge.dependency, edge);
+      this.#attach(edge);
     }
     this.onConnect();
   }
@@ -649,7 +648,7 @@ export default class ReactiveNode {
     updateQueue.deferDrain();
     try {
       for (const edge of this.#edges.values()) {
-        this.#detach(edge.dependency, edge);
+        this.#detach(edge);
       }
       this.cleanup();
       this.onDisconnect();
@@ -752,11 +751,11 @@ export default class ReactiveNode {
   }
 
   /**
-   * @param {Dependency} dependency
    * @param {Edge} edge
    * @returns {void}
    */
-  #attach(dependency, edge) {
+  #attach(edge) {
+    const dependency = edge.dependency;
     if (edge.attached) {
       return;
     }
@@ -789,11 +788,11 @@ export default class ReactiveNode {
   }
 
   /**
-   * @param {Dependency} dependency
    * @param {Edge} edge
    * @returns {void}
    */
-  #detach(dependency, edge) {
+  #detach(edge) {
+    const dependency = edge.dependency;
     if (!edge.attached) {
       return;
     }
@@ -891,10 +890,10 @@ export function runCleanups(cleanups) {
  * Where a dependency stands right now: its own version if it is a node of
  * this graph, or how many times it has emitted if it is a foreign source.
  *
- * @param {Dependency} dependency
  * @param {Edge} edge
  * @returns {number}
  */
-function versionOf(dependency, edge) {
+function versionOf(edge) {
+  const dependency = edge.dependency;
   return dependency instanceof ReactiveNode ? dependency.version : edge.emitted;
 }

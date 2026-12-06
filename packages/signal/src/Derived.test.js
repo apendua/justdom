@@ -392,8 +392,8 @@ describe("a node's edges walked on every resolve", () => {
     // A frame resolves every node a write reaches, and asks each one's
     // dependencies whether they moved. Walked by entries, the map makes an
     // array for each dependency every time, which on a headset is garbage
-    // a frame. Goes red with any walk of `track`, `hasStaleDependencies`
-    // or `settleDependencies` by entries.
+    // a frame. Goes red with any walk of `track`, `hasStaleDependencies`,
+    // `settleDependencies`, `connect` or `disconnect` by entries.
     const a = Signal.of(1);
     const b = Signal.of(2);
     const parity = new Derived(() => (a.get() + b.get()) % 2);
@@ -419,6 +419,9 @@ describe("a node's edges walked on every resolve", () => {
       a.set(2);
       b.set(1);
       a.set(4);
+      // A second reader of a connected node connects `sum`'s edges again
+      // and lets go of them.
+      new Effect(() => sum.get()).dispose();
     } finally {
       Map.prototype.entries = entries;
       Map.prototype[Symbol.iterator] = iterate;

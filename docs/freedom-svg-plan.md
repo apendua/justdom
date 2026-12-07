@@ -112,13 +112,21 @@ computed style; the buffers are transformed afterwards, so a non-uniform `viewBo
 the stroke the way the browser does. Curves are sampled at a density that follows the matrix's
 scale, so an icon scaled up eight times does not show its polygons.
 
-**Dashes** are geometry: `stroke-dasharray` and `stroke-dashoffset` split each subpath's points into
-runs along its arc length (`dashRuns` in `svg/dash.js`, pure), and each run is stroked with the
-element's caps. A zero-length dash under `round` or `square` caps becomes a dot, which is what a
-dotted line is. The stroker's `u` coordinate is per point rather than per unit length, so a shader
-dash was not an option without writing a stroker; a `stroke-dashoffset` animation therefore rebuilds
-the stroke each frame. A few hundred vertices, so cheap enough for the marching ants a diagram
-wants, and something S4's matrices do not change.
+**Dashes** were first cut as geometry, each run stroked on its own, so a `stroke-dashoffset`
+animation rebuilt the stroke every frame. They are now cut in the fragment shader (`svg/dash.js`):
+the stroke is built once, solid, and each vertex carries its distance along its subpath and across
+it, and the subpath's length. Each dash is cut to the subpath before its cap is added, so a dash
+that starts past the end draws nothing, as in the browser. The stroker's `u` coordinate counts
+points rather than length, so it only says which point a vertex belongs to, and the distance is
+measured from there. Each triangle is measured along one leg of the line, so a dash after a corner
+runs straight across the stroke; a triangle of a join is measured at its corner, and a join is drawn
+whole when a dash covers the corner. The fragment draws a point within a dash grown by its cap, so a
+zero-length dash under `round` or `square` caps is a dot, which is what a dotted line is. A cap
+grows along the line, so a cap within half a width of a corner follows the line around it, where the
+browser draws it straight on: the solid stroke has no geometry on the inside of a corner to draw a
+straight cap on. Any dash end within half a width of a corner, a butt end too, is approximate in the
+same way. An offset animation writes one uniform a frame, and a ray is tested by the same rule, so a
+press in a gap goes through.
 
 **Paint.** `fill`, `fill-opacity`, `fill-rule`, `stroke`, `stroke-opacity` and `opacity` are read
 into the materials in an effect of their own, so a colour animation is a uniform write and rebuilds
@@ -259,9 +267,8 @@ chain walk composes the same two functions, so the clip matrix and three's world
 disagree. The ladder is `samplingScale` in `svg/geometry.js`: half-octave rungs, rounded up. The
 showcase's star spins on a CSS animation on its `<g>`.
 
-Dashes are unchanged by S4: they are cut as geometry, so a `stroke-dashoffset` animation rebuilds
-the stroke either way. A shader dash needs an arc-length `u` on the stroke vertices, which three's
-stroker does not write; an own stroker is the S6 item that unlocks it.
+Dashes are unchanged by S4. They are cut in the shader from each vertex's distance along the line
+(see S1), which the stroke's user space holds whatever the matrices above it do.
 
 ## S2b — Markers, `<use>`, nested viewports _(done)_
 

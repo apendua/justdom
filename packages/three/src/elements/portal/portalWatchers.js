@@ -192,16 +192,17 @@ export function mutationCallback(state, mutationList) {
  * node's run to the new node (`handOverText`) instead of taking it down
  * and building one for the new node. The record names one node removed and
  * one added, both text; the removed one has a run, is out of the panel
- * and goes to the mirror's forgetting at once, and the added one is in the
- * panel, under the record's target, with nothing built for it yet, and is
+ * and goes to the mirror's forgetting at once, and the added one is still
+ * under the record's target, with nothing built for it yet, and is
  * not a `reveal.text` node, whose run is built to cut it. Any other record
  * is left to the walks that build and take down.
  *
  * A run built and still waiting for its commit to be placed waits under
  * the new node instead, so that the commit places it.
  *
- * A record later in the same flush that moves or removes the new node is
- * one of those, and acts on the run as it would on one built for it.
+ * A record later in the same flush that moves or removes the new node, or
+ * takes the target out of the panel, is one of those, and acts on the run
+ * as it would on one built for it.
  *
  * @param {PortalState} state
  * @param {MutationRecord} mutation

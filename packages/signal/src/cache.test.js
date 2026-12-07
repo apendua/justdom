@@ -150,3 +150,25 @@ it("counts what it holds as keys come and go", () => {
   cache.clear();
   assert.equal(cache.size(), 0);
 });
+
+it("drops the levels a deleted key was the only one through", () => {
+  // Left behind, an emptied level would keep its map, and a cache whose
+  // keys come and go with the nodes a panel builds would only grow.
+  const cache = createRecursiveCache();
+  const key1 = {};
+  const key2 = {};
+  cache.set([key1, key2], "value");
+  const remove = Map.prototype.delete;
+  /** @type {unknown[]} */
+  const dropped = [];
+  Map.prototype.delete = function (key) {
+    dropped.push(key);
+    return remove.call(this, key);
+  };
+  try {
+    cache.delete([key1, key2]);
+  } finally {
+    Map.prototype.delete = remove;
+  }
+  assert.deepEqual(dropped, [key1], "the level for key1, and with it key2's");
+});

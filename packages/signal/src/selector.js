@@ -102,7 +102,10 @@ function describeKey(source, key) {
 function createProxyHandler(source) {
   // One node a key answers `has`, `getOwnPropertyDescriptor` and the kind
   // of value for `get`, and changes only when one of those does. A number,
-  // so a recompute that finds the same answer allocates nothing.
+  // so a recompute that finds the same answer allocates nothing. Shared,
+  // a reader that only asks `in` also wakes when the key's value changes
+  // kind or its descriptor changes, though its answer stays the same: a
+  // node fewer a key is worth that to a spread, which reads every value.
   const flagsOf = memoize((/** @type {PropertyKey} */ key) => describeKey(source.get(), key));
 
   const get = memoize((/** @type {PropertyKey} */ key) => {

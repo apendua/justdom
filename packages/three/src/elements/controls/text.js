@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { Derived, effects, just, onCleanup, selector } from "justdom-signal";
+import { Derived, Signal, effects, just, onCleanup, selector } from "justdom-signal";
 import { children } from "../../operators.js";
 import { getRunRenderStyle, isTintableText } from "../textHelpers.js";
 import { getTextLayout } from "../mirror/textLayout.js";
@@ -24,12 +24,48 @@ import { textRun } from "./textRun.js";
 import { attachRevealNode, detachRevealNode, getRevealCut } from "../reveal.js";
 
 /**
+ * The text node each run's object draws, for the runs that can be handed a
+ * new one (`handOverText`).
+ *
+ * @type {WeakMap<THREE.Object3D, Signal<Text>>}
+ */
+const drawnNodes = new WeakMap();
+
+/**
+ * Give the run built for one text node the node that replaced it, so that
+ * it draws the new node's text where it stands rather than being taken
+ * down and built again. A page that sets `textContent` swaps its text node
+ * on every write, and a dashboard writes its numbers several times a
+ * second: a build is a mesh, a raster and every node the run's selectors
+ * read. What the new node says and how it is laid out are read again
+ * through the same nodes, and a raster is drawn only if they changed.
+ *
+ * Refused for a run `reveal.text` cuts, whose cut is read from the node
+ * it was built for, and for an object that draws no run.
+ *
+ * @param {THREE.Object3D} object
+ * @param {Text} next
+ * @returns {boolean} Whether the run took the node.
+ */
+export function handOverText(object, next) {
+  const node = drawnNodes.get(object);
+  if (!node) {
+    return false;
+  }
+  node.set(next);
+  return true;
+}
+
+/**
  * @param {WeakKey} ctx
  * @param {Text} textNode
  * @returns {import("justdom-signal").Source<THREE.Object3D>}
  */
 export function text(ctx, textNode) {
   const object = new THREE.Object3D();
+
+  /** The node drawn, which `handOverText` can replace. */
+  const node = new Signal({ value: textNode });
 
   /**
    * The batch this run is drawn by, if the portal keeps one, told when
@@ -43,11 +79,11 @@ export function text(ctx, textNode) {
   // parent-relative position come back in layout space — the space the
   // mirror draws in, with any transform riding on the ancestors' matrices.
   const layout = selector(() => {
-    return getTextLayout(textNode);
+    return getTextLayout(node.get());
   });
 
   const style = selector(() => {
-    return getComputedStyleCached(textNode);
+    return getComputedStyleCached(node.get());
   });
 
   // What actually reaches the rasterizer. Tintable text, which is almost
@@ -73,7 +109,7 @@ export function text(ctx, textNode) {
   // subtraction here — and text whose window did not move pays nothing.
   const clipBox = new Derived(
     () => {
-      const parentElement = getParentElement(textNode);
+      const parentElement = getParentElement(node.get());
       if (!parentElement) {
         return UNCLIPPED;
       }
@@ -108,6 +144,9 @@ export function text(ctx, textNode) {
   const reveal = cut
     ? { cut, uniform: { value: new THREE.Vector4(-UNBOUNDED, -UNBOUNDED, -UNBOUNDED, 1) } }
     : null;
+  if (!reveal) {
+    drawnNodes.set(object, node);
+  }
 
   return just(object, [
     // One effect for both cheap writes: where the text sits and what trims
@@ -143,11 +182,11 @@ export function text(ctx, textNode) {
           // Faded by the opacity of every element it is in, as on a page,
           // where an element's `opacity` fades its text with the rest of it.
           opacity: () => {
-            const parentElement = getParentElement(textNode);
+            const parentElement = getParentElement(node.get());
             return parentElement ? getOpacity(parentElement) : 1;
           },
           renderOrder: () => {
-            const parentElement = getParentElement(textNode);
+            const parentElement = getParentElement(node.get());
             return parentElement ? getContentRenderOrder(parentElement) : 0;
           },
           // Text is hidden by its parent's `visibility`, which is where its

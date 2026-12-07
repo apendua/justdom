@@ -712,8 +712,9 @@ function walkNode(node, viewpoint, visit) {
   }
   const inFront = node.plane.distanceToPoint(viewpoint) >= 0;
   walkNode(inFront ? node.back : node.front, viewpoint, visit);
-  for (const piece of node.pieces) {
-    visit(piece);
+  const pieces = node.pieces;
+  for (let index = 0; index < pieces.length; index += 1) {
+    visit(pieces[index]);
   }
   walkNode(inFront ? node.front : node.back, viewpoint, visit);
 }

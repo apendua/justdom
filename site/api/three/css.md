@@ -749,7 +749,7 @@ elements' _computed_ style, not their attributes, which is what makes a class on
   fill: none;
   stroke: rgb(40, 44, 58);
   stroke-width: 2;
-  stroke-dasharray: 6 4; /* dashes are cut as geometry */
+  stroke-dasharray: 6 4; /* dashes are cut in the shader */
   stroke-linecap: round; /* and `0 6` under round caps is a dotted line */
 }
 
@@ -994,9 +994,9 @@ Not followed:
   for that child alone, so two shapes under one `clip-path` can be clipped to two boxes until the
   next attribute change on one of the `<g>`'s own children.
 
-Three costs to know. Dashes are geometry, not a shader, for the reason `svg/dash.js` gives, so a
-`stroke-dashoffset` animation rebuilds the stroke each frame — a few hundred vertices, which the
-marching ants in the showcase spend without noticing. SVG text runs draw themselves, one draw each,
-and are not batched with the panel's HTML text. And a shape's curves are sampled for the scale
-inside the `<svg>`, not for how sharply the panel is drawn, so an icon on a panel held close can
-show its polygons where the label beside it does not.
+Three things to know. Dashes are cut in the shader, so a `stroke-dashoffset` animation writes a
+uniform and builds nothing, but a pattern keeps only its first 64 entries after an odd list is
+doubled. SVG text runs draw themselves, one draw each, and are not batched with the panel's HTML
+text. And a shape's curves are sampled for the scale inside the `<svg>`, not for how sharply the
+panel is drawn, so an icon on a panel held close can show its polygons where the label beside it
+does not.

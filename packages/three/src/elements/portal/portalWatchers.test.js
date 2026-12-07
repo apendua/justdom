@@ -14,13 +14,14 @@ import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
 import { getComputedStyleCached, getTransformStyle } from "../mirror/styleReads.js";
 import { resetMeasuringRangeForTests } from "../mirror/textLayout.js";
 import { getPortalRoot } from "./portalRoot.js";
+import { objectNodes } from "../../drawOrder.js";
+import { installRange } from "../../test/textRange.js";
 import { syntheticEvent } from "../../test/events.js";
 
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
 import { CameraContext, lateListeners, RendererContext } from "../../scene.js";
 import { placeAndScale } from "../place.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
-import { installRange } from "../../test/textRange.js";
 import {
   createPortal,
   drain,
@@ -29,6 +30,7 @@ import {
   pump,
   settle,
 } from "../../test/portalHarness.js";
+import { isRevealNode, makeReveal } from "../reveal.js";
 
 describe("createPortal", () => {
   test("mirroring a change asks for the rays to be cast again", async () => {
@@ -809,6 +811,182 @@ describe("a panel's text step, measured every frame", () => {
     } finally {
       restoreRange();
       canvas.restore();
+    }
+  });
+});
+
+describe("a text node swapped for another", () => {
+  /**
+   * A panel over a page's own card holding a label, and the object the
+   * panel maps back to a node, if any.
+   */
+  /**
+   * @param {import("./portal.js").PortalOptions} [options]
+   */
+  async function labelPanel(options = {}) {
+    const restoreRange = installRange();
+    const root = document.createElement("div");
+    root.innerHTML = `<div><span class="label">12%</span></div>`;
+    document.body.appendChild(root);
+    const ctx = InteractionContext.set({}, new InteractionManager());
+    const portal = createPortal(ctx, { root, ...options });
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    await settle(portal);
+    const label = /** @type {HTMLElement} */ (root.querySelector(".label"));
+    return {
+      portal,
+      root,
+      label,
+      /** @param {Node} node */
+      objectOf(node) {
+        /** @type {THREE.Object3D | undefined} */
+        let found;
+        parent.traverse((object) => {
+          if (objectNodes.get(object) === node) {
+            found = object;
+          }
+        });
+        return found;
+      },
+      cleanup() {
+        portal.disconnect();
+        root.remove();
+        restoreRange();
+      },
+    };
+  }
+
+  test("hands the run to the new node rather than building one", async () => {
+    // `textContent` replaces the text node on every write, and a dashboard
+    // writes its numbers several times a second. Built again, each write
+    // was a mesh, a raster and every node of the run's selectors.
+    const panel = await labelPanel();
+    const first = /** @type {Text} */ (panel.label.firstChild);
+    const run = panel.objectOf(first);
+    assert.ok(run, "the label's text has a run");
+
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const second = /** @type {Text} */ (panel.label.firstChild);
+    assert.notEqual(second, first);
+    assert.equal(panel.objectOf(second), run, "the same run draws the new node");
+    assert.equal(panel.objectOf(first), undefined, "and nothing maps to the old one");
+
+    panel.label.textContent = "14%";
+    await settle(panel.portal);
+    assert.equal(panel.objectOf(/** @type {Text} */ (panel.label.firstChild)), run);
+    panel.cleanup();
+  });
+
+  test("takes the run down with the element as it would one built for the node", async () => {
+    const panel = await labelPanel();
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const text = /** @type {Text} */ (panel.label.firstChild);
+    const run = panel.objectOf(text);
+    assert.ok(run);
+    panel.label.remove();
+    await settle(panel.portal);
+    assert.equal(objectNodes.get(run), undefined, "let go of with the label");
+    assert.equal(panel.objectOf(text), undefined, "and out of the scene");
+    panel.cleanup();
+  });
+
+  test("builds a run for text that comes with an element", async () => {
+    // Only a swap in place is handed over: a text node arriving inside a
+    // new element is built with it.
+    const panel = await labelPanel();
+    const run = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    panel.label.innerHTML = "<b>13%</b>";
+    await settle(panel.portal);
+    const bold = /** @type {HTMLElement} */ (panel.label.firstChild);
+    const fresh = panel.objectOf(/** @type {Text} */ (bold.firstChild));
+    assert.ok(fresh);
+    assert.notEqual(fresh, run);
+    panel.cleanup();
+  });
+
+  /**
+   * Put a `reveal.text` node where the label's text is, as `reveal.js`
+   * replaces a mounting's one node.
+   *
+   * @param {HTMLElement} label
+   * @returns {{ node: Text, stop: () => void }}
+   */
+  function revealIn(label) {
+    const first = /** @type {Text} */ (label.firstChild);
+    /** @type {import("justdom-core").Mountable | undefined} */
+    let mountable;
+    const strings = /** @type {TemplateStringsArray} */ (
+      /** @type {unknown} */ (Object.assign(["Hello"], { raw: ["Hello"] }))
+    );
+    const subscription = makeReveal(() => 0)
+      .text(strings)
+      .subscribe((value) => {
+        mountable = value;
+      });
+    assert.ok(mountable);
+    const [node] = mountable.replace([first, first]);
+    return { node: /** @type {Text} */ (node), stop: () => subscription.unsubscribe() };
+  }
+
+  test("builds a run for a reveal node that takes a plain node's place", async () => {
+    // A cut run is built for the node it cuts; a plain run handed one would
+    // draw it whole and leave it out of its handle's order.
+    const panel = await labelPanel();
+    const run = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    const reveal = revealIn(panel.label);
+    assert.equal(isRevealNode(reveal.node), true);
+    await settle(panel.portal);
+    const built = panel.objectOf(reveal.node);
+    assert.ok(built);
+    assert.notEqual(built, run);
+    reveal.stop();
+    panel.cleanup();
+  });
+
+  test("builds a run for a plain node that takes a reveal node's place", async () => {
+    const panel = await labelPanel();
+    const reveal = revealIn(panel.label);
+    await settle(panel.portal);
+    const cut = panel.objectOf(reveal.node);
+    assert.ok(cut);
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const built = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    assert.ok(built);
+    assert.notEqual(built, cut);
+    reveal.stop();
+    panel.cleanup();
+  });
+
+  test("places a handed-over run whose old node was waiting for its commit", async () => {
+    // A row's text built and not yet placed waits in the panel's pending
+    // attachments under its node. Handed over, it waits under the new one,
+    // or it is never placed and the text is gone for good. Each `k` stops
+    // the mount at another frame, before, during and after the rows build.
+    for (let k = 0; k <= 20; k++) {
+      const panel = await labelPanel({ budget: 0 });
+      const rows = [];
+      for (let index = 0; index < 6; index++) {
+        const row = document.createElement("p");
+        row.textContent = `row ${index}`;
+        panel.root.appendChild(row);
+        rows.push(row);
+      }
+      await Promise.resolve();
+      for (let frame = 0; frame < k; frame++) {
+        flushFrame();
+        await Promise.resolve();
+      }
+      rows[0].textContent = "row zero";
+      await drain();
+      assert.ok(
+        panel.objectOf(/** @type {Text} */ (rows[0].firstChild)),
+        `the first row's text is drawn, stopped after ${k} frames`,
+      );
+      panel.cleanup();
     }
   });
 });

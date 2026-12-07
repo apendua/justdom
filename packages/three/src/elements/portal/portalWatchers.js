@@ -12,6 +12,7 @@ import { placeAndScale } from "../place.js";
 import { markLoaded } from "./portalLoading.js";
 import { attach, detach, getOrCreateObjectForNode, projectChanges } from "./portalNodes.js";
 import { handOverText } from "../controls/text.js";
+import { isRevealNode } from "../reveal.js";
 import { NAME_ATTRIBUTE, nameNodeObjects } from "./xrNames.js";
 
 /**
@@ -192,8 +193,12 @@ export function mutationCallback(state, mutationList) {
  * and building one for the new node. The record names one node removed and
  * one added, both text; the removed one has a run, is out of the panel
  * and goes to the mirror's forgetting at once, and the added one is in the
- * panel, under the record's target, with nothing built for it yet. Any
- * other record is left to the walks that build and take down.
+ * panel, under the record's target, with nothing built for it yet, and is
+ * not a `reveal.text` node, whose run is built to cut it. Any other record
+ * is left to the walks that build and take down.
+ *
+ * A run built and still waiting for its commit to be placed waits under
+ * the new node instead, so that the commit places it.
  *
  * A record later in the same flush that moves or removes the new node is
  * one of those, and acts on the run as it would on one built for it.
@@ -214,7 +219,8 @@ function handOver(state, mutation) {
     gone.nodeType !== Node.TEXT_NODE ||
     next.parentNode !== mutation.target ||
     state.nodeToObject.has(next) ||
-    state.containerElement.contains(gone)
+    state.containerElement.contains(gone) ||
+    isRevealNode(/** @type {Text} */ (next))
   ) {
     return false;
   }
@@ -229,6 +235,9 @@ function handOver(state, mutation) {
   state.nodeToObject.delete(gone);
   state.nodeToObject.set(next, object);
   state.objectToNode.set(object, next);
+  if (state.pendingAttachments.delete(gone)) {
+    state.pendingAttachments.add(next);
+  }
   state.mirror.forget(gone);
   return true;
 }

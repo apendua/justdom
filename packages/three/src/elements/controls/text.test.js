@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { createMirror } from "../mirror.js";
-import { text } from "./text.js";
+import { handOverText, text } from "./text.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { holdsStep, stepBelow, TextScaleContext } from "../textScale.js";
 import { createTextPreparer, TextPrepareContext } from "../textPrepare.js";
@@ -258,6 +258,53 @@ function steppedRun(scale, { withBatch, channel, withPreparer, textShadow = "" }
     },
   };
 }
+
+describe("a run handed a new node", () => {
+  /**
+   * Put a new text node saying `words` where the run's node is, as
+   * `textContent` does, and hand it to the run.
+   *
+   * @param {ReturnType<typeof steppedRun>} run
+   * @param {Text} node The node the run draws now.
+   * @param {string} words
+   * @returns {Text}
+   */
+  function swap(run, node, words) {
+    const next = document.createTextNode(words);
+    node.replaceWith(next);
+    run.mirror.adopt(next);
+    const object = /** @type {THREE.Object3D} */ (run.mesh.parent);
+    assert.equal(handOverText(object, next), true);
+    return next;
+  }
+
+  test("draws what the new node says", () => {
+    const run = steppedRun(handScale());
+    try {
+      const before = run.shown();
+      const width = before.image.width;
+      swap(run, run.node, "another label");
+      const after = run.shown();
+      assert.notEqual(after, before);
+      assert.ok(after.image.width > width, "a longer line drawn");
+    } finally {
+      run.done();
+    }
+  });
+
+  test("draws nothing again for a node that says the same", () => {
+    // A dashboard writes the same number again as often as a new one.
+    const run = steppedRun(handScale());
+    try {
+      const before = run.shown();
+      swap(run, run.node, "label");
+      assert.equal(run.shown(), before);
+      assert.equal(run.disposed.size, 0);
+    } finally {
+      run.done();
+    }
+  });
+});
 
 describe("text steps", () => {
   test("a run shows again the raster it kept for the step below, without drawing it", () => {

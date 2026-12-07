@@ -3,7 +3,7 @@
 # under review, and `rush build --to ...` checks the same thing locally.
 #
 # A pull request that changes what the site shows also gets the site, demos
-# included, deployed to the justdom-dev Cloudflare Pages project, and a comment
+# included, deployed to the justdom Cloudflare Pages project, and a comment
 # with its preview URL. The production site is pages.yml's, on GitHub Pages.
 # The deploy is a job of its own, `preview`, because it is the one that needs
 # the `staging` environment: a protection rule on that environment, such as a
@@ -172,7 +172,7 @@ jobs:
         run: |
           set -o pipefail
           npx --yes wrangler@4 pages deploy site/dist \
-            --project-name=justdom-dev \
+            --project-name=justdom \
             --branch="$DEPLOY_BRANCH" 2>&1 | tee "$RUNNER_TEMP/wrangler.log"
 
           # Wrangler prints "Take a peek over at <url>" for this deployment and

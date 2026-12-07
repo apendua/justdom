@@ -62,24 +62,62 @@ import { resource } from "./core.js";
  * @returns {(...args: unknown[]) => unknown}
  */
 export function memoize(fn, options = {}) {
-  const { cache = createRecursiveCache(), getKey = (...args) => args, cacheTTL } = options;
+  const { cache = createRecursiveCache(), getKey, cacheTTL } = options;
   return (...args) => {
-    const key = getKey(...args);
+    // With no `getKey` the arguments are the key as they came, rather than
+    // a second array of them.
+    const key = getKey ? getKey(...args) : args;
     const signal = cache.get(key);
     if (signal) {
       return signal.get();
     }
-    const newSignal = new Derived(() => fn(...args), { cacheTTL });
-    newSignal.addResource(
-      resource(() => {
-        cache.set(key, newSignal);
-        return () => {
-          cache.delete(key);
-        };
-      }),
-    );
-    return newSignal.get();
+    return new MemoizedDerived(() => fn(...args), cacheTTL, cache, key).get();
   };
+}
+
+/**
+ * A `memoize` entry: a `Derived` that is in its cache exactly while it is
+ * connected, put there when its first reader connects it and taken out
+ * when it lets go, after its `cacheTTL`. The same lifetime a resource on
+ * the node would give it, without the resource and its two closures, which
+ * an entry for every key a selector proxy reads was paying for.
+ *
+ * @template TKey, TValue
+ * @extends {Derived<TValue>}
+ */
+class MemoizedDerived extends Derived {
+  /** @type {Cache<TKey, Derived<TValue>>} */
+  #cache;
+  /** @type {TKey} */
+  #key;
+
+  /**
+   * @param {() => TValue} evaluate
+   * @param {number | undefined} cacheTTL
+   * @param {Cache<TKey, Derived<TValue>>} cache
+   * @param {TKey} key
+   */
+  constructor(evaluate, cacheTTL, cache, key) {
+    super(evaluate, { cacheTTL });
+    this.#cache = cache;
+    this.#key = key;
+  }
+
+  /**
+   * @returns {void}
+   */
+  onConnect() {
+    super.onConnect();
+    this.#cache.set(this.#key, this);
+  }
+
+  /**
+   * @returns {void}
+   */
+  onDisconnect() {
+    super.onDisconnect();
+    this.#cache.delete(this.#key);
+  }
 }
 
 /** A minute in ms, which is the window a resource is usually worth holding. */

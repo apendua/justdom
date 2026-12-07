@@ -11,6 +11,8 @@ import { isBookkeepingMutation, LOADING_ATTRIBUTE } from "../mirror/mutationRule
 import { placeAndScale } from "../place.js";
 import { markLoaded } from "./portalLoading.js";
 import { attach, detach, getOrCreateObjectForNode, projectChanges } from "./portalNodes.js";
+import { handOverText } from "../controls/text.js";
+import { isRevealNode } from "../reveal.js";
 import { NAME_ATTRIBUTE, nameNodeObjects } from "./xrNames.js";
 
 /**
@@ -124,11 +126,17 @@ export function mutationCallback(state, mutationList) {
   }
   projectChanges(state, () => {
     state.mirror.ingest(mutationList);
+    /** @type {Set<MutationRecord> | null} */
+    let handedOver = null;
     for (const mutation of mutationList) {
       if (mutation.type === "attributes" && mutation.attributeName === NAME_ATTRIBUTE) {
         renamed(state, mutation.target);
       }
       if (mutation.type !== "childList") {
+        continue;
+      }
+      if (handOver(state, mutation)) {
+        (handedOver ??= new Set()).add(mutation);
         continue;
       }
       state.sawContent = true;
@@ -157,7 +165,7 @@ export function mutationCallback(state, mutationList) {
       });
     }
     for (const mutation of mutationList) {
-      if (mutation.type !== "childList") {
+      if (mutation.type !== "childList" || handedOver?.has(mutation)) {
         continue;
       }
       mutation.removedNodes.forEach((node) => {
@@ -176,6 +184,63 @@ export function mutationCallback(state, mutationList) {
     // all of it, so what the flush counted goes up in outlines mode now.
     state.outlines?.commit();
   }
+  return true;
+}
+
+/**
+ * A record that swaps one text node for another in its place, as setting
+ * `textContent` on an element holding nothing but text does, hands the old
+ * node's run to the new node (`handOverText`) instead of taking it down
+ * and building one for the new node. The record names one node removed and
+ * one added, both text; the removed one has a run, is out of the panel
+ * and goes to the mirror's forgetting at once, and the added one is still
+ * under the record's target, with nothing built for it yet, and is
+ * not a `reveal.text` node, whose run is built to cut it. Any other record
+ * is left to the walks that build and take down.
+ *
+ * A run built and still waiting for its commit to be placed waits under
+ * the new node instead, so that the commit places it.
+ *
+ * A record later in the same flush that moves or removes the new node, or
+ * takes the target out of the panel, is one of those, and acts on the run
+ * as it would on one built for it.
+ *
+ * @param {PortalState} state
+ * @param {MutationRecord} mutation
+ * @returns {boolean} Whether the run was handed over.
+ */
+function handOver(state, mutation) {
+  const { addedNodes, removedNodes } = mutation;
+  if (addedNodes.length !== 1 || removedNodes.length !== 1) {
+    return false;
+  }
+  const next = addedNodes[0];
+  const gone = removedNodes[0];
+  if (
+    next.nodeType !== Node.TEXT_NODE ||
+    gone.nodeType !== Node.TEXT_NODE ||
+    next.parentNode !== mutation.target ||
+    state.nodeToObject.has(next) ||
+    state.containerElement.contains(gone) ||
+    isRevealNode(/** @type {Text} */ (next))
+  ) {
+    return false;
+  }
+  const object = state.nodeToObject.get(gone);
+  if (!object) {
+    return false;
+  }
+  state.mirror.adopt(next);
+  if (!handOverText(object, /** @type {Text} */ (next))) {
+    return false;
+  }
+  state.nodeToObject.delete(gone);
+  state.nodeToObject.set(next, object);
+  state.objectToNode.set(object, next);
+  if (state.pendingAttachments.delete(gone)) {
+    state.pendingAttachments.add(next);
+  }
+  state.mirror.forget(gone);
   return true;
 }
 

@@ -81,6 +81,17 @@ const NO_MEMBERS = new Set();
  * it had before, it did not really change and this node does not have to run.
  */
 class Edge {
+  /**
+   * What the edge reads, kept on the edge so that a walk over a node's
+   * edges goes by the map's values: a walk by its entries makes an array
+   * for each one, and the walks below run for every node a frame resolves.
+   *
+   * @param {Dependency} dependency
+   */
+  constructor(dependency) {
+    this.dependency = dependency;
+  }
+
   /** @type {number} */
   version = -1;
 
@@ -262,13 +273,13 @@ export default class ReactiveNode {
   addDependency(dependency) {
     let edge = this.#edges.get(dependency);
     if (!edge) {
-      edge = new Edge();
+      edge = new Edge(dependency);
       if (this.#edges === NO_EDGES) {
         this.#edges = new Map();
       }
       this.#edges.set(dependency, edge);
       if (this.#connected) {
-        this.#attach(dependency, edge);
+        this.#attach(edge);
       }
     }
     edge.seen = true;
@@ -300,7 +311,7 @@ export default class ReactiveNode {
       return;
     }
     this.#edges.delete(dependency);
-    this.#detach(dependency, edge);
+    this.#detach(edge);
   }
 
   /**
@@ -416,13 +427,13 @@ export default class ReactiveNode {
    */
   settleDependencies() {
     const edges = this.#edges;
-    for (const [dependency, edge] of edges) {
+    for (const edge of edges.values()) {
       if (!edge.seen) {
-        edges.delete(dependency);
-        this.#detach(dependency, edge);
+        edges.delete(edge.dependency);
+        this.#detach(edge);
         continue;
       }
-      edge.version = versionOf(dependency, edge);
+      edge.version = versionOf(edge);
     }
   }
 
@@ -446,11 +457,12 @@ export default class ReactiveNode {
    * @returns {boolean}
    */
   hasStaleDependencies() {
-    for (const [dependency, edge] of this.#edges) {
+    for (const edge of this.#edges.values()) {
+      const dependency = edge.dependency;
       if (dependency instanceof ReactiveNode) {
         dependency.updateIfNecessary();
       }
-      if (edge.version !== versionOf(dependency, edge)) {
+      if (edge.version !== versionOf(edge)) {
         return true;
       }
       // Resolving one dependency can invalidate this node outright — a
@@ -613,8 +625,8 @@ export default class ReactiveNode {
     // can evaluate and replace the edges wholesale. What that leaves behind
     // is settled by `track`'s own bookkeeping, and anything it added attaches
     // on the spot through `addDependency`, this node being connected by now.
-    for (const [dependency, edge] of this.#edges) {
-      this.#attach(dependency, edge);
+    for (const edge of this.#edges.values()) {
+      this.#attach(edge);
     }
     this.onConnect();
   }
@@ -635,8 +647,8 @@ export default class ReactiveNode {
     // leaving whatever it had not yet let go of held for ever.
     updateQueue.deferDrain();
     try {
-      for (const [dependency, edge] of this.#edges) {
-        this.#detach(dependency, edge);
+      for (const edge of this.#edges.values()) {
+        this.#detach(edge);
       }
       this.cleanup();
       this.onDisconnect();
@@ -739,11 +751,11 @@ export default class ReactiveNode {
   }
 
   /**
-   * @param {Dependency} dependency
    * @param {Edge} edge
    * @returns {void}
    */
-  #attach(dependency, edge) {
+  #attach(edge) {
+    const dependency = edge.dependency;
     if (edge.attached) {
       return;
     }
@@ -776,11 +788,11 @@ export default class ReactiveNode {
   }
 
   /**
-   * @param {Dependency} dependency
    * @param {Edge} edge
    * @returns {void}
    */
-  #detach(dependency, edge) {
+  #detach(edge) {
+    const dependency = edge.dependency;
     if (!edge.attached) {
       return;
     }
@@ -878,10 +890,10 @@ export function runCleanups(cleanups) {
  * Where a dependency stands right now: its own version if it is a node of
  * this graph, or how many times it has emitted if it is a foreign source.
  *
- * @param {Dependency} dependency
  * @param {Edge} edge
  * @returns {number}
  */
-function versionOf(dependency, edge) {
+function versionOf(edge) {
+  const dependency = edge.dependency;
   return dependency instanceof ReactiveNode ? dependency.version : edge.emitted;
 }

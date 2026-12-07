@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Selector proxies and memoize entries cost fewer nodes and no per-call allocations",
+      "type": "patch",
+      "packageName": "justdom-signal"
+    }
+  ],
+  "packageName": "justdom-signal",
+  "email": "noreply@anthropic.com"
+}

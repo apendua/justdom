@@ -1,7 +1,7 @@
 import { Derived } from "./Derived.js";
 import { NoValueError } from "./core.js";
-import { isPlainObject, shallowEqual } from "./util.js";
-import { memoize, memoizeDerived } from "./memoize.js";
+import { isPlainObject } from "./util.js";
+import { memoize } from "./memoize.js";
 
 /**
  * @template T
@@ -30,6 +30,66 @@ function typeOf(value) {
   return "primitive";
 }
 
+/** The key is in the source, own or inherited (`Reflect.has`). */
+const HAS = 1;
+/** The key is the source's own. */
+const OWN = 2;
+/** The own property's descriptor says `configurable`. */
+const CONFIGURABLE = 4;
+/** The own property's descriptor says `enumerable`. */
+const ENUMERABLE = 8;
+/** The own property's descriptor says `writable`. */
+const WRITABLE = 16;
+/** The value at the key is a plain object. */
+const OBJECT = 32;
+/** The value at the key is an array. */
+const ARRAY = 64;
+/** The descriptor bits, as they index `DESCRIPTORS`. */
+const DESCRIPTOR_BITS = CONFIGURABLE | ENUMERABLE | WRITABLE;
+
+/**
+ * One descriptor for each mix of the three flags, so that reporting an own
+ * key allocates nothing. A proxy's caller gets a copy of the record, never
+ * the object itself.
+ *
+ * @type {PropertyDescriptor[]}
+ */
+const DESCRIPTORS = [];
+for (let bits = 0; bits <= DESCRIPTOR_BITS; bits += CONFIGURABLE) {
+  DESCRIPTORS[bits] = Object.freeze({
+    configurable: (bits & CONFIGURABLE) !== 0,
+    enumerable: (bits & ENUMERABLE) !== 0,
+    writable: (bits & WRITABLE) !== 0,
+  });
+}
+
+/**
+ * Everything a proxy asks about a key short of its value, as one number of
+ * the flags above: whether the source has it, how its own descriptor reads
+ * and what kind of value it holds.
+ *
+ * @param {object} source
+ * @param {PropertyKey} key
+ * @returns {number}
+ */
+function describeKey(source, key) {
+  if (!Reflect.has(source, key)) {
+    return 0;
+  }
+  let flags = HAS;
+  const descriptor = Reflect.getOwnPropertyDescriptor(source, key);
+  if (descriptor) {
+    flags |= OWN;
+    if (descriptor.configurable) flags |= CONFIGURABLE;
+    if (descriptor.enumerable) flags |= ENUMERABLE;
+    if (descriptor.writable) flags |= WRITABLE;
+  }
+  const type = typeOf(/** @type {Record<PropertyKey, unknown>} */ (source)[key]);
+  if (type === "object") flags |= OBJECT;
+  if (type === "array") flags |= ARRAY;
+  return flags;
+}
+
 /**
  * @template {object} T
  * @overload
@@ -40,13 +100,14 @@ function typeOf(value) {
  * @returns {ProxyHandler<object>}
  */
 function createProxyHandler(source) {
-  const getType = memoize((/** @type {PropertyKey} */ key) => {
-    return typeOf(source.get()[key]);
-  });
+  // One node a key answers `has`, `getOwnPropertyDescriptor` and the kind
+  // of value for `get`, and changes only when one of those does. A number,
+  // so a recompute that finds the same answer allocates nothing.
+  const flagsOf = memoize((/** @type {PropertyKey} */ key) => describeKey(source.get(), key));
 
   const get = memoize((/** @type {PropertyKey} */ key) => {
-    const type = getType(key);
-    if (type === "object") {
+    const flags = flagsOf(key);
+    if (flags & OBJECT) {
       return selector(() => {
         const value = source.get()[key];
         if (!isPlainObject(value)) {
@@ -55,7 +116,7 @@ function createProxyHandler(source) {
         return value;
       });
     }
-    if (type === "array") {
+    if (flags & ARRAY) {
       return arraySelector(() => {
         const value = source.get()[key];
         if (!Array.isArray(value)) {
@@ -67,48 +128,8 @@ function createProxyHandler(source) {
     return source.get()[key];
   });
 
-  // const ownType = new Derived(() => {
-  //   return typeOf(source.get());
-  // });
-
   const ownKeys = new Derived(() => Reflect.ownKeys(source.get()), {
     isEqual: arrayEqual,
-  });
-
-  const has = memoize((/** @type {PropertyKey} */ key) => {
-    return Reflect.has(source.get(), key);
-  });
-
-  // const hasOwnPropertyDescriptor = memoize((/** @type {PropertyKey} */ key) => {
-  //   return Reflect.getOwnPropertyDescriptor(source.get(), key) !== undefined;
-  // });
-
-  const getOwnPropertyDescriptor = memoizeDerived((/** @type {PropertyKey} */ key) => {
-    // if (!hasOwnPropertyDescriptor(key)) {
-    //   return undefined;
-    // }
-    // return selector(() => {
-    //   const descriptor = Reflect.getOwnPropertyDescriptor(source.get(), key);
-    //   if (!descriptor) {
-    //     throw new NoValueError(`No property descriptor found for key "${String(key)}"`);
-    //   }
-    //   return descriptor;
-    // });
-    // return Reflect.getOwnPropertyDescriptor(source.get(), key);
-    return new Derived(
-      () => {
-        const { configurable, enumerable, writable } =
-          Reflect.getOwnPropertyDescriptor(source.get(), key) || {};
-        return {
-          configurable,
-          enumerable,
-          writable,
-        };
-      },
-      {
-        isEqual: shallowEqual,
-      },
-    );
   });
 
   const getPrototypeOf = memoize(() => {
@@ -123,10 +144,11 @@ function createProxyHandler(source) {
       return ownKeys.get();
     },
     has(_, key) {
-      return has(key);
+      return (flagsOf(key) & HAS) !== 0;
     },
     getOwnPropertyDescriptor(_, key) {
-      return getOwnPropertyDescriptor(key);
+      const flags = flagsOf(key);
+      return flags & OWN ? DESCRIPTORS[flags & DESCRIPTOR_BITS] : undefined;
     },
     getPrototypeOf() {
       return getPrototypeOf();

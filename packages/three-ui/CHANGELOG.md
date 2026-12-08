@@ -1,6 +1,13 @@
 # Change Log - justdom-three-ui
 
-This log was last generated on Thu, 03 Dec 2026 21:54:43 GMT and should not be manually modified.
+This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+
+## 0.8.0
+Tue, 08 Dec 2026 22:07:01 GMT
+
+### Minor changes
+
+- The diagnostics readout gains a switch that steps through the frame rate, the CPU and GPU time of a frame with the panels' part of the CPU's, and the mean, spread and worst frame over the last minute; controls.fps is replaced by controls.reading and history holds Sample bars
 
 ## 0.7.8
 Thu, 03 Dec 2026 21:54:43 GMT

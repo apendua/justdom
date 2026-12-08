@@ -41,6 +41,7 @@ import { createFrameShareBudget } from "./frameShare.js";
 /**
  * @import * as THREE from "three";
  * @import {RenderOptions} from './render.js';
+ * @import {FrameTiming} from './frameTiming.js';
  */
 
 /**
@@ -52,6 +53,8 @@ import { createFrameShareBudget } from "./frameShare.js";
  * @property {() => number} frameBudget The share of the frame its panels
  *   may spend, in milliseconds, from the frames the scene has drawn.
  * @property {(fn: () => void) => void} onDispose
+ * @property {FrameTiming | null} timing What the frames cost, once
+ *   something has asked (`frameTimingOf`); null until then.
  */
 
 /**
@@ -61,8 +64,9 @@ import { createFrameShareBudget } from "./frameShare.js";
 
 /**
  * @typedef {object} SceneHostDriver
- * @property {(time: number) => void} frame Called on every frame, with
- *   its time.
+ * @property {(time: number) => void} frame Called at the top of every
+ *   frame, with its time.
+ * @property {() => void} endFrame Called once the frame has drawn.
  * @property {() => void} dispose Runs every service's disposal, once.
  */
 
@@ -71,6 +75,16 @@ const SceneHostContext = createProperty(
   /** @returns {(SceneHost & { services: Map<SceneService<unknown>, unknown> }) | null} */
   () => null,
 );
+
+/**
+ * The host of the scene `ctx` is under, or null outside one.
+ *
+ * @param {WeakKey} ctx
+ * @returns {SceneHost | null}
+ */
+export function sceneHostOf(ctx) {
+  return SceneHostContext.get(ctx);
+}
 
 /**
  * The value `service` makes for the scene `ctx` is under, made on the first
@@ -114,6 +128,8 @@ export function createSceneHost(ctx, renderer, options) {
     /** @type {WeakKey} */
     ctx,
     frameBudget: share.budget,
+    /** @type {FrameTiming | null} */
+    timing: null,
     /** @param {() => void} fn */
     onDispose(fn) {
       if (disposed) {
@@ -130,10 +146,14 @@ export function createSceneHost(ctx, renderer, options) {
     host.ctx,
     {
       frame(time) {
+        host.timing?.begin(performance.now());
         if (previous) {
           share.sample(time - previous);
         }
         previous = time;
+      },
+      endFrame() {
+        host.timing?.end(performance.now());
       },
       dispose() {
         if (disposed) {

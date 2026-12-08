@@ -62,6 +62,7 @@ export {
   PortalSchedulerContext,
 } from "./elements/portal/portalScheduler.js";
 export { createFrameShareBudget } from "./frameShare.js";
+export { frameTimingOf, GPU_QUERY_COUNT } from "./frameTiming.js";
 export {
   isRenderingSuspended,
   sampleRenderingUpdates,
@@ -236,4 +237,8 @@ export {
 /**
  * @template T
  * @typedef {import('./interactions.js').Reactive<T>} Reactive
+ */
+
+/**
+ * @typedef {import('./frameTiming.js').FrameTiming} FrameTiming
  */

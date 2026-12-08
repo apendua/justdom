@@ -1,4 +1,5 @@
 import { batch, Effect, withChannel } from "justdom-signal";
+import { UNMEASURED } from "../../frameTiming.js";
 
 /**
  * @import {UpdateChannel} from "justdom-signal";
@@ -15,6 +16,8 @@ import { batch, Effect, withChannel } from "justdom-signal";
  *   asks for it when there is work and leaves the queue by finishing, not by
  *   being stopped.
  * @property {number} priority This pump's say in the scheduler's pool.
+ * @property {import('../../frameTiming.js').PanelWork} [work] Where each
+ *   tick's time is charged, from its top to the end of `finish`.
  * @property {() => void} [beforeTick] Told at the top of every tick, before
  *   anything is read: the portal's cue to take whatever its observer holds
  *   and has not yet delivered. A ray's press runs the page's handlers inside
@@ -151,6 +154,7 @@ export function createPortalPump({
   channel,
   scheduler,
   priority,
+  work = UNMEASURED,
   beforeTick = () => {},
   buildNode,
   onCommit,
@@ -162,6 +166,9 @@ export function createPortalPump({
   onQueued = () => {},
   afterTick,
 }) {
+  /** When the tick in progress started, for `work`. */
+  let tickStarted = NaN;
+
   /**
    * DOM roots waiting to be built, in arrival order. Roots rather than
    * nodes: the observer reports what was inserted, and one insertion may
@@ -274,6 +281,7 @@ export function createPortalPump({
   const pump = {
     priority,
     tick: (deadline) => {
+      tickStarted = work.start();
       const now = channel.now;
       const tickStart = now();
       beforeTick();
@@ -382,14 +390,15 @@ export function createPortalPump({
    */
   function finish(settled) {
     afterTick(settled);
-    if (!settled) {
-      return false;
+    let finished = false;
+    if (settled) {
+      onSettled();
+      finished = pendingNodes.length === 0 && channel.pendingCount === 0;
+      if (finished) {
+        setQueued(false);
+      }
     }
-    onSettled();
-    const finished = pendingNodes.length === 0 && channel.pendingCount === 0;
-    if (finished) {
-      setQueued(false);
-    }
+    work.stop(tickStarted);
     return finished;
   }
 

@@ -1,6 +1,11 @@
 # Change Log - justdom-core
 
-This log was last generated on Tue, 01 Dec 2026 23:48:04 GMT and should not be manually modified.
+This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+
+## 0.9.1
+Tue, 08 Dec 2026 22:07:01 GMT
+
+_Version update only_
 
 ## 0.9.0
 Tue, 01 Dec 2026 23:48:04 GMT

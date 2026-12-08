@@ -2,6 +2,21 @@
   "name": "justdom-core",
   "entries": [
     {
+      "version": "0.9.1",
+      "tag": "justdom-core_v0.9.1",
+      "date": "Tue, 08 Dec 2026 22:07:01 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.4.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.7`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.9.0",
       "tag": "justdom-core_v0.9.0",
       "date": "Tue, 01 Dec 2026 23:48:04 GMT",

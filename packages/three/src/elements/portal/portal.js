@@ -1104,14 +1104,24 @@ function buildPortal(ctx, ownOptions = {}) {
   // the class name it is behind mutates nothing this panel can see. When the
   // watcher can name the classes the changed rules start from, this panel
   // restyles only if they can reach it; otherwise it restyles regardless.
+  //
+  // A restyle can start a transition, a rule's value rewritten under a
+  // `transition` the rule declares, and in an immersive session no
+  // `transitionrun` says so. So a panel that restyled has the clock look,
+  // as it does after the panel's own mutations (see `contentChanged`), and
+  // one the classes do not reach looks for nothing.
   state.stopWatchingStyles = watchDocumentStyles((classes) => {
+    let restyled = true;
     projectChanges(state, () => {
       if (classes) {
-        state.mirror.classRulesChanged(state.containerElement, classes);
+        restyled = state.mirror.classRulesChanged(state.containerElement, classes);
       } else {
         state.mirror.documentStylesChanged();
       }
     });
+    if (restyled) {
+      state.animationClock.sweep();
+    }
   });
 
   // And one with a node to blame that the observer above cannot see: an

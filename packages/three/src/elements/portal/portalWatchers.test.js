@@ -7,6 +7,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { RendererContext } from "../../scene.js";
+import * as harness from "../../test/portalHarness.js";
 import { Derived, Effect, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
 import { $, attr, children, className, stylesheet } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
@@ -17,15 +19,7 @@ import { getPortalRoot } from "./portalRoot.js";
 import { syntheticEvent } from "../../test/events.js";
 
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
-import {
-  createPortal,
-  drain,
-  flushFrame,
-  nextMacrotask,
-  pump,
-  settle,
-} from "../../test/portalHarness.js";
-import { RendererContext } from "../../scene.js";
+import { createPortal, drain, pump, settle } from "../../test/portalHarness.js";
 
 describe("createPortal", () => {
   test("mirroring a change asks for the rays to be cast again", async () => {
@@ -1007,8 +1001,8 @@ describe("createPortal", () => {
       fading = true;
       document.documentElement.classList.add("kb_dark");
       for (let frame = 0; frame < 4; frame++) {
-        flushFrame(renderer);
-        await nextMacrotask();
+        harness.flushFrame(renderer);
+        await harness.nextMacrotask();
       }
       for (const busy of [false, true]) {
         let sampled = 0;
@@ -1017,8 +1011,8 @@ describe("createPortal", () => {
             bar.style.width = `${frame + 1}px`;
           }
           const before = width;
-          flushFrame(renderer);
-          await nextMacrotask();
+          harness.flushFrame(renderer);
+          await harness.nextMacrotask();
           if (width > before) {
             sampled += 1;
           }

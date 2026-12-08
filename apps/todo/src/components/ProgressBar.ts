@@ -13,7 +13,7 @@ const containerStyle = className`
 const trackStyle = className`
   width: 240px;
   height: 8px;
-  background: #eee;
+  background: var(--todo-track);
   border-radius: 999px;
   overflow: hidden;
 `;
@@ -48,7 +48,7 @@ const barStyle = className`
 
 const labelStyle = className`
   margin: 0;
-  color: #666;
+  color: var(--todo-muted);
   font-size: 0.875rem;
 `;
 

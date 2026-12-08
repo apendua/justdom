@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Panels restyle when an @media condition in the page's rules flips, such as the colour scheme or a width breakpoint",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

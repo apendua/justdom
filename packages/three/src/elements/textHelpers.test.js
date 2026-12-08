@@ -10,6 +10,7 @@ import {
   parseTextShadow,
   scaleTextRenderStyle,
 } from "./textHelpers.js";
+import { stubCanvas } from "../test/stubCanvas.js";
 
 /**
  * @param {Partial<CSSStyleDeclaration>} style
@@ -451,5 +452,39 @@ describe("generateTextTexture", () => {
     const base = canvasWidth(4);
     const scaled = canvasWidth(4, 8);
     assert.ok(scaled >= base * 8 - 8 && scaled <= base * 8, `${scaled} is about ${base} * 8`);
+  });
+
+  test("every line of a run is drawn in the text's colour, not its decoration's", () => {
+    // A run that wraps, underlined in a colour of its own, so it is baked
+    // rather than masked. The underline under the first line is a fill too,
+    // and the lines after it used to be filled in what it left behind.
+    const style = getTextRenderStyle(
+      styleOf({
+        fontSize: "10px",
+        fontFamily: "sans-serif",
+        color: "#000000",
+        textDecorationLine: "underline",
+        textDecorationColor: "#ff0000",
+      }),
+    );
+    const canvas = stubCanvas();
+    try {
+      const { texture } = generateTextTexture(
+        [
+          { text: "before the", left: 0, top: 0, width: 50, height: 12 },
+          { text: "sortie is", left: 0, top: 12, width: 45, height: 12 },
+          { text: "cleared", left: 0, top: 24, width: 35, height: 12 },
+        ],
+        style,
+        { width: 50, height: 36 },
+        1,
+      );
+      texture.dispose();
+    } finally {
+      canvas.restore();
+    }
+    assert.deepEqual(canvas.drawn, ["before the", "sortie is", "cleared"]);
+    assert.notEqual(style.color, style.textDecorationColor);
+    assert.deepEqual(canvas.fills, [style.color, style.color, style.color]);
   });
 });

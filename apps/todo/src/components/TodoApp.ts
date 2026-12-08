@@ -51,8 +51,14 @@ const containerStyle = stylesheet`
     width: 464px;
     max-width: 100%;
     padding: 2rem;
-    background-color: #eef2f7;
-    background-image: linear-gradient(160deg, #f6f9fd 0%, #e6edf7 55%, #d8e2f0 100%);
+    color: var(--todo-ink);
+    background-color: var(--todo-card);
+    background-image: linear-gradient(
+      160deg,
+      var(--todo-card-light) 0%,
+      var(--todo-card-mid) 55%,
+      var(--todo-card-dark) 100%
+    );
     border-radius: 24px;
   }
 
@@ -65,7 +71,7 @@ const containerStyle = stylesheet`
 const headerStyle = className`
   font-size: 2rem;
   margin: 0 0 1rem;
-  color: #333;
+  color: var(--todo-ink);
 `;
 
 const inputContainerStyle = className`
@@ -88,14 +94,14 @@ const inputStyle = stylesheet`
     min-width: 0;
     padding: 0.5rem;
     font-size: 1rem;
-    border: 1px solid #ccc;
+    border: 1px solid var(--todo-edge);
     border-radius: 4px;
-    background-color: #f9f9f9;
-    color: #222;
+    background-color: var(--todo-field);
+    color: var(--todo-field-ink);
   }
 
   .${CLASS_NAME}::placeholder {
-    color: #8a8f98;
+    color: var(--todo-faint);
   }
 
   .${CLASS_NAME}:hover {
@@ -153,16 +159,16 @@ const exitStyle = stylesheet`
     padding: 0;
     font-size: 1.25rem;
     line-height: 1;
-    color: #4a5260;
-    background-color: #dfe6ef;
+    color: var(--todo-metal-ink);
+    background-color: var(--todo-track);
     /* Brushed metal: a conic sweep around the centre of a round button. */
     background-image: conic-gradient(
       from 45deg,
-      #eef2f7,
-      #c3cedc,
-      #eef2f7,
-      #c3cedc,
-      #eef2f7
+      var(--todo-metal-light),
+      var(--todo-metal-dark),
+      var(--todo-metal-light),
+      var(--todo-metal-dark),
+      var(--todo-metal-light)
     );
     border: none;
     border-radius: 18px;
@@ -183,7 +189,7 @@ const exitStyle = stylesheet`
 
 const remainingStyle = className`
   margin: 0 0 0.75rem;
-  color: #333;
+  color: var(--todo-ink);
 `;
 
 // The list's own top border is the divider above the first row, marked
@@ -269,7 +275,7 @@ const scrollStyles = {
   track: className`
     position: relative;
     flex-grow: 1;
-    background-color: #dfe6ef;
+    background-color: var(--todo-track);
     border-radius: 4px;
   `,
   thumb: className`
@@ -289,7 +295,7 @@ const scrollStyles = {
     }
 
     .${CLASS_NAME}:hover {
-      background-color: #cbd7e6;
+      background-color: var(--todo-track-hover);
       border-radius: 4px;
     }
   `,

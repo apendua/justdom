@@ -351,14 +351,30 @@ function timingsView(controls) {
  * @param {string} label
  * @param {() => Spread | null} spread
  * @param {(value: number) => string} format
- * @param {boolean} [sub] A part of the row above, set in under it.
+ * @param {object} [options]
+ * @param {boolean} [options.sub] A part of the row above, set in under it, and
+ *   left uncoloured: it has no budget of its own.
+ * @param {(value: number) => number} [options.health] The value as a fraction
+ *   of what the display can do, to colour the mean and the worst frame by the
+ *   bands the charts use.
  * @returns {Source<Mountable>}
  */
-function statsLine(label, spread, format, sub = false) {
-  /** @param {(value: Spread) => number} pick */
-  const cell = (pick) =>
+function statsLine(label, spread, format, { sub = false, health } = {}) {
+  /**
+   * @param {(value: Spread) => number} pick
+   * @param {boolean} [coloured]
+   */
+  const cell = (pick, coloured = false) =>
     $("div", [
       set("className", statsCell),
+      ...(coloured && health
+        ? [
+            style("color", () => {
+              const value = spread();
+              return value === null ? "" : healthColour(health(pick(value)), 0.92);
+            }),
+          ]
+        : []),
       children(
         text`${() => {
           const value = spread();
@@ -370,9 +386,9 @@ function statsLine(label, spread, format, sub = false) {
     set("className", statsRow),
     children(
       $("div", [set("className", sub ? statsSubLabel : statsLabel), children(text`${label}`)]),
-      cell((value) => value.mean),
+      cell((value) => value.mean, true),
       cell((value) => value.sd),
-      cell((value) => value.worst),
+      cell((value) => value.worst, true),
     ),
   ]);
 }
@@ -388,6 +404,10 @@ function averagesView(controls) {
   const averages = () => controls.averages.get();
   /** @param {number} value */
   const ms = (value) => value.toFixed(1);
+  /** @param {number} fps */
+  const fpsHealth = (fps) => fps / controls.ceiling.get();
+  /** @param {number} value */
+  const timeHealth = (value) => timeRatio(controls, value);
   return [
     $("div", [set("className", statsHeading), children(text`average`)]),
     $("div", [
@@ -399,11 +419,11 @@ function averagesView(controls) {
         $("div", [set("className", statsCell), children(text`WORST`)]),
       ),
     ]),
-    statsLine("fps", () => averages()?.fps ?? null, ms),
-    statsLine("cpu", () => averages()?.cpu ?? null, ms),
-    statsLine("panels", () => averages()?.panels ?? null, ms, true),
-    statsLine("scene", () => averages()?.scene ?? null, ms, true),
-    statsLine("gpu", () => averages()?.gpu ?? null, ms),
+    statsLine("fps", () => averages()?.fps ?? null, ms, { health: fpsHealth }),
+    statsLine("cpu", () => averages()?.cpu ?? null, ms, { health: timeHealth }),
+    statsLine("panels", () => averages()?.panels ?? null, ms, { sub: true }),
+    statsLine("scene", () => averages()?.scene ?? null, ms, { sub: true }),
+    statsLine("gpu", () => averages()?.gpu ?? null, ms, { health: timeHealth }),
     $("div", [
       set("className", caption),
       children(

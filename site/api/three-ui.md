@@ -267,7 +267,9 @@ a switch names three views and marks the one shown; a press anywhere on the swit
 - **AVG**: over the last minute, the mean, the standard deviation of single frames around it and the
   worst frame, for the frame rate, the CPU time and its two parts, the panels and the rest of the
   scene, and the GPU time. For the frame rate the mean is frames over time, the spread is of each
-  frame's own rate and the worst is the slowest frame's.
+  frame's own rate and the worst is the slowest frame's. The means and worst frames of the frame
+  rate, the CPU and the GPU are coloured as the charts are; the spread and the two parts, which have
+  no budget of their own, are not.
 
 The times are [`frameTimingOf`](/api/three/rendering#what-a-frame-costs)'s, and need a scene
 `render()` made; outside one the timings stay `--`. The panel is faint, so the room can be read

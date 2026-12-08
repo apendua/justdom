@@ -183,4 +183,40 @@ describe("the diagnostics panel", () => {
       assert.equal(tick.style.marginBottom, "15px", "lifted to 23 px, the slowest frame");
     });
   });
+
+  test("colours the averages' means and worst frames as the charts do", async () => {
+    // At 90 Hz: 84 fps and 6.4 ms keep up, a worst of 58 fps and 17.8 ms
+    // allow 64% and 62% of the rate, and the GPU's worst of 40 ms a quarter.
+    // The spread and the panels' and scene's parts have no budget of their
+    // own, so they stay uncoloured. Goes red with the averages left plain.
+    const controls = createDiagnostics({ view: "averages" });
+    controls.ceiling.set(90);
+    /** @param {number} mean @param {number} worst */
+    const spread = (mean, worst) => ({ mean, sd: 1, worst });
+    controls.averages.set({
+      seconds: 60,
+      frames: 5400,
+      fps: spread(84, 58),
+      cpu: spread(6.4, 17.8),
+      panels: spread(2.6, 12.9),
+      scene: spread(3.8, 5.6),
+      gpu: spread(8.3, 40),
+      instrumentMs: 0.1,
+    });
+    await withPanel(controls, () => {
+      /** @type {Record<string, number>} */
+      const counts = {};
+      for (const element of document.body.querySelectorAll("div")) {
+        const colour = element.style.color;
+        if (colour.endsWith("0.92)") && !colour.startsWith("rgba(255, 255, 255")) {
+          counts[colour] = (counts[colour] ?? 0) + 1;
+        }
+      }
+      assert.deepEqual(counts, {
+        "rgba(126, 231, 168, 0.92)": 3,
+        "rgba(247, 208, 96, 0.92)": 2,
+        "rgba(255, 138, 128, 0.92)": 1,
+      });
+    });
+  });
 });

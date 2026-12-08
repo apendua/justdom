@@ -13,6 +13,8 @@ import { keyboardSlotOf } from "../input/keyboardSlot.js";
 import { acquireImage, releaseImage } from "../controls/image.js";
 import "../../test/portalHarness.js";
 import { testScene } from "../../test/sceneHost.js";
+import { frameTimingOf } from "../../frameTiming.js";
+import { runFrame } from "../../scene.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
 import { deferredLoader } from "../../test/deferredLoader.js";
 
@@ -30,6 +32,7 @@ function panel(sceneCtx, options = {}) {
   document.body.appendChild(root);
   const portal = createPortal(ctx, { ...options, root });
   return {
+    root,
     cleanup() {
       portal.disconnect();
       root.remove();
@@ -95,5 +98,52 @@ describe("a panel under a render() scene", () => {
     } finally {
       loader.restore();
     }
+  });
+
+  /**
+   * Which accounts a panel's work went to, through its mount, a few frames
+   * and a change to its content.
+   *
+   * @param {import('./portal.js').PortalOptions} options
+   */
+  async function chargedAccounts(options) {
+    const scene = testScene();
+    const timing = /** @type {import('../../frameTiming.js').FrameTiming} */ (
+      frameTimingOf(scene.ctx)
+    );
+    /** @type {Set<boolean>} */
+    const accounts = new Set();
+    let charges = 0;
+    timing.charge = (instrument) => {
+      accounts.add(instrument);
+      charges += 1;
+    };
+    const a = panel(scene.ctx, options);
+    const frame = /** @type {XRFrame} */ (/** @type {unknown} */ (null));
+    for (let time = 0; time < 100; time += 10) {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      scene.driver.frame(time);
+      runFrame(scene.renderer, time, frame);
+      scene.driver.endFrame();
+    }
+    a.root.appendChild(document.createElement("div"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    a.cleanup();
+    scene.driver.dispose();
+    return { accounts: [...accounts], charges };
+  }
+
+  test("charges its work to the scene's panels", async () => {
+    const { accounts, charges } = await chargedAccounts({});
+    assert.ok(charges > 0, "the mount and the observer were measured");
+    assert.deepEqual(accounts, [false]);
+  });
+
+  test("charges an instrument's work to the instruments, not the panels", async () => {
+    // Goes red if any of the portal's entry points forgets the option and
+    // charges the readout's own work as the scene's panels.
+    const { accounts, charges } = await chargedAccounts({ instrument: true });
+    assert.ok(charges > 0);
+    assert.deepEqual(accounts, [true]);
   });
 });

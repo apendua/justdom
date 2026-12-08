@@ -180,7 +180,7 @@ frame had left whatever the pieces cost.
 The pump keeps the longest piece of each kind in an account the scene has, `textWork(ctx)`:
 `longestDrawMs` and `longestUploadMs`, each a maximum since its reader last set it to zero. The
 diagnostics panel of `justdom-three-ui` is that reader. It takes the two every two seconds and shows
-the largest of the last minute under its chart.
+the largest of the last minute at the foot of its CPU/GPU view.
 
 The split is the one the next change depends on. A worker with an `OffscreenCanvas` could take the
 drawing off the frame and not the uploading, which stays with the thread that owns the GL context.

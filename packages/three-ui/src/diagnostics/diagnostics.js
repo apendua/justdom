@@ -8,10 +8,25 @@
  * the same reading, in the room, where it can be read while playing.
  */
 import { Signal, useEffect, useEffects } from "justdom-signal";
-import { children, getCamera, textWork, useFrame } from "justdom-three";
+import { children, frameTimingOf, getCamera, textWork, useFrame } from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
 import { createWorkMeter } from "./workMeter.js";
 import { Panel } from "./panel.js";
+
+/**
+ * @import {Averages, Reading, Sample} from './frameMeter.js';
+ */
+
+/**
+ * What the panel shows: the frame rate, the CPU and GPU time of a frame, or
+ * the averages over the last minute. A press on the panel's switch steps
+ * through them in this order.
+ *
+ * @typedef {"fps" | "timings" | "averages"} DiagnosticsView
+ */
+
+/** @type {readonly DiagnosticsView[]} */
+export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
 
 /**
  * How the panel is switched and what it is reading, held apart from the
@@ -23,9 +38,16 @@ import { Panel } from "./panel.js";
  * @property {Signal<boolean>} visible Whether the panel is being drawn. The
  *   readings are taken either way, so a panel switched back on has the last
  *   minute to show rather than an empty chart.
- * @property {Signal<number | null>} fps The current frame rate, or null until
- *   there has been enough of a session to measure one.
- * @property {Signal<readonly number[]>} history The chart, oldest first.
+ * @property {Signal<DiagnosticsView>} view What the panel shows.
+ * @property {() => void} nextView Shows the next of `DIAGNOSTICS_VIEWS`,
+ *   after the last the first. What the panel's own switch calls.
+ * @property {Signal<Reading | null>} reading The big numbers, frame rate
+ *   and frame times, or null until there has been enough of a session.
+ * @property {Signal<readonly Sample[]>} history The chart, oldest bar first.
+ * @property {Signal<Averages | null>} averages Mean, spread and worst over
+ *   the last minute.
+ * @property {Signal<boolean | null>} gpuSupported Whether this browser can
+ *   time the GPU; null until it has been asked.
  * @property {Signal<number>} ceiling What full height on the chart means, in
  *   frames per second: the display's own rate, as far as it can be told from
  *   what it has managed so far.
@@ -43,18 +65,30 @@ import { Panel } from "./panel.js";
 /**
  * @typedef {object} DiagnosticsOptions
  * @property {boolean} [visible] Whether the panel starts out shown. It does.
+ * @property {DiagnosticsView} [view] What it shows first: `"fps"` unless
+ *   this says otherwise.
  */
 
 /**
  * @param {DiagnosticsOptions} [options]
  * @returns {DiagnosticsControls}
  */
-export function createDiagnostics({ visible: initial = true } = {}) {
+export function createDiagnostics({ visible: initial = true, view: firstView = "fps" } = {}) {
   const visible = Signal.of(initial);
+  const view = Signal.of(firstView);
   return {
     visible,
-    fps: Signal.of(/** @type {number | null} */ (null)),
-    history: Signal.of(/** @type {readonly number[]} */ ([])),
+    view,
+    nextView: () => {
+      view.setFn(
+        (shown) =>
+          DIAGNOSTICS_VIEWS[(DIAGNOSTICS_VIEWS.indexOf(shown) + 1) % DIAGNOSTICS_VIEWS.length],
+      );
+    },
+    reading: Signal.of(/** @type {Reading | null} */ (null)),
+    history: Signal.of(/** @type {readonly Sample[]} */ ([])),
+    averages: Signal.of(/** @type {Averages | null} */ (null)),
+    gpuSupported: Signal.of(/** @type {boolean | null} */ (null)),
     // The lowest rate anything runs at, until a reading says otherwise. Wrong
     // in the safe direction: a chart that starts too short grows once, where
     // one that starts too tall spends the first seconds saying the scene is
@@ -90,27 +124,42 @@ export function createDiagnostics({ visible: initial = true } = {}) {
  * ```
  *
  * The meter runs for as long as that computation does, whether or not the
- * panel is being drawn. Counting frames is a `+= 1` in a callback the renderer
- * was making anyway; it is drawing the panel that costs anything, and that is
- * what the switch turns off.
+ * panel is being drawn. Counting frames is a few sums in a callback the
+ * renderer was making anyway, and timing the GPU one query a frame; it is
+ * drawing the panel that costs anything, and that is what the switch turns
+ * off. What the meter and the panel do cost is charged to the frame
+ * timing's `instrument` account, so the panels' and the scene's figures are
+ * the scene's own.
  *
  * @param {WeakKey} ctx
  * @param {DiagnosticsControls} controls
  * @returns {void}
  */
 export function useDiagnostics(ctx, controls) {
+  // What the frames cost, measured from here on. Null outside a scene
+  // `render()` made, where the panel has the frame rate and nothing else.
+  const timing = frameTimingOf(ctx);
   const meter = createFrameMeter({
-    onReadout: (fps) => {
-      controls.fps.set(fps);
+    onReadout: (reading) => {
+      controls.reading.set(reading);
       // Only ever upwards. The scale a chart is read against has to hold
       // still, and a display that has once managed 90 is a 90 Hz display for
       // the rest of the session however badly the next minute goes.
-      controls.ceiling.setFn((current) => Math.max(current, chartCeiling(fps)));
+      controls.ceiling.setFn((current) => Math.max(current, chartCeiling(reading.fps)));
+      controls.gpuSupported.set(timing ? timing.gpuSupported : false);
     },
     onSample: (history) => {
       controls.history.set(history);
     },
+    onAverages: (averages) => {
+      controls.averages.set(averages);
+    },
   });
+  if (timing) {
+    // A timer query a frame, from the moment the meter runs, so that a
+    // panel switched to the timings has the last minute to show.
+    useEffect(() => timing.measureGpu(), { name: "diagnostics-gpu" });
+  }
   const work = textWork(ctx);
   const workMeter = createWorkMeter({
     onSample: (reading) => {
@@ -118,10 +167,21 @@ export function useDiagnostics(ctx, controls) {
     },
   });
   useFrame(ctx, (time) => {
-    meter.frame(time);
+    if (!timing) {
+      meter.frame(time);
+      if (work) {
+        workMeter.frame(time, work);
+      }
+      return;
+    }
+    // The meters' own time, and what the signals they set run in the panel
+    // right away, is the readout's and not the scene's.
+    const started = performance.now();
+    meter.frame(time, timing);
     if (work) {
       workMeter.frame(time, work);
     }
+    timing.charge(true, performance.now() - started);
   });
 
   // The switch, as the guard on an effect of its own: the panel is built by a

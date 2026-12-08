@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
 
 /**
+ * @import {Averages, FrameCosts, Reading, Sample} from './frameMeter.js';
+ */
+
+/**
  * Draws frames at a steady rate, the way a display that is keeping up would.
  *
  * @param {import('./frameMeter.js').FrameMeter} meter
@@ -27,7 +31,7 @@ describe("createFrameMeter", () => {
   test("reads the rate the frames actually arrived at", () => {
     /** @type {number[]} */
     const readouts = [];
-    const meter = createFrameMeter({ onReadout: (fps) => readouts.push(fps) });
+    const meter = createFrameMeter({ onReadout: ({ fps }) => readouts.push(fps) });
 
     run(meter, 90, 2000);
 
@@ -40,7 +44,7 @@ describe("createFrameMeter", () => {
   test("says nothing on the first frame, having nothing to divide by yet", () => {
     /** @type {number[]} */
     const readouts = [];
-    const meter = createFrameMeter({ onReadout: (fps) => readouts.push(fps) });
+    const meter = createFrameMeter({ onReadout: ({ fps }) => readouts.push(fps) });
 
     meter.frame(1000);
 
@@ -54,7 +58,7 @@ describe("createFrameMeter", () => {
       sampleCount: 3,
       sampleMs: 1000,
       onSample: (history) => {
-        latest = [...history];
+        latest = history.map((bar) => bar.fps);
       },
     });
 
@@ -70,7 +74,7 @@ describe("createFrameMeter", () => {
   test("a session that stops being drawn reports the frames it got, not the ones the clock says", () => {
     /** @type {number[]} */
     const readouts = [];
-    const meter = createFrameMeter({ onReadout: (fps) => readouts.push(fps) });
+    const meter = createFrameMeter({ onReadout: ({ fps }) => readouts.push(fps) });
 
     // One frame, then five seconds of nothing — the headset put down — then
     // the frame that comes back.
@@ -87,7 +91,7 @@ describe("createFrameMeter", () => {
   test("counts against the frame timestamps rather than against wall time", () => {
     /** @type {number[]} */
     const readouts = [];
-    const meter = createFrameMeter({ onReadout: (fps) => readouts.push(fps) });
+    const meter = createFrameMeter({ onReadout: ({ fps }) => readouts.push(fps) });
 
     // A session whose clock starts at some arbitrary point, which is what a
     // frame callback's timestamp is.
@@ -95,6 +99,118 @@ describe("createFrameMeter", () => {
 
     assert.ok(readouts.length >= 1);
     assert.ok(Math.abs(readouts[0] - 72) < 1, `expected about 72, got ${readouts[0]}`);
+  });
+});
+
+describe("createFrameMeter, with the frames' costs", () => {
+  /**
+   * What the scene's frame timing would hold: one record, written over in
+   * place every frame, as `justdom-three` writes it.
+   *
+   * @returns {FrameCosts}
+   */
+  function costs() {
+    return { cpuMs: 0, panelsMs: 0, instrumentMs: 0, gpuMs: NaN, gpuFrames: 0 };
+  }
+
+  test("reads the mean CPU time, split into panels, scene and the readout", () => {
+    /** @type {Reading[]} */
+    const readings = [];
+    const meter = createFrameMeter({ onReadout: (reading) => readings.push(reading) });
+    const record = costs();
+    for (let frame = 0; frame <= 60; frame += 1) {
+      // Alternating 4 and 8 ms frames, a quarter of each the panels'.
+      record.cpuMs = frame % 2 ? 8 : 4;
+      record.panelsMs = record.cpuMs / 4;
+      record.instrumentMs = 0.5;
+      meter.frame(frame * 10, record);
+    }
+    assert.ok(readings.length >= 1);
+    const [first] = readings;
+    assert.equal(first.cpuMs, 6);
+    assert.equal(first.panelsMs, 1.5);
+    assert.equal(first.instrumentMs, 0.5);
+    assert.equal(first.sceneMs, 4, "what is left once the panels and the readout are taken off");
+    assert.equal(first.gpuMs, null, "no GPU time came back");
+  });
+
+  test("takes a GPU time only when a new one has come back", () => {
+    // The record keeps the last GPU time until the next arrives; read every
+    // frame, one slow result would be counted once a frame until then.
+    /** @type {Reading[]} */
+    const readings = [];
+    const meter = createFrameMeter({ onReadout: (reading) => readings.push(reading) });
+    const record = costs();
+    meter.frame(0, record);
+    record.gpuMs = 12;
+    record.gpuFrames = 1;
+    meter.frame(10, record);
+    record.gpuMs = 4;
+    record.gpuFrames = 2;
+    for (let frame = 2; frame <= 50; frame += 1) {
+      meter.frame(frame * 10, record);
+    }
+    assert.equal(readings[0].gpuMs, 8, "12 once and 4 once, however many frames saw the 4");
+  });
+
+  test("a bar keeps its slowest frame beside its mean", () => {
+    /** @type {readonly Sample[]} */
+    let history = [];
+    const meter = createFrameMeter({
+      onSample: (latest) => {
+        history = latest;
+      },
+    });
+    const record = costs();
+    for (let frame = 0; frame <= 200; frame += 1) {
+      record.cpuMs = frame === 50 ? 30 : 5;
+      meter.frame(frame * 10, record);
+    }
+    assert.equal(history.length, 1);
+    assert.equal(history[0].cpuWorstMs, 30);
+    assert.ok(/** @type {number} */ (history[0].cpuMs) < 6, "the mean all but hides it");
+  });
+
+  test("averages over the window: mean, spread and worst", () => {
+    /** @type {Averages | null} */
+    let averages = null;
+    const meter = createFrameMeter({
+      averageMs: 10000,
+      onAverages: (latest) => {
+        averages = latest;
+      },
+    });
+    const record = costs();
+    // Ten seconds at 10 ms a frame and 2 ms of CPU, which fall out of the
+    // window, then fifteen of alternating 10 and 20 ms frames with 4 and 6 ms
+    // of CPU.
+    let time = 0;
+    meter.frame(time, record);
+    for (let frame = 1; time < 10000; frame += 1) {
+      time += 10;
+      record.cpuMs = 2;
+      meter.frame(time, record);
+    }
+    for (let frame = 0; time < 25000; frame += 1) {
+      time += frame % 2 ? 20 : 10;
+      record.cpuMs = frame % 2 ? 6 : 4;
+      meter.frame(time, record);
+    }
+    const result = /** @type {Averages | null} */ (averages);
+    assert.ok(result);
+    assert.ok(Math.abs(result.seconds - 10) < 0.1, `a ten second window, not ${result.seconds}`);
+    const cpu = /** @type {import('./frameMeter.js').Spread} */ (result.cpu);
+    assert.ok(Math.abs(cpu.mean - 5) < 0.01, `only the last ten seconds: ${cpu.mean}`);
+    assert.ok(Math.abs(cpu.sd - 1) < 0.01, `4 and 6 are one either side of 5: ${cpu.sd}`);
+    assert.equal(cpu.worst, 6);
+    // 666 frames in ten seconds, each at 100 or 50 fps.
+    assert.ok(Math.abs(result.fps.mean - 66.7) < 0.5, `frames over time: ${result.fps.mean}`);
+    assert.ok(
+      Math.abs(result.fps.sd - 25) < 0.5,
+      `100 and 50 are 25 either side: ${result.fps.sd}`,
+    );
+    assert.equal(result.fps.worst, 50);
+    assert.equal(result.gpu, null);
   });
 });
 

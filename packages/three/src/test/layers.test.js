@@ -70,6 +70,7 @@ const LAYERS = {
   "render.js": "scene",
   "scene.js": "scene",
   "sceneServices.js": "scene",
+  "frameTiming.js": "scene",
   "bakery.js": "panel",
   "dom.js": "panel",
   "page.js": "panel",

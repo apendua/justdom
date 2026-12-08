@@ -124,13 +124,217 @@ export const caption = stylesheet`
 `;
 
 /**
- * The text readings, under the chart. No letter spacing, unlike the caption:
- * the line has two numbers and their names to fit in the card's width.
+ * The text readings, at the foot of the CPU/GPU view. No letter spacing,
+ * unlike the caption: the line has two numbers and their names to fit in the
+ * card's width.
  */
 export const work = stylesheet`
   .${CLASS_NAME} {
     margin-top: 2px;
     font-size: 15px;
     color: rgba(255, 255, 255, 0.78);
+  }
+`;
+
+/** The height of the two charts the timings view stacks, in panel px. */
+export const SMALL_CHART_HEIGHT = 34;
+
+/**
+ * The switch along the bottom, which names the three views and marks the one
+ * shown. The one thing on the panel that takes a ray: `cursor: pointer` is
+ * what makes it a control on a panel that lets rays through, and the whole
+ * strip is one target, so a press anywhere on it steps to the next view
+ * rather than asking for an aim at one word in the corner of the eye.
+ */
+export const switcher = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 4px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    cursor: pointer;
+  }
+`;
+
+export const switchLabel = stylesheet`
+  .${CLASS_NAME} {
+    flex: 1 1 0;
+    padding: 4px 0;
+    border-radius: 7px;
+    text-align: center;
+    font-size: 14px;
+    letter-spacing: 0.14em;
+  }
+`;
+
+/** A frame time and its unit, a size down from the frame rate's reading. */
+export const timeRow = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+  }
+`;
+
+/** Wide enough for "12.3" and "n/a" alike, for the reason `reading` is. */
+export const timeReading = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    width: 76px;
+    text-align: right;
+    font-size: 28px;
+    line-height: 1;
+  }
+`;
+
+export const timeUnit = stylesheet`
+  .${CLASS_NAME} {
+    flex: 1 1 auto;
+    font-size: 14px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+  }
+`;
+
+/** The colour of the panels' part of the CPU time, wherever it is shown. */
+const PANELS_BLUE = "rgba(120, 170, 255, 0.85)";
+
+/** The panels' part of the CPU time, keyed to the blue of their bars. */
+export const timeSplit = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    font-size: 14px;
+    color: rgba(255, 255, 255, 0.62);
+    border-left: 10px solid ${PANELS_BLUE};
+    padding-left: 6px;
+  }
+`;
+
+/** How thick the worst-frame tick over a timings bar is, in panel px. */
+export const TICK_HEIGHT = 2;
+
+export const smallChart = stylesheet`
+  .${CLASS_NAME} {
+    position: relative;
+    display: flex;
+    align-items: flex-end;
+    gap: 2px;
+    height: ${SMALL_CHART_HEIGHT}px;
+    margin: 6px 0 10px;
+    border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+  }
+`;
+
+/**
+ * The frame budget, at half the chart's height: the chart is two frames
+ * tall, so a frame that fits is a bar under the line.
+ */
+export const budgetLine = stylesheet`
+  .${CLASS_NAME} {
+    position: absolute;
+    left: 0;
+    top: 50%;
+    width: 100%;
+    height: 0;
+    border-top: 1px solid rgba(255, 138, 128, 0.7);
+  }
+`;
+
+/** One bar of a timings chart, its parts stacked from the foot up. */
+export const timeSlot = stylesheet`
+  .${CLASS_NAME} {
+    flex: 1 1 0;
+    display: flex;
+    flex-direction: column-reverse;
+    height: 100%;
+  }
+`;
+
+const TIME_SEGMENT = `
+    flex: 0 0 auto;
+    width: 100%;
+`;
+
+/** A part of a timings bar, given its height in px. */
+export const timeSegment = stylesheet`
+  .${CLASS_NAME} {${TIME_SEGMENT}}
+`;
+
+/** The panels' part of a CPU bar, in the blue `timeSplit` is keyed to. */
+export const panelsSegment = stylesheet`
+  .${CLASS_NAME} {${TIME_SEGMENT}
+    background: ${PANELS_BLUE};
+  }
+`;
+
+/** The slowest frame of a bar's two seconds. */
+export const timeTick = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    width: 70%;
+    height: ${TICK_HEIGHT}px;
+    margin: 0 auto;
+  }
+`;
+
+export const statsHeading = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 16px;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+  }
+`;
+
+export const statsRow = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: baseline;
+    padding: 4px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    font-size: 17px;
+  }
+`;
+
+/** The column headings, smaller and above the first rule. */
+export const statsHead = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    margin-top: 8px;
+    padding-bottom: 4px;
+    font-size: 12px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.5);
+  }
+`;
+
+const STATS_LABEL = `
+    flex: 1 1 auto;
+    font-size: 13px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.62);
+`;
+
+export const statsLabel = stylesheet`
+  .${CLASS_NAME} {${STATS_LABEL}
+    text-transform: uppercase;
+  }
+`;
+
+/** A sub-row's label, the CPU's panels and scene, set in under it. */
+export const statsSubLabel = stylesheet`
+  .${CLASS_NAME} {${STATS_LABEL}
+    padding-left: 10px;
+  }
+`;
+
+export const statsCell = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    width: 72px;
+    text-align: right;
   }
 `;

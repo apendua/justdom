@@ -1,7 +1,8 @@
-export { createDiagnostics, useDiagnostics } from "./diagnostics.js";
+export { createDiagnostics, DIAGNOSTICS_VIEWS, useDiagnostics } from "./diagnostics.js";
 export { diagnosticsButton } from "./button.js";
 export { createWorkMeter } from "./workMeter.js";
 export {
+  AVERAGE_MS,
   chartCeiling,
   createFrameMeter,
   READOUT_MS,
@@ -23,6 +24,30 @@ export {
 
 /**
  * @typedef {import('./frameMeter.js').FrameMeterOptions} FrameMeterOptions
+ */
+
+/**
+ * @typedef {import('./diagnostics.js').DiagnosticsView} DiagnosticsView
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').Reading} Reading
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').Sample} Sample
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').Averages} Averages
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').Spread} Spread
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').FrameCosts} FrameCosts
  */
 
 /**

@@ -403,6 +403,7 @@ export function render(fn, options = {}) {
       }
       renderer.render(scene, camera);
       options.onAfterRender?.(renderer);
+      sceneHost.endFrame();
     }
 
     subscriber.next(renderer);

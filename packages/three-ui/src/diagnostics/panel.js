@@ -4,15 +4,46 @@
  */
 import * as THREE from "three";
 import { component, effects } from "justdom-signal";
-import { $, children, set, style, text } from "justdom-core";
+import { $, branch, children, on, set, style, text } from "justdom-core";
 import { dom } from "justdom-three";
 import { SAMPLE_COUNT, SAMPLE_MS } from "./frameMeter.js";
-import { bar, caption, chart, hudCard, reading, readingRow, unit, UI_SCALE } from "./styles.js";
+import {
+  bar,
+  budgetLine,
+  caption,
+  chart,
+  hudCard,
+  panelsSegment,
+  reading,
+  readingRow,
+  SMALL_CHART_HEIGHT,
+  smallChart,
+  statsCell,
+  statsHead,
+  statsHeading,
+  statsLabel,
+  statsRow,
+  statsSubLabel,
+  switcher,
+  switchLabel,
+  TICK_HEIGHT,
+  timeReading,
+  timeRow,
+  timeSegment,
+  timeSlot,
+  timeSplit,
+  timeTick,
+  timeUnit,
+  unit,
+  UI_SCALE,
+} from "./styles.js";
 
 /**
  * @import {Mountable} from 'justdom-core';
+ * @import {Source} from 'justdom-signal';
  * @import {Component} from 'justdom-three';
- * @import {DiagnosticsControls} from './diagnostics.js';
+ * @import {DiagnosticsControls, DiagnosticsView} from './diagnostics.js';
+ * @import {Sample, Spread} from './frameMeter.js';
  */
 
 /**
@@ -66,9 +97,10 @@ function healthColour(ratio, alpha) {
  * long enough to have filled. The newest sample is the rightmost bar, so a
  * short history is padded on the left and the chart fills the way it is read.
  *
- * @param {readonly number[]} history
+ * @template T
+ * @param {readonly T[]} history
  * @param {number} index
- * @returns {number | null}
+ * @returns {T | null}
  */
 export function sampleAt(history, index) {
   const offset = SAMPLE_COUNT - history.length;
@@ -78,13 +110,13 @@ export function sampleAt(history, index) {
 /**
  * @param {DiagnosticsControls} controls
  * @param {number} index
- * @returns {import("justdom-signal").Source<Mountable>}
+ * @returns {Source<Mountable>}
  */
 function chartBar(controls, index) {
   /** @returns {number | null} */
   const ratio = () => {
     const value = sampleAt(controls.history.get(), index);
-    return value === null ? null : Math.min(1, Math.max(0, value / controls.ceiling.get()));
+    return value === null ? null : Math.min(1, Math.max(0, value.fps / controls.ceiling.get()));
   };
   return $("div", [
     set("className", bar),
@@ -100,13 +132,334 @@ function chartBar(controls, index) {
 }
 
 /**
+ * The frame budget at the display's rate, in milliseconds: what a frame may
+ * take for the display to keep up.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {number}
+ */
+function budgetMs(controls) {
+  return 1000 / controls.ceiling.get();
+}
+
+/**
+ * How healthy a frame time is, by the frame rate rule: a time is the frame
+ * rate it would allow, as a fraction of the display's, so the bands mean the
+ * same on every chart.
+ *
+ * @param {DiagnosticsControls} controls
+ * @param {number} ms
+ * @returns {number}
+ */
+function timeRatio(controls, ms) {
+  return ms > 0 ? budgetMs(controls) / ms : 1;
+}
+
+/**
+ * @param {number | null} ms
+ * @returns {string}
+ */
+function formatMs(ms) {
+  return ms === null ? "--" : ms.toFixed(1);
+}
+
+/**
+ * One bar of a timings chart, from the foot up: for the CPU the panels'
+ * part in blue, the rest of the two seconds' mean frame time, and a tick at
+ * the slowest frame of the two seconds, which the mean would average away.
+ * The chart is two frames tall.
+ *
+ * Stacked by height, in whole px, where the frame rate chart's bars are
+ * squashed by a transform. A transformed box reads its place again whenever
+ * the panel lays out, which it does at every change of the readings' text,
+ * twice a second: the hundred and twenty transformed bars and ticks of the
+ * two charts cost the readout 0.9 ms a frame on the emulated headset, and
+ * boxes stacked by height cost it 0.3. A height moves the boxes after it,
+ * but the bars change only once every two seconds.
+ *
+ * @param {DiagnosticsControls} controls
+ * @param {number} index
+ * @param {"cpu" | "gpu"} part
+ * @returns {Source<Mountable>}
+ */
+function timeBar(controls, index, part) {
+  /** @returns {Sample | null} */
+  const sample = () => sampleAt(controls.history.get(), index);
+  /** @param {number | null} ms */
+  const px = (ms) =>
+    ms === null ? 0 : Math.round(Math.min(1, ms / (2 * budgetMs(controls))) * SMALL_CHART_HEIGHT);
+  /** @returns {number | null} */
+  const mean = () => {
+    const value = sample();
+    return value === null ? null : part === "cpu" ? value.cpuMs : value.gpuMs;
+  };
+  /** @returns {number | null} */
+  const worst = () => {
+    const value = sample();
+    return value === null ? null : part === "cpu" ? value.cpuWorstMs : value.gpuWorstMs;
+  };
+  const panelsPx = () =>
+    part === "cpu" ? Math.min(px(mean()), px(sample()?.panelsMs ?? null)) : 0;
+  const tickPx = () =>
+    worst() === null
+      ? 0
+      : Math.max(px(mean()), Math.min(SMALL_CHART_HEIGHT - TICK_HEIGHT, px(worst())));
+  /** @param {() => number} height */
+  const segment = (height) => style("height", () => `${height()}px`);
+  const segments = [];
+  if (part === "cpu") {
+    segments.push($("div", [set("className", panelsSegment), segment(panelsPx)]));
+  }
+  segments.push(
+    $("div", [
+      set("className", timeSegment),
+      segment(() => px(mean()) - panelsPx()),
+      style("backgroundColor", () => {
+        const ms = mean();
+        return ms === null ? "" : healthColour(timeRatio(controls, ms), 0.72);
+      }),
+    ]),
+    $("div", [
+      set("className", timeTick),
+      // Lifted off the bar by its margin rather than by a box of its own.
+      style("marginBottom", () => `${tickPx() - px(mean())}px`),
+      style("backgroundColor", () => (worst() === null ? "" : "rgba(255, 255, 255, 0.8)")),
+    ]),
+  );
+  return $("div", [set("className", timeSlot), children(...segments)]);
+}
+
+/**
+ * @param {DiagnosticsControls} controls
+ * @param {"cpu" | "gpu"} part
+ * @returns {Source<Mountable>}
+ */
+function timeChart(controls, part) {
+  return $("div", [
+    set("className", smallChart),
+    children(
+      $("div", [set("className", budgetLine)]),
+      ...Array.from({ length: SAMPLE_COUNT }, (_, i) => timeBar(controls, i, part)),
+    ),
+  ]);
+}
+
+/**
+ * The frame rate and its minute of bars: the panel as it always was.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>[]}
+ */
+function fpsView(controls) {
+  return [
+    $("div", [
+      set("className", readingRow),
+      children(
+        $("div", [
+          set("className", reading),
+          style("color", () => {
+            const fps = controls.reading.get()?.fps ?? null;
+            return fps === null ? "" : healthColour(fps / controls.ceiling.get(), 0.92);
+          }),
+          children(
+            text`${() => {
+              const fps = controls.reading.get()?.fps ?? null;
+              // Half a second in, before there is anything to say. An
+              // eager zero would read as a hung scene.
+              return fps === null ? "--" : `${Math.round(fps)}`;
+            }}`,
+          ),
+        ]),
+        $("div", [set("className", unit), children(text`fps`)]),
+      ),
+    ]),
+    $("div", [
+      set("className", chart),
+      children(...Array.from({ length: SAMPLE_COUNT }, (_, i) => chartBar(controls, i))),
+    ]),
+    $("div", [
+      set("className", caption),
+      children(text`${() => `${WINDOW_SECONDS} s · full height ${controls.ceiling.get()} fps`}`),
+    ]),
+  ];
+}
+
+/**
+ * The CPU and the GPU time of a frame, one over the other, so there is
+ * nothing to step between: what a frame costs on each side, the panels'
+ * part of the CPU's, and a minute of each against the frame budget.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>[]}
+ */
+function timingsView(controls) {
+  /**
+   * @param {"cpu" | "gpu"} part
+   * @returns {number | null}
+   */
+  const now = (part) => {
+    const value = controls.reading.get();
+    return value === null ? null : part === "cpu" ? value.cpuMs : value.gpuMs;
+  };
+  /** @param {"cpu" | "gpu"} part */
+  const timeReadingOf = (part) =>
+    $("div", [
+      set("className", timeReading),
+      style("color", () => {
+        const ms = now(part);
+        return ms === null ? "" : healthColour(timeRatio(controls, ms), 0.92);
+      }),
+      children(
+        text`${() =>
+          part === "gpu" && controls.gpuSupported.get() === false ? "n/a" : formatMs(now(part))}`,
+      ),
+    ]);
+  return [
+    $("div", [
+      set("className", timeRow),
+      children(
+        timeReadingOf("cpu"),
+        $("div", [set("className", timeUnit), children(text`ms cpu`)]),
+        $("div", [
+          set("className", timeSplit),
+          children(text`${() => `${formatMs(controls.reading.get()?.panelsMs ?? null)} panels`}`),
+        ]),
+      ),
+    ]),
+    timeChart(controls, "cpu"),
+    $("div", [
+      set("className", timeRow),
+      children(
+        timeReadingOf("gpu"),
+        $("div", [set("className", timeUnit), children(text`ms gpu`)]),
+      ),
+    ]),
+    timeChart(controls, "gpu"),
+    $("div", [
+      set("className", caption),
+      children(
+        text`${() => `${WINDOW_SECONDS} s · readout ${formatMs(controls.reading.get()?.instrumentMs ?? null)} ms`}`,
+      ),
+    ]),
+  ];
+}
+
+/**
+ * One row of the averages: a measure's mean, the spread of single frames
+ * around it and its worst frame.
+ *
+ * @param {string} label
+ * @param {() => Spread | null} spread
+ * @param {(value: number) => string} format
+ * @param {boolean} [sub] A part of the row above, set in under it.
+ * @returns {Source<Mountable>}
+ */
+function statsLine(label, spread, format, sub = false) {
+  /** @param {(value: Spread) => number} pick */
+  const cell = (pick) =>
+    $("div", [
+      set("className", statsCell),
+      children(
+        text`${() => {
+          const value = spread();
+          return value === null ? "--" : format(pick(value));
+        }}`,
+      ),
+    ]);
+  return $("div", [
+    set("className", statsRow),
+    children(
+      $("div", [set("className", sub ? statsSubLabel : statsLabel), children(text`${label}`)]),
+      cell((value) => value.mean),
+      cell((value) => value.sd),
+      cell((value) => value.worst),
+    ),
+  ]);
+}
+
+/**
+ * Mean, spread and worst frame over the last minute, for every measure at
+ * once: the numbers to read off before a change and after it.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>[]}
+ */
+function averagesView(controls) {
+  const averages = () => controls.averages.get();
+  /** @param {number} value */
+  const ms = (value) => value.toFixed(1);
+  return [
+    $("div", [set("className", statsHeading), children(text`average`)]),
+    $("div", [
+      set("className", statsHead),
+      children(
+        $("div", [set("className", statsLabel)]),
+        $("div", [set("className", statsCell), children(text`MEAN`)]),
+        $("div", [set("className", statsCell), children(text`± σ`)]),
+        $("div", [set("className", statsCell), children(text`WORST`)]),
+      ),
+    ]),
+    statsLine("fps", () => averages()?.fps ?? null, ms),
+    statsLine("cpu", () => averages()?.cpu ?? null, ms),
+    statsLine("panels", () => averages()?.panels ?? null, ms, true),
+    statsLine("scene", () => averages()?.scene ?? null, ms, true),
+    statsLine("gpu", () => averages()?.gpu ?? null, ms),
+    $("div", [
+      set("className", caption),
+      children(
+        text`${() => {
+          const value = averages();
+          return value === null
+            ? "--"
+            : `${Math.round(value.seconds)} s · readout ${formatMs(value.instrumentMs)} ms`;
+        }}`,
+      ),
+    ]),
+  ];
+}
+
+/** What the switch calls each view. */
+const VIEW_LABELS = /** @type {const} */ ({ fps: "FPS", timings: "CPU/GPU", averages: "AVG" });
+
+/**
+ * The switch: the three views named in a row, the one shown marked. A press
+ * anywhere on it shows the next.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>}
+ */
+function viewSwitch(controls) {
+  /** @param {DiagnosticsView} view */
+  const label = (view) =>
+    $("div", [
+      set("className", switchLabel),
+      style("backgroundColor", () =>
+        controls.view.get() === view ? "rgba(255, 255, 255, 0.14)" : "",
+      ),
+      style("color", () =>
+        controls.view.get() === view ? "rgba(255, 255, 255, 0.92)" : "rgba(255, 255, 255, 0.45)",
+      ),
+      children(text`${VIEW_LABELS[view]}`),
+    ]);
+  return $("div", [
+    set("className", switcher),
+    on("click", () => {
+      controls.nextView();
+    }),
+    children(label("fps"), label("timings"), label("averages")),
+  ]);
+}
+
+/**
  * The panel, as a component to be added to whatever should carry it — which is
  * the camera; see `useDiagnostics`.
  *
- * It is projected through a portal that lets rays through. Nothing on it can be
- * pressed, and it sits between the player and the whole scene: a panel that
+ * It is projected through a portal that lets rays through everywhere but on
+ * its switch. It sits between the player and the whole scene: a panel that
  * stopped rays here would be a pane of glass the player's own pointer kept
- * landing on, a foot in front of the game.
+ * landing on, a foot in front of the game. The switch is the exception,
+ * because it is pressed, and it is a strip along the bottom of a card in the
+ * corner of the view.
  *
  * And it is in the HUD layer. A metre out is where the panel is, not where the
  * game is: a card at arm's length or a board carried up to the face is nearer
@@ -116,7 +469,13 @@ function chartBar(controls, index) {
  * world panel and every overlay, over a cleared depth buffer, so the reading
  * stays legible whatever the scene is doing.
  *
- * @type {(ctx: WeakKey, controls: DiagnosticsControls) => import("justdom-signal").Source<Component>}
+ * It measures the scene, so it keeps out of the way of what it measures. Its
+ * portal has the lowest priority in the scene's shared frame budget, so it is
+ * offered frame time after every other panel, and it is an instrument, so its
+ * own work is charged apart from the panels' (`PortalOptions.instrument`)
+ * and shown on its caption.
+ *
+ * @type {(ctx: WeakKey, controls: DiagnosticsControls) => Source<Component>}
  */
 export const Panel = component(
   /**
@@ -129,37 +488,20 @@ export const Panel = component(
       $("div", [
         set("className", hudCard),
         children(
-          $("div", [
-            set("className", readingRow),
-            children(
+          branch(
+            () => controls.view.get(),
+            (view) =>
               $("div", [
-                set("className", reading),
-                style("color", () => {
-                  const fps = controls.fps.get();
-                  return fps === null ? "" : healthColour(fps / controls.ceiling.get(), 0.92);
-                }),
                 children(
-                  text`${() => {
-                    const fps = controls.fps.get();
-                    // Half a second in, before there is anything to say. An
-                    // eager zero would read as a hung scene.
-                    return fps === null ? "--" : `${Math.round(fps)}`;
-                  }}`,
+                  ...(view === "timings"
+                    ? timingsView(controls)
+                    : view === "averages"
+                      ? averagesView(controls)
+                      : fpsView(controls)),
                 ),
               ]),
-              $("div", [set("className", unit), children(text`fps`)]),
-            ),
-          ]),
-          $("div", [
-            set("className", chart),
-            children(...Array.from({ length: SAMPLE_COUNT }, (_, i) => chartBar(controls, i))),
-          ]),
-          $("div", [
-            set("className", caption),
-            children(
-              text`${() => `${WINDOW_SECONDS} s · full height ${controls.ceiling.get()} fps`}`,
-            ),
-          ]),
+          ),
+          viewSwitch(controls),
         ),
       ]),
       [
@@ -169,7 +511,7 @@ export const Panel = component(
           obj.scale.setScalar(UI_SCALE);
         }),
       ],
-      { opaqueToRays: false, layer: "hud" },
+      { opaqueToRays: false, layer: "hud", priority: -Infinity, instrument: true },
     );
   },
 );

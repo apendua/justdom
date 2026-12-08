@@ -10,7 +10,9 @@ const QUERY_RESULT_AVAILABLE = 0x8867;
 
 /**
  * Just enough of a WebGL2 context to time: queries whose results the test
- * hands back by hand, and a disjoint flag it sets.
+ * hands back by hand, and a disjoint flag it sets. `lose` and `restore`
+ * behave as WebGL does: the loss takes the queries and the extension, and
+ * the extension's enums are refused until it is asked for again.
  *
  * @param {{ supported?: boolean }} [options]
  */
@@ -20,7 +22,21 @@ function fakeGl({ supported = true } = {}) {
   /** @type {{ id: number; ns: number | null; deleted: boolean } | null} */
   let active = null;
   let ended = 0;
+  let enabled = false;
+  /** @type {(() => void)[]} */
+  const onRestored = [];
+  const canvas = {
+    /**
+     * @param {string} type
+     * @param {() => void} listener
+     */
+    addEventListener(type, listener) {
+      assert.equal(type, "webglcontextrestored");
+      onRestored.push(listener);
+    },
+  };
   const gl = {
+    canvas,
     QUERY_RESULT,
     QUERY_RESULT_AVAILABLE,
     disjoint: false,
@@ -36,14 +52,31 @@ function fakeGl({ supported = true } = {}) {
     },
     /** @param {string} name */
     getExtension(name) {
-      return supported && name === "EXT_disjoint_timer_query_webgl2"
-        ? { TIME_ELAPSED_EXT, GPU_DISJOINT_EXT }
-        : null;
+      if (supported && name === "EXT_disjoint_timer_query_webgl2") {
+        enabled = true;
+        return { TIME_ELAPSED_EXT, GPU_DISJOINT_EXT };
+      }
+      return null;
+    },
+    lose() {
+      gl.lost = true;
+      enabled = false;
+      active = null;
+      for (const query of made) {
+        query.deleted = true;
+      }
+    },
+    restore() {
+      gl.lost = false;
+      for (const listener of onRestored) {
+        listener();
+      }
     },
     isContextLost: () => gl.lost,
     /** @param {number} name */
     getParameter(name) {
       assert.equal(name, GPU_DISJOINT_EXT);
+      assert.ok(enabled, "the extension enabled on this context");
       return gl.disjoint;
     },
     createQuery() {
@@ -51,14 +84,14 @@ function fakeGl({ supported = true } = {}) {
       made.push(query);
       return query;
     },
-    /** @param {{ deleted: boolean }} query */
-    isQuery: (query) => !query.deleted,
     /**
      * @param {number} target
      * @param {{ id: number; ns: number | null; deleted: boolean }} query
      */
     beginQuery(target, query) {
       assert.equal(target, TIME_ELAPSED_EXT);
+      assert.ok(enabled, "the extension enabled on this context");
+      assert.ok(!query.deleted, "a query made on this context");
       assert.equal(active, null, "only one timer query runs at a time");
       active = query;
       gl.begun += 1;
@@ -71,10 +104,11 @@ function fakeGl({ supported = true } = {}) {
       ended += 1;
     },
     /**
-     * @param {{ ns: number | null }} query
+     * @param {{ ns: number | null; deleted: boolean }} query
      * @param {number} pname
      */
     getQueryParameter(query, pname) {
+      assert.ok(!query.deleted, "a query made on this context");
       return pname === QUERY_RESULT_AVAILABLE ? query.ns !== null : query.ns;
     },
   };
@@ -241,23 +275,30 @@ describe("createFrameTiming", () => {
   });
 
   test("makes the queries again after the context is lost and given back", () => {
+    // No frame is drawn while the context is lost, so the first begin after
+    // the loss already finds it back. Goes red if the pool is dropped only
+    // by a begin during the loss: the waiting queries are the old context's,
+    // and the extension is no longer enabled.
     const gl = fakeGl();
     const timing = createFrameTiming(asGl(gl));
     timing.measureGpu();
-    timing.begin(0);
-    timing.end(1);
-    gl.lost = true;
-    timing.begin(10);
-    timing.end(11);
-    assert.equal(gl.begun, 1, "nothing begun on a lost context");
-    gl.lost = false;
-    for (const query of gl.made) {
-      query.deleted = true;
+    for (let frame = 0; frame < 3; frame += 1) {
+      timing.begin(frame * 10);
+      timing.end(frame * 10 + 1);
     }
-    timing.begin(20);
-    assert.equal(gl.begun, 2, "begun again, not waiting on a query the loss took");
-    assert.equal(gl.active, gl.made[1], "on a query made for the new context");
-    timing.end(21);
+    gl.lose();
+    const begun = gl.begun;
+    timing.begin(25);
+    timing.end(26);
+    assert.equal(gl.begun, begun, "nothing begun on a lost context");
+    gl.restore();
+    for (let frame = 3; frame < 3 + 2 * GPU_QUERY_COUNT; frame += 1) {
+      timing.begin(frame * 10);
+      assert.ok(gl.active && !gl.active.deleted, `frame ${frame} timed on a new query`);
+      gl.active.ns = 2e6;
+      timing.end(frame * 10 + 1);
+    }
+    assert.ok(timing.gpuFrames > GPU_QUERY_COUNT, "results come back after the restore");
   });
 
   test("says where the GPU cannot be timed", () => {

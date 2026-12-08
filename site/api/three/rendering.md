@@ -141,9 +141,11 @@ texture mode and the showcase's `?panels=texture` both use them.
 ### What a frame costs
 
 `frameTimingOf(ctx)` measures what the frames of the scene `ctx` is under cost, from the first call
-on, and is null outside a scene `render()` made; nothing is measured before something asks. It
-returns one record, written over in place at the end of every frame, so read it inside a frame
-callback, where it holds the frame before:
+on, and is null outside a scene `render()` made; nothing is measured before something asks, and once
+asked the CPU side stays measured for the life of the scene, a clock read at each end of a frame and
+of each piece of panel work, whether or not anything still reads it. It returns one record, written
+over in place at the end of every frame, so read it inside a frame callback, where it holds the
+frame before:
 
 ```js
 import { frameTimingOf, useFrame } from "justdom-three";
@@ -174,7 +176,8 @@ useFrame(ctx, () => {
   A result the GPU reports as disjoint is dropped, and a frame that finds every query still waiting
   goes untimed. Safari offers no such query, and neither do some mobile browsers.
 - **Nothing allocates per frame.** The record is written in place, and the query pool is made once,
-  and again only after a lost context comes back.
+  and again only after a lost context comes back: the loss takes the extension and the queries, so
+  the pool is dropped on `webglcontextrestored` and the next frame enables the extension again.
 - **`charge(instrument, ms)`** adds time to the panels' account, or the instruments' with `true`. An
   instrument that measures in its own frame callback charges that callback with it, as the
   diagnostics readout does.

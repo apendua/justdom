@@ -8,7 +8,9 @@
  * - Nothing is measured until something asks. `frameTimingOf` makes the
  *   record on the scene's host the first time it is called; until then the
  *   loop reads one null field a frame and the portals one more, and no
- *   clock is read for this.
+ *   clock is read for this. From then on the CPU side is measured for the
+ *   life of the scene, readout or not: a clock read at each end of a frame
+ *   and of each piece of panel work.
  * - A frame's CPU time is its span, from the top of the frame callback
  *   (`begin`) to `renderer.render()` returning (`end`), plus the panel work
  *   that ran between the previous frame's end and this frame's begin: a
@@ -30,6 +32,10 @@
  *   result the GPU reports as disjoint (the clock jumped, as across a power
  *   state change) is dropped. A frame that finds every query still waiting
  *   goes unmeasured, rather than growing the pool.
+ * - A lost context takes the extension and every query with it, and no
+ *   frame is drawn until it is back. So the pool is dropped when the
+ *   context comes back (`webglcontextrestored`), not at a frame: the first
+ *   frame after enables the extension again and makes new queries.
  * - A frame records over the last one's figures in place, so a reader takes
  *   what it needs inside its own frame callback, which runs after the
  *   previous frame ended and before this one does. No frame allocates.
@@ -86,6 +92,15 @@ export function createFrameTiming(gl) {
   let oldest = 0;
   /** The query begun for the frame in progress, or -1. */
   let running = -1;
+
+  gl?.canvas.addEventListener("webglcontextrestored", () => {
+    ext = undefined;
+    queries.length = 0;
+    waiting.fill(0);
+    running = -1;
+    next = 0;
+    oldest = 0;
+  });
 
   /** @type {FrameTiming} */
   const timing = {
@@ -158,12 +173,7 @@ export function createFrameTiming(gl) {
       return;
     }
     if (gl.isContextLost()) {
-      // Whatever was in flight is gone with the context, and so are the
-      // query objects, which are made again once it is back.
-      waiting.fill(0);
-      running = -1;
-      next = 0;
-      oldest = 0;
+      // The restore listener drops what the loss took.
       return;
     }
     if (running >= 0) {
@@ -188,8 +198,7 @@ export function createFrameTiming(gl) {
       return;
     }
     let query = queries[next];
-    // A context lost and given back has forgotten every query it made.
-    if (!query || !gl.isQuery(query)) {
+    if (!query) {
       query = gl.createQuery();
       queries[next] = query;
       if (!query) {

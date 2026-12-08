@@ -137,3 +137,44 @@ experiments" flag on. `htmlTextureMaterial()` is the unlit, see-through material
 `texElementSubImage2D` writes RGBA8, which the GPU does not decode from sRGB, so a plain material
 shows every colour lighter than the page drew it; this one decodes it in the shader. The desk's
 texture mode and the showcase's `?panels=texture` both use them.
+
+### What a frame costs
+
+`frameTimingOf(ctx)` measures what the frames of the scene `ctx` is under cost, from the first call
+on, and is null outside a scene `render()` made; nothing is measured before something asks. It
+returns one record, written over in place at the end of every frame, so read it inside a frame
+callback, where it holds the frame before:
+
+```js
+import { frameTimingOf, useFrame } from "justdom-three";
+
+const timing = frameTimingOf(ctx);
+useFrame(ctx, () => {
+  if (timing) {
+    console.log(timing.cpuMs - timing.panelsMs - timing.instrumentMs);
+  }
+});
+```
+
+| Field          | What it holds                                                                                        |
+| -------------- | ---------------------------------------------------------------------------------------------------- |
+| `cpuMs`        | From the top of the frame callback to `renderer.render()` returning, plus panel work between frames. |
+| `panelsMs`     | The part of `cpuMs` the panels spent (their budget, observers, animation clocks and draw flushes).   |
+| `instrumentMs` | The part spent by panels with `instrument: true`, and by whatever else charges itself to it.         |
+| `gpuMs`        | The latest GPU time to come back, or `NaN`. Only while something holds `measureGpu()`.               |
+| `gpuFrames`    | How many GPU times have come back, so a reader can tell a new one from the last one again.           |
+| `gpuSupported` | Whether the browser can time the GPU, or `null` until `measureGpu()` has been held for a frame.      |
+
+- **Panel work between frames counts towards the next frame.** A mutation observer's callback runs
+  between frames and delays the next one, so it is added to that frame's `cpuMs` as well as its
+  `panelsMs`. An app's own event handlers between frames are counted nowhere.
+- **The GPU is timed only while asked.** `measureGpu()` returns the function that stops it; with
+  more than one caller the last to stop it stops it. One `EXT_disjoint_timer_query_webgl2` query
+  wraps each frame, from a pool of `GPU_QUERY_COUNT` (6), and its result is read a few frames later.
+  A result the GPU reports as disjoint is dropped, and a frame that finds every query still waiting
+  goes untimed. Safari offers no such query, and neither do some mobile browsers.
+- **Nothing allocates per frame.** The record is written in place, and the query pool is made once,
+  and again only after a lost context comes back.
+- **`charge(instrument, ms)`** adds time to the panels' account, or the instruments' with `true`. An
+  instrument that measures in its own frame callback charges that callback with it, as the
+  diagnostics readout does.

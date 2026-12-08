@@ -39,6 +39,7 @@ The options, each with the section that says what it does:
 | `maxTextScale`     | `4`         | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).            |
 | `draggable`        | `false`     | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel). |
 | `plugins`          | none        | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                 |
+| `instrument`       | `false`     | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).              |
 
 `keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `atomic`, `opaqueToRays`,
 `priority` and `budget` can also be set for the whole scene; see [Panel defaults](#panel-defaults).
@@ -513,7 +514,7 @@ dom(ctx, readout, [effects((readout) => readout.position.copy(corner))], { layer
 
 Each layer past the world costs one more depth clear for each eye, on frames where one of its panels
 is up. `layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for
-itself.
+itself, and so does `instrument`.
 
 ### Loading, budget and updates
 
@@ -591,6 +592,12 @@ dom(ctx, menu, [effects((panel) => panel.position.copy(position))], {
   the two paints over the other: one of them is positioned or transformed with a `z-index` that is
   not negative. Its transform is drawn from that commit on. An SVG element's transform, and one
   animated beside any other property, still lands with the update.
+- **Its work is counted, once something asks.** Once the scene's
+  [frame timing](/api/three/rendering#what-a-frame-costs) has been asked for, every panel charges
+  the time it spends to it: its share of the budget, its mutation observer, the animation clock and
+  the end-of-frame flush of its draws. A panel with `instrument: true`, such as the
+  [diagnostics readout](/api/three-ui#diagnostics), charges its time to an account of its own, so
+  that a readout does not report its own cost as the panels'.
 - **`data-xr-busy`** is on the container while a panel has work it will do on a coming frame — an
   animation the clock is sampling, an update the pump has not yet brought into the scene — and comes
   off on the frame that draws the last of it. A harness pins the page's animations, then waits for

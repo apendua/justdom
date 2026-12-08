@@ -1,0 +1,312 @@
+import { describe, test } from "node:test";
+import assert from "node:assert/strict";
+import { createFrameTiming, frameTimingOf, GPU_QUERY_COUNT, panelWork } from "./frameTiming.js";
+import { testScene } from "./test/sceneHost.js";
+
+const TIME_ELAPSED_EXT = 0x88bf;
+const GPU_DISJOINT_EXT = 0x8fbb;
+const QUERY_RESULT = 0x8866;
+const QUERY_RESULT_AVAILABLE = 0x8867;
+
+/**
+ * Just enough of a WebGL2 context to time: queries whose results the test
+ * hands back by hand, and a disjoint flag it sets.
+ *
+ * @param {{ supported?: boolean }} [options]
+ */
+function fakeGl({ supported = true } = {}) {
+  /** @type {{ id: number; ns: number | null; deleted: boolean }[]} */
+  const made = [];
+  /** @type {{ id: number; ns: number | null; deleted: boolean } | null} */
+  let active = null;
+  let ended = 0;
+  const gl = {
+    QUERY_RESULT,
+    QUERY_RESULT_AVAILABLE,
+    disjoint: false,
+    lost: false,
+    /** How many queries were begun. */
+    begun: 0,
+    made,
+    get active() {
+      return active;
+    },
+    get ended() {
+      return ended;
+    },
+    /** @param {string} name */
+    getExtension(name) {
+      return supported && name === "EXT_disjoint_timer_query_webgl2"
+        ? { TIME_ELAPSED_EXT, GPU_DISJOINT_EXT }
+        : null;
+    },
+    isContextLost: () => gl.lost,
+    /** @param {number} name */
+    getParameter(name) {
+      assert.equal(name, GPU_DISJOINT_EXT);
+      return gl.disjoint;
+    },
+    createQuery() {
+      const query = { id: made.length, ns: null, deleted: false };
+      made.push(query);
+      return query;
+    },
+    /** @param {{ deleted: boolean }} query */
+    isQuery: (query) => !query.deleted,
+    /**
+     * @param {number} target
+     * @param {{ id: number; ns: number | null; deleted: boolean }} query
+     */
+    beginQuery(target, query) {
+      assert.equal(target, TIME_ELAPSED_EXT);
+      assert.equal(active, null, "only one timer query runs at a time");
+      active = query;
+      gl.begun += 1;
+    },
+    /** @param {number} target */
+    endQuery(target) {
+      assert.equal(target, TIME_ELAPSED_EXT);
+      assert.ok(active, "a query to end");
+      active = null;
+      ended += 1;
+    },
+    /**
+     * @param {{ ns: number | null }} query
+     * @param {number} pname
+     */
+    getQueryParameter(query, pname) {
+      return pname === QUERY_RESULT_AVAILABLE ? query.ns !== null : query.ns;
+    },
+  };
+  return gl;
+}
+
+/** @param {ReturnType<typeof fakeGl>} gl */
+function asGl(gl) {
+  return /** @type {WebGL2RenderingContext} */ (/** @type {unknown} */ (gl));
+}
+
+describe("createFrameTiming", () => {
+  test("a frame's CPU time is its span", () => {
+    const timing = createFrameTiming(null);
+    timing.begin(100);
+    timing.end(106.5);
+    assert.equal(timing.cpuMs, 6.5);
+    assert.equal(timing.panelsMs, 0);
+    assert.equal(timing.instrumentMs, 0);
+  });
+
+  test("keeps the panels' work and the instruments' apart", () => {
+    const timing = createFrameTiming(null);
+    timing.begin(0);
+    timing.charge(false, 2);
+    timing.charge(true, 0.25);
+    timing.charge(false, 1);
+    timing.end(8);
+    assert.equal(timing.cpuMs, 8, "work inside the span is already in it");
+    assert.equal(timing.panelsMs, 3);
+    assert.equal(timing.instrumentMs, 0.25);
+
+    timing.begin(20);
+    timing.end(25);
+    assert.equal(timing.panelsMs, 0, "each frame starts its accounts at zero");
+    assert.equal(timing.instrumentMs, 0);
+  });
+
+  test("charges work between frames to the next frame, on top of its span", () => {
+    // Goes red if work outside the span is dropped, or counted in panelsMs
+    // without being added to cpuMs, which would leave the scene's share
+    // negative.
+    const timing = createFrameTiming(null);
+    timing.begin(0);
+    timing.end(5);
+    timing.charge(false, 1.5);
+    timing.charge(true, 0.5);
+    assert.equal(timing.panelsMs, 0, "not yet: the frame it delays has not ended");
+    timing.begin(10);
+    timing.end(14);
+    assert.equal(timing.cpuMs, 6);
+    assert.equal(timing.panelsMs, 1.5);
+    assert.equal(timing.instrumentMs, 0.5);
+  });
+
+  test("an end with no begin records nothing", () => {
+    const timing = createFrameTiming(null);
+    timing.begin(0);
+    timing.end(4);
+    timing.end(30);
+    assert.equal(timing.cpuMs, 4);
+  });
+
+  test("times the GPU only while someone holds it", () => {
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.begin(0);
+    timing.end(1);
+    assert.equal(gl.begun, 0);
+    assert.equal(timing.gpuSupported, null, "not asked yet");
+
+    const release = timing.measureGpu();
+    const second = timing.measureGpu();
+    timing.begin(10);
+    assert.equal(gl.begun, 1);
+    assert.ok(gl.active, "running through the frame");
+    timing.end(11);
+    assert.equal(gl.active, null, "ended with the frame");
+    assert.equal(timing.gpuSupported, true);
+
+    release();
+    release();
+    timing.begin(20);
+    timing.end(21);
+    assert.equal(gl.begun, 2, "still held by the second caller");
+    second();
+    timing.begin(30);
+    timing.end(31);
+    assert.equal(gl.begun, 2, "let go by both");
+  });
+
+  test("reads a result once the GPU has it, in nanoseconds to milliseconds", () => {
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.measureGpu();
+    timing.begin(0);
+    timing.end(1);
+    timing.begin(10);
+    timing.end(11);
+    assert.ok(Number.isNaN(timing.gpuMs), "nothing back yet");
+    assert.equal(timing.gpuFrames, 0);
+
+    gl.made[0].ns = 7_250_000;
+    timing.begin(20);
+    assert.equal(timing.gpuMs, 7.25);
+    assert.equal(timing.gpuFrames, 1);
+    timing.end(21);
+
+    // In order: the second frame's result is read before the third's.
+    gl.made[2].ns = 3_000_000;
+    timing.begin(30);
+    assert.equal(timing.gpuFrames, 1, "waits on the older query");
+    timing.end(31);
+    gl.made[1].ns = 5_000_000;
+    timing.begin(40);
+    timing.end(41);
+    assert.equal(timing.gpuFrames, 3);
+    assert.equal(timing.gpuMs, 3, "the newest of the two");
+  });
+
+  test("drops a result the GPU reports as disjoint", () => {
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.measureGpu();
+    timing.begin(0);
+    timing.end(1);
+    gl.made[0].ns = 9_000_000;
+    gl.disjoint = true;
+    timing.begin(10);
+    timing.end(11);
+    assert.equal(timing.gpuFrames, 0);
+    assert.ok(Number.isNaN(timing.gpuMs));
+  });
+
+  test("skips a frame rather than grow the pool when every query is waiting", () => {
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.measureGpu();
+    for (let frame = 0; frame < GPU_QUERY_COUNT + 3; frame += 1) {
+      timing.begin(frame * 10);
+      timing.end(frame * 10 + 1);
+    }
+    assert.equal(gl.made.length, GPU_QUERY_COUNT);
+    assert.equal(gl.begun, GPU_QUERY_COUNT);
+
+    gl.made[0].ns = 1_000_000;
+    timing.begin(1000);
+    timing.end(1001);
+    assert.equal(gl.made.length, GPU_QUERY_COUNT, "the slot read is used again");
+    assert.equal(gl.begun, GPU_QUERY_COUNT + 1);
+  });
+
+  test("ends a query a frame cut short left running", () => {
+    // A frame that throws never reaches `end`, and a second beginQuery
+    // while one runs is an error the fake asserts on.
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.measureGpu();
+    timing.begin(0);
+    timing.begin(10);
+    assert.equal(gl.ended, 1);
+    timing.end(11);
+    assert.equal(gl.ended, 2);
+  });
+
+  test("makes the queries again after the context is lost and given back", () => {
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    timing.measureGpu();
+    timing.begin(0);
+    timing.end(1);
+    gl.lost = true;
+    timing.begin(10);
+    timing.end(11);
+    assert.equal(gl.begun, 1, "nothing begun on a lost context");
+    gl.lost = false;
+    for (const query of gl.made) {
+      query.deleted = true;
+    }
+    timing.begin(20);
+    assert.equal(gl.begun, 2, "begun again, not waiting on a query the loss took");
+    assert.equal(gl.active, gl.made[1], "on a query made for the new context");
+    timing.end(21);
+  });
+
+  test("says where the GPU cannot be timed", () => {
+    const timing = createFrameTiming(asGl(fakeGl({ supported: false })));
+    timing.measureGpu();
+    timing.begin(0);
+    timing.end(1);
+    assert.equal(timing.gpuSupported, false);
+    assert.ok(Number.isNaN(timing.gpuMs));
+  });
+});
+
+describe("frameTimingOf and panelWork", () => {
+  test("nothing is measured before something asks", () => {
+    const scene = testScene();
+    const work = panelWork(scene.ctx, false);
+    assert.ok(Number.isNaN(work.start()), "no clock read for nobody");
+
+    const timing = frameTimingOf(scene.ctx);
+    assert.ok(timing);
+    assert.equal(frameTimingOf(scene.ctx), timing, "one per scene");
+
+    scene.driver.frame(0);
+    const started = work.start();
+    assert.ok(!Number.isNaN(started), "measured once asked, by a panel made before");
+    work.stop(started);
+    scene.driver.endFrame();
+    assert.ok(timing.panelsMs >= 0);
+    scene.driver.dispose();
+  });
+
+  test("charges an instrument's work to its own account", () => {
+    const scene = testScene();
+    const timing = /** @type {import('./frameTiming.js').FrameTiming} */ (frameTimingOf(scene.ctx));
+    /** @type {boolean[]} */
+    const accounts = [];
+    timing.charge = (instrument) => {
+      accounts.push(instrument);
+    };
+    const panel = panelWork(scene.ctx, false);
+    const readout = panelWork(scene.ctx, true);
+    panel.stop(panel.start());
+    readout.stop(readout.start());
+    assert.deepEqual(accounts, [false, true]);
+    scene.driver.dispose();
+  });
+
+  test("is null outside a scene", () => {
+    assert.equal(frameTimingOf({}), null);
+    assert.ok(Number.isNaN(panelWork({}, false).start()));
+  });
+});

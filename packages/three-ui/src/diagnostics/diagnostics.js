@@ -155,7 +155,9 @@ export function useDiagnostics(ctx, controls) {
       // display for the rest of the session however badly the next minute
       // goes.
       if (rate !== null) {
-        controls.ceiling.set(chartCeiling(rate));
+        // Rounded rather than snapped to the usual rates: a reported rate
+        // is exact, and 96 or 100 Hz is not a 120 Hz display.
+        controls.ceiling.set(Math.round(rate));
       } else if (!straddling) {
         controls.ceiling.setFn((current) => Math.max(current, chartCeiling(reading.fps)));
       }

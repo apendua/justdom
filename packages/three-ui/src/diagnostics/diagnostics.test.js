@@ -123,6 +123,9 @@ describe("the readout's chart ceiling", () => {
       session.frameRate = 72;
       run(72, 3000);
       assert.equal(controls.ceiling.get(), 72, "down as well as up");
+      session.frameRate = 96;
+      run(96, 3000);
+      assert.equal(controls.ceiling.get(), 96, "a rate outside the usual ones as it is");
     });
   });
 

@@ -327,7 +327,10 @@ export const statsSubLabel = stylesheet`
   }
 `;
 
-/** Wide enough for the longest reading, a five-character "100.0". */
+/**
+ * Wide enough for a five-character reading, "100.0". A worst frame of a
+ * second or more, "1000.0", runs 1.4 px over.
+ */
 const STATS_CELL_WIDTH = 60;
 
 export const statsCell = stylesheet`

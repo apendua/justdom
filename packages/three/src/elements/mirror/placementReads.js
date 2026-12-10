@@ -2,6 +2,7 @@ import { clipBoxEqual, intersectClipBoxes, toLocalClipBox, UNCLIPPED } from "../
 import { nodeCache } from "./nodeCaches.js";
 import { probedRead } from "./records.js";
 import {
+  displaySplitsAcrossLines,
   getAnchoredOffset,
   getBorderBoxSize,
   getObjectPosition,
@@ -18,6 +19,7 @@ import {
   isPortalRoot,
   isTransformed,
 } from "./styleReads.js";
+import { getInlineOffset } from "./textLayout.js";
 
 /**
  * Where a box is placed in its parent's content group, and what its
@@ -38,6 +40,12 @@ import {
  * offsets. Everything else takes `getObjectPosition`, which is
  * scroll-invariant.
  *
+ * An inline box on a transformed chain is the exception. Its layout offsets
+ * are where its first fragment starts, not its border box, so it is
+ * measured in the copy of its line box instead (`getInlineOffset`). A
+ * `display: contents` element has no box there to measure, and keeps the
+ * layout offsets.
+ *
  * The layout offsets are plain DOM reads with no dependency of their own,
  * so that branch reads `getReflowContext`, which a layout move bumps. The
  * element's size is no stand-in: it is gated on equality, so a move that
@@ -51,7 +59,34 @@ export function getBoxOffset(element) {
     return getObjectPosition(element);
   }
   getReflowContext(element);
+  if (isInlineBox(element)) {
+    return getInlineOffset(element);
+  }
   return untransformedOffset(element, element.parentElement);
+}
+
+/** @type {WeakMap<HTMLElement, Derived<boolean>>} */
+const inlineBoxCache = nodeCache();
+
+/**
+ * Whether the element is an inline box: one that splits across lines
+ * (`displaySplitsAcrossLines`) and is a box at all, which a
+ * `display: contents` element is not. Behind its own gate, so that a
+ * restyle that leaves the answer alone reaches no placement through it.
+ *
+ * @param {HTMLElement} element
+ * @returns {boolean}
+ */
+function isInlineBox(element) {
+  let signal = inlineBoxCache.get(element);
+  if (!signal) {
+    signal = probedRead(element, () => {
+      const display = getComputedStyleCached(element).display;
+      return display !== "contents" && displaySplitsAcrossLines(element, display);
+    });
+    inlineBoxCache.set(element, signal);
+  }
+  return signal.get();
 }
 
 /** @type {WeakMap<HTMLElement, Derived<ClipBox>>} */

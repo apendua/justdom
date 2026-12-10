@@ -6,7 +6,7 @@ import { createMirror } from "./mirror.js";
 import { getCheckedCached } from "./mirror/styleReads.js";
 import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirror/textLayout.js";
 import { getBorderBoxSize, getContentPosition, getObjectPosition } from "./mirror/geometryReads.js";
-import { getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
+import { getBoxOffset, getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -1691,6 +1691,79 @@ describe("text layout under transforms", () => {
       assert.equal(copy.hasAttribute(PORTAL_ATTRIBUTE), false);
     } finally {
       page.remove();
+    }
+  });
+});
+
+describe("an inline box on a transformed chain", () => {
+  /**
+   * A paragraph that has finished an entrance animation, whose `fill: both`
+   * keeps an identity transform on it, holding a `<b>` that wraps: its
+   * first fragment ends the first line, 258px in, and its second starts the
+   * next. The page reports the paragraph at (10, 0), 360 by 35, the `<b>`'s
+   * border box, the union of its fragments, at (10, 0), 338 by 35, and the
+   * `<b>`'s layout offsets where its first fragment starts, as a browser
+   * does. A copy of either reports the same, by tag.
+   */
+  function wrappedBold() {
+    const paragraph = document.createElement("p");
+    paragraph.style.transform = "matrix(1, 0, 0, 1, 0, 0)";
+    const bold = document.createElement("b");
+    bold.append("layout and computed style");
+    paragraph.append("reads each element's ", bold, " and draws it again in WebGL");
+    document.body.appendChild(paragraph);
+    const mirror = createMirror();
+    mirror.adopt(paragraph);
+    mirror.adopt(bold);
+    const prototype = window.HTMLElement.prototype;
+    const names = ["getBoundingClientRect", "offsetLeft", "offsetTop", "offsetParent"];
+    const saved = names.map((name) => Object.getOwnPropertyDescriptor(prototype, name));
+    prototype.getBoundingClientRect = function () {
+      return this.localName === "b"
+        ? new window.DOMRect(10, 0, 338, 35)
+        : new window.DOMRect(10, 0, 360, 35);
+    };
+    Object.defineProperty(prototype, "offsetLeft", {
+      configurable: true,
+      get() {
+        return this.localName === "b" ? 268 : 10;
+      },
+    });
+    Object.defineProperty(prototype, "offsetTop", { configurable: true, get: () => 0 });
+    Object.defineProperty(prototype, "offsetParent", { configurable: true, get: () => null });
+    return {
+      bold,
+      restore() {
+        paragraph.remove();
+        names.forEach((name, index) => {
+          const descriptor = saved[index];
+          if (descriptor) {
+            Object.defineProperty(prototype, name, descriptor);
+          } else {
+            Reflect.deleteProperty(prototype, name);
+          }
+        });
+      },
+    };
+  }
+
+  test("is placed at its border box, where the texts in it are measured from", () => {
+    // Placed at its first fragment, the `<b>` carried its texts 258px to the
+    // right, and its second line was drawn over "in WebGL".
+    const { bold, restore } = wrappedBold();
+    try {
+      assert.equal(isTransformed(bold), true);
+      const childrenBefore = document.body.childElementCount;
+      /** @type {{ x: number, y: number } | undefined} */
+      let offset;
+      const effect = new Effect(() => {
+        offset = getBoxOffset(bold);
+      });
+      effect.dispose();
+      assert.deepEqual(offset, { x: 0, y: 0 });
+      assert.equal(document.body.childElementCount, childrenBefore, "the copy is taken down");
+    } finally {
+      restore();
     }
   });
 });

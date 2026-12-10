@@ -141,8 +141,11 @@ export class VideoFrames extends Watched {
    */
   tick(_time) {
     const video = this.video;
+    if (this.blocked) {
+      return;
+    }
     this.#listen();
-    if (this.blocked || video.readyState < HAVE_CURRENT_DATA) {
+    if (video.readyState < HAVE_CURRENT_DATA) {
       return;
     }
     if (typeof video.requestVideoFrameCallback !== "function") {

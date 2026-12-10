@@ -241,7 +241,7 @@ describe("a video's frames as they are taken", () => {
   });
 
   test("a video whose frames cannot be taken is named once and tried no more", () => {
-    const { video, frame } = fakeVideo();
+    const { video, state, frame } = fakeVideo();
     let tries = 0;
     const refuse = () => {
       tries += 1;
@@ -262,6 +262,9 @@ describe("a video's frames as they are taken", () => {
       frames.tick(14);
       assert.equal(tries, 1);
       assert.equal(texture.version, 0);
+      frame();
+      frames.tick(28);
+      assert.equal(state.pending.size, 0, "no more frame callbacks asked for");
       assert.equal(warnings.length, 1);
       assert.match(String(warnings[0][0]), /crossorigin/);
     } finally {

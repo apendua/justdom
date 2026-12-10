@@ -416,7 +416,7 @@ export const chipUnit = stylesheet`
   }
 `;
 
-/** The last few seconds of the chart, as a sparkline of `bar`s. */
+/** The chart's newest bars, the last 24 seconds, as a sparkline of `bar`s. */
 export const chipChart = stylesheet`
   .${CLASS_NAME} {
     flex: 0 1 auto;

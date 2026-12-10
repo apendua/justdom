@@ -67,8 +67,8 @@ function setOpen(next) {
 }
 
 /**
- * The chip: the frame rate in its band's colour, the last few seconds of the
- * chart, and which way a tap will go.
+ * The chip: the frame rate in its band's colour, the chart's newest
+ * `CHIP_BARS` bars (the last 24 seconds), and which way a tap will go.
  *
  * @param {DiagnosticsControls} controls
  * @returns {Source<Mountable>}

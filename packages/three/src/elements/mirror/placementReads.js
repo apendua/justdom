@@ -60,18 +60,16 @@ export function getBoxOffset(element) {
   return layoutOffset(element, element.parentElement);
 }
 
+const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
+
 /**
  * Where the element's border box sits in `from`'s, from the layout offsets
  * (`untransformedOffset`), which a box on a transformed chain is placed by.
  *
- * The offsets of an inline box are where its first fragment starts. For a
- * box that wraps that is not its border box, the union of its fragments,
- * which starts at the line's start, and its texts, its children and its
- * clip are all in the frame of its border box. So each end that is an
- * inline box is moved from its first fragment to its border box
- * (`getFirstFragmentShift`): the element, which is placed, and `from`,
- * which everything in it is placed against. A `display: contents` element
- * has no box and is left as it is.
+ * The page offset each end is read at is not always its border box: the
+ * difference is `pageShift`. Taking it off both ends leaves border box
+ * against border box, the frame the element's texts, its children and its
+ * clip are all in.
  *
  * @param {HTMLElement} element
  * @param {HTMLElement | null} from
@@ -79,20 +77,34 @@ export function getBoxOffset(element) {
  */
 function layoutOffset(element, from) {
   const offset = untransformedOffset(element, from);
-  const own = fragmentShift(element);
-  const base = from ? fragmentShift(from) : NO_SHIFT;
+  const own = pageShift(element);
+  const base = from ? pageShift(from) : NO_SHIFT;
   return { x: offset.x - own.x + base.x, y: offset.y - own.y + base.y };
 }
 
-const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
-
 /**
- * `getFirstFragmentShift` for an inline box, and nothing for any other.
+ * How far from its border box the page offset `untransformedOffset` reads
+ * for the element is.
  *
- * @param {HTMLElement} element
+ * An HTML element's is its `offsetLeft` and `offsetTop` chain, which for an
+ * inline box is where its first fragment starts. For a box that wraps that
+ * is not its border box, the union of its fragments, which starts at the
+ * line's start, so the distance is the box's `getFirstFragmentShift`. For
+ * any other box it is none. A `display: contents` element is no inline box
+ * and has no shift.
+ *
+ * An `<svg>` root has no offsets. Its page offset is its client rect
+ * against its parent's border box, added to the parent's page offset, so
+ * it is off by what its parent's is.
+ *
+ * @param {Element} element
  * @returns {{ x: number, y: number }}
  */
-function fragmentShift(element) {
+function pageShift(element) {
+  if (!(element instanceof HTMLElement)) {
+    const parent = element.parentElement;
+    return parent ? pageShift(parent) : NO_SHIFT;
+  }
   return isInlineBox(element) ? getFirstFragmentShift(element) : NO_SHIFT;
 }
 

@@ -1741,17 +1741,22 @@ describe("an inline box on a transformed chain", () => {
      */
     const toRect = ([left, top, width, height], shift) =>
       new window.DOMRect(left + shift, top, width, height);
+    // Rects on the HTML elements and an `<svg>` root, each prototype's own,
+    // since a test before may have left one there; offsets on the HTML
+    // elements, which alone have them.
     const prototype = window.HTMLElement.prototype;
-    const names = [
-      "getBoundingClientRect",
-      "getClientRects",
-      "offsetLeft",
-      "offsetTop",
-      "offsetWidth",
-      "offsetHeight",
-      "offsetParent",
+    const svg = window.SVGElement.prototype;
+    /** @type {Array<[object, string]>} */
+    const patched = [
+      [prototype, "getBoundingClientRect"],
+      [prototype, "getClientRects"],
+      [svg, "getBoundingClientRect"],
+      [svg, "getClientRects"],
+      ...["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "offsetParent"].map(
+        (name) => /** @type {[object, string]} */ ([prototype, name]),
+      ),
     ];
-    const saved = names.map((name) => Object.getOwnPropertyDescriptor(prototype, name));
+    const saved = patched.map(([target, name]) => Object.getOwnPropertyDescriptor(target, name));
     /** @param {(element: HTMLElement) => unknown} get */
     const getter = (get) => ({
       configurable: true,
@@ -1760,15 +1765,21 @@ describe("an inline box on a transformed chain", () => {
         return get(this);
       },
     });
-    prototype.getBoundingClientRect = function () {
+    /** @this {Element} */
+    const boundingRect = function () {
       const { laid, shift } = read(this);
       return laid ? toRect(laid.rect, shift) : new window.DOMRect(0, 0, 0, 0);
     };
-    prototype.getClientRects = function () {
+    /** @this {Element} */
+    const clientRects = function () {
       const { laid, shift } = read(this);
       const rects = laid ? (laid.fragments ?? [laid.rect]).map((rect) => toRect(rect, shift)) : [];
       return /** @type {DOMRectList} */ (/** @type {unknown} */ (rects));
     };
+    for (const target of [prototype, svg]) {
+      target.getBoundingClientRect = boundingRect;
+      target.getClientRects = clientRects;
+    }
     Object.defineProperty(
       prototype,
       "offsetLeft",
@@ -1801,12 +1812,12 @@ describe("an inline box on a transformed chain", () => {
       find: (name) => /** @type {HTMLElement} */ (paragraph.querySelector(`[data-box="${name}"]`)),
       restore() {
         container.remove();
-        names.forEach((name, index) => {
+        patched.forEach(([target, name], index) => {
           const descriptor = saved[index];
           if (descriptor) {
-            Object.defineProperty(prototype, name, descriptor);
+            Object.defineProperty(target, name, descriptor);
           } else {
-            Reflect.deleteProperty(prototype, name);
+            Reflect.deleteProperty(target, name);
           }
         });
       },
@@ -1877,6 +1888,25 @@ describe("an inline box on a transformed chain", () => {
     try {
       assert.deepEqual(
         heldRead(() => getBoxOffset(find("chip"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("an svg in a box that wraps is placed against the box's border box", () => {
+    // An `<svg>` root has no layout offsets and is placed by its client rect
+    // against its parent's, which is the parent's border box already: on
+    // the `<b>`'s second line at (60, 18), 50px into it.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <svg data-box="svg" width="30" height="14"></svg> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, svg: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("svg"))),
         { x: 50, y: 18 },
       );
     } finally {

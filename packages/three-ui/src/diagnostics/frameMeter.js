@@ -5,14 +5,20 @@
  *
  * Nothing here allocates per frame. A frame writes into running sums and
  * into ring buffers made up front; objects are made only for what is handed
- * out, twice a second and once every two.
+ * out, once every two seconds.
  */
-
-/** How often the big number is re-read, in milliseconds. */
-export const READOUT_MS = 500;
 
 /** How much time each bar of the chart stands for, in milliseconds. */
 export const SAMPLE_MS = 2000;
+
+/**
+ * How often the big numbers and the averages are re-read, in milliseconds.
+ * The same as a bar, so that the readout, the bar and the averages land in
+ * the same frame and the panel changes at most once every two seconds: each
+ * change re-lays-out the panel and re-rasterizes its text on the headset the
+ * readout is measuring.
+ */
+export const READOUT_MS = SAMPLE_MS;
 
 /** How many bars there are. Thirty of two seconds is the last minute. */
 export const SAMPLE_COUNT = 30;

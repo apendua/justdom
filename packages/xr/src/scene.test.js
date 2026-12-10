@@ -111,6 +111,8 @@ describe("Backdrop", () => {
    * @property {THREE.Vector4} [pageBox] The page's scissor box, in CSS px.
    * @property {number} [pixelRatio]
    * @property {THREE.WebGLRenderTarget | null} [target] The target bound.
+   * @property {THREE.PerspectiveCamera[]} [eyes] The session's eyes, as
+   *   three's `xr.getCamera().cameras` lists them.
    */
 
   /**
@@ -131,6 +133,7 @@ describe("Backdrop", () => {
     pageBox = new THREE.Vector4(0, 0, 100, 100),
     pixelRatio = 1,
     target = null,
+    eyes = [],
   } = {}) {
     const group = new THREE.Group();
     const mounted = $(group, [children(Backdrop("#0b0f17"))]).subscribe({});
@@ -145,6 +148,7 @@ describe("Backdrop", () => {
       /** @type {unknown} */ ({
         bound: target,
         info: { render: { frame: 1 } },
+        xr: { getCamera: () => ({ cameras: eyes }) },
         outputColorSpace: THREE.SRGBColorSpace,
         /** @this {{ bound: THREE.WebGLRenderTarget | null }} */
         getRenderTarget() {
@@ -262,13 +266,14 @@ describe("Backdrop", () => {
   };
 
   it("clears a session's target whole at the first eye, and nothing at the later", () => {
-    const session = sessionTarget();
+    const eyes = [eye(0, 1832), eye(1832, 1832)];
     // The page's flag says nothing about the session's target.
     const { mesh, renderer, calls, mounted } = mountWithRenderer({
       pageScissor: true,
-      target: session,
+      target: sessionTarget(),
+      eyes,
     });
-    beforeRender(mesh, renderer, eye(0, 1832));
+    beforeRender(mesh, renderer, eyes[0]);
     assert.deepEqual(clearBytes(calls), [0x0b, 0x0f, 0x17, 255]);
     assert.deepEqual(steps(calls), [
       ["setMask", true],
@@ -276,11 +281,11 @@ describe("Backdrop", () => {
       ["setClearAlpha", 0],
     ]);
     calls.length = 0;
-    beforeRender(mesh, renderer, eye(1832, 1832));
+    beforeRender(mesh, renderer, eyes[1]);
     assert.deepEqual(calls, []);
-    // The next render clears again.
+    // A second render into the target clears it again.
     renderer.info.render.frame++;
-    beforeRender(mesh, renderer, eye(0, 1832));
+    beforeRender(mesh, renderer, eyes[0]);
     assert.deepEqual(
       steps(calls).map(([name]) => name),
       ["setMask", "clear", "setClearAlpha"],
@@ -288,20 +293,58 @@ describe("Backdrop", () => {
     mounted.unsubscribe();
   });
 
-  it("keeps a session's record through the transmission pass between the eyes", () => {
+  it("clears nothing at the later eye after a render nested between the eyes", () => {
+    // A Reflector, or any hook that renders, between the eyes.
+    const eyes = [eye(0, 1832), eye(1832, 1832)];
+    const session = sessionTarget();
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: session, eyes });
+    beforeRender(mesh, renderer, eyes[0]);
+    renderer.info.render.frame++;
+    renderer.bound = new THREE.WebGLRenderTarget(8, 8);
+    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    renderer.bound = session;
+    calls.length = 0;
+    beforeRender(mesh, renderer, eyes[1]);
+    assert.deepEqual(calls, []);
+    mounted.unsubscribe();
+  });
+
+  it("clears the transmission pass's target between the eyes", () => {
+    const eyes = [eye(0, 1832), eye(1832, 1832)];
     const session = sessionTarget();
     const transmission = new THREE.WebGLRenderTarget(64, 64);
-    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: transmission });
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: transmission, eyes });
     // Three's order for one render: each eye's transmission pass, then the eye.
-    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    beforeRender(mesh, renderer, eyes[0]);
     renderer.bound = session;
-    beforeRender(mesh, renderer, eye(0, 1832));
+    beforeRender(mesh, renderer, eyes[0]);
     renderer.bound = transmission;
-    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    beforeRender(mesh, renderer, eyes[1]);
     renderer.bound = session;
-    beforeRender(mesh, renderer, eye(1832, 1832));
+    beforeRender(mesh, renderer, eyes[1]);
     // The transmission target both times and the session's once.
     assert.equal(calls.filter(([name]) => name === "clear").length, 3);
+    mounted.unsubscribe();
+  });
+
+  it("scissors a camera that is not one of the session's eyes", () => {
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({
+      target: sessionTarget(),
+      eyes: [eye(0, 1832), eye(1832, 1832)],
+    });
+    beforeRender(mesh, renderer, eye(1832, 1832));
+    assert.deepEqual(
+      steps(calls).map(([name]) => name),
+      [
+        "setMask",
+        "setScissorTest",
+        "scissor",
+        "clear",
+        "scissor",
+        "setScissorTest",
+        "setClearAlpha",
+      ],
+    );
     mounted.unsubscribe();
   });
 
@@ -309,9 +352,10 @@ describe("Backdrop", () => {
     const session = sessionTarget();
     session.scissorTest = true;
     session.scissor.set(100, 0, 3464, 1920);
-    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: session });
-    beforeRender(mesh, renderer, eye(0, 1832));
-    beforeRender(mesh, renderer, eye(1832, 1832));
+    const eyes = [eye(0, 1832), eye(1832, 1832)];
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: session, eyes });
+    beforeRender(mesh, renderer, eyes[0]);
+    beforeRender(mesh, renderer, eyes[1]);
     assert.deepEqual(steps(calls), [
       ["setMask", true],
       ["setScissorTest", true],

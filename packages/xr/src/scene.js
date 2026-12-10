@@ -79,15 +79,6 @@ const scissorInForce = new THREE.Vector4();
 const clearBox = new THREE.Vector4();
 
 /**
- * The render and target each renderer last cleared whole for a session, so
- * that its later eyes clear nothing (`clearBackdrop`). Written in place.
- *
- * @typedef {{ frame: number, target: THREE.WebGLRenderTarget | null }} LastClear
- * @type {WeakMap<THREE.WebGLRenderer, LastClear>}
- */
-const lastClears = new WeakMap();
-
-/**
  * `onBeforeRender` of the backdrop's mesh: clears the colour of the view
  * `camera` is drawn into to the mesh's colour, opaque.
  *
@@ -105,21 +96,19 @@ const lastClears = new WeakMap();
  *
  * What is cleared, case by case:
  *
- * - The session's target (`isXRRenderTarget`) with no scissor in force:
- *   the eyes cover it, so the first eye of a render clears all of it and
- *   the later eyes clear nothing. The renderer keeps a record of the last
- *   such clear (`lastClears`): the render, counted by
- *   `renderer.info.render.frame`, which three steps once per `render()`
- *   whatever `info.autoReset` says, and the target. An eye whose render
- *   and target match the record is a later eye of the same render, and
- *   skips. Matching on the target too keeps the record right when three's
- *   transmission pass draws the backdrop into its own target between the
- *   eyes; that pass neither reads nor writes the record.
- * - Any other case (the canvas, the session's target with a scissor on, any
- *   other target): the camera's viewport, cut to the scissor in force when
- *   one is on, or with no viewport (the transmission pass, a page's own
- *   render) the scissor in force or else the whole target. These never
- *   read or write the record.
+ * - The session's target (`isXRRenderTarget`) with no scissor in force,
+ *   for one of the session's eyes (`renderer.xr.getCamera().cameras`):
+ *   the eyes cover the target, so the first eye clears all of it and the
+ *   others clear nothing. Which eye is first is read from three's own
+ *   camera, not remembered, so a render nested between the eyes (a
+ *   `Reflector`, a hook that draws into a target of its own) changes
+ *   nothing, and a second `render()` into the target clears it again, as
+ *   three's own clear does.
+ * - Any other case (the canvas, the session's target with a scissor on or
+ *   a camera that is not one of its eyes, any other target): the camera's
+ *   viewport, cut to the scissor in force when one is on, or with no
+ *   viewport (the transmission pass, a page's own render) the scissor in
+ *   force or else the whole target.
  *
  * @this {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>}
  * @param {THREE.WebGLRenderer} renderer
@@ -139,19 +128,13 @@ function clearBackdrop(renderer, _scene, camera) {
     scissored = target.scissorTest;
     scissorInForce.copy(target.scissor);
   }
-  const whole = !scissored && target !== null && /** @type {any} */ (target).isXRRenderTarget;
-  if (whole) {
-    const frame = renderer.info.render.frame;
-    let last = lastClears.get(renderer);
-    if (last === undefined) {
-      last = { frame: -1, target: null };
-      lastClears.set(renderer, last);
-    }
-    if (last.frame === frame && last.target === target) {
+  let whole = false;
+  if (!scissored && target !== null && /** @type {any} */ (target).isXRRenderTarget) {
+    const eye = renderer.xr.getCamera().cameras.indexOf(/** @type {any} */ (camera));
+    if (eye > 0) {
       return;
     }
-    last.frame = frame;
-    last.target = target;
+    whole = eye === 0;
   }
 
   this.material.color.getRGB(

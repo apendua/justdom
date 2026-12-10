@@ -425,7 +425,6 @@ export function createFrameMeter({
     // Per period: the longest draw and the longest upload.
     longest: new Ring(Math.ceil(averageMs / sampleMs) + 1, 2),
   };
-  let textSeen = false;
 
   /**
    * @param {number} time
@@ -438,7 +437,6 @@ export function createFrameMeter({
     recent.text.columns[2][index] = text.drawMs + text.uploadMs;
     text.drawMs = 0;
     text.uploadMs = 0;
-    textSeen = true;
   }
 
   /**
@@ -578,14 +576,13 @@ export function createFrameMeter({
       };
       history = [...history, bar].slice(-sampleCount);
       onSample?.(history);
-      if (text && textSeen) {
+      if (text) {
         const index = recent.longest.push(time);
         recent.longest.columns[0][index] = text.longestDrawMs;
         recent.longest.columns[1][index] = text.longestUploadMs;
         text.longestDrawMs = 0;
         text.longestUploadMs = 0;
       }
-      textSeen = false;
       if (onAverages) {
         averages(time);
       }

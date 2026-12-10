@@ -57,7 +57,7 @@ describe("the diagnostics panel", () => {
     }
   }
 
-  /** The switch on the panel's page: the element whose text names all three. */
+  /** The switch on the panel's page: the element whose text names all four. */
   function findSwitch() {
     const found = [...document.body.querySelectorAll("div")].find(
       (element) => element.textContent === "FPSCPU/GPUAVGTEXT",

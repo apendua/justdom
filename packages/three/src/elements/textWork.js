@@ -10,8 +10,12 @@ import { sceneService } from "../sceneServices.js";
  *
  * - Nothing is kept unless somebody holds `measure`. The account is made
  *   when a panel's pump first asks for it, and while nobody holds it a pump
- *   checks one flag and adds nothing; it reads no clock it would not have
- *   read for its deadline anyway.
+ *   checks one flag and adds nothing. A pump reads the clock once more for
+ *   a run that hands back a texture, held or not, to split the drawing from
+ *   the upload.
+ * - The first holder starts the four figures at zero. What a pump added
+ *   before the last holder let go, and nobody read, is from a stretch the
+ *   new holder did not see, so it is dropped rather than shown as recent.
  * - Work comes in two kinds of piece, drawing a run on its canvas and
  *   uploading a texture or the staged arrays. Drawing is all a worker could
  *   take off the frame; uploading has to stay on the thread that owns the
@@ -46,6 +50,12 @@ const createTextWork = () => {
   const work = {
     measuring: false,
     measure: holdCount((holders) => {
+      if (holders > 0 && !work.measuring) {
+        work.drawMs = 0;
+        work.uploadMs = 0;
+        work.longestDrawMs = 0;
+        work.longestUploadMs = 0;
+      }
       work.measuring = holders > 0;
     }),
     drawMs: 0,

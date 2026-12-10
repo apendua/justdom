@@ -585,8 +585,9 @@ function averagesView(controls) {
  * kinds, drawing runs and uploading them, which are part of the mirror on
  * the averages; and the longest single piece of each kind, which is what a
  * frame can lose to text whatever its budget, as a mean and spread of each
- * two seconds' longest and the minute's longest as the worst. All `--` in
- * a scene where no text is changing step, and in one with no panels.
+ * two seconds' longest and the minute's longest as the worst. Zeros in a
+ * scene where no text is changing step; `--` only in the first two seconds
+ * and outside a scene `render()` made, which keeps no account.
  *
  * @param {DiagnosticsControls} controls
  * @returns {Source<Mountable>[]}

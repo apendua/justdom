@@ -318,10 +318,9 @@ describe("the clock", () => {
       await settle();
     }
     assert.equal(most, 1, "never more than one decode in flight");
-    // Twelve decodes fit in 3 s. Each lands after the clock has moved past
-    // its frame, so the clock skips on and the next decode is asked for
-    // the frame it calls for then: about every other decode is shown.
-    assert.ok(texture.version >= 5, `${texture.version} uploads in 3 s`);
+    // Twelve decodes fit in 3 s, and each asks for the frame the clock
+    // calls for when it is asked, so nearly all of them are shown.
+    assert.ok(texture.version >= 9, `${texture.version} uploads in 3 s`);
     assert.ok(asked <= 13, `${asked} decodes asked for`);
   });
 

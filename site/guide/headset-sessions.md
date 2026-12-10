@@ -112,8 +112,8 @@ says when an opaque backdrop should stand round the viewer.
 
 ## What a scene draws round the panels
 
-`justdom-xr/scene` has the parts a headset scene repeats: `Backdrop(color)`, a sphere of one colour
-round the viewer for an AR session, where three clears the frame to transparent whatever
+`justdom-xr/scene` has the parts a headset scene repeats: `Backdrop(color)`, which clears each eye's
+view to one opaque colour for an AR session, where three clears the frame to transparent whatever
 `scene.background` says; `inputModels()`, the controller and hand models for `render()`'s options,
 loaded from three's default CDN when a controller connects, or from the app's own copy of the
 profiles when it names one; `clientRect(element)`, an element's rect read again when it is resized,

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Backdrop clears each eye's view to its colour instead of drawing a sphere round the viewer, which shaded the whole view once more every frame",
+      "type": "patch",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

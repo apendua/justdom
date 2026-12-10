@@ -34,9 +34,9 @@ trigger is a `click`, each carrying the place on the page the ray met, so the ha
 the mouse preview the route and send the stack along it. The menu behind ☰ opens over the
 battlefield in the panel as it does on the page.
 
-Two controls are there only in a session: Passthrough, which takes down the dark sphere the session
-is set against and shows the room, and the × at the end of the toolbar, which ends the session. On a
-narrow page both are in the menu behind ☰ instead.
+Two controls are there only in a session: Passthrough, which takes down the dark backdrop the
+session is set against and shows the room, and the × at the end of the toolbar, which ends the
+session. On a narrow page both are in the menu behind ☰ instead.
 
 The battle theme is the page's until a session starts. The page plays it from an `<audio>` element,
 from the first click or key press on. Once a session has started, the scene plays it through

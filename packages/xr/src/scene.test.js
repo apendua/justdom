@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import * as THREE from "three";
 import { Derived } from "justdom-signal";
-import { $, RendererContext } from "justdom-three";
+import { $, children, RendererContext } from "justdom-three";
 import { setupJsdom } from "@apendua/jsdom-env";
 import { Backdrop, clientRect, inputModels, sessionCanvas, whilePresenting } from "./scene.js";
 
@@ -105,6 +105,104 @@ describe("whilePresenting", () => {
 });
 
 describe("Backdrop", () => {
+  /**
+   * The backdrop's mesh, mounted under a group, and a renderer that records
+   * the GL calls its `onBeforeRender` makes.
+   *
+   * @param {{ scissored?: boolean }} [options] Whether the app has its own
+   *   scissor test on.
+   */
+  function mountWithRenderer({ scissored = false } = {}) {
+    const group = new THREE.Group();
+    const mounted = $(group, [children(Backdrop("#0b0f17"))]).subscribe({});
+    const mesh = /** @type {THREE.Mesh} */ (group.children[0]);
+    /** @type {unknown[][]} */
+    const calls = [];
+    const record =
+      (/** @type {string} */ name) =>
+      (/** @type {unknown[]} */ ...args) =>
+        calls.push([name, ...args]);
+    const renderer = /** @type {THREE.WebGLRenderer} */ (
+      /** @type {unknown} */ ({
+        outputColorSpace: THREE.SRGBColorSpace,
+        getScissorTest: () => scissored,
+        getContext: () => ({ COLOR_BUFFER_BIT: 0x4000, clear: record("clear") }),
+        state: {
+          buffers: { color: { setMask: record("setMask"), setClear: record("setClear") } },
+          setScissorTest: record("setScissorTest"),
+          scissor: (/** @type {THREE.Vector4} */ v) => calls.push(["scissor", v.toArray()]),
+        },
+      })
+    );
+    return { mesh, renderer, calls, mounted };
+  }
+
+  /** @param {THREE.Mesh} mesh @param {THREE.WebGLRenderer} renderer @param {THREE.Camera} camera */
+  const beforeRender = (mesh, renderer, camera) =>
+    mesh.onBeforeRender(
+      renderer,
+      new THREE.Scene(),
+      camera,
+      mesh.geometry,
+      /** @type {THREE.Material} */ (mesh.material),
+      new THREE.Group(),
+    );
+
+  it("draws nothing itself", () => {
+    const { mesh, mounted } = mountWithRenderer();
+    assert.equal(mesh.geometry.drawRange.count, 0);
+    assert.equal(mesh.renderOrder, -1);
+    mounted.unsubscribe();
+  });
+
+  it("clears an eye's view to its colour, opaque, in the frame's colour space", () => {
+    const { mesh, renderer, calls, mounted } = mountWithRenderer();
+    const eye = Object.assign(new THREE.PerspectiveCamera(), {
+      viewport: new THREE.Vector4(1832, 0, 1832, 1920),
+    });
+    beforeRender(mesh, renderer, eye);
+    const clear = /** @type {number[]} */ (calls.find(([name]) => name === "setClear"));
+    // #0b0f17 written as the bytes it is, not as its linear values.
+    assert.deepEqual(
+      clear.slice(1, 5).map((v) => Math.round(v * 255)),
+      [0x0b, 0x0f, 0x17, 255],
+    );
+    assert.deepEqual(
+      calls.filter(([name]) => name !== "setClear"),
+      [
+        ["setMask", true],
+        ["setScissorTest", true],
+        ["scissor", [1832, 0, 1832, 1920]],
+        ["clear", 0x4000],
+        ["setScissorTest", false],
+      ],
+    );
+    mounted.unsubscribe();
+  });
+
+  it("clears the whole target for a camera with no viewport", () => {
+    const { mesh, renderer, calls, mounted } = mountWithRenderer();
+    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["setMask", "setClear", "clear"],
+    );
+    mounted.unsubscribe();
+  });
+
+  it("leaves an app's own scissor as it is", () => {
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ scissored: true });
+    const eye = Object.assign(new THREE.PerspectiveCamera(), {
+      viewport: new THREE.Vector4(0, 0, 1832, 1920),
+    });
+    beforeRender(mesh, renderer, eye);
+    assert.deepEqual(
+      calls.map(([name]) => name),
+      ["setMask", "setClear", "clear"],
+    );
+    mounted.unsubscribe();
+  });
+
   it("lets its material go when it is taken down", () => {
     /** @type {THREE.Material[]} */
     const disposed = [];

@@ -196,11 +196,13 @@ each with `touch`.
 What the scene of a headset app repeats. It imports three.js and `justdom-three`, so import it from
 the module that makes the scene, never from the page's entry.
 
-- `Backdrop(color)` is a sphere of one colour round the viewer, shown while `backdropShown()` says
-  so. In an `alpha-blend` session three clears the frame to transparent whatever `scene.background`
-  says, so that the passthrough shows; the sphere is a background three has no rule about. It is
-  drawn first and takes no part in the depth test. A scene sets its `background` to the same colour
-  for a VR session, where three honours it.
+- `Backdrop(color)` sets the view against one colour, shown while `backdropShown()` says so. In an
+  `alpha-blend` session three clears the frame to transparent whatever `scene.background` says, so
+  that the passthrough shows. The backdrop is a mesh with nothing to draw, first in the scene's
+  order, whose `onBeforeRender` clears the colour of each eye's view again, opaque, scissored to the
+  eye's viewport; the depth buffer is left alone. A clear shades nothing, where the sphere it
+  replaces shaded the whole view once more. A scene sets its `background` to the same colour for a
+  VR session, where three honours it.
 - `inputModels(profiles?)` returns `createControllerModel` and `createHandModel` for `render()`'s
   options. Both read the WebXR input profiles when a controller or hand connects. With no argument
   they read them from three's default, the jsDelivr CDN, so a headset with no network draws neither.

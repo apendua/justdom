@@ -10,7 +10,14 @@ import { backdropShown } from "./session.js";
  * @import { Source, Subscribable } from "justdom-signal";
  */
 
-const backdropGeometry = new THREE.SphereGeometry(10, 32, 16);
+/**
+ * What the backdrop hands three to draw: one triangle that is never drawn.
+ * Its draw range is empty, so three gets as far as the mesh's
+ * `onBeforeRender` and stops there.
+ */
+const backdropGeometry = new THREE.BufferGeometry();
+backdropGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+backdropGeometry.setDrawRange(0, 0);
 
 /**
  * What a session is set against unless the room is asked for: one colour,
@@ -20,15 +27,22 @@ const backdropGeometry = new THREE.SphereGeometry(10, 32, 16);
  * `scene.background` cannot do this alone. In an `alpha-blend` session three
  * clears the frame to transparent whatever the background says, so that
  * the passthrough shows, which is the point of AR and the opposite of a
- * backdrop. An opaque sphere round the viewer is a background three has no
- * rule about: everything else in the scene is drawn over it, and nothing of
- * the room shows through. A scene sets its `background` to the same colour
- * for a VR session, where three honours it.
+ * backdrop. The backdrop clears it again, opaque, before anything else is
+ * drawn: a mesh with nothing to draw, first in the scene's order, whose
+ * `onBeforeRender` clears the colour buffer of the view three is about to
+ * draw. A scene sets its `background` to the same colour for a VR session,
+ * where three honours it.
  *
- * It is drawn first and takes no part in the depth test, so it cannot
- * z-fight with anything or come through it at the foveated rim of the view.
- * Ten metres out, inside the camera's far plane of twenty, and too far for
- * a player to walk out of in a session that stays near its origin.
+ * It used to be a sphere round the viewer, which shaded every pixel of the
+ * view once more before the scene was drawn over it, and in an emulated
+ * session in software GL that was about two fifths of a frame. A clear
+ * writes the same colour without shading anything.
+ *
+ * Each eye is cleared alone, scissored to the viewport three gives the
+ * eye's camera, since three draws the left eye before the right into the
+ * one framebuffer, and an unscissored clear for the right would wipe the
+ * left. A camera with no viewport (a multiview session, or a page's own
+ * render) has its whole target cleared. The depth buffer is not touched.
  *
  * @type {(color: THREE.ColorRepresentation) => Source<Component>}
  */
@@ -36,22 +50,53 @@ export const Backdrop = component(
   /** @param {THREE.ColorRepresentation} color */
   (color) => {
     // One per mount, since the colour is the caller's, and let go with it.
-    const material = new THREE.MeshBasicMaterial({
-      color,
-      side: THREE.BackSide,
-      depthWrite: false,
-      depthTest: false,
-    });
+    // Never drawn: three needs a material to put the mesh in its order.
+    const material = new THREE.MeshBasicMaterial({ color, colorWrite: false, depthWrite: false });
     onCleanup(() => material.dispose());
     return $(new THREE.Mesh(backdropGeometry, material), [
       effects((o) => {
         o.renderOrder = -1;
         o.frustumCulled = false;
         o.visible = backdropShown();
+        o.onBeforeRender = clearBackdrop;
       }),
     ]);
   },
 );
+
+/** The backdrop's colour as the frame stores it; reused, so nothing allocates. */
+const backdropRGB = { r: 0, g: 0, b: 0 };
+
+/**
+ * `onBeforeRender` of the backdrop's mesh: clears the colour of the view
+ * `camera` is drawn into to the mesh's colour, opaque. The colour is
+ * converted to the renderer's output colour space, which is how three
+ * writes every other colour into the frame.
+ *
+ * @this {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>}
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {THREE.Scene} _scene
+ * @param {THREE.Camera & { viewport?: THREE.Vector4 }} camera
+ */
+function clearBackdrop(renderer, _scene, camera) {
+  const { state } = renderer;
+  const gl = renderer.getContext();
+  this.material.color.getRGB(backdropRGB, renderer.outputColorSpace);
+  state.buffers.color.setMask(true);
+  // Opaque, so premultiplying the alpha would change nothing.
+  state.buffers.color.setClear(backdropRGB.r, backdropRGB.g, backdropRGB.b, 1, false);
+  // An app that scissors its own render keeps its scissor, and the clear
+  // stays inside it.
+  const scissor = camera.viewport !== undefined && !renderer.getScissorTest();
+  if (scissor) {
+    state.setScissorTest(true);
+    state.scissor(/** @type {THREE.Vector4} */ (camera.viewport));
+  }
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  if (scissor) {
+    state.setScissorTest(false);
+  }
+}
 
 /**
  * Gives the renderer's canvas to the session: it is put in the page, over

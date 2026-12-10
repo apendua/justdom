@@ -274,7 +274,7 @@ a switch names four views and marks the one shown; a press anywhere on the switc
   what is left. The CPU time is the scene's, less the readout's own, which the caption gives, and
   the four add up to it, as a bar's tick, the slowest frame, leaves the readout out too. A GPU bar
   is coloured by health, as the readings are. Where the browser cannot time the GPU, as in Safari,
-  its reading says `n/a`. The caption gives the readout's own CPU time.
+  its reading says `n/a`.
 - **AVG**: over the last minute, the mean, the standard deviation of single frames around it and the
   worst frame, for the frame rate, the CPU time and its parts, and the GPU time. The callbacks are
   split into **input**, rays from hands and pointers and the carries and drags they move, and

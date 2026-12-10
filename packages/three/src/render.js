@@ -3,6 +3,7 @@ import { observable, Signal, Stream, withComputation } from "justdom-signal";
 import { InteractionManager, InteractionContext } from "./interactions.js";
 import { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 import { createSceneHost } from "./sceneServices.js";
+import { chargedFrame } from "./frameTiming.js";
 import { fitRayToHit } from "./pointers.js";
 import { createRay } from "./ray.js";
 import { reportCrash } from "./crash.js";
@@ -301,6 +302,8 @@ export function render(fn, options = {}) {
     // fills in when a tracked hand rather than a controller is driving it.
     // The hand space always exists; it is only populated when the session
     // was granted `hand-tracking`, which `createXRButton` asks for.
+    /** @type {ReturnType<InteractionManager["addController"]>[]} */
+    const registrations = [];
     const handles = [0, 1].map((index) => {
       const controller = renderer.xr.getController(index);
       const grip = renderer.xr.getControllerGrip(index);
@@ -318,17 +321,17 @@ export function render(fn, options = {}) {
       controller.add(ray);
       subscriber.add(fitRayToHit(ray, controller, interactionManager.pointers).subscribe());
       const handle = createControllerHandle(index, controller, grip, hand, ray);
-      subscriber.add(
-        interactionManager
-          .addController(
-            controller,
-            (fn) => onLateFrame(ctx, fn),
-            // The handle's signal is the one record of what drives the
-            // slot. Read untracked: the manager asks from the frame loop,
-            // inside whatever computation is running there.
-            () => withComputation(null, () => handle.inputSource.get()),
-          )
-          .subscribe(),
+      registrations.push(
+        interactionManager.addController(
+          controller,
+          // Read when the registration is subscribed to, below, once `ctx`
+          // has the scene's host: the rays are charged to its frame timing.
+          (fn) => onLateFrame(ctx, chargedFrame(ctx, "input", fn)),
+          // The handle's signal is the one record of what drives the
+          // slot. Read untracked: the manager asks from the frame loop,
+          // inside whatever computation is running there.
+          () => withComputation(null, () => handle.inputSource.get()),
+        ),
       );
       return handle;
     });
@@ -341,6 +344,9 @@ export function render(fn, options = {}) {
     // renderer in this context (`sceneServices.js`).
     const [sceneCtx, sceneHost] = createSceneHost(ctx, renderer, options);
     ctx = sceneCtx;
+    for (const registration of registrations) {
+      subscriber.add(registration.subscribe());
+    }
 
     scene.add(camera);
     for (const { controller, grip, hand } of handles) {
@@ -384,7 +390,9 @@ export function render(fn, options = {}) {
     function drawFrame(time, frame) {
       sceneHost.frame(time);
       options.onBeforeRender?.(renderer);
+      sceneHost.beginApp();
       runFrame(renderer, time, frame);
+      sceneHost.endApp();
       const lateSet = lateListeners.get(renderer);
       if (lateSet) {
         // Everything that moves this frame has now moved — three.js has written
@@ -401,7 +409,9 @@ export function render(fn, options = {}) {
           fn(time, frame);
         }
       }
+      sceneHost.beginDraw();
       renderer.render(scene, camera);
+      sceneHost.endDraw();
       options.onAfterRender?.(renderer);
       sceneHost.endFrame();
     }

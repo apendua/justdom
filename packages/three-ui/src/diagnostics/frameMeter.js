@@ -62,43 +62,62 @@ export function chartCeiling(peak) {
 
 /**
  * What one frame cost, as `justdom-three`'s `FrameTiming` keeps it: the CPU
- * time of the frame, the panels' and the instruments' shares of it, and the
- * latest GPU time with a count that moves when a new one arrives.
+ * time of the frame and what went on it, the draws it made, and the latest
+ * GPU time with a count that moves when a new one arrives.
  *
  * @typedef {object} FrameCosts
  * @property {number} cpuMs
- * @property {number} panelsMs
+ * @property {number} mirrorMs
  * @property {number} instrumentMs
+ * @property {number} inputMs
+ * @property {number} appMs
+ * @property {number} drawMs
+ * @property {number} draws
+ * @property {number} mirrorDraws
  * @property {number} gpuMs
  * @property {number} gpuFrames
  */
 
 /**
- * The big numbers, as means over the last `sampleMs`, the same frames as the
- * newest bar. A time is null when
- * the frames came with no costs, and the GPU's when no GPU time came back.
+ * The CPU's time, less the instruments' own, in four parts that add up to
+ * it: the panels' mirror work, `renderer.render()`, the frame callbacks
+ * (rays and what follows them, and the app's own), and what is left (the
+ * loop's own work). Means over a stretch of frames, or null where the
+ * frames came with no costs.
  *
- * @typedef {object} Reading
- * @property {number} fps
- * @property {number | null} cpuMs
- * @property {number | null} panelsMs The panels' part of `cpuMs`.
- * @property {number | null} sceneMs The rest of `cpuMs`, less the
- *   instruments' part.
- * @property {number | null} instrumentMs The instruments' own part.
- * @property {number | null} gpuMs
+ * @typedef {object} CpuParts
+ * @property {number | null} mirrorMs
+ * @property {number | null} drawMs
+ * @property {number | null} callbacksMs
+ * @property {number | null} otherMs
+ */
+
+/**
+ * The big numbers, as means over the last `sampleMs`, the same frames as the
+ * newest bar. A time is null when the frames came with no costs, and the
+ * GPU's when no GPU time came back.
+ *
+ * @typedef {CpuParts & {
+ *   fps: number,
+ *   cpuMs: number | null,
+ *   instrumentMs: number | null,
+ *   gpuMs: number | null,
+ *   draws: number | null,
+ *   mirrorDraws: number | null,
+ * }} Reading `draws` and `mirrorDraws` are the last frame's.
  */
 
 /**
  * One bar of the chart: means over `sampleMs`, and the slowest single frame
  * in it, which a mean over two seconds would otherwise average away.
  *
- * @typedef {object} Sample
- * @property {number} fps
- * @property {number | null} cpuMs
- * @property {number | null} cpuWorstMs
- * @property {number | null} panelsMs
- * @property {number | null} gpuMs
- * @property {number | null} gpuWorstMs
+ * @typedef {CpuParts & {
+ *   fps: number,
+ *   cpuMs: number | null,
+ *   cpuWorstMs: number | null,
+ *   gpuMs: number | null,
+ *   gpuWorstMs: number | null,
+ * }} Sample
  */
 
 /**
@@ -123,8 +142,12 @@ export function chartCeiling(peak) {
  * @property {number} frames
  * @property {Spread} fps
  * @property {Spread | null} cpu
- * @property {Spread | null} panels
- * @property {Spread | null} scene
+ * @property {Spread | null} mirror
+ * @property {Spread | null} draw
+ * @property {Spread | null} callbacks
+ * @property {Spread | null} input
+ * @property {Spread | null} app
+ * @property {Spread | null} other
  * @property {Spread | null} gpu
  * @property {number | null} instrumentMs The instruments' mean.
  */
@@ -183,40 +206,51 @@ class Tally {
 }
 
 /**
- * The last `capacity` values with the times they were taken, for the
- * averages, which a running sum cannot give: the window slides, and what
- * falls off its back has to be known to be taken off.
+ * The last `capacity` frames' values with the times they were taken, for
+ * the averages, which a running sum cannot give: the window slides, and
+ * what falls off its back has to be known to be taken off. A frame's values
+ * share one time, so each is a column of the same ring.
  */
 class Ring {
-  /** @param {number} capacity */
-  constructor(capacity) {
+  /**
+   * @param {number} capacity
+   * @param {number} [columns]
+   */
+  constructor(capacity, columns = 1) {
     this.times = new Float64Array(capacity);
-    this.values = new Float64Array(capacity);
+    /** @type {Float64Array[]} */
+    this.columns = Array.from({ length: columns }, () => new Float64Array(capacity));
     this.head = 0;
     this.size = 0;
   }
 
   /**
+   * Makes room for a frame taken at `time`, and says where its values go in
+   * each column.
+   *
    * @param {number} time
-   * @param {number} value
+   * @returns {number}
    */
-  push(time, value) {
-    this.times[this.head] = time;
-    this.values[this.head] = value;
-    this.head = (this.head + 1) % this.times.length;
+  push(time) {
+    const index = this.head;
+    this.times[index] = time;
+    this.head = (index + 1) % this.times.length;
     if (this.size < this.times.length) {
       this.size += 1;
     }
+    return index;
   }
 
   /**
-   * The values taken at or after `since`: mean, spread and largest.
+   * One column's values taken at or after `since`: mean, spread and largest.
    *
    * @param {number} since
+   * @param {number} [column]
    * @returns {Spread | null}
    */
-  spread(since) {
+  spread(since, column = 0) {
     const capacity = this.times.length;
+    const values = this.columns[column];
     let count = 0;
     let sum = 0;
     let squares = 0;
@@ -226,7 +260,7 @@ class Ring {
       if (this.times[index] < since) {
         break;
       }
-      const value = this.values[index];
+      const value = values[index];
       count += 1;
       sum += value;
       squares += value * value;
@@ -250,6 +284,7 @@ class Ring {
    */
   rate(since) {
     const capacity = this.times.length;
+    const intervals = this.columns[0];
     let frames = 0;
     let elapsed = 0;
     let sum = 0;
@@ -260,7 +295,7 @@ class Ring {
       if (this.times[index] < since) {
         break;
       }
-      const interval = this.values[index];
+      const interval = intervals[index];
       const rate = 1000 / interval;
       frames += 1;
       elapsed += interval;
@@ -285,6 +320,29 @@ class Ring {
     };
   }
 }
+
+/**
+ * The parts a frame's CPU time is kept in, as the columns of the costs ring
+ * and the period's tallies.
+ */
+const PARTS = /** @type {const} */ ([
+  "cpu",
+  "mirror",
+  "draw",
+  "callbacks",
+  "input",
+  "app",
+  "other",
+  "instrument",
+]);
+const CPU = 0;
+const MIRROR = 1;
+const DRAW = 2;
+const CALLBACKS = 3;
+const INPUT = 4;
+const APP = 5;
+const OTHER = 6;
+const INSTRUMENT = 7;
 
 /**
  * A frame counter with one period, at which it hands out the reading, the
@@ -315,21 +373,19 @@ export function createFrameMeter({
   /** @type {readonly Sample[]} */
   let history = [];
 
-  const period = {
-    cpu: new Tally(),
-    panels: new Tally(),
-    scene: new Tally(),
-    instrument: new Tally(),
-    gpu: new Tally(),
-  };
+  /** The period's tallies, one per part, in the order of `PARTS`. */
+  const period = PARTS.map(() => new Tally());
+  const gpuPeriod = new Tally();
+  let draws = 0;
+  let mirrorDraws = 0;
+  let costed = false;
+  /** What one frame's parts come to, written in place. */
+  const parts = new Float64Array(PARTS.length);
 
   const capacity = Math.ceil((averageMs / 1000) * MAX_RATE) + 1;
   const recent = {
     intervals: new Ring(capacity),
-    cpu: new Ring(capacity),
-    panels: new Ring(capacity),
-    scene: new Ring(capacity),
-    instrument: new Ring(capacity),
+    costs: new Ring(capacity, PARTS.length),
     gpu: new Ring(capacity),
   };
 
@@ -338,19 +394,32 @@ export function createFrameMeter({
    * @param {FrameCosts} costs
    */
   function addCosts(time, costs) {
-    const scene = costs.cpuMs - costs.panelsMs - costs.instrumentMs;
-    period.cpu.add(costs.cpuMs);
-    period.panels.add(costs.panelsMs);
-    period.scene.add(scene);
-    period.instrument.add(costs.instrumentMs);
-    recent.cpu.push(time, costs.cpuMs);
-    recent.panels.push(time, costs.panelsMs);
-    recent.scene.push(time, scene);
-    recent.instrument.push(time, costs.instrumentMs);
+    parts[CPU] = costs.cpuMs;
+    parts[MIRROR] = costs.mirrorMs;
+    parts[DRAW] = costs.drawMs;
+    parts[INPUT] = costs.inputMs;
+    parts[APP] = costs.appMs;
+    parts[CALLBACKS] = costs.inputMs + costs.appMs;
+    parts[INSTRUMENT] = costs.instrumentMs;
+    // What the accounts and the phases leave. Clock reads a few
+    // microseconds apart can leave it a hair under nought, which a bar
+    // cannot show.
+    parts[OTHER] = Math.max(
+      0,
+      costs.cpuMs - costs.mirrorMs - costs.drawMs - parts[CALLBACKS] - costs.instrumentMs,
+    );
+    const index = recent.costs.push(time);
+    for (let part = 0; part < PARTS.length; part += 1) {
+      period[part].add(parts[part]);
+      recent.costs.columns[part][index] = parts[part];
+    }
+    draws = costs.draws;
+    mirrorDraws = costs.mirrorDraws;
+    costed = true;
     if (costs.gpuFrames !== gpuFrames) {
       gpuFrames = costs.gpuFrames;
-      period.gpu.add(costs.gpuMs);
-      recent.gpu.push(time, costs.gpuMs);
+      gpuPeriod.add(costs.gpuMs);
+      recent.gpu.columns[0][recent.gpu.push(time)] = costs.gpuMs;
     }
   }
 
@@ -361,14 +430,19 @@ export function createFrameMeter({
     if (!rate) {
       return;
     }
-    const instrument = recent.instrument.spread(since);
+    const costs = recent.costs;
+    const instrument = costs.spread(since, INSTRUMENT);
     onAverages?.({
       seconds: rate.seconds,
       frames: rate.frames,
       fps: rate.spread,
-      cpu: recent.cpu.spread(since),
-      panels: recent.panels.spread(since),
-      scene: recent.scene.spread(since),
+      cpu: costs.spread(since, CPU),
+      mirror: costs.spread(since, MIRROR),
+      draw: costs.spread(since, DRAW),
+      callbacks: costs.spread(since, CALLBACKS),
+      input: costs.spread(since, INPUT),
+      app: costs.spread(since, APP),
+      other: costs.spread(since, OTHER),
       gpu: recent.gpu.spread(since),
       instrumentMs: instrument ? instrument.mean : null,
     });
@@ -387,7 +461,7 @@ export function createFrameMeter({
         }
         return;
       }
-      recent.intervals.push(time, time - previous);
+      recent.intervals.columns[0][recent.intervals.push(time)] = time - previous;
       previous = time;
       count += 1;
       if (costs) {
@@ -402,33 +476,41 @@ export function createFrameMeter({
       // are handed out in this frame and a panel showing any of them changes
       // once per period.
       const fps = (1000 * count) / elapsed;
+      /** @type {CpuParts} */
+      const means = {
+        mirrorMs: period[MIRROR].mean(),
+        drawMs: period[DRAW].mean(),
+        callbacksMs: period[CALLBACKS].mean(),
+        otherMs: period[OTHER].mean(),
+      };
       onReadout?.({
         fps,
-        cpuMs: period.cpu.mean(),
-        panelsMs: period.panels.mean(),
-        sceneMs: period.scene.mean(),
-        instrumentMs: period.instrument.mean(),
-        gpuMs: period.gpu.mean(),
+        cpuMs: period[CPU].mean(),
+        ...means,
+        instrumentMs: period[INSTRUMENT].mean(),
+        gpuMs: gpuPeriod.mean(),
+        draws: costed ? draws : null,
+        mirrorDraws: costed ? mirrorDraws : null,
       });
       /** @type {Sample} */
       const bar = {
         fps,
-        cpuMs: period.cpu.mean(),
-        cpuWorstMs: period.cpu.max(),
-        panelsMs: period.panels.mean(),
-        gpuMs: period.gpu.mean(),
-        gpuWorstMs: period.gpu.max(),
+        cpuMs: period[CPU].mean(),
+        cpuWorstMs: period[CPU].max(),
+        ...means,
+        gpuMs: gpuPeriod.mean(),
+        gpuWorstMs: gpuPeriod.max(),
       };
       history = [...history, bar].slice(-sampleCount);
       onSample?.(history);
       if (onAverages) {
         averages(time);
       }
-      period.cpu.reset();
-      period.panels.reset();
-      period.scene.reset();
-      period.instrument.reset();
-      period.gpu.reset();
+      for (const tally of period) {
+        tally.reset();
+      }
+      gpuPeriod.reset();
+      costed = false;
       count = 0;
       since = time;
     },

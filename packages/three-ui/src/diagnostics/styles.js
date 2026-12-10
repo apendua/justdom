@@ -124,8 +124,17 @@ export const caption = stylesheet`
   }
 `;
 
-/** The height of the two charts the timings view stacks, in panel px. */
-export const SMALL_CHART_HEIGHT = 34;
+/** The heights of the timings view's two charts, in panel px. */
+export const CPU_CHART_HEIGHT = 110;
+export const GPU_CHART_HEIGHT = 80;
+
+/**
+ * What full height on a timings chart is, in frame budgets. A little over
+ * one, so the budget line sits near the top and the bars under it use most
+ * of the chart, and a frame just over budget still reads apart from one far
+ * over it, which is pinned to the top.
+ */
+export const CHART_HEADROOM = 1.25;
 
 /**
  * The switch along the bottom, which names the three views and marks the one
@@ -157,7 +166,7 @@ export const switchLabel = stylesheet`
   }
 `;
 
-/** A frame time and its unit, a size down from the frame rate's reading. */
+/** The CPU's and the GPU's frame times side by side, over the charts. */
 export const timeRow = stylesheet`
   .${CLASS_NAME} {
     display: flex;
@@ -170,16 +179,16 @@ export const timeRow = stylesheet`
 export const timeReading = stylesheet`
   .${CLASS_NAME} {
     flex: 0 0 auto;
-    width: 76px;
+    width: 64px;
     text-align: right;
-    font-size: 28px;
+    font-size: 26px;
     line-height: 1;
   }
 `;
 
 export const timeUnit = stylesheet`
   .${CLASS_NAME} {
-    flex: 1 1 auto;
+    flex: 0 0 auto;
     font-size: 14px;
     letter-spacing: 0.16em;
     text-transform: uppercase;
@@ -187,47 +196,100 @@ export const timeUnit = stylesheet`
   }
 `;
 
-/** The colour of the panels' part of the CPU time, wherever it is shown. */
-const PANELS_BLUE = "rgba(120, 170, 255, 0.85)";
+/** The row's "ms", at its far end, for both readings. */
+export const timeMs = stylesheet`
+  .${CLASS_NAME} {
+    flex: 1 1 auto;
+    text-align: right;
+    font-size: 14px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+  }
+`;
 
-/** The panels' part of the CPU time, keyed to the blue of their bars. */
-export const timeSplit = stylesheet`
+/**
+ * The colours of the CPU's four parts, fixed rather than by health, so a
+ * part keeps its colour from bar to bar. The frame rate's health is still on
+ * the reading over the chart.
+ */
+export const PART_COLOURS = /** @type {const} */ ({
+  mirror: "rgba(120, 170, 255, 0.85)",
+  draw: "rgba(190, 140, 255, 0.85)",
+  callbacks: "rgba(90, 210, 200, 0.8)",
+  other: "rgba(255, 255, 255, 0.35)",
+});
+
+/** The key to the parts, one line of names under the CPU chart. */
+export const partsKey = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    gap: 8px;
+    margin-top: -4px;
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.62);
+    white-space: nowrap;
+  }
+`;
+
+/** One name in the key, its colour a square beside it. */
+export const partsKeyItem = stylesheet`
   .${CLASS_NAME} {
     flex: 0 0 auto;
-    font-size: 14px;
-    color: rgba(255, 255, 255, 0.62);
-    border-left: 10px solid ${PANELS_BLUE};
-    padding-left: 6px;
+    border-left: 8px solid;
+    padding-left: 4px;
   }
 `;
 
 /** How thick the worst-frame tick over a timings bar is, in panel px. */
 export const TICK_HEIGHT = 2;
 
-export const smallChart = stylesheet`
-  .${CLASS_NAME} {
+const TIME_CHART = `
     position: relative;
     display: flex;
     align-items: flex-end;
-    gap: 2px;
-    height: ${SMALL_CHART_HEIGHT}px;
+    gap: 3px;
     margin: 6px 0 10px;
     border-bottom: 2px solid rgba(255, 255, 255, 0.18);
+`;
+
+export const cpuChart = stylesheet`
+  .${CLASS_NAME} {${TIME_CHART}
+    height: ${CPU_CHART_HEIGHT}px;
+  }
+`;
+
+export const gpuChart = stylesheet`
+  .${CLASS_NAME} {${TIME_CHART}
+    height: ${GPU_CHART_HEIGHT}px;
+  }
+`;
+
+/** The GPU chart's name, in its top corner, over the headroom. */
+export const chartName = stylesheet`
+  .${CLASS_NAME} {
+    position: absolute;
+    left: 0;
+    top: 0;
+    font-size: 12px;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.5);
   }
 `;
 
 /**
- * The frame budget, at half the chart's height: the chart is two frames
- * tall, so a frame that fits is a bar under the line.
+ * The frame budget, as high up the chart as `CHART_HEADROOM` puts it: a
+ * frame that fits is a bar under the line.
  */
 export const budgetLine = stylesheet`
   .${CLASS_NAME} {
     position: absolute;
     left: 0;
-    top: 50%;
+    top: ${100 - 100 / CHART_HEADROOM}%;
     width: 100%;
     height: 0;
-    border-top: 1px solid rgba(255, 138, 128, 0.7);
+    border-top: 1px dashed rgba(255, 255, 255, 0.35);
   }
 `;
 
@@ -249,13 +311,6 @@ const TIME_SEGMENT = `
 /** A part of a timings bar, given its height in px. */
 export const timeSegment = stylesheet`
   .${CLASS_NAME} {${TIME_SEGMENT}}
-`;
-
-/** The panels' part of a CPU bar, in the blue `timeSplit` is keyed to. */
-export const panelsSegment = stylesheet`
-  .${CLASS_NAME} {${TIME_SEGMENT}
-    background: ${PANELS_BLUE};
-  }
 `;
 
 /** The slowest frame of a bar's two seconds. */
@@ -300,11 +355,11 @@ export const statsHead = stylesheet`
 `;
 
 /**
- * Three cells of `STATS_CELL_WIDTH` leave the label column 84 px of the
- * card's 264, room for the widest label, the indented "panels". The label
- * takes what is left rather than what its text asks for, so a label that is
- * too long overflows into its own row and never pushes that row's numbers
- * out of line with the rest.
+ * Three cells of `STATS_CELL_WIDTH` leave the label column 96 px of the
+ * card's 264, room for the widest label, the indented "mirror (12)" in the
+ * sub-rows' narrower type. The label takes what is left rather than what
+ * its text asks for, so a label that is too long overflows into its own
+ * row and never pushes that row's numbers out of line with the rest.
  */
 const STATS_LABEL = `
     flex: 1 1 0;
@@ -321,18 +376,33 @@ export const statsLabel = stylesheet`
   }
 `;
 
-/** A sub-row's label, the CPU's panels and scene, set in under it. */
+/**
+ * A sub-row's label, a part of the CPU's, set in under it. Closer set than
+ * a row's own, for the draw counts some of them carry.
+ */
 export const statsSubLabel = stylesheet`
   .${CLASS_NAME} {${STATS_LABEL}
     padding-left: 10px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+  }
+`;
+
+/** A part of a part, the callbacks' input and app, set in further. */
+export const statsSubSubLabel = stylesheet`
+  .${CLASS_NAME} {${STATS_LABEL}
+    padding-left: 22px;
+    font-size: 12px;
+    letter-spacing: 0.04em;
+    color: rgba(255, 255, 255, 0.5);
   }
 `;
 
 /**
  * Wide enough for a five-character reading, "100.0". A worst frame of a
- * second or more, "1000.0", runs 1.4 px over.
+ * second or more, "1000.0", runs 5 px over.
  */
-const STATS_CELL_WIDTH = 60;
+const STATS_CELL_WIDTH = 56;
 
 export const statsCell = stylesheet`
   .${CLASS_NAME} {

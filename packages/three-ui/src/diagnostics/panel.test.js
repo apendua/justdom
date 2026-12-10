@@ -84,12 +84,12 @@ describe("the diagnostics panel", () => {
     const controls = createDiagnostics({ view: "timings" });
     await withPanel(controls, () => {
       const page = () => document.body.textContent ?? "";
-      assert.match(page(), /ms cpu/);
-      assert.match(page(), /ms gpu/);
+      assert.match(page(), /cpu--gpums/);
+      assert.match(page(), /mirrordrawcallbacksother/, "the parts' key");
       assert.doesNotMatch(page(), /full height/);
       controls.view.set("averages");
       assert.match(page(), /WORST/);
-      assert.doesNotMatch(page(), /ms cpu/);
+      assert.doesNotMatch(page(), /cpu--gpums/);
       controls.view.set("fps");
       assert.match(page(), /full height/);
       assert.doesNotMatch(page(), /WORST/);
@@ -105,14 +105,24 @@ describe("the diagnostics panel", () => {
   });
 
   /**
-   * A bar of the given frame rate and CPU time, the rest of it empty.
+   * A bar of the given frame rate and GPU time, the rest of it empty.
    *
    * @param {number} fps
-   * @param {number | null} [cpuMs]
+   * @param {number | null} [gpuMs]
    * @returns {import('./frameMeter.js').Sample}
    */
-  function bar(fps, cpuMs = null) {
-    return { fps, cpuMs, cpuWorstMs: cpuMs, panelsMs: null, gpuMs: null, gpuWorstMs: null };
+  function bar(fps, gpuMs = null) {
+    return {
+      fps,
+      cpuMs: null,
+      cpuWorstMs: null,
+      mirrorMs: null,
+      drawMs: null,
+      callbacksMs: null,
+      otherMs: null,
+      gpuMs,
+      gpuWorstMs: gpuMs,
+    };
   }
 
   /**
@@ -144,7 +154,7 @@ describe("the diagnostics panel", () => {
     });
   });
 
-  test("colours each frame time bar by the frame rate it would allow", async () => {
+  test("colours each GPU bar by the frame rate it would allow", async () => {
     // 11.1 ms is the budget at 90 Hz: 5 ms keeps up, 15 ms allows 74% of
     // the rate and 40 ms a quarter of it. Goes red if a time is coloured as
     // a rate, where a longer time would read as healthier.
@@ -156,39 +166,86 @@ describe("the diagnostics panel", () => {
       assert.equal(counts["rgba(126, 231, 168, 0.72)"], 1);
       assert.equal(counts["rgba(247, 208, 96, 0.72)"], 1);
       assert.equal(counts["rgba(255, 138, 128, 0.72)"], 1);
-      assert.equal(counts["rgba(255, 255, 255, 0.8)"], 3, "a worst-frame tick over each bar");
+      assert.equal(counts["rgba(255, 255, 255, 0.8)"], 1, "a worst-frame tick on the chart");
+      assert.equal(counts["rgb(255, 138, 128)"], 2, "red for 15 and 40 ms, past 13.9 at the top");
     });
   });
 
-  test("stacks a CPU bar from the panels' part up to its slowest frame", async () => {
-    // At 90 Hz the chart is 22.2 ms over 34 px: 5 ms of which 2 are the
-    // panels', with a slowest frame of 15 ms.
+  /**
+   * The CPU chart's last bar: its four parts and its tick.
+   *
+   * @returns {HTMLElement[]}
+   */
+  function lastCpuBar() {
+    const bar = [...document.body.querySelectorAll("div")]
+      .reverse()
+      .find(
+        (element) =>
+          element.children.length === 5 &&
+          /** @type {HTMLElement} */ (element.lastElementChild).style.marginBottom !== "",
+      );
+    assert.ok(bar, "the CPU chart's last bar, with its parts and its tick");
+    return /** @type {HTMLElement[]} */ ([...bar.children]);
+  }
+
+  test("stacks a CPU bar from its four parts up to its slowest frame", async () => {
+    // At 90 Hz the chart is 1.25 budgets, 13.9 ms, over 110 px: 7.92 px a
+    // millisecond. Goes red with the chart two budgets tall, as it was.
     const controls = createDiagnostics({ view: "timings" });
     controls.ceiling.set(90);
     controls.history.set([
-      { fps: 90, cpuMs: 5, cpuWorstMs: 15, panelsMs: 2, gpuMs: null, gpuWorstMs: null },
+      {
+        ...bar(90),
+        cpuMs: 4.6,
+        cpuWorstMs: 6,
+        mirrorMs: 1,
+        drawMs: 2,
+        callbacksMs: 1,
+        otherMs: 0.5,
+      },
     ]);
     await withPanel(controls, () => {
-      const bar = [...document.body.querySelectorAll("div")]
-        .reverse()
-        .find(
-          (element) =>
-            element.children.length === 3 &&
-            /** @type {HTMLElement} */ (element.lastElementChild).style.marginBottom !== "",
-        );
-      assert.ok(bar, "the CPU chart's last bar, with its three parts");
-      const [panels, rest, tick] = /** @type {HTMLElement[]} */ ([...bar.children]);
-      assert.equal(panels.style.height, "3px");
-      assert.equal(rest.style.height, "5px", "8 px for the mean, less the panels' 3");
-      assert.equal(tick.style.marginBottom, "15px", "lifted to 23 px, the slowest frame");
+      const [mirror, draw, callbacks, other, tick] = lastCpuBar();
+      // Cut where the parts under each end: 1, 3, 4 and 4.5 ms are 8, 24,
+      // 32 and 36 px.
+      assert.equal(mirror.style.height, "8px");
+      assert.equal(draw.style.height, "16px");
+      assert.equal(callbacks.style.height, "8px");
+      assert.equal(other.style.height, "4px");
+      assert.equal(mirror.style.backgroundColor, "rgba(120, 170, 255, 0.85)");
+      assert.equal(tick.style.marginBottom, "12px", "lifted to 48 px, the slowest frame");
+      assert.equal(tick.style.backgroundColor, "rgba(255, 255, 255, 0.8)");
+    });
+  });
+
+  test("holds a bar and its tick at the top of the chart, the tick red", async () => {
+    const controls = createDiagnostics({ view: "timings" });
+    controls.ceiling.set(90);
+    controls.history.set([
+      {
+        ...bar(30),
+        cpuMs: 33,
+        cpuWorstMs: 60,
+        mirrorMs: 10,
+        drawMs: 10,
+        callbacksMs: 10,
+        otherMs: 3,
+      },
+    ]);
+    await withPanel(controls, () => {
+      const [mirror, draw, callbacks, other, tick] = lastCpuBar();
+      const heights = [mirror, draw, callbacks, other].map((part) => parseInt(part.style.height));
+      assert.deepEqual(heights, [79, 31, 0, 0], "cut at 110 px");
+      assert.equal(tick.style.marginBottom, "0px", "at the top, over the bar");
+      assert.equal(tick.style.backgroundColor, "rgb(255, 138, 128)");
     });
   });
 
   test("colours the averages' means and worst frames as the charts do", async () => {
     // At 90 Hz: 84 fps and 6.4 ms keep up, a worst of 58 fps and 17.8 ms
     // allow 64% and 62% of the rate, and the GPU's worst of 40 ms a quarter.
-    // The spread and the panels' and scene's parts have no budget of their
-    // own, so they stay uncoloured. Goes red with the averages left plain.
+    // The spread and the CPU's parts have no budget of their own, so they
+    // stay uncoloured. Goes red with the averages left plain.
     const controls = createDiagnostics({ view: "averages" });
     controls.ceiling.set(90);
     /** @param {number} mean @param {number} worst */
@@ -198,8 +255,12 @@ describe("the diagnostics panel", () => {
       frames: 5400,
       fps: spread(84, 58),
       cpu: spread(6.4, 17.8),
-      panels: spread(2.6, 12.9),
-      scene: spread(3.8, 5.6),
+      mirror: spread(2.6, 12.9),
+      draw: spread(2.5, 3.1),
+      callbacks: spread(1, 2),
+      input: spread(0.6, 1.5),
+      app: spread(0.4, 0.5),
+      other: spread(0.3, 0.6),
       gpu: spread(8.3, 40),
       instrumentMs: 0.1,
     });
@@ -217,6 +278,28 @@ describe("the diagnostics panel", () => {
         "rgba(247, 208, 96, 0.92)": 2,
         "rgba(255, 138, 128, 0.92)": 1,
       });
+    });
+  });
+
+  test("names the mirror and the draw with the last frame's draw calls", async () => {
+    const controls = createDiagnostics({ view: "averages" });
+    await withPanel(controls, () => {
+      assert.match(document.body.textContent ?? "", /mirror--/, "no count before a reading");
+      controls.reading.set({
+        fps: 90,
+        cpuMs: 5,
+        mirrorMs: 1,
+        drawMs: 2,
+        callbacksMs: 1,
+        otherMs: 1,
+        instrumentMs: 0.1,
+        gpuMs: null,
+        draws: 38,
+        mirrorDraws: 6,
+      });
+      const text = document.body.textContent ?? "";
+      assert.match(text, /mirror \(6\)--/);
+      assert.match(text, /draw \(38\)--/);
     });
   });
 });

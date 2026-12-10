@@ -233,17 +233,17 @@ called, and the surrounding computation owns the meter and the panel both.
 `createDiagnostics(options?)` returns the controls; `{ visible: false }` starts the panel hidden,
 and `{ view: "timings" }` starts it on another view.
 
-| Control        | What it is                                                                                                                               |
-| -------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `visible`      | A `Signal<boolean>`: whether the panel is drawn. Readings are taken either way, so a panel switched back on has the last minute to show. |
-| `toggle()`     | Shows the panel, or hides it. What a button in the app's own panel calls.                                                                |
-| `view`         | A `Signal<"fps" \| "timings" \| "averages">`: what the panel shows.                                                                      |
-| `nextView()`   | Shows the next view, after the last the first. What the panel's own switch calls.                                                        |
-| `reading`      | A `Signal<Reading \| null>`: every two seconds, the frame rate and the mean frame times, or null before there is one.                    |
-| `history`      | A `Signal<readonly Sample[]>`: the charts, thirty two-second bars, oldest first.                                                         |
-| `averages`     | A `Signal<Averages \| null>`: mean, spread and worst frame of each measure over the last minute.                                         |
-| `gpuSupported` | A `Signal<boolean \| null>`: whether the browser can time the GPU, or null before it has been asked.                                     |
-| `ceiling`      | A `Signal<number>`: the display's rate, in fps, which full height on the frame rate chart means.                                         |
+| Control        | What it is                                                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `visible`      | A `Signal<boolean>`: whether the panel is drawn. Frames are counted either way, so a panel switched back on has the last minute of the frame rate to show; frame times are measured only while it is drawn. |
+| `toggle()`     | Shows the panel, or hides it. What a button in the app's own panel calls.                                                                                                                                   |
+| `view`         | A `Signal<"fps" \| "timings" \| "averages">`: what the panel shows.                                                                                                                                         |
+| `nextView()`   | Shows the next view, after the last the first. What the panel's own switch calls.                                                                                                                           |
+| `reading`      | A `Signal<Reading \| null>`: every two seconds, the frame rate, the mean frame times and the CPU's parts, and the last frame's draw calls, or null before there is one.                                     |
+| `history`      | A `Signal<readonly Sample[]>`: the charts, thirty two-second bars, oldest first.                                                                                                                            |
+| `averages`     | A `Signal<Averages \| null>`: mean, spread and worst frame of each measure over the last minute.                                                                                                            |
+| `gpuSupported` | A `Signal<boolean \| null>`: whether the browser can time the GPU, or null before it has been asked.                                                                                                        |
+| `ceiling`      | A `Signal<number>`: the display's rate, in fps, which full height on the frame rate chart means.                                                                                                            |
 
 `diagnosticsButton(controls, className)` is the switch that shows and hides the panel, for an app's
 own panel to carry: only the wording and the wiring are shared, and it wears the class name the app
@@ -264,18 +264,29 @@ a switch names three views and marks the one shown; a press anywhere on the swit
   set the scale for the headset. The first readout after that counts frames from both sides and is
   left out, so such a session's first bar is drawn against 60 and the scale moves at the second,
   about four seconds in.
-- **CPU/GPU**: what a frame costs on each side, in milliseconds, one over the other, each with a
-  minute of bars. A bar is the two seconds' mean, and a tick above it is their slowest frame, which
-  the mean would average away. The chart is two frames tall and a line at half height is the frame
-  budget. The CPU bars show the panels' part in blue at their foot, and the reading beside the CPU
-  time is the panels' part of it. Where the browser cannot time the GPU, as in Safari, its reading
-  says `n/a`. The caption gives the readout's own CPU time.
+- **CPU/GPU**: what a frame costs on each side, in milliseconds, side by side, and a minute of bars
+  for each, the CPU's chart over the GPU's. A bar is the two seconds' mean, and a tick above it is
+  their slowest frame, which the mean would average away. Full height is a frame budget and a
+  quarter, and the dashed line at four fifths of it is the budget; a bar or a tick past the top is
+  held there, and the tick turns red. A CPU bar is stacked from four parts in fixed colours, named
+  in a key under the chart: **mirror** (blue), the panels copying their DOM into the scene; **draw**
+  (purple), `renderer.render()`; **callbacks** (teal), the frame callbacks; and **other** (grey),
+  what is left. The four add up to the CPU time less the readout's own. A GPU bar is coloured by
+  health, as the readings are. Where the browser cannot time the GPU, as in Safari, its reading says
+  `n/a`. The caption gives the readout's own CPU time.
 - **AVG**: over the last minute, the mean, the standard deviation of single frames around it and the
-  worst frame, for the frame rate, the CPU time and its two parts, the panels and the rest of the
-  scene, and the GPU time. For the frame rate the mean is frames over time, the spread is of each
-  frame's own rate and the worst is the slowest frame's. The means and worst frames of the frame
-  rate, the CPU and the GPU are coloured as the charts are; the spread and the two parts, which have
-  no budget of their own, are not.
+  worst frame, for the frame rate, the CPU time and its parts, and the GPU time. The callbacks are
+  split into **input**, rays from hands and pointers and the carries and drags they move, and
+  **app**, the app's own `useFrame` callbacks and the rest of the frame's. The mirror's and the
+  draw's labels carry the last frame's draw calls in brackets, the panels' own and all of them, as
+  `mirror (6)` and `draw (38)`; a count hardly changes, so it gets no mean of its own. For the frame
+  rate the mean is frames over time, the spread is of each frame's own rate and the worst is the
+  slowest frame's. The means and worst frames of the frame rate, the CPU and the GPU are coloured as
+  the charts are; the spread and the parts, which have no budget of their own, are not.
+
+The parts are where the time went, not where to look first: CSS animations and a panel's text are
+the mirror's, since a panel samples and draws them, and drawing the panels, the readout's included,
+is the draw's.
 
 The times are [`frameTimingOf`](/api/three/rendering#what-a-frame-costs)'s, and need a scene
 `render()` made; outside one the timings stay `--`. The panel is faint, so the room can be read
@@ -289,9 +300,11 @@ through it, and dark enough that the reading is legible.
   panel is in the [HUD layer](/api/three/panels#layers): it draws after the rest of the scene, every
   world panel and every overlay, such as a game's menu, over a cleared depth buffer. Only another
   HUD panel nearer than it can hide it, as HUD panels hide one another the way panels do.
-- **It measures whether or not it is being drawn.** Counting frames is a few sums in a callback the
-  renderer was making anyway, and timing the GPU one query a frame; drawing the panel is what costs
-  something, and that is what the switch turns off.
+- **It counts frames whether or not it is being drawn, and times them only while it is.** Counting
+  frames is a few sums in a callback the renderer was making anyway. Timing them reads the clock at
+  each end of a frame, of each of its phases and of each piece of charged work, and the GPU one
+  query a frame, so the switch turns that off with the drawing: a hidden readout costs what a scene
+  without one does, but for the count. A panel switched back on starts its timings afresh.
 
 ### In an emulator
 
@@ -338,11 +351,10 @@ The panel measures the scene it is drawn in, so it keeps its own cost small and 
 - **It waits its turn.** Its portal has the lowest `priority` in the scene's shared budget, so it
   gets frame time only after every other panel has had its share.
 - **It does not count itself.** Its portal is an `instrument`, so its work goes to the frame
-  timing's `instrumentMs` rather than its `panelsMs`, and so does the meter's own frame callback.
+  timing's `instrumentMs` rather than its `mirrorMs`, and so does the meter's own frame callback.
   The CPU/GPU caption shows that figure. What three.js spends drawing the panel is inside
-  `renderer.render()`, which no account can split, so it is in the scene's part: about 0.1 ms a
-  frame for the FPS view and 0.3 ms for the CPU/GPU view on the emulated headset. The GPU time is
-  the whole frame's, the panel's draws included.
+  `renderer.render()`, which no account can split, so it is in the draw part, and its draw calls are
+  in the draw's count. The GPU time is the whole frame's, the panel's draws included.
 
 `createFrameMeter(options)` is the arithmetic on its own, with no three.js, no DOM and no signals.
 It counts against the timestamps the frame callbacks carry rather than a wall clock, so a session

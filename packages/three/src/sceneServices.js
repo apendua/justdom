@@ -66,9 +66,22 @@ import { createFrameShareBudget } from "./frameShare.js";
  * @typedef {object} SceneHostDriver
  * @property {(time: number) => void} frame Called at the top of every
  *   frame, with its time.
+ * @property {() => void} beginApp Called before the frame callbacks.
+ * @property {() => void} endApp Called after them.
+ * @property {() => void} beginDraw Called before `renderer.render()`.
+ * @property {() => void} endDraw Called after it.
  * @property {() => void} endFrame Called once the frame has drawn.
  * @property {() => void} dispose Runs every service's disposal, once.
  */
+
+/**
+ * How many draws of the panels' own materials there have been, counted by
+ * the hook each of them has (`keepProgram`) whether or not anything reads
+ * it, since an increment is less than the check would be. A scene being
+ * measured reads it on each side of `renderer.render()` and keeps the
+ * difference as its `mirrorDraws`.
+ */
+export const panelDraws = { count: 0 };
 
 /** The host of the scene a context is under, or null outside one. */
 const SceneHostContext = createProperty(
@@ -146,14 +159,42 @@ export function createSceneHost(ctx, renderer, options) {
     host.ctx,
     {
       frame(time) {
-        host.timing?.begin(performance.now());
+        if (host.timing?.measuring) {
+          host.timing.begin(performance.now());
+        }
         if (previous) {
           share.sample(time - previous);
         }
         previous = time;
       },
+      beginApp() {
+        if (host.timing?.measuring) {
+          host.timing.beginApp(performance.now());
+        }
+      },
+      endApp() {
+        if (host.timing?.measuring) {
+          host.timing.endApp(performance.now());
+        }
+      },
+      beginDraw() {
+        if (host.timing?.measuring) {
+          host.timing.beginDraw(performance.now(), panelDraws.count);
+        }
+      },
+      endDraw() {
+        if (host.timing?.measuring) {
+          host.timing.endDraw(
+            performance.now(),
+            renderer.info?.render.calls ?? 0,
+            panelDraws.count,
+          );
+        }
+      },
       endFrame() {
-        host.timing?.end(performance.now());
+        if (host.timing?.measuring) {
+          host.timing.end(performance.now());
+        }
       },
       dispose() {
         if (disposed) {

@@ -14,9 +14,9 @@ npm run build      # what `rush build` runs
 node tests/xr-check.mjs   # a session on the emulated headset, driven by a script
 ```
 
-`tests/xr-check.mjs` enters by the cover, checks the projector screen, the cards' depth and a change
-of slide, steps through the deck with the controller's ray and leaves by the cover again, in
-headless Chromium. `.github/workflows/driven.yml` runs it on pull requests.
+`tests/xr-check.mjs` enters by the cover, checks the projector screen, which boxes stand off the
+slide and a change of slide, steps through the deck with the controller's ray and leaves by the
+cover again, in headless Chromium. `.github/workflows/driven.yml` runs it on pull requests.
 
 On a page, the arrow keys, Page Up and Page Down (what a presentation clicker sends), Space, Home
 and End step through the slides, and so do the buttons in a slide's bottom right corner. A click on
@@ -32,15 +32,17 @@ page**, ends the session.
 
 The session sets the deck in a dim room, on a pull-down projector screen, with a projector on the
 ceiling behind the viewer whose beam is drawn before the slide, so the slide covers it and is never
-tinted. On the slide, the headings, the cards and the pictures stand off it at their own depths,
-written as a `translateZ` in `src/index.css` under `body[data-session]`, so they shift against the
-slide as the head moves and the cards cast a shadow on it. The page itself stays flat.
+tinted. On the slide, the few boxes it is built round stand off it: its cards, rows and code, its
+pictures and the cover's control, three at most on a slide. Their depths are written as a
+`translateZ` in `src/index.css` under `body[data-session]`, so they shift against the slide as the
+head moves and cast a shadow on it. The headings, the text and the counter stay on the screen, and
+the page itself stays flat.
 
 A change of slide keeps the slide on the screen, as a projector would, and moves its layers instead.
 The slide that was on show stays over the next one for 400 ms (`LEAVE_MS` in `src/main.ts`) and
-fades, its raised boxes sinking back onto the screen, while the next slide's boxes rise out of the
-screen to their depths one after another. A slide stepped past before its boxes have come up is
-taken down at once instead, so clicking through at speed changes slides outright. On the page the
+fades, its raised boxes sinking back onto the screen, while the next slide's raised boxes rise out
+of the screen to their depths one after another. A slide stepped past before its boxes have come up
+is taken down at once instead, so clicking through at speed changes slides outright. On the page the
 same change is a crossfade, under the counter.
 
 Where no session can be opened, the cover links to the same page under `?emulator`, with an emulated

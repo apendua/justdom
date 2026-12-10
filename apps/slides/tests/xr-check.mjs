@@ -15,8 +15,9 @@
  *
  * - Enter, typed in the session, does not end it;
  * - the projector screen and its beam are in the scene;
- * - slide 2's cards and heading stand off the slide by the depths written
- *   for them in the session, and lie flat on the page again once it ends;
+ * - slide 2's cards stand off the slide by the depth written for them in
+ *   the session, its heading and text stay on it, and the cards lie flat
+ *   on the page again once it ends;
  * - a click on the slide's right half moves on to slide 2, the cover
  *   staying over it while it leaves and slide 2's cards rising out of the
  *   screen, and a click on its left half goes back to the cover;
@@ -139,6 +140,24 @@ function depthOf(page, selector) {
 }
 
 /**
+ * How many boxes of each slide stand off it in a session: those with a
+ * depth (`--z`) written for them in `src/index.css`, by slide id.
+ *
+ * @param {import("playwright-core").Page} page
+ * @returns {Promise<[string, number][]>}
+ */
+function raisedCounts(page) {
+  return page.evaluate(() =>
+    Array.from(document.querySelectorAll("#deck > section"), (slide) => [
+      slide.id,
+      Array.from(slide.querySelectorAll("*")).filter(
+        (el) => getComputedStyle(el).getPropertyValue("--z") !== "0px",
+      ).length,
+    ]),
+  );
+}
+
+/**
  * Wait until no box of `selector`'s slide is still coming on, so that the
  * slide leaves when stepped past rather than being taken down at once.
  *
@@ -159,7 +178,7 @@ function entranceOver(page, selector) {
 
 /**
  * Note, at the moment `selector`'s slide is marked as leaving, whether it is
- * still on show and which animation its first `.in` box and `watched` then
+ * still on show and which animation its first raised box and `watched` then
  * run, however late the check comes. `leavingSeen` reads it; it is null
  * while nothing has left.
  *
@@ -176,7 +195,9 @@ function watchLeaving(page, selector, watched) {
       new MutationObserver((_, observer) => {
         if (!slide.hasAttribute("data-leaving")) return;
         const box = document.querySelector(other);
-        const own = slide.querySelector(".in");
+        const own = Array.from(slide.querySelectorAll("*")).find(
+          (el) => getComputedStyle(el).getPropertyValue("--z") !== "0px",
+        );
         w.leavingSeen = {
           shown: !slide.hidden,
           sinking: own ? getComputedStyle(own).animationName : "",
@@ -293,7 +314,14 @@ async function main() {
     );
     await settle(page);
     check((await depthOf(page, "#need .card")) === 72, "slide 2's cards stand 72 px off it");
-    check((await depthOf(page, "#need .head h2")) === 56, "and its heading 56 px, behind them");
+    check(
+      (await depthOf(page, "#need .head h2")) === 0 && (await depthOf(page, "#need .lede")) === 0,
+      "and its heading and text lie on the slide",
+    );
+    check(
+      (await raisedCounts(page)).every(([, n]) => n <= 3),
+      "and no slide raises more than three boxes",
+    );
 
     check(await aimAtPoint(page, head, 400, 540, "#need"), "the ray is on slide 2's left half");
     await press(page, "trigger");

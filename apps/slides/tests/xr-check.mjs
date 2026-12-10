@@ -159,8 +159,9 @@ function entranceOver(page, selector) {
 
 /**
  * Note, at the moment `selector`'s slide is marked as leaving, whether it is
- * still on show, which animation its first `.in` box and `watched` then run, however late the
- * check comes. `leavingSeen` reads it; it is null while nothing has left.
+ * still on show and which animation its first `.in` box and `watched` then
+ * run, however late the check comes. `leavingSeen` reads it; it is null
+ * while nothing has left.
  *
  * @param {import("playwright-core").Page} page
  * @param {string} selector

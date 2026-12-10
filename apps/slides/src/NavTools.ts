@@ -22,10 +22,10 @@ const own = (event: MouseEvent) => {
  * The way into a headset and out again, beside the counter on every slide,
  * as the cover's control is on the cover (`HeadsetDoor`), and like it
  * pressing justdom-three's XR button. Where no session can be opened it
- * links to the deck under the emulator; while the page is still asking, it
- * is not there.
+ * links to the slide on show under the emulator; while the page is still
+ * asking, it is not there.
  */
-const headsetTool = () =>
+const headsetTool = (slideHash: () => string) =>
   branch(
     () => door.get().kind,
     (kind) => {
@@ -47,11 +47,9 @@ const headsetTool = () =>
       }
       if (kind === "emulator") {
         return $("a", [
-          set({
-            className: "nav-step nav-tool",
-            href: "?emulator",
-            title: "Open with an emulated headset",
-          }),
+          set({ className: "nav-step nav-tool", title: "Open with an emulated headset" }),
+          // The slide on show comes along, so the emulated session opens on it.
+          set("href", () => `?emulator${slideHash()}`),
           attr({ "aria-label": "Open with an emulated headset" }),
           on("click", (event: MouseEvent) => event.stopPropagation()),
           children(headsetIcon("nav-icon", 30)),
@@ -83,5 +81,8 @@ const fpsTool = () =>
         : Nothing(),
   );
 
-/** The counter's tools, before its steps: the headset, then the frame rate. */
-export const NavTools = () => [headsetTool(), fpsTool()];
+/**
+ * The counter's tools, before its steps: the headset, then the frame rate.
+ * `slideHash` is the address of the slide on show (`hashForSlide`).
+ */
+export const NavTools = (slideHash: () => string) => [headsetTool(slideHash), fpsTool()];

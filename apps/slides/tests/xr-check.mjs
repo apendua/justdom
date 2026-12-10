@@ -27,6 +27,8 @@
  * - on slide 2 the counter's headset button starts a session, its FPS
  *   button puts the frame rate panel up and takes it down, and the
  *   headset button ends the session;
+ * - on a page with no WebXR the counter links to the slide on show under
+ *   the emulator;
  * - on the page, a slide stepped past while its boxes still come on is
  *   taken down at once, and `‹` takes clicks while a slide leaves.
  *
@@ -371,7 +373,7 @@ async function main() {
     console.log("\n== the counter's tools");
     await page.keyboard.press("ArrowRight");
     await settle(page);
-    const tool = 'a.nav-tool, button.nav-tool[title="Open in a headset"]';
+    const tool = 'button.nav-tool[title="Open in a headset"]';
     check((await page.locator(tool).count()) === 1, "slide 2's counter has the headset button");
     check(
       (await page.locator(".nav-fps").count()) === 0,
@@ -459,6 +461,23 @@ async function main() {
       (await slideShown(page)) === "#1",
       "two quick clicks on ‹ go back two slides, past the one leaving",
     );
+
+    console.log("\n== the headset link where no session can be opened");
+    const plain = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    // No WebXR at all, as on most desktops and phones.
+    await plain.addInitScript(() => {
+      Object.defineProperty(navigator, "xr", { value: undefined });
+    });
+    await plain.goto(`${url}#5`, { waitUntil: "load" });
+    const link = plain.locator("a.nav-tool");
+    await link.waitFor({ timeout: 60_000 });
+    check(
+      (await link.getAttribute("href")) === "?emulator#5",
+      "on slide 5 the counter links to slide 5 under the emulator",
+    );
+    await plain.keyboard.press("ArrowRight");
+    check((await link.getAttribute("href")) === "?emulator#6", "and follows the slide on show");
+    await plain.close();
 
     check(errors.length === 0, `the page threw nothing (${errors.length} errors)`);
     await page.close();

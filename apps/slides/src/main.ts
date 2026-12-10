@@ -150,7 +150,7 @@ const toneOf = (slide: HTMLElement) =>
 just(nav, [
   attr("data-tone", () => toneOf(slides[current.get()])),
   children(
-    ...NavTools(),
+    ...NavTools(() => hashForSlide(current.get())),
     step("‹", "Previous slide", -1),
     $("span", [
       set({ className: "nav-count" }),

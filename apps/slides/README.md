@@ -33,10 +33,11 @@ controller's click on a slide steps it the same way and the cover's control, now
 page**, ends the session.
 
 Every slide's counter also has a headset button beside its steps, which opens a session from the
-slide on show and, in a session, ends it; where no session can be opened it links to the emulator,
-as the cover does. In a session the counter adds an **FPS** button, which puts up justdom-three-ui's
-frame rate panel in the corner of the view and takes it down again. Frames are only counted while
-the panel is up.
+slide on show and, in a session, ends it; where no session can be opened it links to the slide on
+show under the emulator. In a session the counter adds an **FPS** button, which puts up
+justdom-three-ui's frame rate panel in the corner of the view (or, under the emulator, the chip on
+the page) and takes it down again. Frames are only counted while the panel is up, so each showing
+starts a new chart.
 
 The session sets the deck in a dim room, on a pull-down projector screen, with a projector on the
 ceiling behind the viewer whose beam is drawn before the slide, so the slide covers it and is never

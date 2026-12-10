@@ -35,10 +35,6 @@ const DISTANCE = 1.6;
  */
 export const Scene = (deck: HTMLElement) =>
   effectsOnly((ctx: WeakKey) => {
-    // Kept across sessions, so a panel shown again starts from the chart's
-    // last scale rather than from nothing.
-    const diagnostics = createDiagnostics();
-
     useEffects(getScene(ctx), [
       effects((scene) => {
         // For a VR session; the backdrop below is for AR.
@@ -51,9 +47,11 @@ export const Scene = (deck: HTMLElement) =>
       }),
       effects(() => {
         // The frame rate panel, in the corner of the view, while the
-        // counter's FPS button has it up. Frames are counted only then.
+        // counter's FPS button has it up. Frames are counted only then, so
+        // each showing starts a new chart, and the button is the panel's
+        // one switch: the library's own `visible` stays true.
         if (getXRSession(ctx) && fpsShown.get()) {
-          useDiagnostics(ctx, diagnostics);
+          useDiagnostics(ctx, createDiagnostics());
         }
       }),
       children(

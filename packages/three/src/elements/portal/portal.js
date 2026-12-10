@@ -1091,6 +1091,10 @@ function buildPortal(ctx, ownOptions = {}) {
   state.loaded = new Set();
 
   state.containerElement.addEventListener("load", state.onLoad, true);
+  // A video's size arrives with its metadata, and can change as it plays,
+  // and an unsized one takes it as an image takes its picture's.
+  state.containerElement.addEventListener("loadedmetadata", state.onLoad, true);
+  state.containerElement.addEventListener("resize", state.onLoad, true);
 
   if (document.fonts) {
     document.fonts.addEventListener("loadingdone", state.onFontsLoaded);

@@ -277,16 +277,111 @@ export function animationOf(texture) {
 }
 
 /**
+ * A picture whose texture changes while a box shows it: an animated image
+ * here, or a video (`video.js`). It keeps count of the boxes that see it,
+ * by renderer, and has each renderer with one tick it once a frame with the
+ * frame's time. `watchAnimation` is how a box joins and leaves.
+ *
+ * @abstract
+ */
+export class Watched {
+  constructor() {
+    /**
+     * How many seeing boxes each renderer has, and how to stop its ticks.
+     *
+     * @type {Map<object, { count: number, stop: () => void }>}
+     */
+    this.viewers = new Map();
+    /**
+     * What a renderer's frame calls, bound once. It is handed the frame's
+     * time rather than reading the wall clock, so a test that pins the
+     * frames' time pins the picture with them.
+     *
+     * @param {number} time
+     */
+    this.ticker = (time) => this.tick(time);
+  }
+
+  /**
+   * A box in `key`'s renderer started seeing the picture; `requestFrames`
+   * gives that renderer's frames.
+   *
+   * @param {object} key
+   * @param {(tick: (time: number) => void) => () => void} requestFrames
+   * @returns {void}
+   */
+  addViewer(key, requestFrames) {
+    const viewer = this.viewers.get(key);
+    if (viewer) {
+      viewer.count += 1;
+      return;
+    }
+    this.viewers.set(key, { count: 1, stop: requestFrames(this.ticker) });
+    if (this.viewers.size === 1) {
+      this.watched(true);
+    }
+  }
+
+  /**
+   * A box in `key`'s renderer stopped seeing it.
+   *
+   * @param {object} key
+   * @returns {void}
+   */
+  removeViewer(key) {
+    const viewer = this.viewers.get(key);
+    if (!viewer) {
+      return;
+    }
+    viewer.count -= 1;
+    if (viewer.count > 0) {
+      return;
+    }
+    viewer.stop();
+    this.viewers.delete(key);
+    if (this.viewers.size === 0) {
+      this.watched(false);
+    }
+  }
+
+  /** Stop every renderer's ticks. */
+  stopWatching() {
+    for (const viewer of this.viewers.values()) {
+      viewer.stop();
+    }
+    this.viewers.clear();
+  }
+
+  /**
+   * The first box started seeing the picture, or the last one stopped.
+   *
+   * @param {boolean} _watching
+   * @returns {void}
+   */
+  watched(_watching) {}
+
+  /**
+   * A frame of a renderer that has a box seeing the picture.
+   *
+   * @abstract
+   * @param {number} _time
+   * @returns {void}
+   */
+  tick(_time) {}
+}
+
+/**
  * One animated picture: its decoder, its clock and the texture it uploads
  * into. See the rules at the top of this file.
  */
-export class ImageAnimation {
+export class ImageAnimation extends Watched {
   /**
    * @param {string} url
    * @param {THREE.Texture} texture
    * @param {FrameOpener} [open]
    */
   constructor(url, texture, open = openFrames) {
+    super();
     this.url = url;
     this.texture = texture;
     this.open = open;
@@ -318,12 +413,6 @@ export class ImageAnimation {
     this.generation = 0;
     /** Whether the cache holds the picture: anyone has it acquired. */
     this.held = false;
-    /**
-     * How many seeing boxes each renderer has, and how to stop its ticks.
-     *
-     * @type {Map<object, { count: number, stop: () => void }>}
-     */
-    this.viewers = new Map();
     /** The animation's own clock, in milliseconds. */
     this.clock = 0;
     /** The time of the last tick, or -1 when the next tick only starts. */
@@ -347,14 +436,6 @@ export class ImageAnimation {
      * the frames would skip every frame as it lands and show none.
      */
     this.catchingUp = false;
-    /**
-     * What a renderer's frame calls, bound once. It is handed the frame's
-     * time rather than reading the wall clock, so a test that pins the
-     * frames' time pins the animation with them.
-     *
-     * @param {number} time
-     */
-    this.ticker = (time) => this.tick(time);
   }
 
   /** Whether the clock runs: seen, and its decoder ready. */
@@ -379,40 +460,16 @@ export class ImageAnimation {
   }
 
   /**
-   * A box in `key`'s renderer started seeing the picture; `requestFrames`
-   * gives that renderer's frames.
+   * Seen, the decoder opens if it is not open yet. Unseen, it stays open
+   * and the clock pauses (`playing`).
    *
-   * @param {object} key
-   * @param {(tick: (time: number) => void) => () => void} requestFrames
+   * @param {boolean} watching
    * @returns {void}
    */
-  addViewer(key, requestFrames) {
-    const viewer = this.viewers.get(key);
-    if (viewer) {
-      viewer.count += 1;
-      return;
+  watched(watching) {
+    if (watching) {
+      this.#ensureOpen();
     }
-    this.viewers.set(key, { count: 1, stop: requestFrames(this.ticker) });
-    this.#ensureOpen();
-  }
-
-  /**
-   * A box in `key`'s renderer stopped seeing it.
-   *
-   * @param {object} key
-   * @returns {void}
-   */
-  removeViewer(key) {
-    const viewer = this.viewers.get(key);
-    if (!viewer) {
-      return;
-    }
-    viewer.count -= 1;
-    if (viewer.count > 0) {
-      return;
-    }
-    viewer.stop();
-    this.viewers.delete(key);
   }
 
   /**
@@ -465,10 +522,7 @@ export class ImageAnimation {
    */
   dispose() {
     this.#closeSource();
-    for (const viewer of this.viewers.values()) {
-      viewer.stop();
-    }
-    this.viewers.clear();
+    this.stopWatching();
     closeImage(this.texture.image);
     this.status = "disposed";
     animations.delete(this.texture);
@@ -721,7 +775,7 @@ function closeImage(image) {
  * it. Call it only while the box is shown.
  *
  * @param {WeakKey} ctx
- * @param {ImageAnimation} animation
+ * @param {Watched} animation
  * @returns {void}
  */
 export function watchAnimation(ctx, animation) {

@@ -6,6 +6,10 @@ import { fitImage } from "../objectFit.js";
 import { ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
 
 /**
+ * @import {Watched} from './animatedImage.js';
+ */
+
+/**
  * @import VisualProperties from '../VisualProperties.js';
  * @import {Size} from '../objectFit.js';
  * @import {SceneHost} from '../../sceneServices.js';
@@ -78,8 +82,9 @@ import { ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
  * @property {number} right
  * @property {number} bottom
  * @property {ContentBox} content What clips it.
- * @property {ImageAnimation | null} [animation] What the box plays while it
- *   shows the picture (`watchAnimation`), if anything.
+ * @property {Watched | null} [animation] What the box plays while it shows
+ *   the picture (`watchAnimation`): an animated image's clock, a video's
+ *   frames, or nothing for a still picture.
  * @property {boolean} [repeatX] Whether copies of the picture tile the clip
  *   box across, from where the one above lands. Only a background repeats.
  * @property {boolean} [repeatY]
@@ -540,7 +545,7 @@ export function getContentBox(element, properties) {
  * @param {Size} natural The image's intrinsic size.
  * @param {THREE.Texture} texture
  * @param {number} opacity
- * @param {ImageAnimation | null} [animation]
+ * @param {Watched | null} [animation]
  * @returns {ContentImage}
  */
 export function placeContentImage(

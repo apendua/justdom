@@ -8,6 +8,7 @@ import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/s
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
 import { watchAnimation } from "./animatedImage.js";
+import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import {
   getBorderBoxSize,
@@ -428,15 +429,20 @@ export function box(ctx, element, options = {}) {
 
   /**
    * The picture this element paints inside its box, for the ones that have
-   * any. Built only for elements that can carry one, and a tag never changes,
-   * so this is decided once rather than watched. An ordinary div still pays
+   * any: an `<img>`'s, or a `<video>`'s frames (`video.js`). Built only for
+   * elements that can carry one, and a tag never changes, so this is decided
+   * once rather than watched. An ordinary div still pays
    * for the picture slot it shares with a `url()` background (below): one
    * read of a memoized string, in `hasQuad`, and, while it has a quad, an
    * effect that writes two uniforms.
    *
    * @type {Derived<import('./image.js').ContentImage | null> | null}
    */
-  const image = isImageElement(element) ? contentImage(element, properties) : null;
+  const image = isImageElement(element)
+    ? contentImage(element, properties)
+    : isVideoElement(element)
+      ? videoImage(element, properties)
+      : null;
 
   /**
    * The picture a `background-image: url()` paints, built the first time
@@ -521,10 +527,11 @@ export function box(ctx, element, options = {}) {
   /**
    * The batch this box is drawn by, if there is one and this box can join it.
    *
-   * An `<img>` cannot: its picture is a texture binding, and a binding is per
-   * draw. Those boxes go on drawing themselves — the same carve-out `image`
-   * above already makes for every other cost a picture brings, decided once
-   * here rather than watched, because a tag never changes.
+   * An `<img>` or a `<video>` cannot: its picture is a texture binding, and
+   * a binding is per draw. Those boxes go on drawing themselves — the same
+   * carve-out `image` above already makes for every other cost a picture
+   * brings, decided once here rather than watched, because a tag never
+   * changes.
    *
    * @type {import('../paint/boxBatch.js').BoxBatch | null}
    */

@@ -11,6 +11,7 @@ import {
   slideFromHash,
 } from "./deck";
 import { HeadsetDoor, door } from "./HeadsetDoor";
+import { NavTools } from "./NavTools";
 import "./index.css";
 
 const deck = document.querySelector<HTMLElement>("#deck");
@@ -149,6 +150,7 @@ const toneOf = (slide: HTMLElement) =>
 just(nav, [
   attr("data-tone", () => toneOf(slides[current.get()])),
   children(
+    ...NavTools(() => hashForSlide(current.get())),
     step("‹", "Previous slide", -1),
     $("span", [
       set({ className: "nav-count" }),

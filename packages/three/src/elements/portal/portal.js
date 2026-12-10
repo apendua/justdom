@@ -608,9 +608,9 @@ function buildPortal(ctx, ownOptions = {}) {
   // and want announcing once rather than each.
   const requestFrames = createFrameRequester(state.ctx);
   state.requestFrames = (tick) =>
-    requestFrames(() => {
+    requestFrames((time) => {
       const started = state.work.start();
-      tick();
+      tick(time);
       state.work.stop(started);
     });
 

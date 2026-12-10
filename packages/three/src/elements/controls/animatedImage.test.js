@@ -9,7 +9,10 @@ import {
   ImageAnimation,
   mayAnimate,
   openFrames,
+  watchAnimation,
 } from "./animatedImage.js";
+import { RendererContext, runFrame } from "../../scene.js";
+import { Effect } from "justdom-signal";
 import { acquireImage, contentImage, releaseIdleImages, releaseImage } from "./image.js";
 import { deferredLoader } from "../../test/deferredLoader.js";
 import { stubDecoder } from "../../test/stubImageDecoder.js";
@@ -270,6 +273,14 @@ describe("the clock", () => {
     assert.deepEqual(changes(seen).at(-1), [3, 306]);
   });
 
+  test("ticks further apart than the frames still show frames", async () => {
+    // A frame skipped to is shown when it lands, even if the clock has passed
+    // its end by then; otherwise each landing frame would be skipped again.
+    const play = await playing([20, 20, 20, 20, 20]);
+    const { uploads } = await run(play, 0, 30 * FRAME);
+    assert.ok(uploads >= 10, `${uploads} uploads in 30 ticks`);
+  });
+
   test("a slow frame never skips past the end of the last play", async () => {
     const play = await playing([100, 100, 100], 0);
     await run(play, 0, 20);
@@ -289,6 +300,34 @@ describe("the clock", () => {
       most = Math.max(most, play.open());
     }
     assert.equal(most, 2);
+  });
+});
+
+describe("the frames that tick it", () => {
+  test("the clock follows the renderer's frame times, not the wall clock", async () => {
+    const fake = fakeSource([100, 100, 100]);
+    const texture = new THREE.Texture();
+    const animation = new ImageAnimation("a.gif", texture, async () => fake.source);
+    animation.hold(true);
+    const renderer = /** @type {THREE.WebGLRenderer} */ (/** @type {unknown} */ ({}));
+    const ctx = RendererContext.set({}, renderer);
+    const effect = new Effect(() => watchAnimation(ctx, animation));
+    await settle();
+    const frame = /** @type {XRFrame} */ (/** @type {unknown} */ (null));
+    // Frames that all claim one time, as a frozen test's do: it holds.
+    for (let i = 0; i < 30; i += 1) {
+      runFrame(renderer, 1234, frame);
+      await settle();
+    }
+    assert.equal(texture.version, 0);
+    // Frames 150 ms apart by their own clock: it moves on.
+    for (let time = 1234; time < 1600; time += 150) {
+      runFrame(renderer, time, frame);
+      await settle();
+    }
+    assert.ok(texture.version > 0);
+    effect.dispose();
+    assert.equal(animation.viewers.size, 0);
   });
 });
 

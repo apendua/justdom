@@ -32,10 +32,12 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   seen again resumes on the frame it paused on rather than jumping ahead.
  * - **It runs on the renderer's frames.** Each renderer a seeing box is in
  *   ticks it once a frame, from the top of its frame loop, in or out of a
- *   session: the page's own `requestAnimationFrame` stops in a session and
- *   the renderer's loop does not. A tick adds the time since the last tick
- *   of any renderer, so two renderers do not run it twice as fast, and a
- *   session starting or ending changes nothing but which loop ticks.
+ *   session, with the frame's time: the page's own `requestAnimationFrame`
+ *   stops in a session and the renderer's loop does not. A tick adds the
+ *   time since the last tick of any renderer, so two renderers do not run
+ *   it twice as fast, and a session starting or ending changes nothing but
+ *   which loop ticks. A frame whose time is not later than the last one's
+ *   adds nothing.
  * - **It starts at frame 0, time 0, once the decoder is ready.** Opening
  *   one fetches and parses the file, and until it is ready the texture
  *   shows the still frame the cache loaded and the clock does not run.
@@ -47,8 +49,10 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  * - **A late frame is skipped.** When the clock has passed the end of the
  *   frame that was due (a slow frame, a long pause between ticks), the
  *   frames the clock went past are not shown: the one the clock calls for
- *   is decoded and shown. A frame whose duration is not known yet, since
- *   it has not been decoded, counts as long as the last one that is.
+ *   is decoded and shown at the first tick after it lands, even if the
+ *   clock has passed its end by then, and the frames after it keep their
+ *   times. A frame whose duration is not known yet, since it has not been
+ *   decoded, counts as long as the last one that is.
  * - **The loop count is followed.** A file that plays N times stops on its
  *   last frame after the Nth, closes its decoder, and stays there; the
  *   texture keeps that frame.
@@ -337,8 +341,20 @@ export class ImageAnimation {
     this.ready = null;
     /** Which frame a decode in flight is for, or -1. */
     this.decoding = -1;
-    /** What a renderer's frame calls, bound once. */
-    this.ticker = () => this.tick(performance.now());
+    /**
+     * Whether `want` is a frame skipped to. It is shown when it lands even
+     * if the clock has passed its end by then, or ticks further apart than
+     * the frames would skip every frame as it lands and show none.
+     */
+    this.catchingUp = false;
+    /**
+     * What a renderer's frame calls, bound once. It is handed the frame's
+     * time rather than reading the wall clock, so a test that pins the
+     * frames' time pins the animation with them.
+     *
+     * @param {number} time
+     */
+    this.ticker = (time) => this.tick(time);
   }
 
   /** Whether the clock runs: seen, and its decoder ready. */
@@ -367,7 +383,7 @@ export class ImageAnimation {
    * gives that renderer's frames.
    *
    * @param {object} key
-   * @param {(tick: () => void) => () => void} requestFrames
+   * @param {(tick: (time: number) => void) => () => void} requestFrames
    * @returns {void}
    */
   addViewer(key, requestFrames) {
@@ -424,12 +440,15 @@ export class ImageAnimation {
     if (this.clock < this.wantStart) {
       return;
     }
-    this.#skip();
+    if (!this.catchingUp) {
+      this.#skip();
+    }
     const ready = this.ready;
     if (!ready) {
       return;
     }
     this.ready = null;
+    this.catchingUp = false;
     this.#show(ready);
     if (this.#isLast(this.want)) {
       this.#settle("ended");
@@ -505,6 +524,7 @@ export class ImageAnimation {
     if (this.want === before) {
       return;
     }
+    this.catchingUp = true;
     if (this.ready) {
       this.ready.image.close();
       this.ready = null;
@@ -644,6 +664,7 @@ export class ImageAnimation {
     this.generation += 1;
     this.opening = false;
     this.decoding = -1;
+    this.catchingUp = false;
     if (this.ready) {
       this.ready.image.close();
       this.ready = null;

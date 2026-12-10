@@ -633,21 +633,80 @@ describe("in the texture cache", () => {
     }
   });
 
-  test("without ImageDecoder a GIF is drawn still, and the console says so once", (t) => {
+  test("without ImageDecoder a WebP is drawn still, and the console says so once", (t) => {
     const warn = t.mock.method(console, "warn", () => {});
     const loader = deferredLoader();
     try {
-      for (const url of ["/once.gif", "/once.gif", "/still-too.png"]) {
+      for (const url of ["/once.webp", "/once.webp", "/still-too.png"]) {
         const entry = acquireImage(url);
         loader.loads.at(-1)?.land(4, 4);
-        assert.equal(entry.state.peek().animation, null);
+        const animation = entry.state.peek().animation;
         releaseImage(url);
         releaseIdleImages();
+        assert.equal(animation, null);
       }
       assert.equal(warn.mock.callCount(), 1);
-      assert.match(String(warn.mock.calls[0].arguments[0]), /\/once\.gif .*no ImageDecoder/);
+      assert.match(String(warn.mock.calls[0].arguments[0]), /\/once\.webp .*no ImageDecoder/);
     } finally {
       loader.restore();
+    }
+  });
+
+  test("without ImageDecoder a GIF plays, decoded in script", async (t) => {
+    // Six by ten, four frames: see `HAND_WRITTEN` in `gifFrames.test.js`.
+    const bytes = Buffer.from(
+      "R0lGODlhBgAKAPcAAAAAAP8AAAD/AAAA////AAljxwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACH/C05FVFNDQVBFMi4wAwEDAAAh+QQEBQAAACwAAAAABgAKAEAIRgADBAgQIEAAAgQIECBAoECBAgUKFBgwYMCAAQMECBAgQIAAAQIECBAggAABAgQIEAgQIECAAAEGDBgwYMCAAgUKFChQICAAIfkECAcAAAAsAQABAAIAAgAACAcABwwYMCAgACH5BA0IAAAALAIABQADAAMAAAgNAAkQIEAAAAECBAgEBAAh+QQECQAAACwAAAkAAQABAAAIBAAFBAQAOw==",
+      "base64",
+    );
+    const warn = t.mock.method(console, "warn", () => {});
+    const saved = {
+      fetch: globalThis.fetch,
+      ImageData: globalThis.ImageData,
+      createImageBitmap: globalThis.createImageBitmap,
+    };
+    globalThis.fetch = async () => new Response(bytes);
+    globalThis.ImageData = /** @type {typeof ImageData} */ (
+      /** @type {unknown} */ (
+        class {
+          /**
+           * @param {Uint8ClampedArray} data
+           * @param {number} width
+           * @param {number} height
+           */
+          constructor(data, width, height) {
+            Object.assign(this, { data, width, height });
+          }
+        }
+      )
+    );
+    globalThis.createImageBitmap = /** @type {typeof createImageBitmap} */ (
+      /** @type {unknown} */ (
+        async (/** @type {{ width: number, height: number }} */ image) => ({
+          width: image.width,
+          height: image.height,
+          close() {},
+        })
+      )
+    );
+    const loader = deferredLoader();
+    try {
+      const entry = acquireImage("/plays.gif");
+      const { texture } = loader.loads[0].land(6, 10);
+      const animation = entry.state.peek().animation;
+      assert.ok(animation, "a GIF gets an animation without ImageDecoder");
+      animation.addViewer({}, () => () => {});
+      for (let time = 0; time < 400; time += FRAME) {
+        animation.tick(time);
+        await settle();
+      }
+      assert.equal(animation.status, "animated");
+      assert.ok(texture.version >= 3, `${texture.version} uploads`);
+      assert.equal(warn.mock.callCount(), 0);
+      releaseImage("/plays.gif");
+      releaseIdleImages();
+    } finally {
+      loader.restore();
+      Object.assign(globalThis, saved);
     }
   });
 

@@ -3,10 +3,17 @@ import { addDependency, Derived, fromEvent, onCleanup, Signal, withChannel } fro
 import { getComputedStyleCached } from "../mirror/styleReads.js";
 import { layoutTile } from "../paint/gradient.js";
 import { fitImage } from "../objectFit.js";
-import { animationOf, ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
+import {
+  animationOf,
+  ImageAnimation,
+  mayAnimate,
+  playsWithoutDecoder,
+  warnStill,
+} from "./animatedImage.js";
 
 /**
  * @import {Watched} from './animatedImage.js';
+ * @import {FrameOpener} from './animatedImage.js';
  * @import VisualProperties from '../VisualProperties.js';
  * @import {Size} from '../objectFit.js';
  * @import {SceneHost} from '../../sceneServices.js';
@@ -287,9 +294,27 @@ function uploadable(url, image) {
 }
 
 /**
+ * A GIF's frames decoded in script, for a browser without `ImageDecoder`.
+ * The decoder is imported the first time one is opened, so a page in a
+ * browser that has `ImageDecoder`, or one with no GIF, never loads it.
+ *
+ * @type {FrameOpener}
+ */
+async function openGifFrames(url) {
+  try {
+    const { fetchGifFrames } = await import("./gifFrames.js");
+    return await fetchGifFrames(url);
+  } catch {
+    warnStill(url, "it failed to decode");
+    return null;
+  }
+}
+
+/**
  * The animation a landed picture may play: one for a URL that may be
  * animated, in a browser with `ImageDecoder`, and none otherwise. A browser
- * without one draws the first frame, and says so once for the URL.
+ * without one plays a GIF through the script decoder (`openGifFrames`) and
+ * draws the first frame of anything else, saying so once for the URL.
  *
  * @param {string} url
  * @param {THREE.Texture} texture
@@ -300,6 +325,9 @@ function animationFor(url, texture) {
     return null;
   }
   if (typeof ImageDecoder === "undefined") {
+    if (playsWithoutDecoder(url)) {
+      return new ImageAnimation(url, texture, openGifFrames);
+    }
     warnStill(url, "this browser has no ImageDecoder");
     return null;
   }

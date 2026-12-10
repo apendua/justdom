@@ -492,8 +492,12 @@ Followed:
 
 Not followed:
 
-- Without `ImageDecoder`, or when a picture fails to decode, an animated picture shows one frame,
-  and the console says so once for each `.gif`, `.webp` or `.apng` URL.
+- Without `ImageDecoder` (iOS Safari, and Safari before 27.3), an animated WebP or APNG shows one
+  frame, and the console says so once for each `.webp` or `.apng` URL. A GIF still plays there: a
+  small decoder in script, loaded the first time such a browser meets a `.gif` or a GIF data URL,
+  takes `ImageDecoder`'s place. It decodes on the page's thread, so a large GIF costs more there.
+- When a picture fails to decode, it shows one frame, and the console says so once for each `.gif`,
+  `.webp` or `.apng` URL.
 - An animated picture's clock stops while nobody sees it, where a page keeps a GIF's clock running
   off screen. Shown again, it goes on from the frame it paused on.
 - A late frame is not shown late: when a frame takes longer than a picture's frame, the frames the

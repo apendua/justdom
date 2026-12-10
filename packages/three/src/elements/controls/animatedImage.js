@@ -14,10 +14,12 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  * one takes whatever frame the browser had decoded at that moment, and in a
  * headset session the page is not rendered, so the browser may not advance
  * it at all. So an animated picture is decoded here, frame by frame, with
- * `ImageDecoder` (WebCodecs), and each frame is uploaded into the texture
- * the cache already shares by URL. Every box that names the URL draws the
- * same texture, so every box shows the same frame, and the upload is paid
- * once per frame change however many boxes there are.
+ * `ImageDecoder` (WebCodecs), or for a GIF in a browser without it by
+ * `gifFrames.js` (`openGifFrames` in `image.js`), and each frame is
+ * uploaded into the texture the cache already shares by URL. Every box
+ * that names the URL draws the same texture, so every box shows the same
+ * frame, and the upload is paid once per frame change however many boxes
+ * there are.
  *
  * The rules of the clock, before any case. An animation has its own clock,
  * in milliseconds, that runs only while it is played, and the frame it
@@ -259,6 +261,20 @@ export async function openFrames(url) {
     warnStill(url, "it failed to decode");
     return null;
   }
+}
+
+/** A GIF, by its extension or a data URL's type. */
+const GIF_URL = /^data:image\/gif[;,]|\.gif(?:[?#]|$)/i;
+
+/**
+ * Whether a browser without `ImageDecoder` can still play a URL's picture:
+ * a GIF, which `gifFrames.js` decodes in script.
+ *
+ * @param {string} url
+ * @returns {boolean}
+ */
+export function playsWithoutDecoder(url) {
+  return GIF_URL.test(url);
 }
 
 /** URLs already warned about, so each is named once. */

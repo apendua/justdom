@@ -114,6 +114,13 @@ describe("Backdrop", () => {
    */
 
   /**
+   * A renderer with the target it has bound and its render count, both
+   * changed by the test as three would change them.
+   *
+   * @typedef {THREE.WebGLRenderer & { bound: THREE.WebGLRenderTarget | null }} FakeRenderer
+   */
+
+  /**
    * The backdrop's mesh, mounted under a group, and a renderer that records
    * the GL state its `onBeforeRender` sets.
    *
@@ -134,10 +141,15 @@ describe("Backdrop", () => {
       (/** @type {string} */ name) =>
       (/** @type {unknown[]} */ ...args) =>
         calls.push([name, ...args]);
-    const renderer = /** @type {THREE.WebGLRenderer} */ (
+    const renderer = /** @type {FakeRenderer} */ (
       /** @type {unknown} */ ({
+        bound: target,
+        info: { render: { frame: 1 } },
         outputColorSpace: THREE.SRGBColorSpace,
-        getRenderTarget: () => target,
+        /** @this {{ bound: THREE.WebGLRenderTarget | null }} */
+        getRenderTarget() {
+          return this.bound;
+        },
         getScissorTest: () => pageScissor,
         getScissor: (/** @type {THREE.Vector4} */ v) => v.copy(pageBox),
         getPixelRatio: () => pixelRatio,
@@ -240,24 +252,80 @@ describe("Backdrop", () => {
     mounted.unsubscribe();
   });
 
-  it("scissors to the eye in a session whatever the page's flag says", () => {
+  /** A session's target, two eyes of 1832 px side by side. */
+  const sessionTarget = () => {
     const session = Object.assign(new THREE.WebGLRenderTarget(3664, 1920), {
       isXRRenderTarget: true,
     });
     session.texture.colorSpace = THREE.SRGBColorSpace;
+    return session;
+  };
+
+  it("clears a session's target whole at the first eye, and nothing at the later", () => {
+    const session = sessionTarget();
+    // The page's flag says nothing about the session's target.
     const { mesh, renderer, calls, mounted } = mountWithRenderer({
       pageScissor: true,
       target: session,
     });
-    beforeRender(mesh, renderer, eye(1832, 1832));
+    beforeRender(mesh, renderer, eye(0, 1832));
     assert.deepEqual(clearBytes(calls), [0x0b, 0x0f, 0x17, 255]);
     assert.deepEqual(steps(calls), [
       ["setMask", true],
-      ["setScissorTest", true],
-      ["scissor", [1832, 0, 1832, 1920]],
       ["clear", 0x4000],
-      ["scissor", [0, 0, 3664, 1920]],
-      ["setScissorTest", false],
+      ["setClearAlpha", 0],
+    ]);
+    calls.length = 0;
+    beforeRender(mesh, renderer, eye(1832, 1832));
+    assert.deepEqual(calls, []);
+    // The next render clears again.
+    renderer.info.render.frame++;
+    beforeRender(mesh, renderer, eye(0, 1832));
+    assert.deepEqual(
+      steps(calls).map(([name]) => name),
+      ["setMask", "clear", "setClearAlpha"],
+    );
+    mounted.unsubscribe();
+  });
+
+  it("keeps a session's record through the transmission pass between the eyes", () => {
+    const session = sessionTarget();
+    const transmission = new THREE.WebGLRenderTarget(64, 64);
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: transmission });
+    // Three's order for one render: each eye's transmission pass, then the eye.
+    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    renderer.bound = session;
+    beforeRender(mesh, renderer, eye(0, 1832));
+    renderer.bound = transmission;
+    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    renderer.bound = session;
+    beforeRender(mesh, renderer, eye(1832, 1832));
+    // The transmission target both times and the session's once.
+    assert.equal(calls.filter(([name]) => name === "clear").length, 3);
+    mounted.unsubscribe();
+  });
+
+  it("scissors each eye of a session's target that has its own scissor on", () => {
+    const session = sessionTarget();
+    session.scissorTest = true;
+    session.scissor.set(100, 0, 3464, 1920);
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({ target: session });
+    beforeRender(mesh, renderer, eye(0, 1832));
+    beforeRender(mesh, renderer, eye(1832, 1832));
+    assert.deepEqual(steps(calls), [
+      ["setMask", true],
+      ["setScissorTest", true],
+      ["scissor", [100, 0, 1732, 1920]],
+      ["clear", 0x4000],
+      ["scissor", [100, 0, 3464, 1920]],
+      ["setScissorTest", true],
+      ["setClearAlpha", 0],
+      ["setMask", true],
+      ["setScissorTest", true],
+      ["scissor", [1832, 0, 1732, 1920]],
+      ["clear", 0x4000],
+      ["scissor", [100, 0, 3464, 1920]],
+      ["setScissorTest", true],
       ["setClearAlpha", 0],
     ]);
     mounted.unsubscribe();

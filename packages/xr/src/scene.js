@@ -41,14 +41,15 @@ backdropGeometry.setDrawRange(0, 0);
  * writes the same colour without shading anything. Like `scene.background`,
  * and unlike the sphere, it is neither fogged nor tone-mapped.
  *
- * Each eye is cleared alone, scissored to the viewport three gives the
- * eye's camera, since three draws the left eye before the right into the
- * one framebuffer, and an unscissored clear for the right would wipe the
- * left. A scissor already in force (the page's on the canvas, a target's
- * own) cuts that further. A camera with no viewport (three's transmission
- * pass, or a page's own render) has the scissor in force or else its
- * whole target cleared. The depth buffer is not touched, and the
- * renderer's own clear colour and scissor are put back after.
+ * What it clears depends on the target three draws into (`clearBackdrop`
+ * has the rule). In a session, both eyes are cleared at once, whole, at
+ * the first eye, straight after three's own clear, so that a tiled GPU
+ * like the Quest's can take it as a fast clear rather than a quad drawn
+ * over every tile; the later eye clears nothing. Anywhere else, each view
+ * is cleared alone, cut to its camera's viewport and to the scissor in
+ * force, since a page may draw into part of its canvas. The depth buffer
+ * is not touched, and the renderer's own clear colour and scissor are put
+ * back after.
  *
  * @type {(color: THREE.ColorRepresentation) => Source<Component>}
  */
@@ -78,6 +79,15 @@ const scissorInForce = new THREE.Vector4();
 const clearBox = new THREE.Vector4();
 
 /**
+ * The render and target each renderer last cleared whole for a session, so
+ * that its later eyes clear nothing (`clearBackdrop`). Written in place.
+ *
+ * @typedef {{ frame: number, target: THREE.WebGLRenderTarget | null }} LastClear
+ * @type {WeakMap<THREE.WebGLRenderer, LastClear>}
+ */
+const lastClears = new WeakMap();
+
+/**
  * `onBeforeRender` of the backdrop's mesh: clears the colour of the view
  * `camera` is drawn into to the mesh's colour, opaque.
  *
@@ -93,6 +103,24 @@ const clearBox = new THREE.Vector4();
  * session, where three turns the scissor off for the session's target
  * whatever the page asked for its canvas.
  *
+ * What is cleared, case by case:
+ *
+ * - The session's target (`isXRRenderTarget`) with no scissor in force:
+ *   the eyes cover it, so the first eye of a render clears all of it and
+ *   the later eyes clear nothing. The renderer keeps a record of the last
+ *   such clear (`lastClears`): the render, counted by
+ *   `renderer.info.render.frame`, which three steps once per `render()`
+ *   whatever `info.autoReset` says, and the target. An eye whose render
+ *   and target match the record is a later eye of the same render, and
+ *   skips. Matching on the target too keeps the record right when three's
+ *   transmission pass draws the backdrop into its own target between the
+ *   eyes; that pass neither reads nor writes the record.
+ * - Any other case (the canvas, the session's target with a scissor on, any
+ *   other target): the camera's viewport, cut to the scissor in force when
+ *   one is on, or with no viewport (the transmission pass, a page's own
+ *   render) the scissor in force or else the whole target. These never
+ *   read or write the record.
+ *
  * @this {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>}
  * @param {THREE.WebGLRenderer} renderer
  * @param {THREE.Scene} _scene
@@ -102,6 +130,29 @@ function clearBackdrop(renderer, _scene, camera) {
   const { state } = renderer;
   const gl = renderer.getContext();
   const target = renderer.getRenderTarget();
+
+  let scissored;
+  if (target === null) {
+    scissored = renderer.getScissorTest();
+    renderer.getScissor(scissorInForce).multiplyScalar(renderer.getPixelRatio()).floor();
+  } else {
+    scissored = target.scissorTest;
+    scissorInForce.copy(target.scissor);
+  }
+  const whole = !scissored && target !== null && /** @type {any} */ (target).isXRRenderTarget;
+  if (whole) {
+    const frame = renderer.info.render.frame;
+    let last = lastClears.get(renderer);
+    if (last === undefined) {
+      last = { frame: -1, target: null };
+      lastClears.set(renderer, last);
+    }
+    if (last.frame === frame && last.target === target) {
+      return;
+    }
+    last.frame = frame;
+    last.target = target;
+  }
 
   this.material.color.getRGB(
     backdropRGB,
@@ -115,16 +166,8 @@ function clearBackdrop(renderer, _scene, camera) {
   // Opaque, so premultiplying the alpha would change nothing.
   state.buffers.color.setClear(backdropRGB.r, backdropRGB.g, backdropRGB.b, 1, false);
 
-  let scissored;
-  if (target === null) {
-    scissored = renderer.getScissorTest();
-    renderer.getScissor(scissorInForce).multiplyScalar(renderer.getPixelRatio()).floor();
-  } else {
-    scissored = target.scissorTest;
-    scissorInForce.copy(target.scissor);
-  }
   const { viewport } = camera;
-  const cut = viewport !== undefined;
+  const cut = !whole && viewport !== undefined;
   if (cut) {
     clearBox.copy(viewport);
     if (scissored) {

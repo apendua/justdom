@@ -199,12 +199,15 @@ the module that makes the scene, never from the page's entry.
 - `Backdrop(color)` sets the view against one colour, shown while `backdropShown()` says so. In an
   `alpha-blend` session three clears the frame to transparent whatever `scene.background` says, so
   that the passthrough shows. The backdrop is a mesh with nothing to draw, first in the scene's
-  order, whose `onBeforeRender` clears the colour of each eye's view again, opaque, scissored to the
-  eye's viewport and to any scissor already in force; the depth buffer, the renderer's clear colour
-  and its scissor are left as they were. A clear shades nothing, where the sphere it replaces (up to
-  justdom-xr 0.7.9) shaded the whole view once more. Like `scene.background`, and unlike that
-  sphere, the backdrop is neither fogged nor tone-mapped. A scene sets its `background` to the same
-  colour for a VR session, where three honours it.
+  order, whose `onBeforeRender` clears the colour again, opaque. In a session it clears the whole
+  target once, at the first eye, straight after three's own clear, which a tiled GPU such as the
+  Quest's can take as a fast clear; the later eye clears nothing. Anywhere else, or when the
+  session's target has a scissor on, it clears each view alone, scissored to the camera's viewport
+  and to any scissor in force, since a page may draw into part of its canvas. The depth buffer, the
+  renderer's clear colour and its scissor are left as they were. A clear shades nothing, where the
+  sphere it replaces (up to justdom-xr 0.7.9) shaded the whole view once more. Like
+  `scene.background`, and unlike that sphere, the backdrop is neither fogged nor tone-mapped. A
+  scene sets its `background` to the same colour for a VR session, where three honours it.
 - `inputModels(profiles?)` returns `createControllerModel` and `createHandModel` for `render()`'s
   options. Both read the WebXR input profiles when a controller or hand connects. With no argument
   they read them from three's default, the jsDelivr CDN, so a headset with no network draws neither.

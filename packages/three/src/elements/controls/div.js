@@ -7,7 +7,7 @@ import VisualProperties from "../VisualProperties.js";
 import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
-import { watchAnimation } from "./animatedImage.js";
+import { AnimationWatch } from "./animatedImage.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import {
   getBorderBoxSize,
@@ -518,6 +518,9 @@ export function box(ctx, element, options = {}) {
    */
   const rampSlot = new RampSlot();
 
+  /** The animated picture this box sees, if any (`AnimationWatch`). */
+  const watch = new AnimationWatch(ctx);
+
   /**
    * The batch this box is drawn by, if there is one and this box can join it.
    *
@@ -878,10 +881,12 @@ export function box(ctx, element, options = {}) {
       effects(() => {
         numbers.show(!hidden());
       }),
-      // Lets go of the ramp row when the box goes, and not before.
+      // Lets go of the ramp row and the animation it watches when the box
+      // goes, and not before.
       effects(() => {
         onCleanup(() => {
           rampSlot.release();
+          watch.set(null);
         });
       }),
       // The scan orders the element by this mesh while it is mounted.
@@ -912,9 +917,7 @@ export function box(ctx, element, options = {}) {
       effects(() => {
         const picture = shownPicture();
         numbers.image(picture);
-        if (picture?.animation && !hidden() && shown.get()) {
-          watchAnimation(ctx, picture.animation);
-        }
+        watch.set(picture?.animation && !hidden() && shown.get() ? picture.animation : null);
       }),
     ]);
 

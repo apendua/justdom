@@ -8,11 +8,21 @@
  * `durations.length` frames, animated when there is more than one.
  *
  * @param {number[]} durations In ms.
+ * @param {object} [options]
+ * @param {number} [options.repetitionCount]
+ * @param {number} [options.size] Each frame's width and height.
+ * @param {boolean} [options.truncated] Whether the file is cut short, so
+ *   that `completed` rejects.
  */
-export function stubDecoder(durations) {
+export function stubDecoder(
+  durations,
+  { repetitionCount = Infinity, size = 4, truncated = false } = {},
+) {
   const saved = { ImageDecoder: globalThis.ImageDecoder, fetch: globalThis.fetch };
   /** @type {{ closed: boolean }[]} */
   const decoders = [];
+  /** @type {{ index: number, closed: boolean }[]} Every frame decoded. */
+  const frames = [];
   class FakeDecoder {
     /** @param {string} type */
     static async isTypeSupported(type) {
@@ -22,24 +32,27 @@ export function stubDecoder(durations) {
       const track = {
         animated: durations.length > 1,
         frameCount: durations.length,
-        repetitionCount: Infinity,
+        repetitionCount,
       };
       this.tracks = { ready: Promise.resolve(), selectedTrack: track };
-      this.completed = Promise.resolve();
+      this.completed = truncated ? Promise.reject(new Error("truncated")) : Promise.resolve();
       this.closed = false;
       decoders.push(this);
     }
     /** @param {{ frameIndex: number }} options */
     async decode({ frameIndex }) {
-      return {
-        image: {
-          index: frameIndex,
-          displayWidth: 4,
-          displayHeight: 4,
-          duration: durations[frameIndex] * 1000,
-          close() {},
+      const image = {
+        index: frameIndex,
+        closed: false,
+        displayWidth: size,
+        displayHeight: size,
+        duration: durations[frameIndex] * 1000,
+        close() {
+          image.closed = true;
         },
       };
+      frames.push(image);
+      return { image };
     }
     close() {
       this.closed = true;
@@ -58,6 +71,7 @@ export function stubDecoder(durations) {
     );
   return {
     decoders,
+    frames,
     restore: () => {
       globalThis.ImageDecoder = saved.ImageDecoder;
       globalThis.fetch = saved.fetch;

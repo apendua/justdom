@@ -14,6 +14,9 @@
  * order:
  *
  * - Enter, typed in the session, does not end it;
+ * - the projector screen and its beam are in the scene;
+ * - slide 2's cards stand off the slide in the session, and lie flat on
+ *   the page again once it ends;
  * - a click on the slide's right half moves on to slide 2, and on its left
  *   half back to the cover;
  * - `›` moves on to slide 2, and `‹` back from the last slide;
@@ -36,6 +39,7 @@ import {
   frames,
   headPosition,
   launch,
+  observeThree,
   press,
 } from "justdom-xr/driver";
 
@@ -110,6 +114,22 @@ async function aimAtPoint(page, head, x, y, hovered) {
   );
 }
 
+/**
+ * How far the first element `selector` names stands off its slide, in px:
+ * the z its computed transform moves it by, 0 when it has none.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {string} selector
+ */
+function depthOf(page, selector) {
+  return page.evaluate((sel) => {
+    const target = document.querySelector(sel);
+    if (!target) throw new Error(`nothing is ${sel}`);
+    const { transform } = getComputedStyle(target);
+    return transform === "none" ? 0 : new DOMMatrix(transform).m43;
+  }, selector);
+}
+
 /** @param {import("playwright-core").Page} page */
 const slideShown = (page) => page.evaluate(() => location.hash || "#1");
 
@@ -135,6 +155,7 @@ async function main() {
   const browser = await launch();
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    await observeThree(page);
     /** @type {string[]} */
     const errors = [];
     page.on("pageerror", (error) => {
@@ -175,6 +196,12 @@ async function main() {
     await frames(page, 10);
     check(await inSession(), "Enter typed in the session does not end it");
 
+    const room = await page.evaluate(() => {
+      const scene = /** @type {any} */ (window).threeScenes[0];
+      return ["projector screen", "projector beam"].map((name) => !!scene?.getObjectByName(name));
+    });
+    check(room[0] && room[1], "the projector screen and its beam are in the scene");
+
     console.log("\n== stepping by the ray");
     check(
       await aimAtPoint(page, head, 1500, 300, "#cover"),
@@ -183,6 +210,7 @@ async function main() {
     await press(page, "trigger");
     check((await slideShown(page)) === "#2", "a click on the right half moved on to slide 2");
     await settle(page);
+    check((await depthOf(page, "#need .card")) === 72, "slide 2's cards stand 72 px off it");
 
     check(await aimAtPoint(page, head, 400, 540, "#need"), "the ray is on slide 2's left half");
     await press(page, "trigger");
@@ -224,6 +252,7 @@ async function main() {
       );
     check(left, "the cover's control ended the session");
     check((await slideShown(page)) === "#1", "and the deck is still on the cover");
+    check((await depthOf(page, "#need .card")) === 0, "and on the page the cards lie flat");
 
     check(errors.length === 0, `the page threw nothing (${errors.length} errors)`);
     await page.close();

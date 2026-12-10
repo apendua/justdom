@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { $, children, cursors, dom, getScene, getXRSession } from "justdom-three";
-import { effects, effectsOnly, useEffects } from "justdom-signal";
+import { effects, effectsOnly, onCleanup, useEffects } from "justdom-signal";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, whilePresenting } from "justdom-xr/scene";
+import { SLIDE_HEIGHT, SLIDE_WIDTH } from "./deck";
+import { projectorRoom } from "./screen";
 
-/** The room the slide hangs in, a step lighter than the dark slides. */
-const BACKDROP = "#1b2333";
+/** The room the slide hangs in: dim, as a room with a projector on is. */
+const BACKDROP = "#0b0f17";
 
 /**
  * A panel is a centimetre a px, and this takes it to 0.8 mm. The 1920 px
@@ -19,7 +21,7 @@ const DISTANCE = 1.6;
 
 /**
  * The scene: the page's own deck, mirrored into one panel in front of the
- * viewer. The slide on show, the counter and the buttons are the page's
+ * viewer, on a projector screen with the projector's beam reaching it. The slide on show, the counter and the buttons are the page's
  * nodes, so a ray's click on a slide steps the page back or on, and the
  * panel with it.
  *
@@ -42,13 +44,26 @@ export const Scene = (deck: HTMLElement) =>
         Backdrop(BACKDROP),
         $(new THREE.Group(), [
           effects((o) => {
-            o.scale.set(SCALE, SCALE, SCALE);
             // The XR button asks for a `local` reference space, with the
             // head at the origin, and a panel is centred on its own, so the
             // slide's middle is straight ahead.
             o.position.set(0, 0, -DISTANCE);
+            const { room, dispose } = projectorRoom({
+              halfWidth: (SLIDE_WIDTH * SCALE) / 200,
+              halfHeight: (SLIDE_HEIGHT * SCALE) / 200,
+            });
+            o.add(room);
+            onCleanup(() => {
+              o.remove(room);
+              dispose();
+            });
           }),
-          children(whilePresenting(ctx, () => dom(ctx, deck))),
+          children(
+            $(new THREE.Group(), [
+              effects((o) => o.scale.set(SCALE, SCALE, SCALE)),
+              children(whilePresenting(ctx, () => dom(ctx, deck))),
+            ]),
+          ),
         ]),
         cursors(ctx, { color: "#F2A93B" }),
       ),

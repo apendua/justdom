@@ -404,3 +404,81 @@ body[data-session] .nav-step[aria-disabled="true"] {
 .door-quiet .door-label {
   font-size: 28px;
 }
+
+/*
+ * Depth, in a session only. A panel draws an element's translateZ as a real
+ * distance in front of its slide, 0.8 mm a px at the scene's scale, so the
+ * heading, the cards and the pictures stand off the slide at their own
+ * depths and shift against it as the head moves. The page itself stays
+ * flat: without a perspective a translateZ changes nothing it shows.
+ *
+ * `--z` does not inherit, so a box only stands out by the depth written on
+ * it, never by its parent's again. Nothing goes behind the slide: a
+ * negative depth would put a box behind the slide's own background.
+ */
+@property --z {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+body[data-session] .eyebrow,
+body[data-session] .head,
+body[data-session] .lede,
+body[data-session] p.in {
+  --z: 28px;
+}
+
+body[data-session] .head h2,
+body[data-session] .statement {
+  --z: 56px;
+}
+
+body[data-session] .cover-text h1 {
+  --z: 80px;
+}
+
+body[data-session] .card,
+body[data-session] .row,
+body[data-session] .code,
+body[data-session] .demo {
+  --z: 72px;
+}
+
+body[data-session] .shot,
+body[data-session] .door-slot {
+  --z: 112px;
+}
+
+body[data-session] #nav {
+  --z: 40px;
+}
+
+body[data-session] :is(.eyebrow, .head, .head h2, .lede, .card, .shot, #nav) {
+  transform: translateZ(var(--z));
+}
+
+/*
+ * A box that rises in on show rises from its depth too: the animation's
+ * transform would otherwise put it back on the slide. Swapping the name in
+ * also plays the slide on show again as a session starts.
+ */
+@keyframes rise-deep {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 24px, var(--z));
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, var(--z));
+  }
+}
+
+body[data-session] .in {
+  animation-name: rise-deep;
+}
+
+/* Cards lift off the slide, so they cast a shadow on it. */
+body[data-session] :is(.card, .shot, .demo img, .code) {
+  box-shadow: 0 18px 40px rgba(14, 20, 32, 0.28);
+}

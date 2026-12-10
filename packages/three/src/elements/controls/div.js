@@ -7,6 +7,8 @@ import VisualProperties from "../VisualProperties.js";
 import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
+import { AnimationWatch } from "./animatedImage.js";
+import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
 import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
@@ -187,6 +189,9 @@ const committedPlacements = new WeakMap();
  *   hides it, read reactively. Content drawn inside the box is the box's
  *   own painting and goes with it — unlike the element's child nodes, which
  *   answer for themselves.
+ * @property {() => boolean} shown Whether any of the element is left inside
+ *   its overflow-hiding ancestors, read reactively: false while it is
+ *   culled, a row scrolled out of its list.
  * @property {(size: () => { width: number, height: number }, hidden: () => boolean) => Source<Component>} overlayBlocker
  *   The blocker an overlay puts behind itself, covering `size` from the
  *   corner of the object it is mounted under, opaque to rays while not
@@ -420,15 +425,20 @@ export function box(ctx, element, options = {}) {
 
   /**
    * The picture this element paints inside its box, for the ones that have
-   * any. Built only for elements that can carry one, and a tag never changes,
-   * so this is decided once rather than watched. An ordinary div still pays
+   * any: an `<img>`'s, or a `<video>`'s frames (`video.js`). Built only for
+   * elements that can carry one, and a tag never changes, so this is decided
+   * once rather than watched. An ordinary div still pays
    * for the picture slot it shares with a `url()` background (below): one
    * read of a memoized string, in `hasQuad`, and, while it has a quad, an
    * effect that writes two uniforms.
    *
    * @type {Derived<import('./image.js').ContentImage | null> | null}
    */
-  const image = isImageElement(element) ? contentImage(element, properties) : null;
+  const image = isImageElement(element)
+    ? contentImage(element, properties)
+    : isVideoElement(element)
+      ? videoImage(element, properties)
+      : null;
 
   /**
    * The picture a `background-image: url()` paints, built the first time
@@ -510,13 +520,17 @@ export function box(ctx, element, options = {}) {
    */
   const rampSlot = new RampSlot();
 
+  /** The animated picture this box sees, if any (`AnimationWatch`). */
+  const watch = new AnimationWatch(ctx);
+
   /**
    * The batch this box is drawn by, if there is one and this box can join it.
    *
-   * An `<img>` cannot: its picture is a texture binding, and a binding is per
-   * draw. Those boxes go on drawing themselves — the same carve-out `image`
-   * above already makes for every other cost a picture brings, decided once
-   * here rather than watched, because a tag never changes.
+   * An `<img>` or a `<video>` cannot: its picture is a texture binding, and
+   * a binding is per draw. Those boxes go on drawing themselves — the same
+   * carve-out `image` above already makes for every other cost a picture
+   * brings, decided once here rather than watched, because a tag never
+   * changes.
    *
    * @type {import('../paint/boxBatch.js').BoxBatch | null}
    */
@@ -870,10 +884,12 @@ export function box(ctx, element, options = {}) {
       effects(() => {
         numbers.show(!hidden());
       }),
-      // Lets go of the ramp row when the box goes, and not before.
+      // Lets go of the ramp row and the animation it watches when the box
+      // goes, and not before.
       effects(() => {
         onCleanup(() => {
           rampSlot.release();
+          watch.set(null);
         });
       }),
       // The scan orders the element by this mesh while it is mounted.
@@ -897,8 +913,14 @@ export function box(ctx, element, options = {}) {
       // Its own effect: a texture arriving late must not look like a reason
       // to rewrite the box, and the box moving must not look like a reason
       // to rebind a texture.
+      //
+      // An animated picture plays while the box shows it. Only a picture
+      // that may animate reads whether the box is hidden or culled, so a
+      // still one is not rebound for either.
       effects(() => {
-        numbers.image(shownPicture());
+        const picture = shownPicture();
+        numbers.image(picture);
+        watch.set(picture?.animation && !hidden() && shown.get() ? picture.animation : null);
       }),
     ]);
 
@@ -1053,6 +1075,7 @@ export function box(ctx, element, options = {}) {
         contentRenderOrder: () => getContentRenderOrder(element),
         clipBox: () => getLocalClipBox(element),
         hidden,
+        shown: () => shown.get(),
         // The snapshot rather than the signal, and this element's frame rather
         // than the mesh's — the same two reasons the box's own quad is trimmed
         // this way: the filter runs inside three's traversal, and content is

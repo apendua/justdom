@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A video element in a panel draws its frames, uploading one per new frame while a box shows it",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

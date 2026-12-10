@@ -209,6 +209,8 @@ function takeDownContainer(state, unlinked) {
   state.containerElement.removeEventListener("scroll", state.onScroll, true);
   state.stopWatchingPage();
   state.containerElement.removeEventListener("load", state.onLoad, true);
+  state.containerElement.removeEventListener("loadedmetadata", state.onLoad, true);
+  state.containerElement.removeEventListener("resize", state.onLoad, true);
   // A frame asked for by an image that landed just as the portal came down.
   state.loadFrame?.();
   state.resizeEffect.dispose();

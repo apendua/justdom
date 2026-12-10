@@ -99,6 +99,8 @@ function announceLoads(state) {
 /**
  * An image arriving is the other event the observer cannot see: nothing was
  * mutated and nothing restyled. Capturing, because `load` does not bubble.
+ * A video's `loadedmetadata` and `resize` come here too: they are when its
+ * size arrives and when it changes.
  *
  * The picture itself does not come through here — the texture is fetched by
  * URL rather than read off this element, and `image.js` hears the same event

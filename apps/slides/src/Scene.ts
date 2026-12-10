@@ -21,12 +21,14 @@ const DISTANCE = 1.6;
 
 /**
  * The scene: the page's own deck, mirrored into one panel in front of the
- * viewer, on a projector screen with the projector's beam reaching it. The slide on show, the counter and the buttons are the page's
- * nodes, so a ray's click on a slide steps the page back or on, and the
- * panel with it.
+ * viewer, on a projector screen with the projector's beam reaching it. The
+ * slide on show, the counter and the buttons are the page's nodes, so a
+ * ray's click on a slide steps the page back or on, and the panel with it.
  *
  * The panel exists only while a session presents. A session that starts
  * builds it from the page as it is then, and one that ends takes it down.
+ * The room round it is built once, as the scene mounts, and kept between
+ * sessions; nothing draws it outside one.
  */
 export const Scene = (deck: HTMLElement) =>
   effectsOnly((ctx: WeakKey) => {

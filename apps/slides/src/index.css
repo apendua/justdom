@@ -413,7 +413,8 @@ body[data-session] .nav-step[aria-disabled="true"] {
  * flat: without a perspective a translateZ changes nothing it shows.
  *
  * `--z` does not inherit, so a box only stands out by the depth written on
- * it, never by its parent's again. Nothing goes behind the slide: a
+ * it, never by its parent's again. A parent's transform still carries its
+ * children, so no box given a depth here holds another one. Nothing goes behind the slide: a
  * negative depth would put a box behind the slide's own background.
  */
 @property --z {
@@ -423,7 +424,6 @@ body[data-session] .nav-step[aria-disabled="true"] {
 }
 
 body[data-session] .eyebrow,
-body[data-session] .head,
 body[data-session] .lede,
 body[data-session] p.in {
   --z: 28px;
@@ -454,14 +454,15 @@ body[data-session] #nav {
   --z: 40px;
 }
 
-body[data-session] :is(.eyebrow, .head, .head h2, .lede, .card, .shot, #nav) {
+body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
   transform: translateZ(var(--z));
 }
 
 /*
  * A box that rises in on show rises from its depth too: the animation's
- * transform would otherwise put it back on the slide. Swapping the name in
- * also plays the slide on show again as a session starts.
+ * transform would otherwise put it back on the slide. Swapping the name
+ * also plays the slide on show again as a session starts, and once more
+ * on the page as it ends.
  */
 @keyframes rise-deep {
   from {

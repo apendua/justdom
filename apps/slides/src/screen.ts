@@ -6,9 +6,9 @@ import * as THREE from "three";
  * reaches the screen. Everything here is in metres, in the frame of the
  * screen's centre, which is where the slide's centre is.
  *
- * The slide itself stays the page's panel, drawn crisp: the beam fades out
- * before it reaches the screen, so nothing the room adds is laid over the
- * slide's text.
+ * The slide itself stays the page's panel, drawn crisp: the beam is drawn
+ * before the panel, which covers it, so nothing the room adds is laid over
+ * the slide's text.
  */
 
 /** Half the slide's size, in metres: 1920 by 1080 px at 0.8 mm a px. */
@@ -112,9 +112,10 @@ export function projectorRoom({ halfWidth, halfHeight }: SlideSize): {
   projector.add(body, lens, rod);
 
   const beam = new THREE.Mesh(own(beamGeometry(halfWidth, halfHeight)), own(beamMaterial()));
-  // Drawn after the panel, over it, and never written to the depth buffer,
-  // so it cannot hide anything; where it crosses the slide it has faded.
-  beam.renderOrder = 10;
+  // Drawn before every piece of the panel and never written to the depth
+  // buffer, so the slide's opaque background covers it where the two
+  // overlap, and the beam cannot tint the slide or hide anything.
+  beam.renderOrder = -1;
   beam.frustumCulled = false;
   beam.name = "projector beam";
 
@@ -158,7 +159,7 @@ function beamGeometry(halfWidth: number, halfHeight: number): THREE.BufferGeomet
     const [bx, by] = corners[(i + 1) % 4];
     positions.push(LENS.x, LENS.y, LENS.z, ax, ay, 0, bx, by, 0);
     along.push(0, 1, 1);
-    edges.push(0.5, 0.5, 1, 0, 0, 1);
+    edges.push(0, 0, 1, 0, 0, 1);
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
@@ -169,7 +170,7 @@ function beamGeometry(halfWidth: number, halfHeight: number): THREE.BufferGeomet
 
 /**
  * Haze lit by the beam: brightest a little way out of the lens, gone by the
- * time it reaches the screen, and faint at the beam's edges, where a real
+ * time it reaches the screen (where the slide covers it anyway), and faint at the beam's edges, where a real
  * beam has no hard line. Added to what is behind it, so where two sides
  * overlap they glow a little more, as haze does.
  */
@@ -196,7 +197,8 @@ function beamMaterial(): THREE.ShaderMaterial {
       varying float vAlong;
       varying vec2 vEdges;
       void main() {
-        // How far across the side, 0 on either long edge and 0.5 between.
+        // How far across the side, 0 on either long edge and 0.5 between:
+        // both values grow from 0 at the lens, and the divide takes that out.
         float across = min(vEdges.x, vEdges.y) / max(vEdges.x + vEdges.y, 1e-4);
         float soft = smoothstep(0.0, 0.25, across);
         float rise = smoothstep(0.0, 0.08, vAlong);

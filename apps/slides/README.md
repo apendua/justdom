@@ -31,10 +31,10 @@ controller's click on a slide steps it the same way and the cover's control, now
 page**, ends the session.
 
 The session sets the deck in a dim room, on a pull-down projector screen, with a projector on the
-ceiling behind the viewer whose beam fades out before it reaches the slide. On the slide, the
-headings, the cards and the pictures stand off it at their own depths, written as a `translateZ` in
-`src/index.css` under `body[data-session]`, so they shift against the slide as the head moves and
-the cards cast a shadow on it. The page itself stays flat.
+ceiling behind the viewer whose beam is drawn before the slide, so the slide covers it and is never
+tinted. On the slide, the headings, the cards and the pictures stand off it at their own depths,
+written as a `translateZ` in `src/index.css` under `body[data-session]`, so they shift against the
+slide as the head moves and the cards cast a shadow on it. The page itself stays flat.
 
 Where no session can be opened, the cover links to the same page under `?emulator`, with an emulated
 headset; `?emulator=bare` leaves out the emulator's panels.

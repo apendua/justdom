@@ -15,8 +15,8 @@
  *
  * - Enter, typed in the session, does not end it;
  * - the projector screen and its beam are in the scene;
- * - slide 2's cards stand off the slide in the session, and lie flat on
- *   the page again once it ends;
+ * - slide 2's cards and heading stand off the slide by the depths written
+ *   for them in the session, and lie flat on the page again once it ends;
  * - a click on the slide's right half moves on to slide 2, and on its left
  *   half back to the cover;
  * - `›` moves on to slide 2, and `‹` back from the last slide;
@@ -116,17 +116,22 @@ async function aimAtPoint(page, head, x, y, hovered) {
 
 /**
  * How far the first element `selector` names stands off its slide, in px:
- * the z its computed transform moves it by, 0 when it has none.
+ * the z its computed transform and those of its ancestors below the deck
+ * move it by, 0 when none of them has one.
  *
  * @param {import("playwright-core").Page} page
  * @param {string} selector
  */
 function depthOf(page, selector) {
   return page.evaluate((sel) => {
-    const target = document.querySelector(sel);
-    if (!target) throw new Error(`nothing is ${sel}`);
-    const { transform } = getComputedStyle(target);
-    return transform === "none" ? 0 : new DOMMatrix(transform).m43;
+    const deck = document.getElementById("deck");
+    let z = 0;
+    for (let el = document.querySelector(sel); el && el !== deck; el = el.parentElement) {
+      const { transform } = getComputedStyle(el);
+      if (transform !== "none") z += new DOMMatrix(transform).m43;
+    }
+    if (!document.querySelector(sel)) throw new Error(`nothing is ${sel}`);
+    return z;
   }, selector);
 }
 
@@ -211,6 +216,7 @@ async function main() {
     check((await slideShown(page)) === "#2", "a click on the right half moved on to slide 2");
     await settle(page);
     check((await depthOf(page, "#need .card")) === 72, "slide 2's cards stand 72 px off it");
+    check((await depthOf(page, "#need .head h2")) === 56, "and its heading 56 px, behind them");
 
     check(await aimAtPoint(page, head, 400, 540, "#need"), "the ray is on slide 2's left half");
     await press(page, "trigger");

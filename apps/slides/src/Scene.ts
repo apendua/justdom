@@ -20,8 +20,8 @@ const DISTANCE = 1.6;
 /**
  * The scene: the page's own deck, mirrored into one panel in front of the
  * viewer. The slide on show, the counter and the buttons are the page's
- * nodes, so a ray's click on a slide moves the page on, and the panel with
- * it.
+ * nodes, so a ray's click on a slide steps the page back or on, and the
+ * panel with it.
  *
  * The panel exists only while a session presents. A session that starts
  * builds it from the page as it is then, and one that ends takes it down.

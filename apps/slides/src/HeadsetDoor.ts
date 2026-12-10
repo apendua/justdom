@@ -51,7 +51,7 @@ export const HeadsetDoor = () =>
         return $("button", [
           set({ className: "door", type: "button" }),
           on("click", (event: MouseEvent) => {
-            // Not a step to the next slide, which a click on a slide is.
+            // Not a step through the deck, which a click on a slide is.
             event.stopPropagation();
             // A focused button is clicked by Enter, so the first Enter typed
             // in the session would end it. justdom-three's button blurs

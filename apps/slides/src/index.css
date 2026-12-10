@@ -252,7 +252,7 @@ section aside {
   display: none;
 }
 
-/* In a session the whole slide is a ray target: a click moves on. */
+/* In a session the whole slide is a ray target: a click steps by its half. */
 body[data-session] #deck > section {
   cursor: pointer;
 }

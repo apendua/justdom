@@ -26,12 +26,38 @@ const count = slides.length;
 /** The slide on show, from 0. The address says which, from 1. */
 const current = Signal.of(slideFromHash(location.hash, count));
 
-const show = (index: number) => {
+/**
+ * How long a slide that was on show stays, over the next one, while it
+ * leaves. `src/index.css` times the leaving by `--leave`, which is this.
+ */
+const LEAVE_MS = 400;
+
+/** The slide that is leaving, or -1 when none is. */
+const leaving = Signal.of(-1);
+let leaveTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Put slide `index` on show, and keep the one before it for `LEAVE_MS` as
+ * it leaves. A step taken while one is still leaving takes that one down
+ * at once: only the last slide on show leaves.
+ */
+const go = (index: number) => {
+  const from = current.get();
+  if (index === from) {
+    return;
+  }
+  clearTimeout(leaveTimer);
+  leaving.set(from);
   current.set(index);
+  leaveTimer = setTimeout(() => leaving.set(-1), LEAVE_MS);
+};
+
+const show = (index: number) => {
+  go(index);
   history.replaceState(history.state, "", hashForSlide(index));
 };
 
-addEventListener("hashchange", () => current.set(slideFromHash(location.hash, count)));
+addEventListener("hashchange", () => go(slideFromHash(location.hash, count)));
 
 addEventListener("keydown", (event) => {
   if (event.altKey || event.ctrlKey || event.metaKey) {
@@ -52,6 +78,7 @@ const fail = (err: unknown) => console.error("Could not mount the deck:", err);
 
 just(deck, [
   style("--fit", () => String(scale.get())),
+  style("--leave", () => `${LEAVE_MS}ms`),
   // A click on a slide's left half goes back and on its right half moves
   // on, on the page and from a controller's ray in a headset, whose click
   // carries the point it met. The buttons on it stop their own.
@@ -69,7 +96,10 @@ just(document.body, [attr("data-session", () => (xrSession.get() ? "" : undefine
 });
 
 slides.forEach((slide, index) => {
-  just(slide, [set("hidden", () => current.get() !== index)]).subscribe({ error: fail });
+  just(slide, [
+    set("hidden", () => current.get() !== index && leaving.get() !== index),
+    attr("data-leaving", () => (leaving.get() === index ? "" : undefined)),
+  ]).subscribe({ error: fail });
 });
 
 const inDeck = (index: number) => index >= 0 && index < count;

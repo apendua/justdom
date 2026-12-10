@@ -460,15 +460,17 @@ body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
 }
 
 /*
- * A box that rises in on show rises from its depth too: the animation's
- * transform would otherwise put it back on the slide. Swapping the name
- * also plays the slide on show again as a session starts, and once more
- * on the page as it ends.
+ * Changing slides, in a session. The slide itself stays on the screen, as a
+ * projected one would; its layers move instead. Each raised box of the
+ * slide coming on rises out of the screen to its depth, in the order `--i`
+ * gives, and the boxes of the slide leaving sink back onto the screen as it
+ * fades (below). Swapping the animation in also plays the slide on show
+ * again as a session starts, and on the page once more as it ends.
  */
-@keyframes rise-deep {
+@keyframes emerge {
   from {
     opacity: 0;
-    transform: translate3d(0, 24px, var(--z));
+    transform: translate3d(0, 0, 0);
   }
   to {
     opacity: 1;
@@ -476,8 +478,38 @@ body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
   }
 }
 
-body[data-session] .in {
-  animation-name: rise-deep;
+body[data-session] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
+  animation: emerge 600ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 120ms);
+}
+
+/*
+ * The slide that was on show stays over the next one for `--leave`, which
+ * `main.ts` sets, and fades. Pressed on through, it is the one a click
+ * meets, and the deck's click steps from the slide on show all the same.
+ */
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sink {
+  from {
+    transform: translate3d(0, 0, var(--z));
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+#deck > section[data-leaving] {
+  z-index: 1;
+  animation: leave var(--leave) ease-in both;
+}
+
+body[data-session] #deck > section[data-leaving] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
+  animation: sink var(--leave) ease-in both;
 }
 
 /* Cards lift off the slide, so they cast a shadow on it. */

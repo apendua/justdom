@@ -14,9 +14,9 @@ npm run build      # what `rush build` runs
 node tests/xr-check.mjs   # a session on the emulated headset, driven by a script
 ```
 
-`tests/xr-check.mjs` enters by the cover, checks the projector screen and the cards' depth, steps
-through the deck with the controller's ray and leaves by the cover again, in headless Chromium.
-`.github/workflows/driven.yml` runs it on pull requests.
+`tests/xr-check.mjs` enters by the cover, checks the projector screen, the cards' depth and a change
+of slide, steps through the deck with the controller's ray and leaves by the cover again, in
+headless Chromium. `.github/workflows/driven.yml` runs it on pull requests.
 
 On a page, the arrow keys, Page Up and Page Down (what a presentation clicker sends), Space, Home
 and End step through the slides, and so do the buttons in a slide's bottom right corner. A click on
@@ -36,21 +36,26 @@ tinted. On the slide, the headings, the cards and the pictures stand off it at t
 written as a `translateZ` in `src/index.css` under `body[data-session]`, so they shift against the
 slide as the head moves and the cards cast a shadow on it. The page itself stays flat.
 
+A change of slide keeps the slide on the screen, as a projector would, and moves its layers instead.
+The slide that was on show stays over the next one for 400 ms (`LEAVE_MS` in `src/main.ts`) and
+fades, its raised boxes sinking back onto the screen, while the next slide's boxes rise out of the
+screen to their depths one after another. On the page the same change is a crossfade.
+
 Where no session can be opened, the cover links to the same page under `?emulator`, with an emulated
 headset; `?emulator=bare` leaves out the emulator's panels.
 
 ## How it is put together
 
-| File                 | What it is                                                                                                                                              |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `index.html`         | The slides, one `<section>` each on a 1920 by 1080 canvas, with the speaker's notes in an `<aside>` that is not shown.                                  |
-| `src/index.css`      | The deck's look, then the page around it, the counter, the cover's control, and the depths the slide's parts stand at in a session.                     |
-| `src/main.ts`        | Shows one slide at a time, scales the deck to the window, wires the keys and the counter, and offers the headset through `justdom-xr`'s `offerHeadset`. |
-| `src/deck.ts`        | The arithmetic of stepping: the address, the keys and the scale, tested in `deck.test.ts`.                                                              |
-| `src/HeadsetDoor.ts` | The cover's control, which follows whether a session is running.                                                                                        |
-| `src/xr.ts`          | The renderer and the XR button, loaded only where a session can be opened.                                                                              |
-| `src/Scene.ts`       | The deck as one panel, 1.54 m wide and 1.6 m in front of the viewer, while a session presents.                                                          |
-| `src/screen.ts`      | The room round the panel: the projector screen it hangs on, the projector and its beam, and a dim light.                                                |
+| File                 | What it is                                                                                                                                                                     |
+| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `index.html`         | The slides, one `<section>` each on a 1920 by 1080 canvas, with the speaker's notes in an `<aside>` that is not shown.                                                         |
+| `src/index.css`      | The deck's look, then the page around it, the counter, the cover's control, and the depths the slide's parts stand at in a session.                                            |
+| `src/main.ts`        | Shows one slide at a time (two while one leaves), scales the deck to the window, wires the keys and the counter, and offers the headset through `justdom-xr`'s `offerHeadset`. |
+| `src/deck.ts`        | The arithmetic of stepping: the address, the keys and the scale, tested in `deck.test.ts`.                                                                                     |
+| `src/HeadsetDoor.ts` | The cover's control, which follows whether a session is running.                                                                                                               |
+| `src/xr.ts`          | The renderer and the XR button, loaded only where a session can be opened.                                                                                                     |
+| `src/Scene.ts`       | The deck as one panel, 1.54 m wide and 1.6 m in front of the viewer, while a session presents.                                                                                 |
+| `src/screen.ts`      | The room round the panel: the projector screen it hangs on, the projector and its beam, and a dim light.                                                                       |
 
 The deck's text and look come from the talk's slides. The three demo stills in `src/assets/` are
 copies of the site's, from `site/public/screenshots/demos/`, taken in December 2026. Rush does not

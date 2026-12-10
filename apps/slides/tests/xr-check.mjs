@@ -17,8 +17,9 @@
  * - the projector screen and its beam are in the scene;
  * - slide 2's cards and heading stand off the slide by the depths written
  *   for them in the session, and lie flat on the page again once it ends;
- * - a click on the slide's right half moves on to slide 2, and on its left
- *   half back to the cover;
+ * - a click on the slide's right half moves on to slide 2, the cover
+ *   staying over it while it leaves and slide 2's cards rising out of the
+ *   screen, and a click on its left half goes back to the cover;
  * - `›` moves on to slide 2, and `‹` back from the last slide;
  * - on the cover, a click on the greyed `‹` stays on the cover;
  * - the cover's control ends the session.
@@ -214,7 +215,26 @@ async function main() {
     );
     await press(page, "trigger");
     check((await slideShown(page)) === "#2", "a click on the right half moved on to slide 2");
+    check(
+      await page.evaluate(() => {
+        const cover = document.getElementById("cover");
+        return !!cover && !cover.hidden && cover.hasAttribute("data-leaving");
+      }),
+      "and the cover stays on show over it while it leaves",
+    );
+    check(
+      (await page.evaluate(() => {
+        const card = document.querySelector("#need .card");
+        return card ? getComputedStyle(card).animationName : "";
+      })) === "emerge",
+      "while slide 2's cards rise out of the screen",
+    );
     await settle(page);
+    await page.waitForTimeout(500);
+    check(
+      await page.evaluate(() => document.getElementById("cover")?.hidden === true),
+      "and once it has left, the cover is hidden",
+    );
     check((await depthOf(page, "#need .card")) === 72, "slide 2's cards stand 72 px off it");
     check((await depthOf(page, "#need .head h2")) === 56, "and its heading 56 px, behind them");
 

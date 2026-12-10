@@ -1,9 +1,11 @@
 import * as THREE from "three";
 import { $, children, cursors, dom, getScene, getXRSession } from "justdom-three";
 import { effects, effectsOnly, onCleanup, useEffects } from "justdom-signal";
+import { createDiagnostics, useDiagnostics } from "justdom-three-ui";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, whilePresenting } from "justdom-xr/scene";
 import { SLIDE_HEIGHT, SLIDE_WIDTH } from "./deck";
+import { fpsShown } from "./NavTools";
 import { projectorRoom } from "./screen";
 
 /** The room the slide hangs in: dim, as a room with a projector on is. */
@@ -24,6 +26,7 @@ const DISTANCE = 1.6;
  * viewer, on a projector screen with the projector's beam reaching it. The
  * slide on show, the counter and the buttons are the page's nodes, so a
  * ray's click on a slide steps the page back or on, and the panel with it.
+ * The counter's FPS button puts up justdom-three-ui's frame rate panel.
  *
  * The panel exists only while a session presents. A session that starts
  * builds it from the page as it is then, and one that ends takes it down.
@@ -32,6 +35,10 @@ const DISTANCE = 1.6;
  */
 export const Scene = (deck: HTMLElement) =>
   effectsOnly((ctx: WeakKey) => {
+    // Kept across sessions, so a panel shown again starts from the chart's
+    // last scale rather than from nothing.
+    const diagnostics = createDiagnostics();
+
     useEffects(getScene(ctx), [
       effects((scene) => {
         // For a VR session; the backdrop below is for AR.
@@ -41,6 +48,13 @@ export const Scene = (deck: HTMLElement) =>
         // Re-run as a session starts and as it ends, so the cover's control
         // can say which way it leads.
         enterSession(getXRSession(ctx));
+      }),
+      effects(() => {
+        // The frame rate panel, in the corner of the view, while the
+        // counter's FPS button has it up. Frames are counted only then.
+        if (getXRSession(ctx) && fpsShown.get()) {
+          useDiagnostics(ctx, diagnostics);
+        }
       }),
       children(
         Backdrop(BACKDROP),

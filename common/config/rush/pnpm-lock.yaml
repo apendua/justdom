@@ -334,6 +334,9 @@ importers:
       justdom-three:
         specifier: workspace:*
         version: link:../../packages/three
+      justdom-three-ui:
+        specifier: workspace:*
+        version: link:../../packages/three-ui
       justdom-vite-hmr:
         specifier: workspace:*
         version: link:../../packages/vite-hmr

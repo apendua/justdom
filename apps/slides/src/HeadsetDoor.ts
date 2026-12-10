@@ -13,14 +13,17 @@ export type Door =
 
 export const door = Signal.of<Door>({ kind: "asking" });
 
-/** A headset seen from the front, in the button's own colour. */
-const icon = () =>
+/**
+ * A headset seen from the front, in the button's own colour, `width` px
+ * wide: the cover's control and the counter's both wear it.
+ */
+export const headsetIcon = (className: string, width: number) =>
   $$("svg", [
     attr({
-      class: "door-icon",
+      class: className,
       viewBox: "0 0 48 32",
-      width: "48",
-      height: "32",
+      width: String(width),
+      height: String((width * 2) / 3),
       "aria-hidden": "true",
     }),
     children(
@@ -63,7 +66,7 @@ export const HeadsetDoor = () =>
             }
           }),
           children(
-            icon(),
+            headsetIcon("door-icon", 48),
             $("span", [
               set({ className: "door-text" }),
               children(
@@ -92,7 +95,7 @@ export const HeadsetDoor = () =>
           set({ className: "door door-quiet", href: "?emulator" }),
           on("click", (event: MouseEvent) => event.stopPropagation()),
           children(
-            icon(),
+            headsetIcon("door-icon", 48),
             $("span", [
               set({ className: "door-text" }),
               children(

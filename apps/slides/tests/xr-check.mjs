@@ -24,6 +24,9 @@
  * - `›` moves on to slide 2, and `‹` back from the last slide;
  * - on the cover, a click on the greyed `‹` stays on the cover;
  * - the cover's control ends the session;
+ * - on slide 2 the counter's headset button starts a session, its FPS
+ *   button puts the frame rate panel up and takes it down, and the
+ *   headset button ends the session;
  * - on the page, a slide stepped past while its boxes still come on is
  *   taken down at once, and `‹` takes clicks while a slide leaves.
  *
@@ -364,6 +367,71 @@ async function main() {
     check(left, "the cover's control ended the session");
     check((await slideShown(page)) === "#1", "and the deck is still on the cover");
     check((await depthOf(page, "#need .card")) === 0, "and on the page the cards lie flat");
+
+    console.log("\n== the counter's tools");
+    await page.keyboard.press("ArrowRight");
+    await settle(page);
+    const tool = 'a.nav-tool, button.nav-tool[title="Open in a headset"]';
+    check((await page.locator(tool).count()) === 1, "slide 2's counter has the headset button");
+    check(
+      (await page.locator(".nav-fps").count()) === 0,
+      "and no FPS button on the page, where there is no panel to show",
+    );
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "tools.png") });
+    await page.click(tool);
+    const reentered = await page
+      .waitForFunction(() => document.body.hasAttribute("data-session"), undefined, {
+        timeout: 30_000,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(reentered, "the counter's headset button started a session on slide 2");
+    if (!reentered) {
+      throw new Error("no session to check the tools in");
+    }
+    await settle(page);
+    const head2 = await headPosition(page);
+    /** How many objects hang off the camera: the frame rate panel, when up. */
+    const onCamera = () =>
+      page.evaluate(() =>
+        /** @type {any} */ (window).threeScenes[0]
+          .getObjectsByProperty("isCamera", true)
+          .reduce((n, /** @type {any} */ camera) => n + camera.children.length, 0),
+      );
+    const before = await onCamera();
+    check(await aimAtElement(page, head2, ".nav-fps"), "the ray is on the FPS button");
+    await press(page, "trigger");
+    await frames(page, 10);
+    check(
+      (await page.getAttribute(".nav-fps", "aria-pressed")) === "true" &&
+        (await onCamera()) > before,
+      "FPS put up the frame rate panel",
+    );
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "fps.png") });
+    check((await slideShown(page)) === "#2", "and did not step the slide");
+    await press(page, "trigger");
+    await frames(page, 10);
+    check((await onCamera()) === before, "and a second press took it down");
+    check(
+      await aimAtElement(page, head2, 'button.nav-tool[title="Leave the headset"]'),
+      "the ray is on the counter's headset button",
+    );
+    await press(page, "trigger");
+    check(
+      await page
+        .waitForFunction(() => !document.body.hasAttribute("data-session"), undefined, {
+          timeout: 10_000,
+        })
+        .then(
+          () => true,
+          () => false,
+        ),
+      "which ended the session",
+    );
+    check((await slideShown(page)) === "#2", "on slide 2");
+    await page.keyboard.press("Home");
 
     console.log("\n== stepping on the page");
     await entranceOver(page, "#cover");

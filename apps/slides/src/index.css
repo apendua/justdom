@@ -323,6 +323,32 @@ body[data-session] .nav-step[aria-disabled="true"] {
 }
 
 /*
+ * The counter's tools, before its steps: the way into a headset and out,
+ * and in a session the frame rate panel's switch, pressed while it is up.
+ */
+.nav-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  text-decoration: none;
+}
+
+.nav-fps {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+
+.nav-fps[aria-pressed="true"] {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.25);
+}
+
+.nav-icon {
+  display: block;
+}
+
+/*
  * The counter takes the tone of the slide under it, written on it by
  * main.ts rather than found with :has(), which a panel does not follow.
  */

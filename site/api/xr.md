@@ -45,6 +45,11 @@ Installing it also answers WebGL's three clear-state queries from a shadow kept 
 frame, and each read is a pipeline sync that stalls the emulated session for as long as the GPU
 takes to finish the frame. Nothing on a headset runs it.
 
+The emulated session reports no `frameRate`. IWER's would be the emulated Quest's nominal rate, 120
+once `requestFrameRate` has asked for the fastest, while its frames come from the window's
+`requestAnimationFrame` at the monitor's rate. `supportedFrameRates` and `updateTargetFrameRate`
+stay.
+
 Import it lazily, as above, so that it lands in a chunk of its own, named `emulator-<hash>.js`. A
 service worker that precaches the app should leave that chunk out; `minesweeper` and `todo` do it
 with `globIgnores: ["**/emulator-*.js"]`.

@@ -9,7 +9,7 @@ import { rectGeometry } from "../paint/sdfRect.js";
 import { BoxNumbers } from "../boxNumbers.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImageEqual, placeContentImage } from "./image.js";
-import { watchAnimation } from "./animatedImage.js";
+import { AnimationWatch } from "./animatedImage.js";
 import { toLocalClipBox } from "../clip.js";
 import {
   getBoxRenderOrder,
@@ -257,6 +257,8 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
   // element's quad in a scene's tree.
   mesh.name = pseudo;
   const rampSlot = new RampSlot();
+  /** The animated picture this quad sees, if any (`AnimationWatch`). */
+  const watch = new AnimationWatch(ctx);
   surface.clipMesh(mesh);
   const background = backgroundImage(properties);
   const panelBatch = BoxBatchContext.get(ctx);
@@ -304,6 +306,7 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
     effects(() => {
       onCleanup(() => {
         rampSlot.release();
+        watch.set(null);
         batchChanged();
       });
     }),
@@ -324,9 +327,9 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
     effects(() => {
       const picture = shown.get();
       numbers.image(picture);
-      if (picture?.animation && !surface.hidden() && surface.shown()) {
-        watchAnimation(ctx, picture.animation);
-      }
+      watch.set(
+        picture?.animation && !surface.hidden() && surface.shown() ? picture.animation : null,
+      );
     }),
     // The scan orders the pseudo-element by this mesh while it is mounted.
     effects(() => {

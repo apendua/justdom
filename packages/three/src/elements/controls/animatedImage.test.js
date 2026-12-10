@@ -9,10 +9,9 @@ import {
   ImageAnimation,
   mayAnimate,
   openFrames,
-  watchAnimation,
+  AnimationWatch,
 } from "./animatedImage.js";
 import { RendererContext, runFrame } from "../../scene.js";
-import { Effect } from "justdom-signal";
 import { acquireImage, contentImage, releaseIdleImages, releaseImage } from "./image.js";
 import { deferredLoader } from "../../test/deferredLoader.js";
 import { stubDecoder } from "../../test/stubImageDecoder.js";
@@ -110,6 +109,8 @@ async function playing(durations, repetitionCount) {
   animation.hold(true);
   const renderer = {};
   animation.addViewer(renderer, () => () => {});
+  // The first tick of a seeing renderer opens the decoder.
+  animation.tick(-1000);
   await settle();
   return {
     ...fake,
@@ -190,10 +191,9 @@ describe("the clock", () => {
     const play = await playing([100, 100, 100]);
     await run(play, 0, 150);
     assert.equal(play.shown(), 1);
+    // A second of nobody seeing it: its one renderer stops ticking it, so
+    // no tick comes at all until it is seen again.
     play.animation.removeViewer(play.renderer);
-    // A second of nobody seeing it: no tick comes, and none that did would
-    // move it.
-    play.animation.tick(600);
     play.animation.addViewer(play.renderer, () => () => {});
     const { seen } = await run(play, 1150, 1300);
     // The last tick before the pause put the clock at 139, and frame 1
@@ -281,6 +281,50 @@ describe("the clock", () => {
     assert.ok(uploads >= 10, `${uploads} uploads in 30 ticks`);
   });
 
+  test("a decoder slower than the frames plays what it manages, one decode at a time", async () => {
+    // 40 frames of 100 ms, and a decoder that takes 250 ms a frame and
+    // answers in order, as `ImageDecoder` does.
+    const texture = new THREE.Texture();
+    /** @type {{ index: number, resolve: (frame: DecodedFrame) => void }[]} */
+    const queue = [];
+    let most = 0;
+    let asked = 0;
+    /** @type {FrameSource} */
+    const source = {
+      frameCount: 40,
+      repetitionCount: Infinity,
+      decode: (index) =>
+        new Promise((resolve) => {
+          asked += 1;
+          queue.push({ index, resolve });
+          most = Math.max(most, queue.length);
+        }),
+      close: () => {},
+    };
+    const animation = new ImageAnimation("a.gif", texture, async () => source);
+    animation.hold(true);
+    animation.addViewer({}, () => () => {});
+    animation.tick(-1000);
+    await settle();
+    let since = 0;
+    for (let time = 0; time < 3000; time += FRAME) {
+      animation.tick(time);
+      since += FRAME;
+      if (since >= 250 && queue.length > 0) {
+        since = 0;
+        const { index, resolve } = /** @type {(typeof queue)[number]} */ (queue.shift());
+        resolve({ image: fakeFrame(index, 100), duration: 100 });
+      }
+      await settle();
+    }
+    assert.equal(most, 1, "never more than one decode in flight");
+    // Twelve decodes fit in 3 s. Each lands after the clock has moved past
+    // its frame, so the clock skips on and the next decode is asked for
+    // the frame it calls for then: about every other decode is shown.
+    assert.ok(texture.version >= 5, `${texture.version} uploads in 3 s`);
+    assert.ok(asked <= 13, `${asked} decodes asked for`);
+  });
+
   test("a slow frame never skips past the end of the last play", async () => {
     const play = await playing([100, 100, 100], 0);
     await run(play, 0, 20);
@@ -311,9 +355,11 @@ describe("the frames that tick it", () => {
     animation.hold(true);
     const renderer = /** @type {THREE.WebGLRenderer} */ (/** @type {unknown} */ ({}));
     const ctx = RendererContext.set({}, renderer);
-    const effect = new Effect(() => watchAnimation(ctx, animation));
-    await settle();
+    const watch = new AnimationWatch(ctx);
+    watch.set(animation);
     const frame = /** @type {XRFrame} */ (/** @type {unknown} */ (null));
+    runFrame(renderer, 1000, frame);
+    await settle();
     // Frames that all claim one time, as a frozen test's do: it holds.
     for (let i = 0; i < 30; i += 1) {
       runFrame(renderer, 1234, frame);
@@ -326,13 +372,26 @@ describe("the frames that tick it", () => {
       await settle();
     }
     assert.ok(texture.version > 0);
-    effect.dispose();
+    watch.set(null);
+    assert.equal(animation.viewers.size, 0);
+  });
+
+  test("a box's watch set again to the same animation changes nothing", () => {
+    const animation = new ImageAnimation("a.gif", new THREE.Texture(), async () => null);
+    const watch = new AnimationWatch({});
+    watch.set(animation);
+    const viewer = animation.viewers.values().next().value;
+    watch.set(animation);
+    assert.equal(animation.viewers.values().next().value, viewer);
+    watch.set(null);
     assert.equal(animation.viewers.size, 0);
   });
 });
 
 describe("the decoder's life", () => {
-  test("nothing is opened until the picture is held and seen", async () => {
+  test("nothing is opened until a renderer with a seeing box ticks", async () => {
+    // A `presentingOnly` renderer mounts its scene at once and ticks only
+    // once a session presents: seen but not ticked, nothing opens.
     const fake = fakeSource([100, 100]);
     let opens = 0;
     const animation = new ImageAnimation("a.gif", new THREE.Texture(), async () => {
@@ -340,11 +399,24 @@ describe("the decoder's life", () => {
       return fake.source;
     });
     animation.hold(true);
-    await settle();
-    assert.equal(opens, 0);
     animation.addViewer({}, () => () => {});
     await settle();
+    assert.equal(opens, 0);
+    animation.tick(0);
+    await settle();
     assert.equal(opens, 1);
+  });
+
+  test("a picture let go of is not opened by a tick", async () => {
+    let opens = 0;
+    const animation = new ImageAnimation("a.gif", new THREE.Texture(), async () => {
+      opens += 1;
+      return null;
+    });
+    animation.addViewer({}, () => () => {});
+    animation.tick(0);
+    await settle();
+    assert.equal(opens, 0);
   });
 
   test("letting go closes the decoder, and a new hold resumes where it paused", async () => {
@@ -356,6 +428,7 @@ describe("the decoder's life", () => {
     assert.equal(play.open(), 1, "the texture keeps the frame it shows");
     play.animation.hold(true);
     play.animation.addViewer(play.renderer, () => () => {});
+    play.animation.tick(1900);
     await settle();
     assert.equal(play.opens(), 2);
     const { seen } = await run(play, 2000, 2100);
@@ -378,11 +451,13 @@ describe("the decoder's life", () => {
     };
     animation.hold(true);
     animation.addViewer({}, () => () => {});
+    animation.tick(0);
     await settle();
     assert.equal(animation.status, "still");
     assert.equal(settled, 1);
     animation.hold(false);
     animation.hold(true);
+    animation.tick(14);
     await settle();
     assert.equal(opens, 1);
   });
@@ -468,6 +543,47 @@ describe("openFrames", () => {
     }
   });
 
+  test("a truncated file closes its decoder and is drawn still", async (t) => {
+    t.mock.method(console, "warn", () => {});
+    const stub = stubDecoder([50, 80], { truncated: true });
+    try {
+      assert.equal(await openFrames("/cut.gif"), null);
+      assert.equal(stub.decoders[0].closed, true);
+    } finally {
+      stub.restore();
+    }
+  });
+
+  test("a frame over the cap is scaled with the flip and straight alpha", async () => {
+    const stub = stubDecoder([50, 80], { size: 2048 });
+    const saved = globalThis.createImageBitmap;
+    /** @type {ImageBitmapOptions[]} */
+    const asked = [];
+    globalThis.createImageBitmap = /** @type {typeof createImageBitmap} */ (
+      /** @type {unknown} */ (
+        async (/** @type {unknown} */ _image, /** @type {ImageBitmapOptions} */ options) => {
+          asked.push(options);
+          return { width: options.resizeWidth, height: options.resizeHeight, close() {} };
+        }
+      )
+    );
+    try {
+      const source = await openFrames("/big.gif");
+      assert.ok(source);
+      const frame = await source.decode(0);
+      assert.equal(
+        /** @type {{ width: number }} */ (/** @type {unknown} */ (frame.image)).width,
+        1024,
+      );
+      assert.equal(asked[0].imageOrientation, "flipY");
+      assert.equal(asked[0].premultiplyAlpha, "none");
+      assert.equal(stub.frames[0].closed, true, "the full-size frame is closed");
+    } finally {
+      globalThis.createImageBitmap = saved;
+      stub.restore();
+    }
+  });
+
   test("without ImageDecoder there is nothing to open", async () => {
     assert.equal(typeof globalThis.ImageDecoder, "undefined");
     assert.equal(await openFrames("/spinner.gif"), null);
@@ -486,6 +602,7 @@ describe("in the texture cache", () => {
       assert.ok(animation);
       assert.equal(second.state.peek().animation, animation);
       animation.addViewer({}, () => () => {});
+      animation.tick(0);
       await settle();
       assert.equal(stub.decoders.length, 1);
       releaseImage("/spinner.gif");
@@ -507,6 +624,7 @@ describe("in the texture cache", () => {
       const animation = entry.state.peek().animation;
       assert.ok(animation);
       animation.addViewer({}, () => () => {});
+      animation.tick(0);
       await settle();
       assert.equal(entry.state.peek().animation, null);
       releaseImage("/dot.gif");
@@ -542,6 +660,33 @@ describe("in the texture cache", () => {
       loader.loads[0].land(4, 4);
       assert.equal(entry.state.peek().animation, null);
       releaseImage("/photo.jpg");
+    } finally {
+      loader.restore();
+      stub.restore();
+    }
+  });
+
+  test("forgetting a picture whose animation ended closes its last frame", async () => {
+    const stub = stubDecoder([100, 100], { repetitionCount: 0 });
+    const loader = deferredLoader();
+    try {
+      const entry = acquireImage("/once.gif");
+      loader.loads[0].land(4, 4);
+      const animation = entry.state.peek().animation;
+      assert.ok(animation);
+      animation.addViewer({}, () => () => {});
+      for (let time = 0; time < 400; time += FRAME) {
+        animation.tick(time);
+        await settle();
+      }
+      assert.equal(animation.status, "ended");
+      assert.equal(entry.state.peek().animation, null);
+      const last = stub.frames.find((frame) => !frame.closed);
+      assert.equal(last?.index, 1, "the texture shows the last frame");
+      releaseImage("/once.gif");
+      releaseIdleImages();
+      assert.equal(animation.status, "disposed");
+      assert.equal(last?.closed, true);
     } finally {
       loader.restore();
       stub.restore();

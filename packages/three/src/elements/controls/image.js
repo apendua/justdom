@@ -3,7 +3,7 @@ import { addDependency, Derived, fromEvent, onCleanup, Signal, withChannel } fro
 import { getComputedStyleCached } from "../mirror/styleReads.js";
 import { layoutTile } from "../paint/gradient.js";
 import { fitImage } from "../objectFit.js";
-import { ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
+import { animationOf, ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
 
 /**
  * @import VisualProperties from '../VisualProperties.js';
@@ -79,7 +79,7 @@ import { ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
  * @property {number} bottom
  * @property {ContentBox} content What clips it.
  * @property {ImageAnimation | null} [animation] What the box plays while it
- *   shows the picture (`watchAnimation`), if anything.
+ *   shows the picture (`AnimationWatch`), if anything.
  * @property {boolean} [repeatX] Whether copies of the picture tile the clip
  *   box across, from where the one above lands. Only a background repeats.
  * @property {boolean} [repeatY]
@@ -180,9 +180,13 @@ function leaveIdle(url, entry) {
 function forget(url, entry) {
   leaveIdle(url, entry);
   entries.delete(url);
-  const { texture, animation } = entry.state.peek();
-  animation?.dispose();
-  texture?.dispose();
+  const { texture } = entry.state.peek();
+  // By the texture rather than the state, which lets go of an animation
+  // that ended; its last frame is still open in the texture.
+  if (texture) {
+    animationOf(texture)?.dispose();
+    texture.dispose();
+  }
 }
 
 /**

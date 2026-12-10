@@ -1,4 +1,3 @@
-import { onCleanup } from "justdom-signal";
 import { RendererContext } from "../../scene.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 
@@ -26,10 +25,11 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *
  * - **It is played while a box sees it.** A box sees it while the box is
  *   mounted with a quad, is not `visibility: hidden` and is not culled
- *   outside its clip (`watchAnimation`). A box that is `display: none` is
+ *   outside its clip (`AnimationWatch`). A box that is `display: none` is
  *   not mounted. The first box to see it starts the clock; the last one to
- *   stop pauses it. The clock does not move while it is paused, so a box
- *   seen again resumes on the frame it paused on rather than jumping ahead.
+ *   stop pauses it, at once and whether or not a tick follows. The clock
+ *   does not move while it is paused, so a box seen again resumes on the
+ *   frame it paused on rather than jumping ahead.
  * - **It runs on the renderer's frames.** Each renderer a seeing box is in
  *   ticks it once a frame, from the top of its frame loop, in or out of a
  *   session, with the frame's time: the page's own `requestAnimationFrame`
@@ -38,9 +38,12 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   it twice as fast, and a session starting or ending changes nothing but
  *   which loop ticks. A frame whose time is not later than the last one's
  *   adds nothing.
- * - **It starts at frame 0, time 0, once the decoder is ready.** Opening
- *   one fetches and parses the file, and until it is ready the texture
- *   shows the still frame the cache loaded and the clock does not run.
+ * - **It starts at frame 0, time 0, once the decoder is ready.** The
+ *   decoder is opened by the first tick of a renderer with a box that sees
+ *   the picture, not by the box, so a renderer that draws nothing yet (a
+ *   `presentingOnly` scene before its session) opens nothing. Opening one
+ *   fetches and parses the file, and until it is ready the texture shows
+ *   the still frame the cache loaded and the clock does not run.
  * - **A frame shows for the duration the file gives it.** A frame is
  *   uploaded when the clock reaches its start, never before, and the next
  *   one is decoded while it shows, so an upload never waits on a decode.
@@ -53,6 +56,11 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   clock has passed its end by then, and the frames after it keep their
  *   times. A frame whose duration is not known yet, since it has not been
  *   decoded, counts as long as the last one that is.
+ * - **One decode at a time.** A frame is asked for only when no decode is
+ *   in flight. One that lands for a frame the clock has since moved past
+ *   is closed, and the frame wanted now is asked for, so a decoder slower
+ *   than the picture plays at the rate it manages, dropping frames, and
+ *   nothing queues behind it.
  * - **The loop count is followed.** A file that plays N times stops on its
  *   last frame after the Nth, closes its decoder, and stays there; the
  *   texture keeps that frame.
@@ -181,14 +189,18 @@ export async function openFrames(url) {
   if (typeof ImageDecoder === "undefined") {
     return null;
   }
+  /** @type {Response | null} */
+  let response = null;
+  /** @type {ImageDecoder | null} */
+  let decoder = null;
   try {
-    const response = await fetch(url, { cache: "force-cache" });
+    response = await fetch(url, { cache: "force-cache" });
     const type = (response.headers.get("content-type") ?? "").split(";")[0].trim();
     if (!response.ok || !response.body || !(await ImageDecoder.isTypeSupported(type))) {
       await response.body?.cancel();
       return null;
     }
-    const decoder = new ImageDecoder({ data: response.body, type });
+    decoder = new ImageDecoder({ data: response.body, type });
     await decoder.tracks.ready;
     const track = decoder.tracks.selectedTrack;
     if (!track?.animated) {
@@ -202,11 +214,12 @@ export async function openFrames(url) {
       decoder.close();
       return null;
     }
+    const frames = decoder;
     return {
       frameCount: track.frameCount,
       repetitionCount: track.repetitionCount,
       decode: async (frameIndex) => {
-        const { image } = await decoder.decode({ frameIndex });
+        const { image } = await frames.decode({ frameIndex });
         const duration = frameDuration(image.duration);
         const width = image.displayWidth;
         const height = image.displayHeight;
@@ -215,23 +228,33 @@ export async function openFrames(url) {
           return { image, duration };
         }
         try {
-          // WebGL ignores `UNPACK_FLIP_Y_WEBGL` for an `ImageBitmap`, so
-          // the flip three asks of every picture is made here; a
-          // `VideoFrame` honours it like an `<img>`.
+          // WebGL ignores the pixel store for an `ImageBitmap`, so what
+          // three asks of every picture's upload is asked here instead: the
+          // flip, and straight alpha, which is how three uploads every
+          // other picture and how the shader reads it. A `VideoFrame`
+          // honours the pixel store like an `<img>`.
           const bitmap = await createImageBitmap(image, {
             resizeWidth: size.width,
             resizeHeight: size.height,
             resizeQuality: "medium",
             imageOrientation: "flipY",
+            premultiplyAlpha: "none",
           });
           return { image: bitmap, duration };
         } finally {
           image.close();
         }
       },
-      close: () => decoder.close(),
+      close: () => frames.close(),
     };
   } catch {
+    // A truncated file rejects `tracks.ready` or `completed`. The decoder
+    // owns the body once it has it; before that the body is ours to cancel.
+    if (decoder) {
+      decoder.close();
+    } else {
+      response?.body?.cancel().catch(() => {});
+    }
     warnStill(url, "it failed to decode");
     return null;
   }
@@ -371,9 +394,7 @@ export class ImageAnimation {
    */
   hold(held) {
     this.held = held;
-    if (held) {
-      this.#ensureOpen();
-    } else {
+    if (!held) {
       this.#closeSource();
     }
   }
@@ -393,7 +414,6 @@ export class ImageAnimation {
       return;
     }
     this.viewers.set(key, { count: 1, stop: requestFrames(this.ticker) });
-    this.#ensureOpen();
   }
 
   /**
@@ -413,6 +433,11 @@ export class ImageAnimation {
     }
     viewer.stop();
     this.viewers.delete(key);
+    if (this.viewers.size === 0) {
+      // Paused: no tick may follow, so the next one only starts counting
+      // again, whenever it comes.
+      this.last = -1;
+    }
   }
 
   /**
@@ -423,8 +448,11 @@ export class ImageAnimation {
    */
   tick(now) {
     if (!this.playing) {
-      // Paused, or not open yet: the next tick only starts counting.
+      // Not open yet: a tick is what opens it, so a renderer that draws
+      // nothing yet (a `presentingOnly` scene before its session) opens
+      // nothing. The next tick only starts counting.
       this.last = -1;
+      this.#ensureOpen();
       return;
     }
     if (this.last < 0) {
@@ -556,7 +584,9 @@ export class ImageAnimation {
   /** Decode `want`, unless it is decoded or on its way. */
   #decodeWant() {
     const source = this.source;
-    if (!source || this.ready || this.decoding === this.want) {
+    if (!source || this.ready || this.decoding !== -1) {
+      // One decode at a time: one in flight for a frame no longer wanted
+      // asks for `want` when it lands.
       return;
     }
     this.decoding = this.want;
@@ -581,9 +611,7 @@ export class ImageAnimation {
       frame?.image.close();
       return;
     }
-    if (this.decoding === index) {
-      this.decoding = -1;
-    }
+    this.decoding = -1;
     if (!frame) {
       // A frame that fails to decode stops the animation where it is, as a
       // broken frame stops a page's.
@@ -716,22 +744,48 @@ function closeImage(image) {
 }
 
 /**
- * See `animation` from this box for as long as the surrounding computation
- * stands: the box's renderer ticks it while any box of that renderer sees
- * it. Call it only while the box is shown.
+ * A box's watch on the animation it shows: the box's renderer ticks it while
+ * any box of that renderer sees it. The box says which animation it sees
+ * with `set`, null while it sees none (hidden, culled, a still picture) and
+ * when it goes.
  *
- * @param {WeakKey} ctx
- * @param {ImageAnimation} animation
- * @returns {void}
+ * Held for the life of the box rather than built in the effect that decides,
+ * so that the effect running again with the same answer (an `opacity`
+ * transition re-runs it every frame) changes nothing and allocates nothing.
  */
-export function watchAnimation(ctx, animation) {
-  /** @type {object} */
-  let key = NO_RENDERER;
-  try {
-    key = RendererContext.get(ctx);
-  } catch {
-    // Not in a renderer: the page's frames tick it.
+export class AnimationWatch {
+  /** @param {WeakKey} ctx */
+  constructor(ctx) {
+    this.ctx = ctx;
+    /** @type {ImageAnimation | null} */
+    this.animation = null;
+    /** @type {object | null} The box's renderer, found once. */
+    this.key = null;
   }
-  animation.addViewer(key, createFrameRequester(ctx));
-  onCleanup(() => animation.removeViewer(key));
+
+  /**
+   * @param {ImageAnimation | null} animation
+   * @returns {void}
+   */
+  set(animation) {
+    if (animation === this.animation) {
+      return;
+    }
+    if (this.animation && this.key) {
+      this.animation.removeViewer(this.key);
+    }
+    this.animation = animation;
+    if (!animation) {
+      return;
+    }
+    if (!this.key) {
+      this.key = NO_RENDERER;
+      try {
+        this.key = RendererContext.get(this.ctx);
+      } catch {
+        // Not in a renderer: the page's frames tick it.
+      }
+    }
+    animation.addViewer(this.key, createFrameRequester(this.ctx));
+  }
 }

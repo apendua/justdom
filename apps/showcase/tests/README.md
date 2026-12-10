@@ -131,7 +131,7 @@ of it once it is taken off, that a gradient or a picture left on `background-rep
 its edges as it does on `no-repeat`, and that the motion panel's animations play. The images panel's
 two spinners, an animated GIF and an animated WebP, are checked both ways: they hold still while the
 frames' clock is pinned, which is what makes the images baseline a photograph of one moment, and
-with the clock running the panel moves between three photographs 300 ms apart. These run and mean
+with the clock running a photograph differs from the first within a few seconds. These run and mean
 something on any machine.
 
 ## Crashing on purpose

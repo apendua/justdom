@@ -834,7 +834,7 @@ describe("controls under a hand", { timeout: 240_000 }, () => {
   });
 });
 
-describe("the motion panel while it is animating", { timeout: 180_000 }, () => {
+describe("the motion and images panels while they animate", { timeout: 180_000 }, () => {
   /** @type {Awaited<ReturnType<typeof openShowcase>>} */
   let showcase;
 
@@ -880,42 +880,21 @@ describe("the motion panel while it is animating", { timeout: 180_000 }, () => {
     const moved = comparePng(first, second, MOVEMENT);
     assert.ok(!moved.same, "the scene held perfectly still while three animations were running");
   });
-});
 
-describe("the images panel while its pictures play", { timeout: 180_000 }, () => {
-  /** @type {Awaited<ReturnType<typeof openShowcase>>} */
-  let showcase;
-
-  before(async () => {
-    showcase = await openShowcase({ freeze: false });
-    await enterSession(showcase.page, { freeze: false });
-  });
-
-  after(async () => {
-    await showcase?.close();
-  });
-
-  test("an animated GIF and WebP play: the panel moves between readouts", async () => {
+  test("an animated GIF and WebP play: the images panel moves", async () => {
     await showPanel(showcase.page, "images");
-    // The spinners go round once a second, eight frames of 125 ms. Three
-    // photographs 300 ms apart cannot all land on the same frame, and
-    // nothing else on the panel moves, so a panel that held still for all
-    // three drew its pictures still.
-    const shots = [];
-    for (let i = 0; i < 3; i += 1) {
-      if (i > 0) {
-        await showcase.page.waitForTimeout(300);
-      }
-      shots.push(await photographScene(showcase.page));
+    // Nothing else on the images panel moves, so a photograph that differs
+    // from the first is a spinner that turned. A photograph takes a time of
+    // its own, so this photographs until one differs, by a deadline, rather
+    // than at set gaps that could land a whole turn apart.
+    const first = await photographScene(showcase.page);
+    const deadline = Date.now() + 5000;
+    let moved = false;
+    while (!moved && Date.now() < deadline) {
+      await showcase.page.waitForTimeout(150);
+      moved = !comparePng(first, await photographScene(showcase.page), MOVEMENT).same;
     }
-    const moves = [
-      comparePng(shots[0], shots[1], MOVEMENT),
-      comparePng(shots[1], shots[2], MOVEMENT),
-    ];
-    assert.ok(
-      moves.some((moved) => !moved.same),
-      "the images panel held still over 600 ms while its spinners should have turned",
-    );
+    assert.ok(moved, "the images panel held still for 5 s while its spinners should have turned");
   });
 });
 

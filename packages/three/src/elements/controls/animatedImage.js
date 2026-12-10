@@ -58,9 +58,10 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   decoded, counts as long as the last one that is.
  * - **One decode at a time.** A frame is asked for only when no decode is
  *   in flight. One that lands for a frame the clock has since moved past
- *   is closed, and the frame wanted now is asked for, so a decoder slower
- *   than the picture plays at the rate it manages, dropping frames, and
- *   nothing queues behind it.
+ *   is closed, and the frame wanted now is asked for. After a caught-up
+ *   frame is shown, the next one asked for is the one the clock calls for
+ *   then. So a decoder slower than the picture plays at the rate it
+ *   manages, dropping frames, and nothing queues behind it.
  * - **The loop count is followed.** A file that plays N times stops on its
  *   last frame after the Nth, closes its decoder, and stays there; the
  *   texture keeps that frame.
@@ -476,6 +477,7 @@ export class ImageAnimation {
       return;
     }
     this.ready = null;
+    const caughtUp = this.catchingUp;
     this.catchingUp = false;
     this.#show(ready);
     if (this.#isLast(this.want)) {
@@ -483,6 +485,12 @@ export class ImageAnimation {
       return;
     }
     this.#advance();
+    if (caughtUp) {
+      // The frame after a caught-up one has usually passed too: skip to
+      // the one the clock calls for before asking, rather than decode a
+      // frame only to drop it.
+      this.#skip();
+    }
     this.#decodeWant();
   }
 

@@ -414,8 +414,9 @@ body[data-session] .nav-step[aria-disabled="true"] {
  *
  * `--z` does not inherit, so a box only stands out by the depth written on
  * it, never by its parent's again. A parent's transform still carries its
- * children, so no box given a depth here holds another one. Nothing goes behind the slide: a
- * negative depth would put a box behind the slide's own background.
+ * children, so no box given a depth here holds another one. Nothing goes
+ * behind the slide: a negative depth would put a box behind the slide's
+ * own background.
  */
 @property --z {
   syntax: "<length>";

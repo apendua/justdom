@@ -170,9 +170,10 @@ function beamGeometry(halfWidth: number, halfHeight: number): THREE.BufferGeomet
 
 /**
  * Haze lit by the beam: brightest a little way out of the lens, gone by the
- * time it reaches the screen (where the slide covers it anyway), and faint at the beam's edges, where a real
- * beam has no hard line. Added to what is behind it, so where two sides
- * overlap they glow a little more, as haze does.
+ * time it reaches the screen (where the slide covers it anyway), and faint
+ * at the beam's edges, where a real beam has no hard line. Added to what is
+ * behind it, so where two sides overlap they glow a little more, as haze
+ * does.
  */
 function beamMaterial(): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({

@@ -409,16 +409,24 @@ body[data-session] .nav-step[aria-disabled="true"] {
 
 /*
  * Depth, in a session only. A panel draws an element's translateZ as a real
- * distance in front of its slide, 0.8 mm a px at the scene's scale, so the
- * heading, the cards and the pictures stand off the slide at their own
- * depths and shift against it as the head moves. The page itself stays
- * flat: without a perspective a translateZ changes nothing it shows.
+ * distance in front of its slide, 0.8 mm a px at the scene's scale, so a
+ * box given one stands off the slide and shifts against it as the head
+ * moves. The page itself stays flat: without a perspective a translateZ
+ * changes nothing it shows.
+ *
+ * Only the few boxes a slide is built round are raised: its cards, rows and
+ * code, its pictures, and the cover's control, three at most on a slide,
+ * listed once in the rule that moves them (below). Every raised box is
+ * drawn apart from the slide, with an entrance of its own, so the headings
+ * and the text stay on the screen. The counter is drawn apart too, as an
+ * overlay 8 mm in front, on every slide: its `z-index` (above)
+ * keeps it over a slide that is leaving, which is drawn apart as well and
+ * would otherwise cover it and take its clicks.
  *
  * `--z` does not inherit, so a box only stands out by the depth written on
- * it, never by its parent's again. A parent's transform still carries its
- * children, so no box given a depth here holds another one. Nothing goes
- * behind the slide: a negative depth would put a box behind the slide's
- * own background.
+ * it, never by its parent's again. No raised box holds another one. Nothing
+ * goes behind the slide: a negative depth would put a box behind the
+ * slide's own background.
  */
 @property --z {
   syntax: "<length>";
@@ -426,48 +434,15 @@ body[data-session] .nav-step[aria-disabled="true"] {
   initial-value: 0px;
 }
 
-body[data-session] .eyebrow,
-body[data-session] .lede,
-body[data-session] p.in {
-  --z: 28px;
-}
-
-body[data-session] .head h2,
-body[data-session] .statement {
-  --z: 56px;
-}
-
-body[data-session] .cover-text h1 {
-  --z: 80px;
-}
-
-body[data-session] .card,
-body[data-session] .row,
-body[data-session] .code,
-body[data-session] .demo {
-  --z: 72px;
-}
-
-body[data-session] .shot,
-body[data-session] .door-slot {
-  --z: 112px;
-}
-
-body[data-session] #nav {
-  --z: 40px;
-}
-
-body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
-  transform: translateZ(var(--z));
-}
-
 /*
  * Changing slides, in a session. The slide itself stays on the screen, as a
- * projected one would; its layers move instead. Each raised box of the
- * slide coming on rises out of the screen to its depth, in the order `--i`
- * gives, and the boxes of the slide leaving sink back onto the screen as it
- * fades (below). Swapping the animation in also plays the slide on show
- * again as a session starts, and on the page once more as it ends.
+ * projected one would; its raised boxes move instead. Each one of the slide
+ * coming on rises out of the screen to its depth, in the order `--i` gives,
+ * and those of the slide leaving sink back onto the screen as it fades
+ * (below). The rest of a slide comes on as it does on the page. Swapping
+ * the animation in also plays the slide on show again as a session starts,
+ * and on the page once more as it ends. The animation holds a raised box
+ * at its depth once it is over (`both`).
  */
 @keyframes emerge {
   from {
@@ -481,16 +456,23 @@ body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
 }
 
 /*
- * One list of the boxes that move, for both ways: the slide on show brings
- * them up, and a slide leaving (below) takes them down again.
+ * One list of the boxes that move, the raised ones, for both ways: the
+ * slide on show brings them up, and a slide leaving (below) takes them down
+ * again.
  */
-body[data-session] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
+body[data-session] :is(.card, .row, .code, .demo, .shot, .door-slot) {
+  --z: 72px;
   animation: emerge 600ms ease-out both;
   animation-delay: calc(var(--i, 0) * 120ms);
 
   #deck > section[data-leaving] & {
     animation: sink var(--leave) ease-in both;
   }
+}
+
+/* The pictures stand further off than the cards. */
+body[data-session] :is(.shot, .door-slot) {
+  --z: 112px;
 }
 
 /*

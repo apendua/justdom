@@ -4,10 +4,10 @@
 (`.github/workflows/pages.yml`) deploys it from `develop` to GitHub Pages.
 
 A pull request that changes the site, the demos, the packages or the Rush configuration gets a
-preview: `.github/workflows/ci.yml` deploys the build to the `justdom` Cloudflare Pages project
-and comments its URL on the pull request. CI skips a draft, so the preview first appears when the
-pull request is marked ready. The run reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from
-the repository's `staging` environment. A pull request from a fork gets no preview.
+preview: `.github/workflows/ci.yml` deploys the build to the `justdom` Cloudflare Pages project and
+comments its URL on the pull request. CI skips a draft, so the preview first appears when the pull
+request is marked ready. The run reads `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the
+repository's `staging` environment. A pull request from a fork gets no preview.
 
 The guide (`guide/`) and the API reference (`api/`) are written by hand and committed. The guide
 introduces one idea per page; the reference has a page per package, and six for `justdom-three`, and
@@ -36,7 +36,8 @@ The demos are this package's `workspace:*` dependencies under `apps/`, so Rush b
 the site, and `scripts/copy-demos.mjs` copies each app's `dist` into `dist/demos/<app>/` after
 VitePress has built. Each app builds for that path with `base: "/demos/<app>/"` in its
 `vite.config.mts`. To serve another demo, add the app here as a dependency and set its `base` to
-match.
+match. A demo whose `package.json` says `"justdom-site": { "listed": false }` is served at its
+address but left off the demos page and out of `npm run screenshots`, as `apps/slides` is.
 
 `build` sends VitePress's output to stdout with `2>&1`. VitePress draws its progress on stderr, and
 Rush counts anything on stderr as a warning, which fails `rush build`.

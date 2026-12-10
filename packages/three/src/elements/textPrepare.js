@@ -59,6 +59,28 @@ export const TextPrepareContext = createProperty(
 );
 
 /**
+ * @param {TextWork} work
+ * @param {number} ms
+ */
+function addDraw(work, ms) {
+  work.drawMs += ms;
+  if (ms > work.longestDrawMs) {
+    work.longestDrawMs = ms;
+  }
+}
+
+/**
+ * @param {TextWork} work
+ * @param {number} ms
+ */
+function addUpload(work, ms) {
+  work.uploadMs += ms;
+  if (ms > work.longestUploadMs) {
+    work.longestUploadMs = ms;
+  }
+}
+
+/**
  * A panel's prepare pump: it draws every run at the step the panel is
  * preparing, a run at a time, in whatever time the panels' own pumps leave
  * in the frame, and then uploads the arrays those runs were staged into.
@@ -75,8 +97,8 @@ export const TextPrepareContext = createProperty(
  * }} options `holds` is the panel's `TextScale.holds`, asked about the step
  *   a retarget moves away from. `upload` is `renderer.initTexture`, which
  *   sends the arrays up before the step that draws from them is shown.
- *   `work` is the scene's account of the longest piece of its pumps' work
- *   (`textWork`), which this one raises.
+ *   `work` is the scene's account of its pumps' work (`textWork`), which
+ *   this one adds to while somebody keeps it.
  * @returns {TextPreparer}
  */
 export function createTextPreparer({
@@ -114,8 +136,9 @@ export function createTextPreparer({
         return true;
       }
       // The clock is read once after each piece of work, and that reading
-      // both ends the piece in the account and is checked against the
-      // deadline before the next.
+      // is checked against the deadline before the next, and ends the piece
+      // in the account while somebody keeps it.
+      const kept = work?.measuring ? work : null;
       let time = now();
       for (const run of queue) {
         if (time >= deadline) {
@@ -124,15 +147,15 @@ export function createTextPreparer({
         queue.delete(run);
         const unstaged = run.prepare(target);
         const drawn = now();
-        if (work && drawn - time > work.longestDrawMs) {
-          work.longestDrawMs = drawn - time;
+        if (kept) {
+          addDraw(kept, drawn - time);
         }
         time = drawn;
         if (unstaged) {
           upload(unstaged);
           time = now();
-          if (work && time - drawn > work.longestUploadMs) {
-            work.longestUploadMs = time - drawn;
+          if (kept) {
+            addUpload(kept, time - drawn);
           }
         }
       }
@@ -140,11 +163,8 @@ export function createTextPreparer({
         return false;
       }
       complete = !batch.commitStaged(UPLOAD_BYTES_PER_FRAME, upload);
-      if (work) {
-        const staged = now() - time;
-        if (staged > work.longestUploadMs) {
-          work.longestUploadMs = staged;
-        }
+      if (kept) {
+        addUpload(kept, now() - time);
       }
       return complete;
     },

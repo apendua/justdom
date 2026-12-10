@@ -1049,11 +1049,14 @@ about a megabyte at the top step, and a line that changes draws its own band and
 block with a `text-shadow`, or one typed out by `reveal.text`, is not batched, and is a draw call a
 band.
 
-`textWork(ctx)` has the longest piece of that work for the scene `ctx` is under, and is null outside
-a scene: `longestDrawMs`, the longest one run took to draw, and `longestUploadMs`, the longest one
-upload took to return. Each is a maximum since it was last set to zero, and the reader sets it back,
-so the account has one reader. The [diagnostics panel](/api/three-ui#diagnostics) of
-`justdom-three-ui` is that reader when a scene has one, and shows the longest of the last minute.
+`textWork(ctx)` is what that work costs for the scene `ctx` is under, and is null outside a scene.
+It keeps nothing unless something holds it: `measure()` starts it and returns the function that
+stops it, and with more than one holder it stops with the last. While held, `drawMs` and `uploadMs`
+are the time spent drawing runs and uploading them in all, and `longestDrawMs` and `longestUploadMs`
+the longest single piece of each, all since they were last set to zero. The pumps only raise them
+and the reader sets them back, so the account has one reader. The
+[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
+one, holds it while it is shown, and gives the figures in its TEXT view.
 
 ### A panel that never draws its text again
 

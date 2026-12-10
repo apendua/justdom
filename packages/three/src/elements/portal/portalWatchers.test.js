@@ -762,6 +762,8 @@ describe("a panel's text step, measured every frame", () => {
         renderer,
         {},
       );
+      // Kept, as the readout keeps it while it is shown.
+      /** @type {TextWork} */ (textWork(ctx)).measure();
       const portal = createPortal(ctx);
       const parent = new THREE.Group();
       // 0.8 device pixels to the px: step 1, and under the share of it

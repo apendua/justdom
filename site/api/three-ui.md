@@ -253,7 +253,7 @@ supplies.
 
 A card a metre out, fourteen degrees left of straight ahead and ten above it: off the middle of the
 view, where the game is, and inside the arc an eye covers without the neck helping. Along its bottom
-a switch names three views and marks the one shown; a press anywhere on the switch shows the next:
+a switch names four views and marks the one shown; a press anywhere on the switch shows the next:
 
 - **FPS**: the frame rate, and a minute of history as thirty two-second bars, coloured as fractions
   of the display's own rate, since 72 fps is perfect on one headset and a quarter of the frames
@@ -284,6 +284,19 @@ a switch names three views and marks the one shown; a press anywhere on the swit
   rate the mean is frames over time, the spread is of each frame's own rate and the worst is the
   slowest frame's. The means and worst frames of the frame rate, the CPU and the GPU are coloured as
   the charts are; the spread and the parts, which have no budget of their own, are not.
+
+- **TEXT**: what getting text ready cost over the last minute, as the AVG view gives it, mean,
+  spread and worst. A panel draws its text again, sharper, before the viewer is near enough to need
+  it, a run at a time in what the frame has left
+  ([text sharpness](/api/three/panels#how-sharp-the-text-comes-out)). **prep** is what that took in
+  a frame, split into **draw**, drawing runs on their canvases, and **upload**, handing them to the
+  GPU. Under **longest** are the longest single draw and the longest single upload of each two
+  seconds. That work stops between runs when the frame's time is up and cannot stop inside one, so a
+  run that takes several milliseconds is one that can drop a frame, whatever the budget. Drawing is
+  what a worker could take off the frame; uploading has to stay where the GL context is. Text drawn
+  in the update that shows it, such as a label whose content changed, is the mirror's and not
+  counted here, and neither is what the GPU does with an upload after the call returns. The figures
+  are what `textWork(ctx)` from `justdom-three` keeps.
 
 The parts are where the time went, not where to look first: CSS animations and a panel's text are
 the mirror's, since a panel samples and draws them, and drawing the panels, the readout's included,

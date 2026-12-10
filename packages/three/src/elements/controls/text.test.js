@@ -724,7 +724,7 @@ describe("prepared text steps", () => {
     preparer.dispose();
   });
 
-  test("the pump keeps the longest draw and the longest upload in the scene's account", () => {
+  test("the pump keeps its draws and uploads in the scene's account while it is kept", () => {
     // A clock that only the work moves: a run that draws for 3 ms and is
     // staged, one that draws for 2 ms and hands back a texture that takes
     // 6 ms to send up, one that draws for 1 ms and hands back one that
@@ -745,7 +745,14 @@ describe("prepared text steps", () => {
     });
     const large = new THREE.Texture();
     const small = new THREE.Texture();
-    const work = { longestDrawMs: 0, longestUploadMs: 0 };
+    const work = {
+      measuring: true,
+      measure: () => () => {},
+      drawMs: 0,
+      uploadMs: 0,
+      longestDrawMs: 0,
+      longestUploadMs: 0,
+    };
     const preparer = createTextPreparer({
       scheduler,
       batch: /** @type {TextBatch} */ (
@@ -763,13 +770,14 @@ describe("prepared text steps", () => {
       work,
       now: () => time,
     });
-    preparer.register({
+    const first = {
       prepare: () => {
         time += 3;
         return null;
       },
       release: () => {},
-    });
+    };
+    preparer.register(first);
     preparer.register({
       prepare: () => {
         time += 2;
@@ -787,8 +795,20 @@ describe("prepared text steps", () => {
     preparer.retarget(2);
     /** @type {(() => void) | null} */ (tick)?.();
 
-    assert.deepEqual(work, { longestDrawMs: 3, longestUploadMs: 6 });
+    const { drawMs, uploadMs, longestDrawMs, longestUploadMs } = work;
+    assert.deepEqual(
+      { drawMs, uploadMs, longestDrawMs, longestUploadMs },
+      { drawMs: 6, uploadMs: 11, longestDrawMs: 3, longestUploadMs: 6 },
+      "the sums of the pieces, and the longest of each kind",
+    );
     assert.equal(preparer.ready(2), true);
+
+    // Goes red with the pump adding to an account nobody keeps.
+    work.measuring = false;
+    work.drawMs = 0;
+    preparer.requeue(first);
+    /** @type {(() => void) | null} */ (tick)?.();
+    assert.equal(work.drawMs, 0, "nothing added once let go");
     preparer.dispose();
   });
 });

@@ -137,7 +137,7 @@ export const GPU_CHART_HEIGHT = 80;
 export const CHART_HEADROOM = 1.25;
 
 /**
- * The switch along the bottom, which names the three views and marks the one
+ * The switch along the bottom, which names the four views and marks the one
  * shown. The one thing on the panel that takes a ray: `cursor: pointer` is
  * what makes it a control on a panel that lets rays through, and the whole
  * strip is one target, so a press anywhere on it steps to the next view
@@ -155,9 +155,13 @@ export const switcher = stylesheet`
   }
 `;
 
+/**
+ * A view's name on the switch, as wide as its name and the switch's spare
+ * width shared out: four equal cells would leave "CPU/GPU" wider than its.
+ */
 export const switchLabel = stylesheet`
   .${CLASS_NAME} {
-    flex: 1 1 0;
+    flex: 1 1 auto;
     padding: 4px 0;
     border-radius: 7px;
     text-align: center;

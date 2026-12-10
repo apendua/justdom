@@ -152,6 +152,34 @@ export function chartCeiling(peak) {
  * @property {Spread | null} other
  * @property {Spread | null} gpu
  * @property {number | null} instrumentMs The instruments' mean.
+ * @property {TextAverages | null} text What getting text ready cost, or
+ *   null where the frames came with no text account.
+ */
+
+/**
+ * The text account the meter reads and clears, as `justdom-three`'s
+ * `textWork(ctx)` keeps it: what the panels' prepare pumps spent drawing
+ * runs and uploading them since it was last cleared, and the longest
+ * single piece of each kind.
+ *
+ * @typedef {object} TextAccount
+ * @property {number} drawMs
+ * @property {number} uploadMs
+ * @property {number} longestDrawMs
+ * @property {number} longestUploadMs
+ */
+
+/**
+ * Text over the averaging window: per frame, what the pumps spent in all
+ * (`prep`) and its two kinds; per `sampleMs`, the longest single piece of
+ * each kind, whose worst is the longest of the window.
+ *
+ * @typedef {object} TextAverages
+ * @property {Spread | null} prep
+ * @property {Spread | null} draw
+ * @property {Spread | null} upload
+ * @property {Spread | null} longestDraw
+ * @property {Spread | null} longestUpload
  */
 
 /**
@@ -168,9 +196,12 @@ export function chartCeiling(peak) {
 
 /**
  * @typedef {object} FrameMeter
- * @property {(time: number, costs?: FrameCosts | null) => void} frame Call
- *   once per drawn frame, with the timestamp the frame callback was given
- *   and, where the scene measures them, the costs of the frame before.
+ * @property {(time: number, costs?: FrameCosts | null,
+ *   text?: TextAccount | null) => void} frame Call once per drawn frame,
+ *   with the timestamp the frame callback was given and, where the scene
+ *   measures them, the costs of the frame before and the text account. The
+ *   meter is the text account's one reader: it takes the sums each frame
+ *   and the longest pieces at each period, and sets each back to zero.
  */
 
 /**
@@ -389,7 +420,26 @@ export function createFrameMeter({
     intervals: new Ring(capacity),
     costs: new Ring(capacity, PARTS.length),
     gpu: new Ring(capacity),
+    // Per frame: the pumps' drawing, uploading and the two together.
+    text: new Ring(capacity, 3),
+    // Per period: the longest draw and the longest upload.
+    longest: new Ring(Math.ceil(averageMs / sampleMs) + 1, 2),
   };
+  let textSeen = false;
+
+  /**
+   * @param {number} time
+   * @param {TextAccount} text
+   */
+  function addText(time, text) {
+    const index = recent.text.push(time);
+    recent.text.columns[0][index] = text.drawMs;
+    recent.text.columns[1][index] = text.uploadMs;
+    recent.text.columns[2][index] = text.drawMs + text.uploadMs;
+    text.drawMs = 0;
+    text.uploadMs = 0;
+    textSeen = true;
+  }
 
   /**
    * @param {number} time
@@ -434,6 +484,8 @@ export function createFrameMeter({
     }
     const costs = recent.costs;
     const instrument = costs.spread(since, INSTRUMENT);
+    const text = recent.text;
+    const longest = recent.longest;
     onAverages?.({
       seconds: rate.seconds,
       frames: rate.frames,
@@ -447,11 +499,21 @@ export function createFrameMeter({
       other: costs.spread(since, OTHER),
       gpu: recent.gpu.spread(since),
       instrumentMs: instrument ? instrument.mean : null,
+      text:
+        text.spread(since) === null
+          ? null
+          : {
+              prep: text.spread(since, 2),
+              draw: text.spread(since, 0),
+              upload: text.spread(since, 1),
+              longestDraw: longest.spread(since, 0),
+              longestUpload: longest.spread(since, 1),
+            },
     });
   }
 
   return {
-    frame(time, costs) {
+    frame(time, costs, text) {
       // The first frame is a starting line, not a frame: there is no interval
       // behind it yet, and counting it would make the first reading an
       // infinity. Nor are there costs yet that belong to a measured frame.
@@ -461,6 +523,14 @@ export function createFrameMeter({
         if (costs) {
           gpuFrames = costs.gpuFrames;
         }
+        if (text) {
+          // What the account holds was done before the meter, over however
+          // long.
+          text.drawMs = 0;
+          text.uploadMs = 0;
+          text.longestDrawMs = 0;
+          text.longestUploadMs = 0;
+        }
         return;
       }
       recent.intervals.columns[0][recent.intervals.push(time)] = time - previous;
@@ -468,6 +538,9 @@ export function createFrameMeter({
       count += 1;
       if (costs) {
         addCosts(time, costs);
+      }
+      if (text) {
+        addText(time, text);
       }
 
       const elapsed = time - since;
@@ -505,6 +578,14 @@ export function createFrameMeter({
       };
       history = [...history, bar].slice(-sampleCount);
       onSample?.(history);
+      if (text && textSeen) {
+        const index = recent.longest.push(time);
+        recent.longest.columns[0][index] = text.longestDrawMs;
+        recent.longest.columns[1][index] = text.longestUploadMs;
+        text.longestDrawMs = 0;
+        text.longestUploadMs = 0;
+      }
+      textSeen = false;
       if (onAverages) {
         averages(time);
       }

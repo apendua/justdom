@@ -28,7 +28,7 @@ import { contentImageEqual, getContentBox, placeContentImage } from "./image.js"
  *   once; a page that pauses it later is not overruled.
  * - **One upload per new frame, while a box shows it.** A box shows it while
  *   it is mounted with a quad, not `visibility: hidden` and not culled, as
- *   an animated picture (`watchAnimation`). While one does, the element's
+ *   an animated picture (`AnimationWatch`). While one does, the element's
  *   `requestVideoFrameCallback` says when a new frame is ready, and the
  *   texture uploads it at the next tick of the renderer. A paused video
  *   uploads nothing; a seek while paused uploads the one frame it lands on.

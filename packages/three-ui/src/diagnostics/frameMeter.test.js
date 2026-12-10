@@ -33,9 +33,9 @@ describe("createFrameMeter", () => {
     const readouts = [];
     const meter = createFrameMeter({ onReadout: ({ fps }) => readouts.push(fps) });
 
-    run(meter, 90, 2000);
+    run(meter, 90, 6000);
 
-    assert.ok(readouts.length >= 3, "half-second readings over two seconds");
+    assert.ok(readouts.length >= 2, "two-second readings over six seconds");
     for (const fps of readouts) {
       assert.ok(Math.abs(fps - 90) < 1, `expected about 90, got ${fps}`);
     }
@@ -95,7 +95,7 @@ describe("createFrameMeter", () => {
 
     // A session whose clock starts at some arbitrary point, which is what a
     // frame callback's timestamp is.
-    run(meter, 72, 1000, 123456.789);
+    run(meter, 72, 2500, 123456.789);
 
     assert.ok(readouts.length >= 1);
     assert.ok(Math.abs(readouts[0] - 72) < 1, `expected about 72, got ${readouts[0]}`);
@@ -118,7 +118,7 @@ describe("createFrameMeter, with the frames' costs", () => {
     const readings = [];
     const meter = createFrameMeter({ onReadout: (reading) => readings.push(reading) });
     const record = costs();
-    for (let frame = 0; frame <= 60; frame += 1) {
+    for (let frame = 0; frame <= 210; frame += 1) {
       // Alternating 4 and 8 ms frames, a quarter of each the panels'.
       record.cpuMs = frame % 2 ? 8 : 4;
       record.panelsMs = record.cpuMs / 4;
@@ -147,7 +147,7 @@ describe("createFrameMeter, with the frames' costs", () => {
     meter.frame(10, record);
     record.gpuMs = 4;
     record.gpuFrames = 2;
-    for (let frame = 2; frame <= 50; frame += 1) {
+    for (let frame = 2; frame <= 210; frame += 1) {
       meter.frame(frame * 10, record);
     }
     assert.equal(readings[0].gpuMs, 8, "12 once and 4 once, however many frames saw the 4");

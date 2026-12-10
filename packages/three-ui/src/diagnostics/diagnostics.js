@@ -8,17 +8,20 @@
  * the same reading, in the room, where it can be read while playing.
  */
 import { Signal, useEffect, useEffects } from "justdom-signal";
+import { children as pageChildren } from "justdom-core";
 import {
   children,
   frameTimingOf,
   getCamera,
   getXRSession,
+  pageHud,
   RendererContext,
   textWork,
   useFrame,
 } from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
 import { createWorkMeter } from "./workMeter.js";
+import { PageReadout } from "./pageReadout.js";
 import { Panel } from "./panel.js";
 
 /**
@@ -119,7 +122,10 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
  * what makes it a HUD: the panel keeps its place in the corner of the view
  * however the player turns, and the coordinates it is placed at are the ones
  * measured from the eye. The camera is already in the scene, so there has
- * never been anything for a caller to mount.
+ * never been anything for a caller to mount. In a session an emulator draws
+ * into a browser tab, it mounts the same card on the page instead, in the
+ * place the emulator offers (`pageHud`), under a chip that opens it
+ * (`PageReadout`).
  *
  * It used to say that by being a component whose value was the camera, handed
  * to `use()` so the value could be dropped again. Call it from any effect
@@ -228,9 +234,20 @@ export function useDiagnostics(ctx, controls) {
   // own effect rather than the caller's, so that hiding the panel rebuilds
   // nothing else — the meter above included, which would otherwise lose the
   // minute of history a panel switched back on is there to show.
+  //
+  // Where it goes is the same effect's business. A session the emulator
+  // draws into a tab shows it on the page, in the place the emulator offers
+  // (`pageHud`), where it is the page's text and the page's buttons rather
+  // than a few pixels of the view; anything else, a headset's session or
+  // the page's own scene, in the scene, on the camera.
   useEffect(
     () => {
       if (!controls.visible.get()) {
+        return;
+      }
+      const place = pageHud.get();
+      if (place && getXRSession(ctx)) {
+        useEffects(place, [pageChildren(PageReadout(controls))]);
         return;
       }
       useEffects(getCamera(ctx), [children(Panel(ctx, controls))]);

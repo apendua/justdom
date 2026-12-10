@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Signal } from "justdom-signal";
-import { getBorderBoxSize, getBoxOffset, movesAgainstScroll } from "../mirror/geometryReads.js";
+import { getBorderBoxSize, movesAgainstScroll } from "../mirror/geometryReads.js";
+import { getBoxOffset } from "../mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,

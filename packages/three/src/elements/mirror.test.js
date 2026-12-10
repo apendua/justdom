@@ -5,13 +5,8 @@ import { batch, Computation, Derived, Effect, selector, toObservable } from "jus
 import { createMirror } from "./mirror.js";
 import { getCheckedCached } from "./mirror/styleReads.js";
 import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirror/textLayout.js";
-import {
-  getBorderBoxSize,
-  getContentPosition,
-  getInteriorClipBox,
-  getLocalClipBox,
-  getObjectPosition,
-} from "./mirror/geometryReads.js";
+import { getBorderBoxSize, getContentPosition, getObjectPosition } from "./mirror/geometryReads.js";
+import { getBoxOffset, getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -1696,6 +1691,263 @@ describe("text layout under transforms", () => {
       assert.equal(copy.hasAttribute(PORTAL_ATTRIBUTE), false);
     } finally {
       page.remove();
+    }
+  });
+});
+
+describe("an inline box on a transformed chain", () => {
+  /**
+   * Where the page lays out each element named by its `data-box`: its
+   * border box (`rect`), its fragments, and its layout offsets, which are
+   * where its first fragment starts, as in a browser. A copy
+   * of the element reports the same, parked 99999px to the left, as a line
+   * box copy is; a `display: contents` element reports no box at all.
+   *
+   * @typedef {object} Laid
+   * @property {[number, number, number, number]} rect
+   * @property {Array<[number, number, number, number]>} [fragments] The
+   *   rect alone, unless given.
+   */
+
+  /**
+   * Lay out the elements of `markup`, inside a paragraph that keeps the
+   * identity transform an entrance animation with `fill: both` leaves on
+   * it, as `boxes` says, and adopt them all.
+   *
+   * @param {string} markup
+   * @param {Record<string, Laid | null>} boxes By `data-box`; null for no
+   *   box.
+   */
+  function laidOut(markup, boxes) {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = markup;
+    const paragraph = /** @type {HTMLElement} */ (container.firstElementChild);
+    paragraph.style.transform = "matrix(1, 0, 0, 1, 0, 0)";
+    const mirror = createMirror();
+    for (const node of [paragraph, ...paragraph.querySelectorAll("*")]) {
+      mirror.adopt(node);
+    }
+    /**
+     * @param {Element} element
+     * @returns {{ laid: Laid | null, shift: number }}
+     */
+    const read = (element) => ({
+      laid: boxes[element.getAttribute("data-box") ?? ""] ?? null,
+      shift: element.closest("[inert]") ? -99999 : 0,
+    });
+    /**
+     * @param {[number, number, number, number]} rect
+     * @param {number} shift
+     */
+    const toRect = ([left, top, width, height], shift) =>
+      new window.DOMRect(left + shift, top, width, height);
+    // Rects on the HTML elements and an `<svg>` root, each prototype's own,
+    // since a test before may have left one there; offsets on the HTML
+    // elements, which alone have them.
+    const prototype = window.HTMLElement.prototype;
+    const svg = window.SVGElement.prototype;
+    /** @type {Array<[object, string]>} */
+    const patched = [
+      [prototype, "getBoundingClientRect"],
+      [prototype, "getClientRects"],
+      [svg, "getBoundingClientRect"],
+      [svg, "getClientRects"],
+      ...["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "offsetParent"].map(
+        (name) => /** @type {[object, string]} */ ([prototype, name]),
+      ),
+    ];
+    const saved = patched.map(([target, name]) => Object.getOwnPropertyDescriptor(target, name));
+    /** @param {(element: HTMLElement) => unknown} get */
+    const getter = (get) => ({
+      configurable: true,
+      /** @this {HTMLElement} */
+      get() {
+        return get(this);
+      },
+    });
+    /** @this {Element} */
+    const boundingRect = function () {
+      const { laid, shift } = read(this);
+      return laid ? toRect(laid.rect, shift) : new window.DOMRect(0, 0, 0, 0);
+    };
+    /** @this {Element} */
+    const clientRects = function () {
+      const { laid, shift } = read(this);
+      const rects = laid ? (laid.fragments ?? [laid.rect]).map((rect) => toRect(rect, shift)) : [];
+      return /** @type {DOMRectList} */ (/** @type {unknown} */ (rects));
+    };
+    for (const target of [prototype, svg]) {
+      target.getBoundingClientRect = boundingRect;
+      target.getClientRects = clientRects;
+    }
+    Object.defineProperty(
+      prototype,
+      "offsetLeft",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][0] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetTop",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][1] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetWidth",
+      getter((element) => read(element).laid?.rect[2] ?? 0),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetHeight",
+      getter((element) => read(element).laid?.rect[3] ?? 0),
+    );
+    Object.defineProperty(prototype, "offsetParent", { configurable: true, get: () => null });
+    return {
+      /** @param {string} name */
+      find: (name) => /** @type {HTMLElement} */ (paragraph.querySelector(`[data-box="${name}"]`)),
+      restore() {
+        container.remove();
+        patched.forEach(([target, name], index) => {
+          const descriptor = saved[index];
+          if (descriptor) {
+            Object.defineProperty(target, name, descriptor);
+          } else {
+            Reflect.deleteProperty(target, name);
+          }
+        });
+      },
+    };
+  }
+
+  /**
+   * Read `read` from an effect, as the mirror does, and check that the copy
+   * it measured in is taken down with the effect.
+   *
+   * @template T
+   * @param {() => T} read
+   * @returns {T}
+   */
+  function heldRead(read) {
+    const childrenBefore = document.body.childElementCount;
+    /** @type {T | undefined} */
+    let value;
+    const effect = new Effect(() => {
+      value = read();
+    });
+    effect.dispose();
+    assert.equal(document.body.childElementCount, childrenBefore, "the copy is taken down");
+    return /** @type {T} */ (value);
+  }
+
+  /**
+   * The paragraph at (10, 0), 360 by 35, and a `<b>` in it that wraps: its
+   * first fragment ends the first line, 258px in, and its second starts the
+   * next. Its border box, the union of the two, is at (10, 0), 338 by 35.
+   */
+  const PARAGRAPH = /** @type {Laid} */ ({ rect: [10, 0, 360, 35] });
+  const WRAPPED = /** @type {Laid} */ ({
+    rect: [10, 0, 338, 35],
+    fragments: [
+      [268, 0, 80, 17],
+      [10, 18, 117, 17],
+    ],
+  });
+
+  test("a box that wraps is placed at its border box, where its texts are measured from", () => {
+    // Placed at its first fragment, the `<b>` carried its texts 258px to the
+    // right, and its second line was drawn over "in WebGL".
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style</b>
+        and draws it again in WebGL</p>`,
+      { p: PARAGRAPH, b: WRAPPED },
+    );
+    try {
+      assert.equal(isTransformed(find("b")), true);
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("b"))),
+        { x: 0, y: 0 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a child of a box that wraps is placed against the box's border box", () => {
+    // An inline-block on the `<b>`'s second line, at (60, 18) on the page:
+    // 50px into the `<b>`'s border box, and 208px before its first fragment.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <span data-box="chip" style="display: inline-block"></span> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, chip: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("chip"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("an svg in a box that wraps is placed against the box's border box", () => {
+    // An `<svg>` root has no layout offsets and is placed by its client rect
+    // against its parent's, which is the parent's border box already: on
+    // the `<b>`'s second line at (60, 18), 50px into it.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <svg data-box="svg" width="30" height="14"></svg> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, svg: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("svg"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a clip anchored on a box that wraps is placed against the box's border box", () => {
+    // A badge positioned against a wrapped `position: relative` span, at
+    // (340, -4) on the page: 330px into the span's border box. The
+    // paragraph clips, so the badge's clip is the paragraph's window moved
+    // by where the badge is in it.
+    const { find, restore } = laidOut(
+      `<p data-box="p" style="overflow: hidden">reads each element's
+        <span data-box="span" style="position: relative">relative inline wrapping
+        <span data-box="badge" style="position: absolute"></span></span> after</p>`,
+      { p: PARAGRAPH, span: WRAPPED, badge: { rect: [340, -4, 8, 8] } },
+    );
+    try {
+      const clip = heldRead(() => getLocalClipBox(find("badge")));
+      assert.deepEqual([clip.left, clip.top, clip.right], [-330, 4, 30]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an inline box in a display: contents element keeps its layout offsets", () => {
+    // The `contents` element has no box, so its offsets stand for none, and
+    // the `<i>`'s place is what its own offsets say against them.
+    const { find, restore } = laidOut(
+      `<p data-box="p">plain words first <span data-box="contents" style="display: contents">
+        inside contents <i data-box="i">inline in contents</i> tail</span> and after it</p>`,
+      { p: PARAGRAPH, contents: null, i: { rect: [60, 0, 80, 17] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("i"))),
+        { x: 60, y: 0 },
+      );
+    } finally {
+      restore();
     }
   });
 });

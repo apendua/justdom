@@ -1,6 +1,14 @@
 # Change Log - justdom-signal
 
-This log was last generated on Sun, 15 Nov 2026 10:04:51 GMT and should not be manually modified.
+This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+
+## 1.4.1
+Tue, 08 Dec 2026 22:07:01 GMT
+
+### Patches
+
+- A node's edges are walked by value instead of by [dependency, edge] entries, so resolving the graph no longer allocates an array per dependency
+- Selector proxies and memoize entries cost fewer nodes and no per-call allocations
 
 ## 1.4.0
 Sun, 15 Nov 2026 10:04:51 GMT

@@ -1,8 +1,8 @@
 {
   "changes": [
     {
-      "comment": "",
-      "type": "none",
+      "comment": "A video element in a panel draws its frames, uploading one per new frame while a box shows it",
+      "type": "minor",
       "packageName": "justdom-three"
     }
   ],

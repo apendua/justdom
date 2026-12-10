@@ -236,6 +236,18 @@ describe("the deck in an emulated headset", { timeout: 300_000 }, () => {
     }
   });
 
+  test("animated pictures hold still while the frames' clock is pinned", async () => {
+    // An animated picture keeps its time by the frames' timestamps, so the
+    // freeze holds it as it holds every other animation, and the images
+    // panel's baseline is a photograph of one moment of its spinners.
+    await showPanel(showcase.page, "images");
+    const before = await photographScene(showcase.page, { freeze: true });
+    await nextFrames(showcase.page, 24);
+    const after = await photographScene(showcase.page, { freeze: true });
+    const moved = comparePng(before, after, MOVEMENT);
+    assert.ok(moved.same, `the pinned images panel moved ${moved.changed} pixels`);
+  });
+
   test("text and borders wear the colour their stylesheet asked for", async () => {
     // The regression this stands guard over: text is drawn as a white mask and
     // tinted by its material, so a break in the tint path leaves every label
@@ -822,7 +834,7 @@ describe("controls under a hand", { timeout: 240_000 }, () => {
   });
 });
 
-describe("the motion panel while it is animating", { timeout: 180_000 }, () => {
+describe("the motion and images panels while they animate", { timeout: 180_000 }, () => {
   /** @type {Awaited<ReturnType<typeof openShowcase>>} */
   let showcase;
 
@@ -867,6 +879,22 @@ describe("the motion panel while it is animating", { timeout: 180_000 }, () => {
 
     const moved = comparePng(first, second, MOVEMENT);
     assert.ok(!moved.same, "the scene held perfectly still while three animations were running");
+  });
+
+  test("an animated GIF and WebP play: the images panel moves", async () => {
+    await showPanel(showcase.page, "images");
+    // Nothing else on the images panel moves, so a photograph that differs
+    // from the first is a spinner that turned. A photograph takes a time of
+    // its own, so this photographs until one differs, by a deadline, rather
+    // than at set gaps that could land a whole turn apart.
+    const first = await photographScene(showcase.page);
+    const deadline = Date.now() + 5000;
+    let moved = false;
+    while (!moved && Date.now() < deadline) {
+      await showcase.page.waitForTimeout(150);
+      moved = !comparePng(first, await photographScene(showcase.page), MOVEMENT).same;
+    }
+    assert.ok(moved, "the images panel held still for 5 s while its spinners should have turned");
   });
 });
 

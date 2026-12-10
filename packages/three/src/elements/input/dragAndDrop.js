@@ -5,12 +5,8 @@ import { InteractionContext, LEVEL } from "../../interactions.js";
 import { initialDropEffect, PanelDataTransfer, resolveOperation } from "./dataTransfer.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { RendererContext } from "../../scene.js";
-import {
-  getBorderBoxSize,
-  getInteriorClipBox,
-  getLocalClipBox,
-  getScrollOffset,
-} from "../mirror/geometryReads.js";
+import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import { getInteriorClipBox, getLocalClipBox } from "../mirror/placementReads.js";
 import {
   getComputedStyleCached,
   getParentElement,

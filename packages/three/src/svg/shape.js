@@ -26,7 +26,8 @@ import { getContentRenderOrder } from "../elements/paint/elevation.js";
 import { BOX_BUCKET_BIAS } from "../elements/paint/boxBatch.js";
 import { MARK_MATERIAL_SETTINGS } from "../elements/textHelpers.js";
 import { RampSlot } from "../elements/paint/gradient.js";
-import { getBorderBoxSize, getInteriorClipBox } from "../elements/mirror/geometryReads.js";
+import { getBorderBoxSize } from "../elements/mirror/geometryReads.js";
+import { getInteriorClipBox } from "../elements/mirror/placementReads.js";
 import {
   getAttributeCached,
   getChildNodes,

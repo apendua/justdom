@@ -2,6 +2,46 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.42.0",
+      "tag": "justdom-three_v0.42.0",
+      "date": "Tue, 08 Dec 2026 22:07:01 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "SVG dashes are cut in the fragment shader from a solid stroke, so an animated stroke-dashoffset writes a uniform instead of building the stroke again every frame; zero-length dashes under round or square caps are exact dots, and a pattern keeps its first 64 entries"
+          },
+          {
+            "comment": "frameTimingOf(ctx) measures each frame's CPU time, the panels' and instruments' parts of it and, where the browser can, its GPU time; portals take an instrument option"
+          },
+          {
+            "comment": "createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)"
+          }
+        ],
+        "patch": [
+          {
+            "comment": "The layer order's walk no longer allocates new tables or lists in a still frame: layer bases live in records kept from walk to walk, a cut layer keeps its list of pieces, and the walk's empty scratch is not cleared"
+          },
+          {
+            "comment": "A text node swapped for another in place, as setting textContent does, keeps its run instead of building a new one"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-core\" to `0.9.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.4.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.7`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.4.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.41.0",
       "tag": "justdom-three_v0.41.0",
       "date": "Thu, 03 Dec 2026 21:54:43 GMT",

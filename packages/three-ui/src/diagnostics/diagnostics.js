@@ -8,7 +8,14 @@
  * the same reading, in the room, where it can be read while playing.
  */
 import { Signal, useEffect, useEffects } from "justdom-signal";
-import { children, frameTimingOf, getCamera, useFrame } from "justdom-three";
+import {
+  children,
+  frameTimingOf,
+  getCamera,
+  getXRSession,
+  RendererContext,
+  useFrame,
+} from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
 import { Panel } from "./panel.js";
 
@@ -48,8 +55,9 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
  * @property {Signal<boolean | null>} gpuSupported Whether this browser can
  *   time the GPU; null until it has been asked.
  * @property {Signal<number>} ceiling What full height on the chart means, in
- *   frames per second: the display's own rate, as far as it can be told from
- *   what it has managed so far.
+ *   frames per second: the display's own rate. In a session that reports it
+ *   (`XRSession.frameRate`), that rate; otherwise the highest the display
+ *   has managed since the session started or ended.
  * @property {() => void} toggle Shows the panel, or hides it.
  */
 
@@ -126,16 +134,34 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
  * @returns {void}
  */
 export function useDiagnostics(ctx, controls) {
+  const { xr } = RendererContext.get(ctx);
+  // Whether the next readout counts frames from both sides of a session
+  // starting or ending, and so says nothing about either display.
+  let straddling = false;
   // What the frames cost, measured from here on. Null outside a scene
   // `render()` made, where the panel has the frame rate and nothing else.
   const timing = frameTimingOf(ctx);
   const meter = createFrameMeter({
     onReadout: (reading) => {
       controls.reading.set(reading);
-      // Only ever upwards. The scale a chart is read against has to hold
-      // still, and a display that has once managed 90 is a 90 Hz display for
-      // the rest of the session however badly the next minute goes.
-      controls.ceiling.setFn((current) => Math.max(current, chartCeiling(reading.fps)));
+      // A session that says what rate it runs at is taken at its word, and
+      // read again at every readout, since the runtime may settle on another
+      // rate after the session starts (at what `requestFrameRate` asked for,
+      // say).
+      const rate = displayRate(xr.getSession());
+      // Otherwise only ever upwards, from the first readout that counts
+      // frames of this display alone. The scale a chart is read against has
+      // to hold still, and a display that has once managed 90 is a 90 Hz
+      // display for the rest of the session however badly the next minute
+      // goes.
+      if (rate !== null) {
+        // Rounded rather than snapped to the usual rates: a reported rate
+        // is exact, and 96 or 100 Hz is not a 120 Hz display.
+        controls.ceiling.set(Math.round(rate));
+      } else if (!straddling) {
+        controls.ceiling.setFn((current) => Math.max(current, chartCeiling(reading.fps)));
+      }
+      straddling = false;
       controls.gpuSupported.set(timing ? timing.gpuSupported : false);
     },
     onSample: (history) => {
@@ -145,6 +171,17 @@ export function useDiagnostics(ctx, controls) {
       controls.averages.set(averages);
     },
   });
+  // A session starting or ending is a different display, or the same one at
+  // another rate: the page before a session runs at the browser's rate, not
+  // the headset's. So the scale starts again from the lowest rate.
+  useEffect(
+    () => {
+      getXRSession(ctx);
+      controls.ceiling.set(chartCeiling(0));
+      straddling = true;
+    },
+    { name: "diagnostics-display" },
+  );
   if (timing) {
     // A timer query a frame, from the moment the meter runs, so that a
     // panel switched to the timings has the last minute to show.
@@ -177,4 +214,16 @@ export function useDiagnostics(ctx, controls) {
     },
     { name: "diagnostics" },
   );
+}
+
+/**
+ * The rate a session says it runs at, or null where it does not say: outside
+ * a session, and in runtimes without `XRSession.frameRate`.
+ *
+ * @param {XRSession | null} session
+ * @returns {number | null}
+ */
+function displayRate(session) {
+  const rate = /** @type {{ frameRate?: number } | null} */ (session)?.frameRate;
+  return typeof rate === "number" && rate > 0 ? rate : null;
 }

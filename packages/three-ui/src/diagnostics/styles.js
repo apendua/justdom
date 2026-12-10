@@ -419,7 +419,8 @@ export const chipUnit = stylesheet`
 /** The last few seconds of the chart, as a sparkline of `bar`s. */
 export const chipChart = stylesheet`
   .${CLASS_NAME} {
-    flex: 0 1 44px;
+    flex: 0 1 auto;
+    width: 44px;
     min-width: 0;
     overflow: hidden;
     display: flex;

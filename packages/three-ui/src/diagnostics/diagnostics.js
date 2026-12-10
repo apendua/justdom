@@ -16,11 +16,9 @@ import {
   getXRSession,
   pageHud,
   RendererContext,
-  textWork,
   useFrame,
 } from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
-import { createWorkMeter } from "./workMeter.js";
 import { PageReadout } from "./pageReadout.js";
 import { Panel } from "./panel.js";
 
@@ -47,8 +45,9 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
  *
  * @typedef {object} DiagnosticsControls
  * @property {Signal<boolean>} visible Whether the panel is being drawn. The
- *   readings are taken either way, so a panel switched back on has the last
- *   minute to show rather than an empty chart.
+ *   frame rate is counted either way, so a panel switched back on has the
+ *   last minute of it to show rather than an empty chart; the frame times
+ *   are measured only while the panel is shown.
  * @property {Signal<DiagnosticsView>} view What the panel shows.
  * @property {() => void} nextView Shows the next of `DIAGNOSTICS_VIEWS`,
  *   after the last the first. What the panel's own switch calls.
@@ -63,15 +62,7 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
  *   frames per second: the display's own rate. In a session that reports it
  *   (`XRSession.frameRate`), that rate; otherwise the highest the display
  *   has managed since the session started or ended.
- * @property {Signal<WorkReading | null>} textWork The longest one run took
- *   to draw ahead of the step its panel is about to show, in the last
- *   minute, and the longest one upload took (`textWork` in
- *   `justdom-three`). Null until two seconds have been measured.
  * @property {() => void} toggle Shows the panel, or hides it.
- */
-
-/**
- * @import {WorkReading} from './workMeter.js';
  */
 
 /**
@@ -106,7 +97,6 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
     // one that starts too tall spends the first seconds saying the scene is
     // struggling when it is not.
     ceiling: Signal.of(chartCeiling(0)),
-    textWork: Signal.of(/** @type {WorkReading | null} */ (null)),
     toggle: () => {
       visible.setFn((shown) => !shown);
     },
@@ -139,12 +129,12 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
  * ```
  *
  * The meter runs for as long as that computation does, whether or not the
- * panel is being drawn. Counting frames is a few sums in a callback the
- * renderer was making anyway, and timing the GPU one query a frame; it is
- * drawing the panel that costs anything, and that is what the switch turns
- * off. What the meter and the panel do cost is charged to the frame
- * timing's `instrument` account, so the panels' and the scene's figures are
- * the scene's own.
+ * panel is being drawn: counting frames is a few sums in a callback the
+ * renderer was making anyway. Timing them, the CPU's parts and the GPU,
+ * runs only while the panel is shown, so a hidden readout costs what a
+ * scene without one does, but for the count. What the meter and the panel
+ * do cost is charged to the frame timing's `instrument` account, so the
+ * other figures are the scene's own.
  *
  * @param {WeakKey} ctx
  * @param {DiagnosticsControls} controls
@@ -200,32 +190,41 @@ export function useDiagnostics(ctx, controls) {
     { name: "diagnostics-display" },
   );
   if (timing) {
-    // A timer query a frame, from the moment the meter runs, so that a
-    // panel switched to the timings has the last minute to show.
-    useEffect(() => timing.measureGpu(), { name: "diagnostics-gpu" });
+    // The frames are timed, and the GPU with them, only while the panel is
+    // shown (`visible`, whichever view, and on the page whether or not its
+    // card is open): a scene whose readout is hidden pays for counting
+    // frames and nothing else. A panel switched back on has the frame rate's
+    // whole minute to show; its timings keep what they had and miss the
+    // hidden stretch.
+    useEffect(
+      () => {
+        if (!controls.visible.get()) {
+          return;
+        }
+        const stopCpu = timing.measure();
+        const stopGpu = timing.measureGpu();
+        return () => {
+          stopGpu();
+          stopCpu();
+        };
+      },
+      { name: "diagnostics-timing" },
+    );
   }
-  const work = textWork(ctx);
-  const workMeter = createWorkMeter({
-    onSample: (reading) => {
-      controls.textWork.set(reading);
-    },
-  });
+  // The measured frames this callback has seen, so that it passes on only
+  // a frame measured since, and never the record's last figures again.
+  let seen = timing ? timing.cpuFrames : 0;
   useFrame(ctx, (time) => {
-    if (!timing) {
+    if (!timing || timing.cpuFrames === seen) {
       meter.frame(time);
-      if (work) {
-        workMeter.frame(time, work);
-      }
       return;
     }
-    // The meters' own time, and what the signals they set run in the panel
+    seen = timing.cpuFrames;
+    // The meter's own time, and what the signals it sets run in the panel
     // right away, is the readout's and not the scene's.
     const started = performance.now();
     meter.frame(time, timing);
-    if (work) {
-      workMeter.frame(time, work);
-    }
-    timing.charge(true, performance.now() - started);
+    timing.charge("instrument", performance.now() - started);
   });
 
   // The switch, as the guard on an effect of its own: the panel is built by a

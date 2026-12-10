@@ -12,26 +12,33 @@ import {
   budgetLine,
   caption,
   chart,
+  chartName,
+  CHART_HEADROOM,
+  CPU_CHART_HEIGHT,
+  cpuChart,
+  GPU_CHART_HEIGHT,
+  gpuChart,
   hudCard,
-  panelsSegment,
+  PART_COLOURS,
+  partsKey,
+  partsKeyItem,
   reading,
   readingRow,
-  SMALL_CHART_HEIGHT,
-  smallChart,
   statsCell,
   statsHead,
   statsHeading,
   statsLabel,
   statsRow,
   statsSubLabel,
+  statsSubSubLabel,
   switcher,
   switchLabel,
   TICK_HEIGHT,
+  timeMs,
   timeReading,
   timeRow,
   timeSegment,
   timeSlot,
-  timeSplit,
   timeTick,
   timeUnit,
   unit,
@@ -206,19 +213,66 @@ function formatMs(ms) {
   return ms === null ? "--" : ms.toFixed(1);
 }
 
+/** The CPU's parts, from the foot of a bar up. */
+const PARTS = /** @type {const} */ (["mirror", "draw", "callbacks", "other"]);
+
+/** @type {Record<(typeof PARTS)[number], (sample: Sample) => number | null>} */
+const PART_OF = {
+  mirror: (sample) => sample.mirrorMs,
+  draw: (sample) => sample.drawMs,
+  callbacks: (sample) => sample.callbacksMs,
+  other: (sample) => sample.otherMs,
+};
+
 /**
- * One bar of a timings chart, from the foot up: for the CPU the panels'
- * part in blue, the rest of the two seconds' mean frame time, and a tick at
- * the slowest frame of the two seconds, which the mean would average away.
- * The chart is two frames tall.
+ * How high a time stands on a chart `height` px tall, in whole px: full
+ * height is `CHART_HEADROOM` frame budgets, and anything over is held at the
+ * top.
+ *
+ * @param {DiagnosticsControls} controls
+ * @param {number} height
+ * @param {number} ms
+ * @returns {number}
+ */
+export function chartPx(controls, height, ms) {
+  return Math.round(Math.min(1, ms / (CHART_HEADROOM * budgetMs(controls))) * height);
+}
+
+/**
+ * The tick at a bar's slowest frame: its height off the foot, and whether
+ * the frame is past the top of the chart, where the tick is held and shown
+ * red.
+ *
+ * @param {DiagnosticsControls} controls
+ * @param {number} height
+ * @param {number} worst
+ * @returns {{ px: number; over: boolean }}
+ */
+export function tickAt(controls, height, worst) {
+  const over = worst > CHART_HEADROOM * budgetMs(controls);
+  return { px: Math.min(height - TICK_HEIGHT, chartPx(controls, height, worst)), over };
+}
+
+/** The tick's colour: white, or red for a frame past the top. */
+const TICK_COLOURS = { under: "rgba(255, 255, 255, 0.8)", over: "rgba(255, 138, 128, 1)" };
+
+/**
+ * One bar of a timings chart, from the foot up: for the CPU its four parts
+ * in their colours, for the GPU its two seconds' mean frame time coloured
+ * by health, and a tick at the slowest frame of the two seconds, which the
+ * mean would average away.
+ *
+ * A CPU bar's parts add up to its time less the readout's own. Each is cut
+ * at whole px by where the parts under it end, so the bar stands as high as
+ * their sum and is held at the top of the chart with them.
  *
  * Stacked by height, in whole px, where the frame rate chart's bars are
  * squashed by a transform. A transformed box reads its place again whenever
- * the panel lays out, which it does at every change of the readings' text,
- * then twice a second: the hundred and twenty transformed bars and ticks of the
- * two charts cost the readout 0.9 ms a frame on the emulated headset, and
- * boxes stacked by height cost it 0.3. A height moves the boxes after it,
- * but the bars change only once every two seconds.
+ * the panel lays out, which it does at every change of the readings' text:
+ * the hundred and twenty transformed bars and ticks the two charts had cost
+ * the readout 0.9 ms a frame on the emulated headset, and boxes stacked by
+ * height cost it 0.3. A height moves the boxes after it, but the bars change
+ * only once every two seconds.
  *
  * @param {DiagnosticsControls} controls
  * @param {number} index
@@ -226,50 +280,73 @@ function formatMs(ms) {
  * @returns {Source<Mountable>}
  */
 function timeBar(controls, index, part) {
+  const height = part === "cpu" ? CPU_CHART_HEIGHT : GPU_CHART_HEIGHT;
   /** @returns {Sample | null} */
   const sample = () => sampleAt(controls.history.get(), index);
-  /** @param {number | null} ms */
-  const px = (ms) =>
-    ms === null ? 0 : Math.round(Math.min(1, ms / (2 * budgetMs(controls))) * SMALL_CHART_HEIGHT);
-  /** @returns {number | null} */
-  const mean = () => {
+  /** @param {number} ms */
+  const px = (ms) => chartPx(controls, height, ms);
+  /**
+   * Where the first `count` parts end, in px.
+   *
+   * @param {number} count
+   */
+  const top = (count) => {
     const value = sample();
-    return value === null ? null : part === "cpu" ? value.cpuMs : value.gpuMs;
+    if (value === null) {
+      return 0;
+    }
+    if (part === "gpu") {
+      return count > 0 ? px(value.gpuMs ?? 0) : 0;
+    }
+    let ms = 0;
+    for (let k = 0; k < count; k += 1) {
+      ms += PART_OF[PARTS[k]](value) ?? 0;
+    }
+    return px(ms);
   };
-  /** @returns {number | null} */
-  const worst = () => {
+  const barTop = () => top(part === "cpu" ? PARTS.length : 1);
+  /** @returns {{ px: number; over: boolean } | null} */
+  const tick = () => {
     const value = sample();
-    return value === null ? null : part === "cpu" ? value.cpuWorstMs : value.gpuWorstMs;
+    const worst = value === null ? null : part === "cpu" ? value.cpuWorstMs : value.gpuWorstMs;
+    return worst === null ? null : tickAt(controls, height, worst);
   };
-  const panelsPx = () =>
-    part === "cpu" ? Math.min(px(mean()), px(sample()?.panelsMs ?? null)) : 0;
-  const tickPx = () =>
-    worst() === null
-      ? 0
-      : Math.max(px(mean()), Math.min(SMALL_CHART_HEIGHT - TICK_HEIGHT, px(worst())));
-  /** @param {() => number} height */
-  const segment = (height) => style("height", () => `${height()}px`);
-  const segments = [];
-  if (part === "cpu") {
-    segments.push($("div", [set("className", panelsSegment), segment(panelsPx)]));
-  }
-  segments.push(
-    $("div", [
-      set("className", timeSegment),
-      segment(() => px(mean()) - panelsPx()),
-      style("backgroundColor", () => {
-        const ms = mean();
-        return ms === null ? "" : healthColour(timeRatio(controls, ms), 0.72);
-      }),
-    ]),
-    $("div", [
-      set("className", timeTick),
-      // Lifted off the bar by its margin rather than by a box of its own.
-      style("marginBottom", () => `${tickPx() - px(mean())}px`),
-      style("backgroundColor", () => (worst() === null ? "" : "rgba(255, 255, 255, 0.8)")),
-    ]),
-  );
-  return $("div", [set("className", timeSlot), children(...segments)]);
+  /** @param {number} k */
+  const segment = (k) => style("height", () => `${top(k + 1) - top(k)}px`);
+  const segments =
+    part === "cpu"
+      ? PARTS.map((name, k) =>
+          $("div", [
+            set("className", timeSegment),
+            segment(k),
+            style("backgroundColor", () => PART_COLOURS[name]),
+          ]),
+        )
+      : [
+          $("div", [
+            set("className", timeSegment),
+            segment(0),
+            style("backgroundColor", () => {
+              const ms = sample()?.gpuMs ?? null;
+              return ms === null ? "" : healthColour(timeRatio(controls, ms), 0.72);
+            }),
+          ]),
+        ];
+  return $("div", [
+    set("className", timeSlot),
+    children(
+      ...segments,
+      $("div", [
+        set("className", timeTick),
+        // Lifted off the bar by its margin rather than by a box of its own.
+        style("marginBottom", () => `${Math.max(0, (tick()?.px ?? 0) - barTop())}px`),
+        style("backgroundColor", () => {
+          const value = tick();
+          return value === null ? "" : value.over ? TICK_COLOURS.over : TICK_COLOURS.under;
+        }),
+      ]),
+    ),
+  ]);
 }
 
 /**
@@ -279,9 +356,10 @@ function timeBar(controls, index, part) {
  */
 function timeChart(controls, part) {
   return $("div", [
-    set("className", smallChart),
+    set("className", part === "cpu" ? cpuChart : gpuChart),
     children(
       $("div", [set("className", budgetLine)]),
+      ...(part === "gpu" ? [$("div", [set("className", chartName), children(text`gpu`)])] : []),
       ...Array.from({ length: SAMPLE_COUNT }, (_, i) => timeBar(controls, i, part)),
     ),
   ]);
@@ -318,9 +396,10 @@ function fpsView(controls) {
 }
 
 /**
- * The CPU and the GPU time of a frame, one over the other, so there is
- * nothing to step between: what a frame costs on each side, the panels'
- * part of the CPU's, and a minute of each against the frame budget.
+ * The CPU and the GPU time of a frame, side by side, and a minute of each
+ * against the frame budget, the CPU's in its four parts with a key to them.
+ * Only the charts and the two numbers: the parts' own numbers and the draws
+ * are on the averages.
  *
  * @param {DiagnosticsControls} controls
  * @returns {Source<Mountable>[]}
@@ -352,19 +431,23 @@ function timingsView(controls) {
       set("className", timeRow),
       children(
         timeReadingOf("cpu"),
-        $("div", [set("className", timeUnit), children(text`ms cpu`)]),
-        $("div", [
-          set("className", timeSplit),
-          children(text`${() => `${formatMs(controls.reading.get()?.panelsMs ?? null)} panels`}`),
-        ]),
+        $("div", [set("className", timeUnit), children(text`cpu`)]),
+        timeReadingOf("gpu"),
+        $("div", [set("className", timeUnit), children(text`gpu`)]),
+        $("div", [set("className", timeMs), children(text`ms`)]),
       ),
     ]),
     timeChart(controls, "cpu"),
     $("div", [
-      set("className", timeRow),
+      set("className", partsKey),
       children(
-        timeReadingOf("gpu"),
-        $("div", [set("className", timeUnit), children(text`ms gpu`)]),
+        ...PARTS.map((name) =>
+          $("div", [
+            set("className", partsKeyItem),
+            style("borderLeftColor", () => PART_COLOURS[name]),
+            children(text`${name}`),
+          ]),
+        ),
       ),
     ]),
     timeChart(controls, "gpu"),
@@ -390,18 +473,19 @@ function timingsView(controls) {
  * One row of the averages: a measure's mean, the spread of single frames
  * around it and its worst frame.
  *
- * @param {string} label
+ * @param {string | (() => string)} label
  * @param {() => Spread | null} spread
  * @param {(value: number) => string} format
  * @param {object} [options]
- * @param {boolean} [options.sub] A part of the row above, set in under it, and
- *   left uncoloured: it has no budget of its own.
+ * @param {0 | 1 | 2} [options.level] 1 for a part of the row above, set in
+ *   under it and left uncoloured, since it has no budget of its own; 2 for a
+ *   part of a part.
  * @param {(value: number) => number} [options.health] The value as a fraction
  *   of what the display can do, to colour the mean and the worst frame by the
  *   bands the charts use.
  * @returns {Source<Mountable>}
  */
-function statsLine(label, spread, format, { sub = false, health } = {}) {
+function statsLine(label, spread, format, { level = 0, health } = {}) {
   /**
    * @param {(value: Spread) => number} pick
    * @param {boolean} [coloured]
@@ -427,7 +511,10 @@ function statsLine(label, spread, format, { sub = false, health } = {}) {
   return $("div", [
     set("className", statsRow),
     children(
-      $("div", [set("className", sub ? statsSubLabel : statsLabel), children(text`${label}`)]),
+      $("div", [
+        set("className", [statsLabel, statsSubLabel, statsSubSubLabel][level]),
+        children(text`${label}`),
+      ]),
       cell((value) => value.mean, true),
       cell((value) => value.sd),
       cell((value) => value.worst, true),
@@ -463,8 +550,22 @@ function averagesView(controls) {
     ]),
     statsLine("fps", () => averages()?.fps ?? null, ms, { health: fpsHealth }),
     statsLine("cpu", () => averages()?.cpu ?? null, ms, { health: timeHealth }),
-    statsLine("panels", () => averages()?.panels ?? null, ms, { sub: true }),
-    statsLine("scene", () => averages()?.scene ?? null, ms, { sub: true }),
+    statsLine(
+      () => counted("mirror", controls.reading.get()?.mirrorDraws ?? null),
+      () => averages()?.mirror ?? null,
+      ms,
+      { level: 1 },
+    ),
+    statsLine(
+      () => counted("draw", controls.reading.get()?.draws ?? null),
+      () => averages()?.draw ?? null,
+      ms,
+      { level: 1 },
+    ),
+    statsLine("callbacks", () => averages()?.callbacks ?? null, ms, { level: 1 }),
+    statsLine("input", () => averages()?.input ?? null, ms, { level: 2 }),
+    statsLine("app", () => averages()?.app ?? null, ms, { level: 2 }),
+    statsLine("other", () => averages()?.other ?? null, ms, { level: 1 }),
     statsLine("gpu", () => averages()?.gpu ?? null, ms, { health: timeHealth }),
     $("div", [
       set("className", caption),
@@ -478,6 +579,18 @@ function averagesView(controls) {
       ),
     ]),
   ];
+}
+
+/**
+ * A label with a count after it, as the averages name the mirror and the
+ * draw with their draw calls: the last frame's, since they hardly change.
+ *
+ * @param {string} label
+ * @param {number | null} count
+ * @returns {string}
+ */
+export function counted(label, count) {
+  return count === null ? label : `${label} (${count})`;
 }
 
 /** What the switch calls each view. */

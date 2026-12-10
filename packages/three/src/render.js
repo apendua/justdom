@@ -3,6 +3,7 @@ import { observable, Signal, Stream, withComputation } from "justdom-signal";
 import { InteractionManager, InteractionContext } from "./interactions.js";
 import { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 import { createSceneHost } from "./sceneServices.js";
+import { chargedFrame } from "./frameTiming.js";
 import { fitRayToHit } from "./pointers.js";
 import { createRay } from "./ray.js";
 import { reportCrash } from "./crash.js";
@@ -322,7 +323,9 @@ export function render(fn, options = {}) {
         interactionManager
           .addController(
             controller,
-            (fn) => onLateFrame(ctx, fn),
+            // Charged to the scene's frame timing, which this context,
+            // made before the scene's host, finds by the renderer.
+            (fn) => onLateFrame(ctx, chargedFrame(ctx, "input", fn)),
             // The handle's signal is the one record of what drives the
             // slot. Read untracked: the manager asks from the frame loop,
             // inside whatever computation is running there.
@@ -384,7 +387,9 @@ export function render(fn, options = {}) {
     function drawFrame(time, frame) {
       sceneHost.frame(time);
       options.onBeforeRender?.(renderer);
+      sceneHost.beginApp();
       runFrame(renderer, time, frame);
+      sceneHost.endApp();
       const lateSet = lateListeners.get(renderer);
       if (lateSet) {
         // Everything that moves this frame has now moved — three.js has written
@@ -401,7 +406,9 @@ export function render(fn, options = {}) {
           fn(time, frame);
         }
       }
+      sceneHost.beginDraw();
       renderer.render(scene, camera);
+      sceneHost.endDraw();
       options.onAfterRender?.(renderer);
       sceneHost.endFrame();
     }

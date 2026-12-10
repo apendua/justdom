@@ -91,7 +91,7 @@ describe("the readout on the page", () => {
       assert.ok(viewSwitch);
       viewSwitch.click();
       assert.equal(controls.view.get(), "timings");
-      assert.match(place.textContent ?? "", /ms cpu/);
+      assert.match(place.textContent ?? "", /cpu--gpums/);
       chipOf(place).click();
     });
   });
@@ -103,10 +103,14 @@ describe("the readout on the page", () => {
       controls.reading.set({
         fps: 57.4,
         cpuMs: null,
-        panelsMs: null,
-        sceneMs: null,
+        mirrorMs: null,
+        drawMs: null,
+        callbacksMs: null,
+        otherMs: null,
         instrumentMs: null,
         gpuMs: null,
+        draws: null,
+        mirrorDraws: null,
       });
       assert.match(chipOf(place).textContent ?? "", /^57FPS/);
       const bars = chipOf(place).querySelectorAll("span > div");
@@ -115,7 +119,10 @@ describe("the readout on the page", () => {
         fps: 30,
         cpuMs: null,
         cpuWorstMs: null,
-        panelsMs: null,
+        mirrorMs: null,
+        drawMs: null,
+        callbacksMs: null,
+        otherMs: null,
         gpuMs: null,
         gpuWorstMs: null,
       };

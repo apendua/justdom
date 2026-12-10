@@ -11,6 +11,7 @@
  * through it.
  */
 import { stylesheet, CLASS_NAME } from "justdom-core";
+import { PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "justdom-three/page";
 
 /**
  * Authored at roughly twice the size it is read at, and scaled back down: text
@@ -338,5 +339,101 @@ export const statsCell = stylesheet`
     flex: 0 0 auto;
     width: ${STATS_CELL_WIDTH}px;
     text-align: right;
+  }
+`;
+
+/**
+ * What a page shows the readout in, in an emulated session (`PageReadout`):
+ * nothing of its own, so the chip and the card are laid out by the place the
+ * emulator offers (`pageHud`), one under the other.
+ */
+export const pageReadout = stylesheet`
+  .${CLASS_NAME} {
+    display: contents;
+  }
+`;
+
+/**
+ * What the card stands on, on the page. The place it is mounted in lets
+ * touches through to the scene where it is empty, so the card takes its own
+ * back. The card is see-through, which in a room shows the room and on a
+ * phone shows a white panel sharp behind small text, so the page blurs and
+ * darkens what is behind it. It is drawn at the scale the place asks for
+ * (`PAGE_HUD_SCALE`), which on a phone on its side is smaller, since the
+ * full card would not fit under the top row.
+ */
+export const pageCard = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    pointer-events: auto;
+    border-radius: 16px;
+    background: rgba(6, 10, 18, 0.4);
+    -webkit-backdrop-filter: blur(10px);
+    backdrop-filter: blur(10px);
+    zoom: var(${PAGE_HUD_SCALE}, 1);
+  }
+`;
+
+/**
+ * The chip that opens and closes the card on the page, dressed as the
+ * emulator's own buttons are (`PAGE_HUD_BUTTON`), so it reads as one of
+ * them. No wider than the place it is in: in a top row too narrow for all of
+ * it, the bars give way first.
+ */
+export const chip = stylesheet`
+  .${CLASS_NAME} {
+    ${PAGE_HUD_BUTTON};
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    max-width: 100%;
+    min-width: 0;
+    padding: 0 12px;
+    font-family: ${FONT_STACK};
+    cursor: pointer;
+    pointer-events: auto;
+    touch-action: manipulation;
+  }
+`;
+
+/** The frame rate on the chip, wide enough for three digits, as `reading` is. */
+export const chipReading = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    width: 3ch;
+    text-align: right;
+    font-size: 20px;
+    font-weight: 600;
+  }
+`;
+
+export const chipUnit = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    font-size: 11px;
+    letter-spacing: 0.14em;
+    color: rgba(255, 255, 255, 0.66);
+  }
+`;
+
+/** The chart's newest bars, the last 24 seconds, as a sparkline of `bar`s. */
+export const chipChart = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 1 auto;
+    width: 44px;
+    min-width: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: flex-end;
+    gap: 1px;
+    height: 22px;
+  }
+`;
+
+export const chipCaret = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    font-size: 11px;
+    color: rgba(255, 255, 255, 0.66);
   }
 `;

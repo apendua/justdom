@@ -35,10 +35,10 @@ forces IWER's runtime in, since a desktop browser has a `navigator.xr` of its ow
 nothing and IWER would otherwise step aside for it. It also leaves the device on `window.xrDevice`,
 which is how the apps' check scripts drive the headset and controllers in headless Chromium.
 
-| Option   | Default | What it does                                                                                                                                                                                                                                                                                                      |
-| -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `devUI`  | `true`  | Draws IWER's panels over the page. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one. |
-| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                  |
+| Option   | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `devUI`  | `true`  | Draws IWER's panels over the page, and offers a HUD a place on it (`pageHud` in `justdom-three`) in the window's top left corner, which the panels leave free. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one, and a HUD stays in the scene. |
+| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                                                                                                                                                                            |
 
 Installing it also answers WebGL's three clear-state queries from a shadow kept by `clearColor`,
 `clearDepth` and `clearStencil` (`src/clearState.js`). IWER reads them around its own clear every
@@ -134,6 +134,15 @@ page the phone's orientation only once a tap has asked for it.
 **Exit**, in the top left corner, ends the session. The layer covers the whole screen while a
 session is up, the page's own button for ending it included.
 
+Between them, the layer offers a HUD a place on the page (`pageHud` in `justdom-three`): the middle
+of the top row, what it holds centred between the two buttons. On a screen shorter than 500 px, a
+phone on its side, it keeps to the left, right after **Exit**, so that what hangs under it leaves
+the middle of the view to the scene, and asks for a card at four fifths of its size
+(`PAGE_HUD_SCALE`). A touch on what a HUD mounts there is the page's, not the scene's: it neither
+aims the controller nor loses its click. `PAGE_HUD_BUTTON` is the dress of the row's buttons, for a
+HUD's own control to wear. The [diagnostics readout](/api/three-ui#diagnostics) puts its chip and
+card there.
+
 | Option    | Default | What it does                                                                                                                                                                                                   |
 | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `buttons` | none    | The app's desk keys, as a row of buttons along the bottom: `{ label, code, hold }`. A touch sends `keydown` and `keyup` for `code`, the `KeyboardEvent.code`, at once, or with `hold` the `keyup` on the lift. |
@@ -145,10 +154,11 @@ the key does. An app whose every control is a panel or a thing in the scene pass
 The touch layer imports three.js, which splits three's core into a chunk of its own,
 `three.core-<hash>.js`, shared with the scene's chunk, and `justdom-three/limits`, which lands in a
 small `limits-<hash>.js` chunk the same way. It also reads `isRayOnKey` from `justdom-three/page`,
-whose flags can land in a `flags-<hash>.js` chunk shared with the scene's. A service worker that
-precaches the app should leave these out with the emulator's: `minesweeper` and `todo` add
-`"**/touch-*.js"`, `"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and
-`minesweeper`, whose build splits the flags off, adds `"**/flags-*.js"` too.
+whose flags can land in a `flags-<hash>.js` chunk shared with the scene's, and offers `pageHud` from
+there, which can land in a `pageHud-<hash>.js` chunk the same way. A service worker that precaches
+the app should leave these out with the emulator's: `minesweeper` and `todo` add `"**/touch-*.js"`,
+`"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and `minesweeper`, whose build
+splits the flags and `pageHud` off, adds `"**/flags-*.js"` and `"**/pageHud-*.js"` too.
 
 ## `justdom-xr/offer`
 

@@ -293,6 +293,29 @@ through it, and dark enough that the reading is legible.
   renderer was making anyway, and timing the GPU one query a frame; drawing the panel is what costs
   something, and that is what the switch turns off.
 
+### In an emulator
+
+A session the emulator draws into a browser tab shows the readout on the page instead, where the
+card in the scene would be a few pixels across, sit wherever the camera's corner lands and ignore a
+pinch. `justdom-xr`'s emulators offer a place for it (`pageHud` from `justdom-three`): the touch
+layer's top row, between **Exit** and **Tilt**, and the top left corner of the window with IWER's
+panels. `?emulator=bare` offers none, so a script's photograph stays as it was. While a session runs
+and a place is offered, `useDiagnostics` mounts the readout there as ordinary DOM, and in the scene
+otherwise, the page's own scene before a session included.
+
+On the page the readout is a chip, dressed as the emulator's buttons are, with the frame rate in its
+band's colour and the chart's newest twelve bars. A tap on it opens the card under it, and another
+closes it. The card is the one the HUD projects, built by the same function and reading the same
+controls, so its views, its switch and its colours are the HUD's. `visible` and `toggle()` show and
+hide the chip and the card together, as they do the HUD. Whether the card is open is the page's
+alone: the page keeps it in `localStorage` under `justdom-diagnostics-open`, and it starts closed.
+The page blurs and darkens what is behind the card, which is as see-through as in the room, and
+draws it at the scale the place asks for (`PAGE_HUD_SCALE`): four fifths in the touch layer on a
+screen shorter than 500 px. A press on the chip leaves the keyboard's focus where it was, since in
+the desktop emulator Space and Enter are the app's. In a top row too narrow for the whole chip, its
+bars give way first. With no portal there is no panel's work for the caption to count, only the
+meter's own.
+
 Anything comparing photographs of a scene should put the panel down first, through
 `visible.set(false)`: the reading is a live number, and freezing the clock is not enough, since the
 timestamps it counts come from the session's frame callbacks rather than from the page's.

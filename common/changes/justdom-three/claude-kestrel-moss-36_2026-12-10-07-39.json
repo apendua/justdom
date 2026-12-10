@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Animated GIF, WebP and APNG pictures play in panels, decoded with ImageDecoder and uploaded once per frame change",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

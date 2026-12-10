@@ -258,7 +258,11 @@ a switch names three views and marks the one shown; a press anywhere on the swit
 
 - **FPS**: the frame rate, and a minute of history as thirty two-second bars, coloured as fractions
   of the display's own rate, since 72 fps is perfect on one headset and a quarter of the frames
-  dropped on another.
+  dropped on another. The display's rate is the one the session reports (`XRSession.frameRate`),
+  read again twice a second, since a runtime may change it after the session starts. Where the
+  session reports none, it is the highest rate the display has kept up, and it is measured again
+  from the start whenever a session starts or ends, so the page's own rate before a session does not
+  set the scale for the headset.
 - **CPU/GPU**: what a frame costs on each side, in milliseconds, one over the other, each with a
   minute of bars. A bar is the two seconds' mean, and a tick above it is their slowest frame, which
   the mean would average away. The chart is two frames tall and a line at half height is the frame

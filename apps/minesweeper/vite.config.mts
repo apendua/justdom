@@ -49,6 +49,8 @@ export default defineConfig({
         // splits three's core into a chunk the two share, and the limits
         // it shares with `justdom-three`'s pointer into another, and the
         // hover and key flags it shares with the panels into a third.
+        // `gifFrames` decodes a GIF where the browser has no `ImageDecoder`,
+        // imported only when a panel shows one.
         globIgnores: [
           "**/xr-*.js",
           "**/three.module-*.js",
@@ -57,6 +59,7 @@ export default defineConfig({
           "**/touch-*.js",
           "**/limits-*.js",
           "**/flags-*.js",
+          "**/gifFrames-*.js",
         ],
       },
     }),

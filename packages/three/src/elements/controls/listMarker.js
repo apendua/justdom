@@ -3,7 +3,8 @@ import * as THREE from "three";
 import { $, children, Nothing } from "../../operators.js";
 import { box } from "./div.js";
 import { getFirstLine } from "../mirror/textLayout.js";
-import { getBorderBoxSize, getInteriorClipBox, getScrollOffset } from "../mirror/geometryReads.js";
+import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import { getInteriorClipBox } from "../mirror/placementReads.js";
 import {
   getAttributeCached,
   getChildNodes,

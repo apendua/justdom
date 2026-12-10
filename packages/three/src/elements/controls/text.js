@@ -4,7 +4,8 @@ import { children } from "../../operators.js";
 import { list } from "../../core.js";
 import { getRunRenderStyle, isTintableText, parseTextShadow } from "../textHelpers.js";
 import { getTextLayout } from "../mirror/textLayout.js";
-import { getInteriorClipBox, getScrollOffset } from "../mirror/geometryReads.js";
+import { getScrollOffset } from "../mirror/geometryReads.js";
+import { getInteriorClipBox } from "../mirror/placementReads.js";
 import {
   getComputedStyleCached,
   getOpacity,

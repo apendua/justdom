@@ -307,9 +307,12 @@ closes it. The card is the one the HUD projects, built by the same function and 
 controls, so its views, its switch and its colours are the HUD's. `visible` and `toggle()` show and
 hide the chip and the card together, as they do the HUD. Whether the card is open is the page's
 alone: the page keeps it in `localStorage` under `justdom-diagnostics-open`, and it starts closed.
-The page blurs and darkens what is behind the card, which is as see-through as in the room, and on a
-screen shorter than 500 px draws it at four fifths of its size. With no portal there is no panel's
-work for the caption to count, only the meter's own.
+The page blurs and darkens what is behind the card, which is as see-through as in the room, and
+draws it at the scale the place asks for (`PAGE_HUD_SCALE`): four fifths in the touch layer on a
+screen shorter than 500 px. A press on the chip leaves the keyboard's focus where it was, since in
+the desktop emulator Space and Enter are the app's. In a top row too narrow for the whole chip, its
+bars give way first. With no portal there is no panel's work for the caption to count, only the
+meter's own.
 
 Anything comparing photographs of a scene should put the panel down first, through
 `visible.set(false)`: the reading is a live number, and freezing the clock is not enough, since the

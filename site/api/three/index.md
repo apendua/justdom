@@ -40,8 +40,9 @@ Named here so that nothing public goes unmentioned; each has its JSDoc.
   Three objects, `when` and `branch` are its conditionals for them, and `Nothing()` is a component
   that mounts nothing.
 - `size(ctx)` is the renderer's size as a source. `InteractionContext` and `InteractionManager` are
-  the manager behind `interactions(ctx)`, for a test or a scene that drives one by hand.
-  `setLocalMatrix` and `setWorldMatrix` put an object at a matrix without allocating.
+  the manager behind `interactions(ctx)`, for a test or a scene that drives one by hand, and
+  `CameraContext` is the camera `getCamera(ctx)` reads, for the same. `setLocalMatrix` and
+  `setWorldMatrix` put an object at a matrix without allocating.
 - `PortalPluginsContext` and `PanelOptionsContext` are the properties `render()` sets from
   `portalPlugins` and `panelOptions`, and `PortalSchedulerContext` holds the scheduler every panel
   under it shares, for a scene built without `render()`. A scene `render()` made has one of its own,
@@ -54,13 +55,15 @@ Named here so that nothing public goes unmentioned; each has its JSDoc.
   on a page asks of a portal, and `FOCUS_ATTRIBUTE`, `HOVER_ATTRIBUTE` and `ACTIVE_ATTRIBUTE`, the
   names of `data-xr-focus`, `data-xr-hover` and `data-xr-active`, and `followUserActions` for a page
   that sets them with no panel ([What a panel draws](./css)), and `pageHud`, the element an emulator
-  offers on the page for a HUD (the [diagnostics](/api/three-ui#diagnostics) readout uses it), from
-  an entry point that imports nothing from three.js. A widget a page shows before any session, and a
-  panel may mirror during one, imports them from there, so that the page's own bundle does not carry
-  the renderer; the dropdown and the scrolling list in `justdom-three-ui` do. The package declares
-  no side effects, so a bundler that shakes trees also leaves the renderer out of a page that
-  imports the same names from `justdom-three`. A dev server does not bundle, though, and loads every
-  module the main entry names, which is why the page's entry stays the one to import from.
+  offers on the page for a HUD, with `PAGE_HUD_SCALE` and `PAGE_HUD_BUTTON`, the scale it asks a
+  card for and the dress of the buttons beside it (the [diagnostics](/api/three-ui#diagnostics)
+  readout uses all three), from an entry point that imports nothing from three.js. A widget a page
+  shows before any session, and a panel may mirror during one, imports them from there, so that the
+  page's own bundle does not carry the renderer; the dropdown and the scrolling list in
+  `justdom-three-ui` do. The package declares no side effects, so a bundler that shakes trees also
+  leaves the renderer out of a page that imports the same names from `justdom-three`. A dev server
+  does not bundle, though, and loads every module the main entry names, which is why the page's
+  entry stays the one to import from.
 - From `justdom-three/svg`: `shape`, `group`, `image` and `drawText` are the builders
   `svgElements()` dispatches to, for a plugin that draws one SVG element its own way and hands the
   rest to them.

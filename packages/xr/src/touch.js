@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
-import { isRayOnKey, pageHud } from "justdom-three/page";
+import { isRayOnKey, PAGE_HUD_BUTTON, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -804,9 +804,11 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   /** @type {XRSession | null} */
   let session = null;
   layer.append(
-    hud,
-    tiltButton(look, applyLook),
-    exitButton(() => session?.end()),
+    topRow(
+      exitButton(() => session?.end()),
+      hud,
+      tiltButton(look, applyLook),
+    ),
   );
   document.body.append(layer);
   pageHud.set(hud);
@@ -894,39 +896,55 @@ function buttonBar(buttons) {
   return bar;
 }
 
-/** The top of the layer's top row, clear of the notch. */
-const TOP = "calc(12px + env(safe-area-inset-top))";
-
-/** How wide **Exit** is, so that what follows it in the row knows where. */
-const EXIT_WIDTH = 72;
-
 /**
- * A screen too short for the HUD's card under the middle of the top row,
- * which would leave none of the scene's middle to see: a phone on its side.
+ * A screen too short for the HUD's card at full size under the middle of the
+ * top row, which would leave none of the scene's middle to see: a phone on
+ * its side.
  */
 const SHORT_SCREEN = "(max-height: 500px)";
 
+/** How much smaller the HUD's card is drawn on a short screen. */
+const SHORT_SCALE = 0.8;
+
 /**
- * A button in a top corner of the layer.
+ * The row along the top of the layer, clear of the notch: **Exit** on the
+ * left, **Tilt** on the right and the HUD's place between them. It lets
+ * touches through where it is empty, as the place does, so that the scene
+ * behind it still turns and taps.
  *
- * @param {"left" | "right"} side
+ * @param {HTMLButtonElement} exit
+ * @param {HTMLDivElement} hud
+ * @param {HTMLButtonElement} tilt
+ * @returns {HTMLDivElement}
+ */
+function topRow(exit, hud, tilt) {
+  const row = document.createElement("div");
+  row.style.cssText =
+    "position:absolute;top:calc(12px + env(safe-area-inset-top));left:16px;right:16px;" +
+    "display:flex;align-items:flex-start;gap:8px;pointer-events:none";
+  row.append(exit, hud, tilt);
+  return row;
+}
+
+/**
+ * A button in the top row.
+ *
  * @returns {HTMLButtonElement}
  */
-function cornerButton(side) {
+function rowButton() {
   const button = document.createElement("button");
   button.style.cssText =
-    `position:absolute;top:${TOP};${side}:16px;min-height:44px;` +
-    "padding:0 16px;border-radius:12px;border:1px solid #fff8;background:#0008;color:#fff;" +
-    "font:600 16px system-ui,sans-serif;touch-action:manipulation";
+    `${PAGE_HUD_BUTTON};flex:0 0 auto;padding:0 16px;font:600 16px system-ui,sans-serif;` +
+    "pointer-events:auto;touch-action:manipulation";
   return button;
 }
 
 /**
- * The place the layer offers a HUD (`pageHud`): a column along the top row,
- * what is mounted in it centred between **Exit** and **Tilt**. On a short
- * screen it starts right after **Exit** instead and keeps to the left, so
- * that a card hanging under it leaves the middle of the view, where the
- * app's panels usually are, to the scene.
+ * The place the layer offers a HUD (`pageHud`): the top row's middle, between
+ * **Exit** and **Tilt**, what is mounted in it centred there. On a short
+ * screen it keeps to the left, right after **Exit**, so that a card hanging
+ * under it leaves the middle of the view, where the app's panels usually
+ * are, to the scene, and asks for the card smaller (`PAGE_HUD_SCALE`).
  *
  * It lets touches through to the layer, so its empty sides are the
  * scene's; `pageHud` says what is mounted in it takes them back.
@@ -936,12 +954,11 @@ function cornerButton(side) {
 function hudSlot() {
   const slot = document.createElement("div");
   slot.style.cssText =
-    `position:absolute;top:${TOP};right:16px;display:flex;flex-direction:column;gap:8px;` +
-    "pointer-events:none";
+    "flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:8px;pointer-events:none";
   const short = window.matchMedia(SHORT_SCREEN);
   const fit = () => {
-    slot.style.left = short.matches ? `${16 + EXIT_WIDTH + 8}px` : "16px";
     slot.style.alignItems = short.matches ? "flex-start" : "center";
+    slot.style.setProperty(PAGE_HUD_SCALE, short.matches ? `${SHORT_SCALE}` : "1");
   };
   fit();
   short.addEventListener("change", fit);
@@ -956,8 +973,7 @@ function hudSlot() {
  * @returns {HTMLButtonElement}
  */
 function exitButton(exit) {
-  const button = cornerButton("left");
-  button.style.width = `${EXIT_WIDTH}px`;
+  const button = rowButton();
   button.textContent = "Exit";
   button.addEventListener("click", exit);
   return button;
@@ -975,7 +991,7 @@ function exitButton(exit) {
  * @returns {HTMLButtonElement}
  */
 function tiltButton(look, applyLook) {
-  const button = cornerButton("right");
+  const button = rowButton();
   const phone = new THREE.Quaternion();
   let on = false;
   const show = () => {

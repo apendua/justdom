@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { HOVER_ATTRIBUTE, KEY_ATTRIBUTE, pageHud } from "justdom-three/page";
+import { HOVER_ATTRIBUTE, KEY_ATTRIBUTE, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -487,24 +487,31 @@ describe("installTouch", () => {
       return { slot, card };
     }
 
-    it("is in the layer, under Exit and Tilt, centred across the top", () => {
+    it("is the top row's middle, between Exit and Tilt, what it holds centred", () => {
+      // Goes red with the place centred on the screen, which on a narrow
+      // phone put the chip under Tilt, where a tap on it pressed Tilt.
       install();
       const { slot } = mountCard();
-      assert.equal(slot.parentElement, layer);
-      const buttons = [...layer.querySelectorAll("button")];
-      assert.ok(buttons.every((button) => slot.compareDocumentPosition(button) & 4));
+      const row = slot.parentElement;
+      assert.ok(row && row !== layer);
+      assert.deepEqual(
+        [...row.children].map((child) => child.textContent || "place"),
+        ["Exit", "place", "Tilt off"],
+      );
+      assert.equal(slot.style.flexGrow, "1");
+      assert.equal(parseFloat(slot.style.minWidth), 0);
       assert.equal(slot.style.alignItems, "center");
-      assert.equal(slot.style.left, "16px");
-      assert.equal(slot.style.pointerEvents, "none", "its empty sides are the scene's");
+      assert.equal(slot.style.getPropertyValue(PAGE_HUD_SCALE), "1");
+      assert.equal(row.style.pointerEvents, "none", "the row's gaps are the scene's");
+      assert.equal(slot.style.pointerEvents, "none", "and so are the place's empty sides");
     });
 
-    it("starts right after Exit and keeps left on a short screen", () => {
+    it("keeps left and asks for a smaller card on a short screen", () => {
       shortScreen = true;
       install();
       const { slot } = mountCard();
-      const exit = [...layer.querySelectorAll("button")].find((b) => b.textContent === "Exit");
       assert.equal(slot.style.alignItems, "flex-start");
-      assert.equal(slot.style.left, `${16 + parseFloat(exit?.style.width ?? "") + 8}px`);
+      assert.equal(slot.style.getPropertyValue(PAGE_HUD_SCALE), "0.8");
     });
 
     it("leaves a touch on what is mounted in it to the page", async () => {
@@ -1250,7 +1257,7 @@ describe("installTouch", () => {
     install();
     assert.deepEqual(
       [...layer.querySelectorAll("button")].map((b) => b.textContent),
-      ["Tilt off", "Exit"],
+      ["Exit", "Tilt off"],
     );
   });
 });

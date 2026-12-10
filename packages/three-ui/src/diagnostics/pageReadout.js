@@ -77,6 +77,12 @@ function readoutChip(controls) {
   const isOpen = openState();
   return $("button", [
     set("className", chip),
+    // A press leaves the keyboard where it was. A focused chip would take
+    // the next Space or Enter as another press, and in the desktop emulator
+    // those keys are the app's.
+    on("mousedown", (event) => {
+      event.preventDefault();
+    }),
     on("click", () => {
       setOpen(!isOpen.get());
     }),

@@ -134,12 +134,14 @@ page the phone's orientation only once a tap has asked for it.
 **Exit**, in the top left corner, ends the session. The layer covers the whole screen while a
 session is up, the page's own button for ending it included.
 
-Between them, the layer offers a HUD a place on the page (`pageHud` in `justdom-three`): a column
-along the top row, centred, or starting right after **Exit** and kept to the left on a screen
-shorter than 500 px, a phone on its side, so that what hangs under it leaves the middle of the view
-to the scene. A touch on what a HUD mounts there is the page's, not the scene's: it neither aims the
-controller nor loses its click. The [diagnostics readout](/api/three-ui#diagnostics) puts its chip
-and card there.
+Between them, the layer offers a HUD a place on the page (`pageHud` in `justdom-three`): the middle
+of the top row, what it holds centred between the two buttons. On a screen shorter than 500 px, a
+phone on its side, it keeps to the left, right after **Exit**, so that what hangs under it leaves
+the middle of the view to the scene, and asks for a card at four fifths of its size
+(`PAGE_HUD_SCALE`). A touch on what a HUD mounts there is the page's, not the scene's: it neither
+aims the controller nor loses its click. `PAGE_HUD_BUTTON` is the dress of the row's buttons, for a
+HUD's own control to wear. The [diagnostics readout](/api/three-ui#diagnostics) puts its chip and
+card there.
 
 | Option    | Default | What it does                                                                                                                                                                                                   |
 | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

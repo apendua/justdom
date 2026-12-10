@@ -64,6 +64,25 @@ describe("the readout on the page", () => {
     });
   });
 
+  test("leaves the keyboard where it was after a press", async () => {
+    // A focused chip takes the next Space or Enter as another press, and in
+    // the desktop emulator those keys are the app's: Castle's shot opened
+    // and closed the card. Goes red with the press's focus left to happen.
+    const controls = createDiagnostics();
+    await withReadout(controls, (place) => {
+      const chip = chipOf(place);
+      // What a browser does with a press of the mouse on a button, which
+      // jsdom does not: focus it, unless the press is cancelled.
+      const press = new MouseEvent("mousedown", { bubbles: true, cancelable: true });
+      if (chip.dispatchEvent(press)) {
+        chip.focus();
+      }
+      chip.click();
+      assert.notEqual(document.activeElement, chip);
+      chip.click();
+    });
+  });
+
   test("is the HUD's card: its switch steps through the same views", async () => {
     const controls = createDiagnostics();
     await withReadout(controls, (place) => {

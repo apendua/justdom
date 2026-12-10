@@ -14,8 +14,9 @@
  * order:
  *
  * - Enter, typed in the session, does not end it;
- * - a click on the slide moves on to slide 2;
- * - `›` moves on to slide 3, and `‹` back from the last slide;
+ * - a click on the slide's right half moves on to slide 2, and on its left
+ *   half back to the cover;
+ * - `›` moves on to slide 2, and `‹` back from the last slide;
  * - on the cover, a click on the greyed `‹` stays on the cover;
  * - the cover's control ends the session.
  *
@@ -84,6 +85,20 @@ function onDeck(page, selector) {
  */
 async function aimAtElement(page, head, selector, hovered = selector) {
   const { x, y } = await onDeck(page, selector);
+  return aimAtPoint(page, head, x, y, hovered);
+}
+
+/**
+ * Aim the ray at a point on the deck, in the deck's own px, and say whether
+ * it is on `hovered`.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {[number, number, number]} head
+ * @param {number} x
+ * @param {number} y
+ * @param {string} hovered
+ */
+async function aimAtPoint(page, head, x, y, hovered) {
   await aimAt(page, head, [
     (x - SLIDE.width / 2) * METRES_PER_PX,
     (SLIDE.height / 2 - y) * METRES_PER_PX,
@@ -161,14 +176,22 @@ async function main() {
     check(await inSession(), "Enter typed in the session does not end it");
 
     console.log("\n== stepping by the ray");
-    check(await aimAtElement(page, head, "#cover h1", "#cover"), "the ray is on the cover");
+    check(
+      await aimAtPoint(page, head, 1500, 300, "#cover"),
+      "the ray is on the cover's right half",
+    );
     await press(page, "trigger");
-    check((await slideShown(page)) === "#2", "a click on the slide moved on to slide 2");
+    check((await slideShown(page)) === "#2", "a click on the right half moved on to slide 2");
+    await settle(page);
+
+    check(await aimAtPoint(page, head, 400, 540, "#need"), "the ray is on slide 2's left half");
+    await press(page, "trigger");
+    check((await slideShown(page)) === "#1", "a click on the left half went back to the cover");
     await settle(page);
 
     check(await aimAtElement(page, head, '.nav-step[title="Next slide"]'), "the ray is on ›");
     await press(page, "trigger");
-    check((await slideShown(page)) === "#3", "› moved on to slide 3");
+    check((await slideShown(page)) === "#2", "› moved on to slide 2");
     await settle(page);
 
     // From the last slide, so that ‹ is checked apart from ›.

@@ -2,7 +2,14 @@ import { $, attr, children, on, set, style, text } from "justdom-core";
 import { Signal, just } from "justdom-signal";
 import { offerHeadset } from "justdom-xr/offer";
 import { xrSession } from "justdom-xr/session";
-import { fitScale, hashForSlide, slideForKey, slideFromHash } from "./deck";
+import {
+  SLIDE_WIDTH,
+  fitScale,
+  hashForSlide,
+  slideForClick,
+  slideForKey,
+  slideFromHash,
+} from "./deck";
 import { HeadsetDoor, door } from "./HeadsetDoor";
 import "./index.css";
 
@@ -45,9 +52,14 @@ const fail = (err: unknown) => console.error("Could not mount the deck:", err);
 
 just(deck, [
   style("--fit", () => String(scale.get())),
-  // A click anywhere on a slide moves on, on the page and from a
-  // controller's ray in a headset; the buttons on it stop their own.
-  on("click", () => show(Math.min(current.get() + 1, count - 1))),
+  // A click on a slide's left half goes back and on its right half moves
+  // on, on the page and from a controller's ray in a headset, whose click
+  // carries the point it met. The buttons on it stop their own.
+  on("click", (event: MouseEvent) => {
+    const box = deck.getBoundingClientRect();
+    const x = ((event.clientX - box.left) / box.width) * SLIDE_WIDTH;
+    show(slideForClick(x, current.get(), count));
+  }),
 ]).subscribe({ error: fail });
 
 // In a session the whole slide is a ray target, which a page element is when

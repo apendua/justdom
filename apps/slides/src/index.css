@@ -203,6 +203,17 @@ section.dark .big { color: var(--amber); }
 
 /* The page around the deck */
 
+/*
+ * Safari on an iPhone lays the text of a block wider than the screen out
+ * bigger than its computed font-size, which is the size a panel draws, so
+ * the panel's lines would break in the wrong places. See "Writing CSS for a
+ * panel" in the justdom guide.
+ */
+html {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
 html,
 body {
   margin: 0;

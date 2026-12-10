@@ -58,6 +58,16 @@ export function slideForKey(key: string, index: number, count: number): number |
 }
 
 /**
+ * Where a click on a slide moves the deck: back from the left half, on from
+ * the right, kept inside the deck.
+ *
+ * @param x Where the click landed, in the slide's px from its left edge.
+ */
+export function slideForClick(x: number, index: number, count: number): number {
+  return clampSlide(x < SLIDE_WIDTH / 2 ? index - 1 : index + 1, count);
+}
+
+/**
  * The scale that fits a slide inside a window of `width` by `height` px,
  * whole, with the window's spare length left as bars on two sides.
  */

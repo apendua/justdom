@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { clampSlide, fitScale, hashForSlide, slideForKey, slideFromHash } from "./deck";
+import {
+  clampSlide,
+  fitScale,
+  hashForSlide,
+  slideForClick,
+  slideForKey,
+  slideFromHash,
+} from "./deck";
 
 describe("clampSlide", () => {
   it("keeps an index inside the deck", () => {
@@ -50,6 +57,20 @@ describe("slideForKey", () => {
   it("leaves other keys alone", () => {
     expect(slideForKey("a", 3, 11)).toBeNull();
     expect(slideForKey("Enter", 3, 11)).toBeNull();
+  });
+});
+
+describe("slideForClick", () => {
+  it("goes back from the left half and on from the right", () => {
+    expect(slideForClick(100, 3, 11)).toBe(2);
+    expect(slideForClick(959, 3, 11)).toBe(2);
+    expect(slideForClick(960, 3, 11)).toBe(4);
+    expect(slideForClick(1800, 3, 11)).toBe(4);
+  });
+
+  it("stops at either end", () => {
+    expect(slideForClick(100, 0, 11)).toBe(0);
+    expect(slideForClick(1800, 10, 11)).toBe(10);
   });
 });
 

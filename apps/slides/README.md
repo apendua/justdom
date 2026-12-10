@@ -19,16 +19,17 @@ leaves by the cover again, in headless Chromium. `.github/workflows/driven.yml` 
 requests.
 
 On a page, the arrow keys, Page Up and Page Down (what a presentation clicker sends), Space, Home
-and End step through the slides, and so does a click on a slide or the buttons in its bottom right
-corner. The address follows the slide on show, as `#1` to `#11`, so a reload comes back to it.
+and End step through the slides, and so do the buttons in a slide's bottom right corner. A click on
+a slide's left half goes back, and on its right half moves on. The address follows the slide on
+show, as `#1` to `#11`, so a reload comes back to it.
 
 On a platform that can open an immersive session, the cover offers one: **Step inside the slides**.
 There is no Enter VR button in the corner of the page, as in the demos. The cover's control presses
 justdom-three's XR button, which `xr.ts` builds and keeps off the page. In the session the deck
 hangs in front of the viewer as one panel, the page's own element mirrored by justdom-three, so a
-controller's click on a slide moves it on and the cover's control, now **Back to the page**, ends
-the session. Where no session can be opened, the cover links to the same page under `?emulator`,
-with an emulated headset; `?emulator=bare` leaves out the emulator's panels.
+controller's click on a slide steps it the same way and the cover's control, now **Back to the
+page**, ends the session. Where no session can be opened, the cover links to the same page under
+`?emulator`, with an emulated headset; `?emulator=bare` leaves out the emulator's panels.
 
 ## How it is put together
 

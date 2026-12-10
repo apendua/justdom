@@ -19,7 +19,7 @@ import {
   isPortalRoot,
   isTransformed,
 } from "./styleReads.js";
-import { getInlineOffset } from "./textLayout.js";
+import { getFirstFragmentShift } from "./textLayout.js";
 
 /**
  * Where a box is placed in its parent's content group, and what its
@@ -40,11 +40,9 @@ import { getInlineOffset } from "./textLayout.js";
  * offsets. Everything else takes `getObjectPosition`, which is
  * scroll-invariant.
  *
- * An inline box on a transformed chain is the exception. Its layout offsets
- * are where its first fragment starts, not its border box, so it is
- * measured in the copy of its line box instead (`getInlineOffset`). A
- * `display: contents` element has no box there to measure, and keeps the
- * layout offsets.
+ * Layout offsets put an inline box where its first fragment starts, not at
+ * its border box, which is the frame its texts and children are measured
+ * in; `layoutOffset` corrects for that on both ends.
  *
  * The layout offsets are plain DOM reads with no dependency of their own,
  * so that branch reads `getReflowContext`, which a layout move bumps. The
@@ -59,10 +57,43 @@ export function getBoxOffset(element) {
     return getObjectPosition(element);
   }
   getReflowContext(element);
-  if (isInlineBox(element)) {
-    return getInlineOffset(element);
-  }
-  return untransformedOffset(element, element.parentElement);
+  return layoutOffset(element, element.parentElement);
+}
+
+/**
+ * Where the element's border box sits in `from`'s, from the layout offsets
+ * (`untransformedOffset`), which a box on a transformed chain is placed by.
+ *
+ * The offsets of an inline box are where its first fragment starts. For a
+ * box that wraps that is not its border box, the union of its fragments,
+ * which starts at the line's start, and its texts, its children and its
+ * clip are all in the frame of its border box. So each end that is an
+ * inline box is moved from its first fragment to its border box
+ * (`getFirstFragmentShift`): the element, which is placed, and `from`,
+ * which everything in it is placed against. A `display: contents` element
+ * has no box and is left as it is.
+ *
+ * @param {HTMLElement} element
+ * @param {HTMLElement | null} from
+ * @returns {{ x: number, y: number }}
+ */
+function layoutOffset(element, from) {
+  const offset = untransformedOffset(element, from);
+  const own = fragmentShift(element);
+  const base = from ? fragmentShift(from) : NO_SHIFT;
+  return { x: offset.x - own.x + base.x, y: offset.y - own.y + base.y };
+}
+
+const NO_SHIFT = Object.freeze({ x: 0, y: 0 });
+
+/**
+ * `getFirstFragmentShift` for an inline box, and nothing for any other.
+ *
+ * @param {HTMLElement} element
+ * @returns {{ x: number, y: number }}
+ */
+function fragmentShift(element) {
+  return isInlineBox(element) ? getFirstFragmentShift(element) : NO_SHIFT;
 }
 
 /** @type {WeakMap<HTMLElement, Derived<boolean>>} */
@@ -286,7 +317,7 @@ function evaluateLocalClip(element) {
  */
 function untransformedAnchorOffset(element, anchor) {
   getReflowContext(element);
-  return untransformedOffset(element, anchor);
+  return layoutOffset(element, anchor);
 }
 
 /**

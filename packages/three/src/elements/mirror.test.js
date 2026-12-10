@@ -1697,44 +1697,110 @@ describe("text layout under transforms", () => {
 
 describe("an inline box on a transformed chain", () => {
   /**
-   * A paragraph that has finished an entrance animation, whose `fill: both`
-   * keeps an identity transform on it, holding a `<b>` that wraps: its
-   * first fragment ends the first line, 258px in, and its second starts the
-   * next. The page reports the paragraph at (10, 0), 360 by 35, the `<b>`'s
-   * border box, the union of its fragments, at (10, 0), 338 by 35, and the
-   * `<b>`'s layout offsets where its first fragment starts, as a browser
-   * does. A copy of either reports the same, by tag.
+   * Where the page lays out each element named by its `data-box`: its
+   * border box (`rect`), its fragments, and its layout offsets, which are
+   * where its first fragment starts, as in a browser. A copy
+   * of the element reports the same, parked 99999px to the left, as a line
+   * box copy is; a `display: contents` element reports no box at all.
+   *
+   * @typedef {object} Laid
+   * @property {[number, number, number, number]} rect
+   * @property {Array<[number, number, number, number]>} [fragments] The
+   *   rect alone, unless given.
    */
-  function wrappedBold() {
-    const paragraph = document.createElement("p");
+
+  /**
+   * Lay out the elements of `markup`, inside a paragraph that keeps the
+   * identity transform an entrance animation with `fill: both` leaves on
+   * it, as `boxes` says, and adopt them all.
+   *
+   * @param {string} markup
+   * @param {Record<string, Laid | null>} boxes By `data-box`; null for no
+   *   box.
+   */
+  function laidOut(markup, boxes) {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = markup;
+    const paragraph = /** @type {HTMLElement} */ (container.firstElementChild);
     paragraph.style.transform = "matrix(1, 0, 0, 1, 0, 0)";
-    const bold = document.createElement("b");
-    bold.append("layout and computed style");
-    paragraph.append("reads each element's ", bold, " and draws it again in WebGL");
-    document.body.appendChild(paragraph);
     const mirror = createMirror();
-    mirror.adopt(paragraph);
-    mirror.adopt(bold);
+    for (const node of [paragraph, ...paragraph.querySelectorAll("*")]) {
+      mirror.adopt(node);
+    }
+    /**
+     * @param {Element} element
+     * @returns {{ laid: Laid | null, shift: number }}
+     */
+    const read = (element) => ({
+      laid: boxes[element.getAttribute("data-box") ?? ""] ?? null,
+      shift: element.closest("[inert]") ? -99999 : 0,
+    });
+    /**
+     * @param {[number, number, number, number]} rect
+     * @param {number} shift
+     */
+    const toRect = ([left, top, width, height], shift) =>
+      new window.DOMRect(left + shift, top, width, height);
     const prototype = window.HTMLElement.prototype;
-    const names = ["getBoundingClientRect", "offsetLeft", "offsetTop", "offsetParent"];
+    const names = [
+      "getBoundingClientRect",
+      "getClientRects",
+      "offsetLeft",
+      "offsetTop",
+      "offsetWidth",
+      "offsetHeight",
+      "offsetParent",
+    ];
     const saved = names.map((name) => Object.getOwnPropertyDescriptor(prototype, name));
-    prototype.getBoundingClientRect = function () {
-      return this.localName === "b"
-        ? new window.DOMRect(10, 0, 338, 35)
-        : new window.DOMRect(10, 0, 360, 35);
-    };
-    Object.defineProperty(prototype, "offsetLeft", {
+    /** @param {(element: HTMLElement) => unknown} get */
+    const getter = (get) => ({
       configurable: true,
+      /** @this {HTMLElement} */
       get() {
-        return this.localName === "b" ? 268 : 10;
+        return get(this);
       },
     });
-    Object.defineProperty(prototype, "offsetTop", { configurable: true, get: () => 0 });
+    prototype.getBoundingClientRect = function () {
+      const { laid, shift } = read(this);
+      return laid ? toRect(laid.rect, shift) : new window.DOMRect(0, 0, 0, 0);
+    };
+    prototype.getClientRects = function () {
+      const { laid, shift } = read(this);
+      const rects = laid ? (laid.fragments ?? [laid.rect]).map((rect) => toRect(rect, shift)) : [];
+      return /** @type {DOMRectList} */ (/** @type {unknown} */ (rects));
+    };
+    Object.defineProperty(
+      prototype,
+      "offsetLeft",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][0] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetTop",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][1] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetWidth",
+      getter((element) => read(element).laid?.rect[2] ?? 0),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetHeight",
+      getter((element) => read(element).laid?.rect[3] ?? 0),
+    );
     Object.defineProperty(prototype, "offsetParent", { configurable: true, get: () => null });
     return {
-      bold,
+      /** @param {string} name */
+      find: (name) => /** @type {HTMLElement} */ (paragraph.querySelector(`[data-box="${name}"]`)),
       restore() {
-        paragraph.remove();
+        container.remove();
         names.forEach((name, index) => {
           const descriptor = saved[index];
           if (descriptor) {
@@ -1747,21 +1813,109 @@ describe("an inline box on a transformed chain", () => {
     };
   }
 
-  test("is placed at its border box, where the texts in it are measured from", () => {
+  /**
+   * Read `read` from an effect, as the mirror does, and check that the copy
+   * it measured in is taken down with the effect.
+   *
+   * @template T
+   * @param {() => T} read
+   * @returns {T}
+   */
+  function heldRead(read) {
+    const childrenBefore = document.body.childElementCount;
+    /** @type {T | undefined} */
+    let value;
+    const effect = new Effect(() => {
+      value = read();
+    });
+    effect.dispose();
+    assert.equal(document.body.childElementCount, childrenBefore, "the copy is taken down");
+    return /** @type {T} */ (value);
+  }
+
+  /**
+   * The paragraph at (10, 0), 360 by 35, and a `<b>` in it that wraps: its
+   * first fragment ends the first line, 258px in, and its second starts the
+   * next. Its border box, the union of the two, is at (10, 0), 338 by 35.
+   */
+  const PARAGRAPH = /** @type {Laid} */ ({ rect: [10, 0, 360, 35] });
+  const WRAPPED = /** @type {Laid} */ ({
+    rect: [10, 0, 338, 35],
+    fragments: [
+      [268, 0, 80, 17],
+      [10, 18, 117, 17],
+    ],
+  });
+
+  test("a box that wraps is placed at its border box, where its texts are measured from", () => {
     // Placed at its first fragment, the `<b>` carried its texts 258px to the
     // right, and its second line was drawn over "in WebGL".
-    const { bold, restore } = wrappedBold();
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style</b>
+        and draws it again in WebGL</p>`,
+      { p: PARAGRAPH, b: WRAPPED },
+    );
     try {
-      assert.equal(isTransformed(bold), true);
-      const childrenBefore = document.body.childElementCount;
-      /** @type {{ x: number, y: number } | undefined} */
-      let offset;
-      const effect = new Effect(() => {
-        offset = getBoxOffset(bold);
-      });
-      effect.dispose();
-      assert.deepEqual(offset, { x: 0, y: 0 });
-      assert.equal(document.body.childElementCount, childrenBefore, "the copy is taken down");
+      assert.equal(isTransformed(find("b")), true);
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("b"))),
+        { x: 0, y: 0 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a child of a box that wraps is placed against the box's border box", () => {
+    // An inline-block on the `<b>`'s second line, at (60, 18) on the page:
+    // 50px into the `<b>`'s border box, and 208px before its first fragment.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <span data-box="chip" style="display: inline-block"></span> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, chip: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("chip"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a clip anchored on a box that wraps is placed against the box's border box", () => {
+    // A badge positioned against a wrapped `position: relative` span, at
+    // (340, -4) on the page: 330px into the span's border box. The
+    // paragraph clips, so the badge's clip is the paragraph's window moved
+    // by where the badge is in it.
+    const { find, restore } = laidOut(
+      `<p data-box="p" style="overflow: hidden">reads each element's
+        <span data-box="span" style="position: relative">relative inline wrapping
+        <span data-box="badge" style="position: absolute"></span></span> after</p>`,
+      { p: PARAGRAPH, span: WRAPPED, badge: { rect: [340, -4, 8, 8] } },
+    );
+    try {
+      const clip = heldRead(() => getLocalClipBox(find("badge")));
+      assert.deepEqual([clip.left, clip.top, clip.right], [-330, 4, 30]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an inline box in a display: contents element keeps its layout offsets", () => {
+    // The `contents` element has no box, so its offsets stand for none, and
+    // the `<i>`'s place is what its own offsets say against them.
+    const { find, restore } = laidOut(
+      `<p data-box="p">plain words first <span data-box="contents" style="display: contents">
+        inside contents <i data-box="i">inline in contents</i> tail</span> and after it</p>`,
+      { p: PARAGRAPH, contents: null, i: { rect: [60, 0, 80, 17] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("i"))),
+        { x: 60, y: 0 },
+      );
     } finally {
       restore();
     }

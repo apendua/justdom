@@ -409,11 +409,8 @@ function getWhiteSpace(element) {
  * is not where the browser broke them — so the measurement runs against a
  * detached untransformed copy instead.
  *
- * The copy is of the box the text's lines are laid out in: the parent, or
- * the nearest ancestor that does not split across lines
- * (`splitsAcrossLines`), since a box that does has no width of its own for
- * the lines to break against. The climb stops at the panel's root, whatever
- * its `display`. One copy of a box serves every text measured in it, for as
+ * The copy is of the box the text's lines are laid out in (`lineBoxOf`
+ * its parent). One copy of a box serves every text measured in it, for as
  * long as `getLineBoxCopy` keeps it. The copy is never scrolled, so what it
  * reports is already the content-space position the live path computes.
  *
@@ -432,53 +429,65 @@ function measureTextLayout(text) {
   if (!isTransformed(parentElement)) {
     return measureTextRects(text, parentElement, whiteSpace, true, revealed);
   }
-  let lineBox = parentElement;
-  while (!isPortalRoot(lineBox) && lineBox.parentElement && splitsAcrossLines(lineBox)) {
-    lineBox = lineBox.parentElement;
-  }
+  const lineBox = lineBoxOf(parentElement);
   const cloneText = findInCopy(getLineBoxCopy(lineBox), lineBox, text);
   const cloneParent = /** @type {HTMLElement} */ (cloneText.parentElement);
   return measureTextRects(cloneText, cloneParent, whiteSpace, false, revealed);
 }
 
 /**
- * Where an element that splits across lines (`splitsAcrossLines`) sits in
- * its parent, on a transformed chain: its border box's corner against the
- * parent's, both read in the copy of the line box they are laid out in
- * (`getLineBoxCopy`), the copy its texts are measured in.
+ * The box whose lines `element` is laid out in: `element` itself, or, for
+ * one that splits across lines (`splitsAcrossLines`), the nearest ancestor
+ * that does not, since a box that does has no width of its own for the
+ * lines to break against. The climb stops at the panel's root, whatever its
+ * `display`.
  *
- * Not its layout offsets. An inline box's `offsetLeft` and `offsetTop` are
- * where its first fragment starts, and a box that wraps starts its later
- * lines further left: its border box, the union of its fragments, starts
- * at the line's start. The texts inside it are measured against that box
- * (`measureTextRects`), as they are on the untransformed path, so a `<b>`
- * placed at its first fragment drew every line of its text that far to the
- * right, over the words after it.
- *
- * It depends on what the copy does: the box's shape, what restyles it from
- * above, and its size, which between them cover everything that moves the
- * element within the line box.
- *
- * @param {HTMLElement} element An element that splits across lines, below
- *   the panel's root.
- * @returns {{ x: number, y: number }}
+ * @param {HTMLElement} element
+ * @returns {HTMLElement}
  */
-export function getInlineOffset(element) {
-  const parent = /** @type {HTMLElement} */ (element.parentElement);
-  let lineBox = parent;
+function lineBoxOf(element) {
+  let lineBox = element;
   while (!isPortalRoot(lineBox) && lineBox.parentElement && splitsAcrossLines(lineBox)) {
     lineBox = lineBox.parentElement;
   }
+  return lineBox;
+}
+
+/**
+ * How far an inline box's first fragment starts from its border box's
+ * corner, read in the copy of the line box it is laid out in
+ * (`getLineBoxCopy`), the copy its texts are measured in.
+ *
+ * It is what a box's layout offsets are off by. An inline box's
+ * `offsetLeft` and `offsetTop` are where its first fragment starts, and a
+ * box that wraps starts its later lines further left, so its border box,
+ * the union of its fragments, starts at the line's start. The texts inside
+ * it are measured against that box (`measureTextRects`), as they are on
+ * the untransformed path, so on a transformed chain, where boxes are placed
+ * by their layout offsets, a `<b>` that wrapped was drawn that far to the
+ * right, over the words after it. Zero for a box that does not wrap.
+ *
+ * It depends on what the copy does: the box's shape, what restyles it from
+ * above, and its size, which between them cover everything that moves a
+ * fragment within the line box.
+ *
+ * @param {HTMLElement} element An inline box, below the panel's root.
+ * @returns {{ x: number, y: number }}
+ */
+export function getFirstFragmentShift(element) {
+  const lineBox = lineBoxOf(element);
   const copy = getLineBoxCopy(lineBox);
   const at = counterpart(element, lineBox, copy);
-  const from = parent === lineBox ? copy : counterpart(parent, lineBox, copy);
-  if (!(at instanceof HTMLElement) || !(from instanceof HTMLElement)) {
+  if (!(at instanceof HTMLElement)) {
     throw new NoValueError("The line box copy does not hold this element yet");
   }
   const frame = frameFor(copy);
-  const rect = measureClientRect(at, frame);
-  const parentRect = measureClientRect(from, frame);
-  return { x: rect.left - parentRect.left, y: rect.top - parentRect.top };
+  const [first] = measureClientRects(at, frame);
+  if (!first) {
+    return { x: 0, y: 0 };
+  }
+  const box = measureClientRect(at, frame);
+  return { x: first.left - box.left, y: first.top - box.top };
 }
 
 /**
@@ -797,7 +806,7 @@ function dressLaidOut(live, copy) {
  * place in the copy is the box's place in the element.
  *
  * The copy is of the box the element is laid out in, as a text's line box
- * copy is (`measureTextLayout`): the element itself, or, for an element
+ * copy is (`lineBoxOf`): the element itself, or, for an element
  * that splits across lines, the nearest ancestor that does not. An inline
  * element copied on its own would be parked as an absolutely positioned
  * box, which makes it a block, and its line would be laid out anew: a
@@ -822,10 +831,7 @@ function dressLaidOut(live, copy) {
  * @returns {GeneratedLayout}
  */
 export function measureGeneratedBox(element, kind, declarations, text, picture) {
-  let lineBox = element;
-  while (!isPortalRoot(lineBox) && lineBox.parentElement && splitsAcrossLines(lineBox)) {
-    lineBox = lineBox.parentElement;
-  }
+  const lineBox = lineBoxOf(element);
   getLineBoxShape(lineBox);
   readRestyledFromAbove(lineBox);
   getBorderBoxSize(lineBox);

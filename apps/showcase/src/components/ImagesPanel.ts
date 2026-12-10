@@ -2,10 +2,10 @@ import { className, text, set, attr, $, children } from "justdom-core";
 import { component } from "justdom-signal";
 import { cardStyle, captionStyle, headingStyle, rowStyle } from "./panels.js";
 import { SPECIMEN } from "./specimen.js";
-// Eight frames of 125 ms, a dot going once round a ring: the same spinner
-// encoded both ways, so the row shows that each format plays and that they
-// keep time with each other. 48 by 48 pixels, which a panel uploads once per
-// frame change.
+// Eight frames of 100 ms, a dot going once round a ring: the same spinner
+// encoded both ways, so the row shows that each format plays. 100 ms is a
+// duration a GIF can say (it counts in hundredths). 48 by 48 pixels, which
+// a panel uploads once per frame change.
 import spinnerGif from "../assets/spinner.gif";
 import spinnerWebp from "../assets/spinner.webp";
 

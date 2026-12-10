@@ -31,8 +31,8 @@ export const UI_SCALE = 0.06;
 /**
  * Monospaced on purpose, and by generic family rather than by a font this
  * package would have to ship: a proportional 8 next to a proportional 1 makes
- * the reading twitch sideways twice a second, and re-measures the panel each
- * time it does.
+ * the reading twitch sideways at every readout, and re-measures the panel
+ * each time it does.
  */
 const FONT_STACK = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
@@ -64,7 +64,7 @@ export const readingRow = stylesheet`
 /**
  * Wide enough for three digits at this size, so that 9 fps and 120 fps put the
  * unit in the same place. A reading that moved its own label would re-lay-out
- * the panel twice a second.
+ * the panel at every readout.
  */
 export const reading = stylesheet`
   .${CLASS_NAME} {

@@ -64,6 +64,13 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   frame is shown, the next one asked for is the one the clock calls for
  *   then. So a decoder slower than the picture plays at the rate it
  *   manages, dropping frames, and nothing queues behind it.
+ * - **A source that decodes in order is never skipped.** A frame source
+ *   whose frames each paint on the one before (`sequential`, the script
+ *   GIF decoder) would pay for every frame a skip passes over, so for it
+ *   the clock skips nothing: each decode is the next frame, and one shown
+ *   after its end has passed starts its duration when it is shown. Such a
+ *   picture falls behind a slow page rather than dropping frames, and one
+ *   decode costs one frame.
  * - **The loop count is followed.** A file that plays N times stops on its
  *   last frame after the Nth, closes its decoder, and stays there; the
  *   texture keeps that frame.
@@ -136,6 +143,9 @@ export function mayAnimate(url) {
  *   after its first play: 0 plays once, `Infinity` loops forever.
  * @property {(index: number) => Promise<DecodedFrame>} decode
  * @property {() => void} close
+ * @property {boolean} [sequential] Whether each frame is painted on the
+ *   one before, so that decoding a frame costs every frame since the last
+ *   one decoded. Such a source is never skipped.
  */
 
 /**
@@ -555,6 +565,10 @@ export class ImageAnimation extends Watched {
       this.#settle("ended");
       return;
     }
+    if (this.source?.sequential && this.clock >= this.wantStart + this.#durationOf(this.want)) {
+      // Never skipped, so a frame shown after its end starts now.
+      this.wantStart = this.clock;
+    }
     this.#advance();
     if (caughtUp) {
       // The frame after a caught-up one has usually passed too: skip to
@@ -621,6 +635,9 @@ export class ImageAnimation extends Watched {
    * @returns {void}
    */
   #skip() {
+    if (this.source?.sequential) {
+      return;
+    }
     const before = this.want;
     while (!this.#isLast(this.want) && this.clock >= this.wantStart + this.#durationOf(this.want)) {
       this.#advance();

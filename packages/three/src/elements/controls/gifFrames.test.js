@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { decodeLzw, gifSource, parseGif } from "./gifFrames.js";
+import { decodeLzw, GifComposer, gifSource, parseGif } from "./gifFrames.js";
 
 /**
  * A 6 by 10 GIF written by hand, with every code a literal (a clear code
@@ -162,6 +162,33 @@ function fnv(data) {
   return hash.toString(16);
 }
 
+/**
+ * Where each graphic control block starts.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {number[]}
+ */
+function graphicControls(bytes) {
+  const starts = [];
+  for (let at = 0; at + 2 < bytes.length; at += 1) {
+    if (bytes[at] === 0x21 && bytes[at + 1] === 0xf9 && bytes[at + 2] === 4) {
+      starts.push(at);
+    }
+  }
+  return starts;
+}
+
+/**
+ * Where each image descriptor of the hand-written GIF starts: just after
+ * its graphic control block, which is 8 bytes long.
+ *
+ * @param {Uint8Array} bytes
+ * @returns {number[]}
+ */
+function gifStarts(bytes) {
+  return graphicControls(bytes).map((at) => at + 8);
+}
+
 describe("a GIF decoded in script", () => {
   test("its blocks: size, frames, delays, disposal and the loop count", () => {
     const gif = parseGif(new Uint8Array(HAND_WRITTEN));
@@ -240,8 +267,91 @@ describe("a GIF decoded in script", () => {
     assert.throws(() => parseGif(new Uint8Array(HAND_WRITTEN.subarray(0, 200))), /ends early/);
   });
 
-  test("an LZW stream that stops short leaves the rest of the frame 0", () => {
+  test("an LZW stream that stops short gives the indices it reached", () => {
     // Clear, literal 1, then nothing: one index of four.
-    assert.deepEqual([...decodeLzw(new Uint8Array([0x0c]), 2, 4)], [1, 0, 0, 0]);
+    assert.deepEqual([...decodeLzw(new Uint8Array([0x0c]), 2, 4)], [1]);
+  });
+
+  test("a frame cut short paints only the pixels its stream reached", async () => {
+    const gif = parseGif(new Uint8Array(HAND_WRITTEN));
+    // Frame 1's square is a clear and four 9-bit literals; 4 bytes keep
+    // the clear and two of them.
+    const square = gif.frames[1];
+    square.data = square.data.subarray(0, 4);
+    const composer = new GifComposer(gif);
+    const image = composer.compose(1);
+    const at = (/** @type {number} */ x, /** @type {number} */ y) => {
+      const i = (y * image.width + x) * 4;
+      return [...image.data.subarray(i, i + 4)];
+    };
+    assert.deepEqual(at(1, 1), BLUE);
+    assert.deepEqual(at(2, 1), BLUE);
+    assert.deepEqual(at(1, 2), ROW[2], "not reached: frame 0 shows through");
+    assert.deepEqual(at(2, 2), ROW[2]);
+  });
+
+  test("an invalid LZW stream ends rather than hangs", () => {
+    // A code above the next one to be defined, found by feeding random
+    // bytes: it used to leave a prefix chain that loops.
+    const found = Buffer.from(
+      "2c4c6ecf683d046f0367ff852a39c68512d3d1caba03cdb2b15d4dcd5e1deea0c4",
+      "hex",
+    );
+    assert.ok(decodeLzw(new Uint8Array(found), 4, 100_000).length < 100_000);
+    // And a few hundred more random streams, from a fixed seed.
+    let seed = 1;
+    const random = () => {
+      seed = (Math.imul(seed, 1103515245) + 12345) >>> 0;
+      return seed >>> 16;
+    };
+    for (let round = 0; round < 400; round += 1) {
+      const bytes = new Uint8Array(8 + (random() % 64));
+      for (let i = 0; i < bytes.length; i += 1) {
+        bytes[i] = random() & 255;
+      }
+      decodeLzw(bytes, 2 + (random() % 7), 10_000);
+    }
+    assert.equal(decodeLzw(new Uint8Array([1, 2, 3]), 30, 10).length, 0, "no stream has size 30");
+  });
+
+  test("a file without its trailer, cut in a frame or with stray bytes keeps its frames", () => {
+    const whole = new Uint8Array(HAND_WRITTEN);
+    assert.equal(whole.at(-1), 0x3b);
+    assert.equal(parseGif(whole.subarray(0, whole.length - 1)).frames.length, 4);
+    const stray = new Uint8Array(whole.length + 3);
+    stray.set(whole.subarray(0, whole.length - 1));
+    stray.set([0x99, 0x01, 0x02], whole.length - 1);
+    assert.equal(parseGif(stray).frames.length, 4);
+    // Cut ten bytes into frame 2's data: it keeps what it has.
+    const frame2 = gifStarts(whole)[2];
+    const cut = parseGif(whole.subarray(0, frame2 + 10 + 11));
+    assert.equal(cut.frames.length, 3);
+  });
+
+  test("ANIMEXTS1.0 carries the loop count as NETSCAPE2.0 does", () => {
+    const bytes = new Uint8Array(HAND_WRITTEN);
+    const at = Buffer.from(bytes).indexOf("NETSCAPE2.0");
+    bytes.set(new TextEncoder().encode("ANIMEXTS1.0"), at);
+    assert.equal(parseGif(bytes).repetitionCount, 3);
+  });
+
+  test("disposal 4 is restore to previous", () => {
+    const bytes = new Uint8Array(HAND_WRITTEN);
+    // The third graphic control block is frame 2's: disposal 3, transparent.
+    const control = graphicControls(bytes)[2];
+    assert.equal(bytes[control + 3], (3 << 2) | 1);
+    bytes[control + 3] = (4 << 2) | 1;
+    assert.equal(parseGif(bytes).frames[2].disposal, 3);
+  });
+
+  test("a first frame larger than the screen sizes the canvas", () => {
+    const bytes = new Uint8Array(HAND_WRITTEN);
+    bytes.set([4, 0, 4, 0], 6);
+    const gif = parseGif(bytes);
+    assert.deepEqual([gif.width, gif.height], [6, 10]);
+  });
+
+  test("the source asks to be played in order", () => {
+    assert.equal(source(HAND_WRITTEN).sequential, true);
   });
 });

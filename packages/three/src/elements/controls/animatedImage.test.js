@@ -324,6 +324,75 @@ describe("the clock", () => {
     assert.ok(asked <= 13, `${asked} decodes asked for`);
   });
 
+  test("a source that decodes in order is never skipped, and a late frame shows its full time", async () => {
+    // 20 frames of 100 ms from a decoder that takes 300 ms each, painting
+    // each frame on the one before (the script GIF decoder).
+    const texture = new THREE.Texture();
+    /** @type {{ index: number, resolve: (frame: DecodedFrame) => void }[]} */
+    const queue = [];
+    /** @type {number[]} */
+    const asked = [];
+    /** @type {FrameSource} */
+    const source = {
+      frameCount: 20,
+      repetitionCount: Infinity,
+      sequential: true,
+      decode: (index) =>
+        new Promise((resolve) => {
+          asked.push(index);
+          queue.push({ index, resolve });
+        }),
+      close: () => {},
+    };
+    const animation = new ImageAnimation("a.gif", texture, async () => source);
+    animation.hold(true);
+    animation.addViewer({}, () => () => {});
+    animation.tick(-1000);
+    await settle();
+    let since = 0;
+    /** @type {number[]} */
+    const shownAt = [];
+    let version = texture.version;
+    for (let time = 0; time < 3000; time += FRAME) {
+      animation.tick(time);
+      if (texture.version !== version) {
+        version = texture.version;
+        shownAt.push(time);
+      }
+      since += FRAME;
+      if (since >= 300 && queue.length > 0) {
+        since = 0;
+        const { index, resolve } = /** @type {(typeof queue)[number]} */ (queue.shift());
+        resolve({ image: fakeFrame(index, 100), duration: 100 });
+      }
+      await settle();
+    }
+    assert.deepEqual(
+      asked,
+      asked.map((_, i) => i),
+      "every frame is asked for, in order",
+    );
+    assert.ok(shownAt.length >= 8, `${shownAt.length} frames shown in 3 s`);
+  });
+
+  test("a sequential frame shown late keeps its whole duration", async () => {
+    const play = await playing([100, 100, 100, 100], Infinity);
+    play.source.sequential = true;
+    await run(play, 0, 20);
+    assert.equal(play.shown(), 0);
+    // A long gap: the clock passes frames 1, 2 and more.
+    play.animation.tick(1000);
+    await settle();
+    assert.equal(play.shown(), 1, "the next frame, not the one the clock calls for");
+    play.animation.tick(1050);
+    await settle();
+    play.animation.tick(1099);
+    await settle();
+    assert.equal(play.shown(), 1, "it shows for its 100 ms from when it was shown");
+    play.animation.tick(1101);
+    assert.equal(play.shown(), 2);
+  });
+
   test("a slow frame never skips past the end of the last play", async () => {
     const play = await playing([100, 100, 100], 0);
     await run(play, 0, 20);

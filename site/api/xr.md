@@ -35,10 +35,10 @@ forces IWER's runtime in, since a desktop browser has a `navigator.xr` of its ow
 nothing and IWER would otherwise step aside for it. It also leaves the device on `window.xrDevice`,
 which is how the apps' check scripts drive the headset and controllers in headless Chromium.
 
-| Option   | Default | What it does                                                                                                                                                                                                                                                                                                      |
-| -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `devUI`  | `true`  | Draws IWER's panels over the page. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one. |
-| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                  |
+| Option   | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `devUI`  | `true`  | Draws IWER's panels over the page, and offers a HUD a place on it (`pageHud` in `justdom-three`) in the window's top left corner, which the panels leave free. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one, and a HUD stays in the scene. |
+| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                                                                                                                                                                            |
 
 Installing it also answers WebGL's three clear-state queries from a shadow kept by `clearColor`,
 `clearDepth` and `clearStencil` (`src/clearState.js`). IWER reads them around its own clear every
@@ -133,6 +133,13 @@ page the phone's orientation only once a tap has asked for it.
 
 **Exit**, in the top left corner, ends the session. The layer covers the whole screen while a
 session is up, the page's own button for ending it included.
+
+Between them, the layer offers a HUD a place on the page (`pageHud` in `justdom-three`): a column
+along the top row, centred, or starting right after **Exit** and kept to the left on a screen
+shorter than 500 px, a phone on its side, so that what hangs under it leaves the middle of the view
+to the scene. A touch on what a HUD mounts there is the page's, not the scene's: it neither aims the
+controller nor loses its click. The [diagnostics readout](/api/three-ui#diagnostics) puts its chip
+and card there.
 
 | Option    | Default | What it does                                                                                                                                                                                                   |
 | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

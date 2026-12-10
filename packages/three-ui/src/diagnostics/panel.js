@@ -87,7 +87,7 @@ const HEALTH = /** @type {const} */ ([
  * @param {number} alpha
  * @returns {string}
  */
-function healthColour(ratio, alpha) {
+export function healthColour(ratio, alpha) {
   const band = HEALTH.find(({ from }) => ratio >= from) ?? HEALTH[HEALTH.length - 1];
   return `rgba(${band.rgb}, ${alpha})`;
 }
@@ -108,11 +108,38 @@ export function sampleAt(history, index) {
 }
 
 /**
+ * The frame rate as the reading shows it, whole frames a second.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {string}
+ */
+export function fpsText(controls) {
+  const fps = controls.reading.get()?.fps ?? null;
+  // Half a second in, before there is anything to say. An eager zero would
+  // read as a hung scene.
+  return fps === null ? "--" : `${Math.round(fps)}`;
+}
+
+/**
+ * The frame rate's colour: its band against the display's own rate.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {string}
+ */
+export function fpsColour(controls) {
+  const fps = controls.reading.get()?.fps ?? null;
+  return fps === null ? "" : healthColour(fps / controls.ceiling.get(), 0.92);
+}
+
+/**
+ * One bar of the frame rate's chart: the sample `index` slots from the left,
+ * of `SAMPLE_COUNT`.
+ *
  * @param {DiagnosticsControls} controls
  * @param {number} index
  * @returns {Source<Mountable>}
  */
-function chartBar(controls, index) {
+export function chartBar(controls, index) {
   /** @returns {number | null} */
   const ratio = () => {
     const value = sampleAt(controls.history.get(), index);
@@ -257,18 +284,8 @@ function fpsView(controls) {
       children(
         $("div", [
           set("className", reading),
-          style("color", () => {
-            const fps = controls.reading.get()?.fps ?? null;
-            return fps === null ? "" : healthColour(fps / controls.ceiling.get(), 0.92);
-          }),
-          children(
-            text`${() => {
-              const fps = controls.reading.get()?.fps ?? null;
-              // Half a second in, before there is anything to say. An
-              // eager zero would read as a hung scene.
-              return fps === null ? "--" : `${Math.round(fps)}`;
-            }}`,
-          ),
+          style("color", () => fpsColour(controls)),
+          children(text`${() => fpsText(controls)}`),
         ]),
         $("div", [set("className", unit), children(text`fps`)]),
       ),
@@ -471,6 +488,37 @@ function viewSwitch(controls) {
 }
 
 /**
+ * The card itself: the reading, the chart and the switch, as ordinary DOM.
+ * The HUD projects it into the scene (`Panel`), and an emulated session that
+ * offers a place on the page mounts it there as it is (`PageReadout`), so the
+ * two are one readout drawn in two places.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>}
+ */
+export function card(controls) {
+  return $("div", [
+    set("className", hudCard),
+    children(
+      branch(
+        () => controls.view.get(),
+        (view) =>
+          $("div", [
+            children(
+              ...(view === "timings"
+                ? timingsView(controls)
+                : view === "averages"
+                  ? averagesView(controls)
+                  : fpsView(controls)),
+            ),
+          ]),
+      ),
+      viewSwitch(controls),
+    ),
+  ]);
+}
+
+/**
  * The panel, as a component to be added to whatever should carry it — which is
  * the camera; see `useDiagnostics`.
  *
@@ -505,25 +553,7 @@ export const Panel = component(
   (ctx, controls) => {
     return dom(
       ctx,
-      $("div", [
-        set("className", hudCard),
-        children(
-          branch(
-            () => controls.view.get(),
-            (view) =>
-              $("div", [
-                children(
-                  ...(view === "timings"
-                    ? timingsView(controls)
-                    : view === "averages"
-                      ? averagesView(controls)
-                      : fpsView(controls)),
-                ),
-              ]),
-          ),
-          viewSwitch(controls),
-        ),
-      ]),
+      card(controls),
       [
         effects((obj) => {
           obj.position.copy(PLACEMENT);

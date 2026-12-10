@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { HOVER_ATTRIBUTE, KEY_ATTRIBUTE } from "justdom-three/page";
+import { HOVER_ATTRIBUTE, KEY_ATTRIBUTE, pageHud } from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -291,6 +291,8 @@ describe("installTouch", () => {
   let headset;
   /** @type {HTMLElement} */
   let layer;
+  /** Whether the screen is as short as a phone on its side. */
+  let shortScreen = false;
 
   /**
    * @param {import("./touch.js").TouchOptions} [options]
@@ -379,6 +381,13 @@ describe("installTouch", () => {
       requestAnimationFrame: (/** @type {FrameRequestCallback} */ callback) =>
         frameQueue.push(callback),
     });
+    shortScreen = false;
+    Object.assign(window, {
+      matchMedia: (/** @type {string} */ query) => ({
+        matches: query === "(max-height: 500px)" && shortScreen,
+        addEventListener: () => {},
+      }),
+    });
     frameQueue = [];
     session = null;
     Object.defineProperty(navigator, "xr", {
@@ -465,6 +474,65 @@ describe("installTouch", () => {
     const touch = new Event("touchstart", { bubbles: true, cancelable: true });
     bar.dispatchEvent(touch);
     assert.equal(touch.defaultPrevented, true);
+  });
+
+  describe("the place it offers a HUD", () => {
+    /** The HUD's place, with a card mounted in it as a HUD would mount one. */
+    function mountCard() {
+      const slot = pageHud.get();
+      assert.ok(slot, "offered");
+      const card = document.createElement("div");
+      card.style.pointerEvents = "auto";
+      slot.append(card);
+      return { slot, card };
+    }
+
+    it("is in the layer, under Exit and Tilt, centred across the top", () => {
+      install();
+      const { slot } = mountCard();
+      assert.equal(slot.parentElement, layer);
+      const buttons = [...layer.querySelectorAll("button")];
+      assert.ok(buttons.every((button) => slot.compareDocumentPosition(button) & 4));
+      assert.equal(slot.style.alignItems, "center");
+      assert.equal(slot.style.left, "16px");
+      assert.equal(slot.style.pointerEvents, "none", "its empty sides are the scene's");
+    });
+
+    it("starts right after Exit and keeps left on a short screen", () => {
+      shortScreen = true;
+      install();
+      const { slot } = mountCard();
+      const exit = [...layer.querySelectorAll("button")].find((b) => b.textContent === "Exit");
+      assert.equal(slot.style.alignItems, "flex-start");
+      assert.equal(slot.style.left, `${16 + parseFloat(exit?.style.width ?? "") + 8}px`);
+    });
+
+    it("leaves a touch on what is mounted in it to the page", async () => {
+      // Goes red with the layer cancelling the touch, which swallows the
+      // click a card's switch is pressed with, or taking the finger as one
+      // on the scene, which aims the controller through the card.
+      install({ pitch: 0 });
+      await startSession();
+      const { card } = mountCard();
+      const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+      card.dispatchEvent(touch);
+      assert.equal(touch.defaultPrevented, false);
+      for (const type of ["pointerdown", "pointerup"]) {
+        card.dispatchEvent(
+          new PointerEvent(type, {
+            pointerId: 1,
+            pointerType: "touch",
+            isPrimary: true,
+            clientX: 200,
+            clientY: 100,
+            bubbles: true,
+          }),
+        );
+      }
+      frames(STEP_FRAMES * 4);
+      assert.ok(rightParked(), "the controller never aimed");
+      assert.deepEqual(headset.controllers.right.buttons, [], "and pressed nothing");
+    });
   });
 
   it("stays down for an inline session", async () => {

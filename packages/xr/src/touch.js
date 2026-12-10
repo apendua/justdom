@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
-import { isRayOnKey } from "justdom-three/page";
+import { isRayOnKey, pageHud } from "justdom-three/page";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -305,6 +305,9 @@ const afterStep = (then) => {
  * `buttons` go along the bottom, **Tilt**, in the top right corner, turns
  * the head with the phone as well (`Look`), and **Exit**, in the top left,
  * ends the session, since the layer covers the page's own button for it.
+ * Between them is the place this layer offers a HUD (`pageHud` in
+ * `justdom-three`); a touch on what is mounted there is the page's, not
+ * the scene's.
  *
  * The layer is up only while a session is, so the page's own buttons, the
  * one that starts the session among them, are tapped as they always are.
@@ -660,19 +663,21 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   };
 
   const layer = document.createElement("div");
+  const hud = hudSlot();
   // Over IWER's canvas, which it stands at 999.
   layer.style.cssText =
     "position:fixed;inset:0;z-index:1000;touch-action:none;display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none";
   // A long press is also how a phone starts selecting text, and on a layer
   // with none it selects the page; on Android it raises a context menu
   // too, which cancels the finger and would end every hold as it became a
-  // grip. Only a touch on a button keeps its default, since cancelling
-  // it would swallow the click; one anywhere else, the button bar's
-  // padding and gaps included, has none to keep.
+  // grip. Only a touch on a button or on the page's HUD keeps its default,
+  // since cancelling it would swallow the click; one anywhere else, the
+  // button bar's padding and gaps included, has none to keep.
   layer.addEventListener(
     "touchstart",
     (event) => {
-      if (!(event.target instanceof Element && event.target.closest("button"))) {
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest("button") && !hud.contains(target)) {
         event.preventDefault();
       }
     },
@@ -799,10 +804,12 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   /** @type {XRSession | null} */
   let session = null;
   layer.append(
+    hud,
     tiltButton(look, applyLook),
     exitButton(() => session?.end()),
   );
   document.body.append(layer);
+  pageHud.set(hud);
 
   const started = () => {
     applyLook();
@@ -887,8 +894,20 @@ function buttonBar(buttons) {
   return bar;
 }
 
+/** The top of the layer's top row, clear of the notch. */
+const TOP = "calc(12px + env(safe-area-inset-top))";
+
+/** How wide **Exit** is, so that what follows it in the row knows where. */
+const EXIT_WIDTH = 72;
+
 /**
- * A button in a top corner of the layer, clear of the notch.
+ * A screen too short for the HUD's card under the middle of the top row,
+ * which would leave none of the scene's middle to see: a phone on its side.
+ */
+const SHORT_SCREEN = "(max-height: 500px)";
+
+/**
+ * A button in a top corner of the layer.
  *
  * @param {"left" | "right"} side
  * @returns {HTMLButtonElement}
@@ -896,10 +915,37 @@ function buttonBar(buttons) {
 function cornerButton(side) {
   const button = document.createElement("button");
   button.style.cssText =
-    `position:absolute;top:calc(12px + env(safe-area-inset-top));${side}:16px;min-height:44px;` +
+    `position:absolute;top:${TOP};${side}:16px;min-height:44px;` +
     "padding:0 16px;border-radius:12px;border:1px solid #fff8;background:#0008;color:#fff;" +
     "font:600 16px system-ui,sans-serif;touch-action:manipulation";
   return button;
+}
+
+/**
+ * The place the layer offers a HUD (`pageHud`): a column along the top row,
+ * what is mounted in it centred between **Exit** and **Tilt**. On a short
+ * screen it starts right after **Exit** instead and keeps to the left, so
+ * that a card hanging under it leaves the middle of the view, where the
+ * app's panels usually are, to the scene.
+ *
+ * It lets touches through to the layer, so its empty sides are the
+ * scene's; `pageHud` says what is mounted in it takes them back.
+ *
+ * @returns {HTMLDivElement}
+ */
+function hudSlot() {
+  const slot = document.createElement("div");
+  slot.style.cssText =
+    `position:absolute;top:${TOP};right:16px;display:flex;flex-direction:column;gap:8px;` +
+    "pointer-events:none";
+  const short = window.matchMedia(SHORT_SCREEN);
+  const fit = () => {
+    slot.style.left = short.matches ? `${16 + EXIT_WIDTH + 8}px` : "16px";
+    slot.style.alignItems = short.matches ? "flex-start" : "center";
+  };
+  fit();
+  short.addEventListener("change", fit);
+  return slot;
 }
 
 /**
@@ -911,6 +957,7 @@ function cornerButton(side) {
  */
 function exitButton(exit) {
   const button = cornerButton("left");
+  button.style.width = `${EXIT_WIDTH}px`;
   button.textContent = "Exit";
   button.addEventListener("click", exit);
   return button;

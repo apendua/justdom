@@ -1,5 +1,6 @@
 import { XRDevice, XRSession, metaQuest3 } from "iwer";
 import { DevUI, useKeyMapStore } from "@iwer/devui";
+import { pageHud } from "justdom-three/page";
 import { shadowClearStateQueries } from "./clearState.js";
 
 /**
@@ -49,6 +50,7 @@ export function install({ devUI = true, keyMap } = {}) {
   hideFrameRate();
   if (devUI) {
     xrDevice.installDevUI(DevUI);
+    offerPageHud();
     const { bindKey } = useKeyMapStore.getState();
     for (const handedness of /** @type {const} */ (["left", "right"])) {
       for (const [action, code] of Object.entries(keyMap?.[handedness] ?? {})) {
@@ -60,6 +62,23 @@ export function install({ devUI = true, keyMap } = {}) {
   }
   /** @type {Window & { xrDevice?: XRDevice }} */ (window).xrDevice = xrDevice;
   return xrDevice;
+}
+
+/**
+ * Give a HUD a place on the page (`pageHud`), for the dev UI: the top left
+ * corner of the window, which is the one its own panels leave free (its
+ * toolbar is along the top in the middle and the controllers' panels are in
+ * the bottom corners). Over IWER's canvas, which it stands at 999. Without
+ * the dev UI there is none, so a script's screenshot of the page has the
+ * scene and nothing else.
+ */
+export function offerPageHud() {
+  const slot = document.createElement("div");
+  slot.style.cssText =
+    "position:fixed;top:16px;left:16px;z-index:1000;display:flex;flex-direction:column;" +
+    "align-items:flex-start;gap:8px;pointer-events:none";
+  document.body.append(slot);
+  pageHud.set(slot);
 }
 
 /**

@@ -68,9 +68,10 @@ import { createFrameRequester } from "../portal/frameRequester.js";
  *   whose frames each paint on the one before (`sequential`, the script
  *   GIF decoder) would pay for every frame a skip passes over, so for it
  *   the clock skips nothing: each decode is the next frame, and one shown
- *   after its end has passed starts its duration when it is shown. Such a
- *   picture falls behind a slow page rather than dropping frames, and one
- *   decode costs one frame.
+ *   after its end has passed starts its duration when it is shown. Opened
+ *   again after the last element let go of it, it starts again from frame
+ *   0. Such a picture falls behind a slow page rather than dropping frames,
+ *   and one decode costs one frame.
  * - **The loop count is followed.** A file that plays N times stops on its
  *   last frame after the Nth, closes its decoder, and stays there; the
  *   texture keeps that frame.
@@ -740,6 +741,13 @@ export class ImageAnimation extends Watched {
     if (this.status === "unknown") {
       this.status = "animated";
       this.durations = new Float64Array(source.frameCount);
+    }
+    if (source.sequential && this.want !== 0) {
+      // Opened again after a let-go: its frames start from nothing, so the
+      // picture starts again from frame 0 rather than paint its way to
+      // `want` in one decode. The texture keeps the paused frame meanwhile.
+      this.want = 0;
+      this.wantStart = this.clock;
     }
     this.last = -1;
     this.#decodeWant();

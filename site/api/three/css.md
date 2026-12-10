@@ -497,7 +497,8 @@ Not followed:
   small decoder in script, loaded the first time such a browser meets a `.gif` or a GIF data URL,
   takes `ImageDecoder`'s place. It decodes on the page's thread, one frame at a time and in order,
   so a large GIF costs more there, and one the page cannot keep up with plays slower rather than
-  skipping frames.
+  skipping frames. Shown again after every element let go of it, such a GIF starts from its first
+  frame rather than the one it paused on.
 - When a picture fails to decode, it shows one frame, and the console says so once for each `.gif`,
   `.webp` or `.apng` URL.
 - An animated picture's clock stops while nobody sees it, where a page keeps a GIF's clock running

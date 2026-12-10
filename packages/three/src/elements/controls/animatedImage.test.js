@@ -393,6 +393,44 @@ describe("the clock", () => {
     assert.equal(play.shown(), 2);
   });
 
+  test("a sequential source opened again starts from frame 0", async () => {
+    const durations = Array.from({ length: 30 }, () => 100);
+    const sources = [fakeSource(durations), fakeSource(durations)];
+    sources.forEach(({ source }) => {
+      source.sequential = true;
+    });
+    let opened = 0;
+    const texture = new THREE.Texture();
+    const animation = new ImageAnimation("a.gif", texture, async () => sources[opened++].source);
+    const renderer = {};
+    animation.hold(true);
+    animation.addViewer(renderer, () => () => {});
+    animation.tick(-1000);
+    await settle();
+    for (let time = 0; time < 2150; time += FRAME) {
+      animation.tick(time);
+      await settle();
+    }
+    const paused = /** @type {{ index: number }} */ (texture.image).index;
+    assert.ok(paused > 10, `played to frame ${paused}`);
+    animation.removeViewer(renderer);
+    animation.hold(false);
+    animation.hold(true);
+    animation.addViewer(renderer, () => () => {});
+    animation.tick(5000);
+    await settle();
+    assert.equal(
+      /** @type {{ index: number }} */ (texture.image).index,
+      paused,
+      "the paused frame stays meanwhile",
+    );
+    for (let time = 5000 + FRAME; time < 5300; time += FRAME) {
+      animation.tick(time);
+      await settle();
+    }
+    assert.deepEqual(sources[1].asked.slice(0, 3), [0, 1, 2]);
+  });
+
   test("a slow frame never skips past the end of the last play", async () => {
     const play = await playing([100, 100, 100], 0);
     await run(play, 0, 20);

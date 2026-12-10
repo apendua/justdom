@@ -21,9 +21,10 @@ import { cappedSize, frameDuration } from "./animatedImage.js";
  *   a rectangle over what the frames before it left, so the source keeps
  *   the canvas and the index it shows. It says it is `sequential`, so the
  *   animation never skips it and asks for the frame after the one it
- *   showed: each decode paints one frame, or after the last clears the
- *   canvas and paints the first. Asked for any other frame (a test), it
- *   paints the ones between, or starts again from a clear canvas.
+ *   showed, and a source opened again from frame 0: each decode paints one
+ *   frame, or after the last clears the canvas and paints the first. Asked
+ *   for any other frame (a test), it paints the ones between, or starts
+ *   again from a clear canvas.
  * - **The file is read leniently, the frames strictly.** A file missing
  *   its trailer, cut short or with stray bytes after its frames keeps the
  *   frames it has; a frame whose stream is cut or invalid paints the

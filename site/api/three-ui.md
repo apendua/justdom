@@ -261,7 +261,9 @@ a switch names three views and marks the one shown; a press anywhere on the swit
   read again at every readout, since a runtime may change it after the session starts. Where the
   session reports none, it is the highest rate the display has kept up, and it is measured again
   from the start whenever a session starts or ends, so the page's own rate before a session does not
-  set the scale for the headset.
+  set the scale for the headset. The first readout after that counts frames from both sides and is
+  left out, so such a session's first bar is drawn against 60 and the scale moves at the second,
+  about four seconds in.
 - **CPU/GPU**: what a frame costs on each side, in milliseconds, one over the other, each with a
   minute of bars. A bar is the two seconds' mean, and a tick above it is their slowest frame, which
   the mean would average away. The chart is two frames tall and a line at half height is the frame
@@ -322,12 +324,12 @@ The panel measures the scene it is drawn in, so it keeps its own cost small and 
 `createFrameMeter(options)` is the arithmetic on its own, with no three.js, no DOM and no signals.
 It counts against the timestamps the frame callbacks carry rather than a wall clock, so a session
 that stops being drawn reports the frames it got. `frame(time, costs?)` takes the frame's timestamp
-and, where the scene measures them, the frame timing's record. It hands out a `Reading` every
-`readoutMs`, a `Sample` history every `sampleMs` and `Averages` over `averageMs`, and allocates
-nothing per frame. `chartCeiling(peak)` snaps a reading to the rate the display is evidently running
-at (60, 72, 80, 90, 120, 144). `READOUT_MS` (2000, the same as `SAMPLE_MS`), `SAMPLE_MS` (2000),
-`SAMPLE_COUNT` (30) and `AVERAGE_MS` (60000) are the readout's period, a bar's width in time, the
-chart's length and the averages' window.
+and, where the scene measures them, the frame timing's record. Every `sampleMs` it hands out a
+`Reading`, the `Sample` history with a new bar and the `Averages` over `averageMs`, all in the same
+frame, and it allocates nothing per frame. `chartCeiling(peak)` snaps a reading to the rate the
+display is evidently running at (60, 72, 80, 90, 120, 144). `SAMPLE_MS` (2000), `SAMPLE_COUNT` (30)
+and `AVERAGE_MS` (60000) are the meter's period, the chart's length in bars and the averages'
+window. `READOUT_MS` is `SAMPLE_MS` under the name it had when the reading had a period of its own.
 
 ## Real examples
 

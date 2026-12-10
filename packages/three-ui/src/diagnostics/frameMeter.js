@@ -12,9 +12,9 @@
 export const SAMPLE_MS = 2000;
 
 /**
- * How often the big numbers and the averages are re-read, in milliseconds.
- * The same as a bar, so that the readout, the bar and the averages land in
- * the same frame and the panel changes at most once every two seconds: each
+ * How often the big numbers and the averages are re-read, in milliseconds:
+ * with every bar, since the meter has one period for all three. They land in
+ * the same frame, so the panel changes at most once every two seconds; each
  * change re-lays-out the panel and re-rasterizes its text on the headset the
  * readout is measuring.
  */
@@ -74,7 +74,8 @@ export function chartCeiling(peak) {
  */
 
 /**
- * The big numbers, as means over the last `readoutMs`. A time is null when
+ * The big numbers, as means over the last `sampleMs`, the same frames as the
+ * newest bar. A time is null when
  * the frames came with no costs, and the GPU's when no GPU time came back.
  *
  * @typedef {object} Reading
@@ -130,13 +131,12 @@ export function chartCeiling(peak) {
 
 /**
  * @typedef {object} FrameMeterOptions
- * @property {(reading: Reading) => void} [onReadout] Once every `readoutMs`.
+ * @property {(reading: Reading) => void} [onReadout] Once every `sampleMs`.
  * @property {(history: readonly Sample[]) => void} [onSample] The chart,
- *   once every `sampleMs`: oldest bar first, at most `sampleCount` of them.
- * @property {(averages: Averages) => void} [onAverages] Once every
- *   `readoutMs`, with the readout.
- * @property {number} [readoutMs]
- * @property {number} [sampleMs]
+ *   in the same frame: oldest bar first, at most `sampleCount` of them.
+ * @property {(averages: Averages) => void} [onAverages] In the same frame
+ *   again.
+ * @property {number} [sampleMs] The one period all three are handed out at.
  * @property {number} [sampleCount]
  * @property {number} [averageMs]
  */
@@ -287,9 +287,9 @@ class Ring {
 }
 
 /**
- * A frame counter with two speeds, a reading often enough to be worth
- * looking at and a coarser one for the chart, and the averages over a longer
- * window beside them.
+ * A frame counter with one period, at which it hands out the reading, the
+ * chart with a new bar and the averages over a longer window, all three in
+ * the same frame.
  *
  * All of it is counted between the timestamps the frame callbacks carry
  * rather than against a timer of its own, so a session that stops being
@@ -303,29 +303,25 @@ export function createFrameMeter({
   onReadout,
   onSample,
   onAverages,
-  readoutMs = READOUT_MS,
   sampleMs = SAMPLE_MS,
   sampleCount = SAMPLE_COUNT,
   averageMs = AVERAGE_MS,
 } = {}) {
   /** @type {number | null} */
   let previous = null;
-  let readoutSince = 0;
-  let sampleSince = 0;
-  let readoutFrames = 0;
-  let sampleFrames = 0;
+  let since = 0;
+  let count = 0;
   let gpuFrames = 0;
   /** @type {readonly Sample[]} */
   let history = [];
 
-  const readout = {
+  const period = {
     cpu: new Tally(),
     panels: new Tally(),
     scene: new Tally(),
     instrument: new Tally(),
     gpu: new Tally(),
   };
-  const sample = { cpu: new Tally(), panels: new Tally(), gpu: new Tally() };
 
   const capacity = Math.ceil((averageMs / 1000) * MAX_RATE) + 1;
   const recent = {
@@ -343,20 +339,17 @@ export function createFrameMeter({
    */
   function addCosts(time, costs) {
     const scene = costs.cpuMs - costs.panelsMs - costs.instrumentMs;
-    readout.cpu.add(costs.cpuMs);
-    readout.panels.add(costs.panelsMs);
-    readout.scene.add(scene);
-    readout.instrument.add(costs.instrumentMs);
-    sample.cpu.add(costs.cpuMs);
-    sample.panels.add(costs.panelsMs);
+    period.cpu.add(costs.cpuMs);
+    period.panels.add(costs.panelsMs);
+    period.scene.add(scene);
+    period.instrument.add(costs.instrumentMs);
     recent.cpu.push(time, costs.cpuMs);
     recent.panels.push(time, costs.panelsMs);
     recent.scene.push(time, scene);
     recent.instrument.push(time, costs.instrumentMs);
     if (costs.gpuFrames !== gpuFrames) {
       gpuFrames = costs.gpuFrames;
-      readout.gpu.add(costs.gpuMs);
-      sample.gpu.add(costs.gpuMs);
+      period.gpu.add(costs.gpuMs);
       recent.gpu.push(time, costs.gpuMs);
     }
   }
@@ -388,8 +381,7 @@ export function createFrameMeter({
       // infinity. Nor are there costs yet that belong to a measured frame.
       if (previous === null) {
         previous = time;
-        readoutSince = time;
-        sampleSince = time;
+        since = time;
         if (costs) {
           gpuFrames = costs.gpuFrames;
         }
@@ -397,53 +389,48 @@ export function createFrameMeter({
       }
       recent.intervals.push(time, time - previous);
       previous = time;
-      readoutFrames += 1;
-      sampleFrames += 1;
+      count += 1;
       if (costs) {
         addCosts(time, costs);
       }
 
-      const readoutElapsed = time - readoutSince;
-      if (readoutElapsed >= readoutMs) {
-        onReadout?.({
-          fps: (1000 * readoutFrames) / readoutElapsed,
-          cpuMs: readout.cpu.mean(),
-          panelsMs: readout.panels.mean(),
-          sceneMs: readout.scene.mean(),
-          instrumentMs: readout.instrument.mean(),
-          gpuMs: readout.gpu.mean(),
-        });
-        if (onAverages) {
-          averages(time);
-        }
-        readout.cpu.reset();
-        readout.panels.reset();
-        readout.scene.reset();
-        readout.instrument.reset();
-        readout.gpu.reset();
-        readoutFrames = 0;
-        readoutSince = time;
+      const elapsed = time - since;
+      if (elapsed < sampleMs) {
+        return;
       }
-
-      const sampleElapsed = time - sampleSince;
-      if (sampleElapsed >= sampleMs) {
-        /** @type {Sample} */
-        const bar = {
-          fps: (1000 * sampleFrames) / sampleElapsed,
-          cpuMs: sample.cpu.mean(),
-          cpuWorstMs: sample.cpu.max(),
-          panelsMs: sample.panels.mean(),
-          gpuMs: sample.gpu.mean(),
-          gpuWorstMs: sample.gpu.max(),
-        };
-        history = [...history, bar].slice(-sampleCount);
-        onSample?.(history);
-        sample.cpu.reset();
-        sample.panels.reset();
-        sample.gpu.reset();
-        sampleFrames = 0;
-        sampleSince = time;
+      // One period for the reading, the bar and the averages, so all three
+      // are handed out in this frame and a panel showing any of them changes
+      // once per period.
+      const fps = (1000 * count) / elapsed;
+      onReadout?.({
+        fps,
+        cpuMs: period.cpu.mean(),
+        panelsMs: period.panels.mean(),
+        sceneMs: period.scene.mean(),
+        instrumentMs: period.instrument.mean(),
+        gpuMs: period.gpu.mean(),
+      });
+      /** @type {Sample} */
+      const bar = {
+        fps,
+        cpuMs: period.cpu.mean(),
+        cpuWorstMs: period.cpu.max(),
+        panelsMs: period.panels.mean(),
+        gpuMs: period.gpu.mean(),
+        gpuWorstMs: period.gpu.max(),
+      };
+      history = [...history, bar].slice(-sampleCount);
+      onSample?.(history);
+      if (onAverages) {
+        averages(time);
       }
+      period.cpu.reset();
+      period.panels.reset();
+      period.scene.reset();
+      period.instrument.reset();
+      period.gpu.reset();
+      count = 0;
+      since = time;
     },
   };
 }

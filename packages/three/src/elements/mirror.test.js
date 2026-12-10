@@ -5,13 +5,8 @@ import { batch, Computation, Derived, Effect, selector, toObservable } from "jus
 import { createMirror } from "./mirror.js";
 import { getCheckedCached } from "./mirror/styleReads.js";
 import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirror/textLayout.js";
-import {
-  getBorderBoxSize,
-  getContentPosition,
-  getInteriorClipBox,
-  getLocalClipBox,
-  getObjectPosition,
-} from "./mirror/geometryReads.js";
+import { getBorderBoxSize, getContentPosition, getObjectPosition } from "./mirror/geometryReads.js";
+import { getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,

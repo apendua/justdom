@@ -1,7 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createFrameTiming, frameTimingOf, frameWork, GPU_QUERY_COUNT } from "./frameTiming.js";
-import { panelDraws } from "./sceneServices.js";
+import {
+  chargedFrame,
+  createFrameTiming,
+  frameTimingOf,
+  frameWork,
+  GPU_QUERY_COUNT,
+} from "./frameTiming.js";
+import { RendererContext } from "./scene.js";
+import { createSceneHost, panelDraws } from "./sceneServices.js";
 import { testScene } from "./test/sceneHost.js";
 
 const TIME_ELAPSED_EXT = 0x88bf;
@@ -337,6 +344,21 @@ describe("createFrameTiming", () => {
     assert.ok(timing.gpuFrames > GPU_QUERY_COUNT, "results come back after the restore");
   });
 
+  test("ends a frame's query when the last holder lets go inside it", () => {
+    // Goes red with the query left running: no `end` comes for a frame
+    // nobody measures any more.
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    const stopCpu = timing.measure();
+    const stopGpu = timing.measureGpu();
+    timing.begin(16);
+    assert.ok(gl.active, "running through the frame");
+    stopGpu();
+    stopCpu();
+    assert.equal(gl.active, null);
+    assert.equal(gl.ended, 1);
+  });
+
   test("says where the GPU cannot be timed", () => {
     const timing = createFrameTiming(asGl(fakeGl({ supported: false })));
     timing.measureGpu();
@@ -422,6 +444,28 @@ describe("frameTimingOf and frameWork", () => {
     }
     assert.deepEqual(accounts, ["mirror", "instrument", "input"]);
     scene.driver.dispose();
+  });
+
+  test("charges work from a context made before the scene's host", () => {
+    // `render()` registers its controllers' rays under a context that has
+    // the renderer and not yet the host. Goes red with such a context's
+    // work charged nowhere, as the rays were: `input` read 0.00 ms.
+    const renderer = /** @type {import('three').WebGLRenderer} */ (
+      /** @type {unknown} */ ({ xr: {} })
+    );
+    const before = RendererContext.set({}, renderer);
+    const early = chargedFrame(before, "input", () => {});
+    const [ctx, driver] = createSceneHost(before, renderer, {});
+    const timing = /** @type {import('./frameTiming.js').FrameTiming} */ (frameTimingOf(ctx));
+    timing.measure();
+    /** @type {string[]} */
+    const accounts = [];
+    timing.charge = (account) => {
+      accounts.push(account);
+    };
+    early(0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
+    assert.deepEqual(accounts, ["input"]);
+    driver.dispose();
   });
 
   test("is null outside a scene", () => {

@@ -191,9 +191,11 @@ export function useDiagnostics(ctx, controls) {
   );
   if (timing) {
     // The frames are timed, and the GPU with them, only while the panel is
-    // shown: a scene whose readout is hidden pays for counting frames and
-    // nothing else. A panel switched back on has the frame rate's minute to
-    // show and starts the timings' afresh.
+    // shown (`visible`, whichever view, and on the page whether or not its
+    // card is open): a scene whose readout is hidden pays for counting
+    // frames and nothing else. A panel switched back on has the frame rate's
+    // whole minute to show; its timings keep what they had and miss the
+    // hidden stretch.
     useEffect(
       () => {
         if (!controls.visible.get()) {

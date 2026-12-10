@@ -95,7 +95,9 @@ export function chartCeiling(peak) {
 /**
  * The big numbers, as means over the last `sampleMs`, the same frames as the
  * newest bar. A time is null when the frames came with no costs, and the
- * GPU's when no GPU time came back.
+ * GPU's when no GPU time came back. `cpuMs` is the CPU time less the
+ * instruments' own, `instrumentMs`, so it is the sum of the four parts; the
+ * same holds for the bars and the averages.
  *
  * @typedef {CpuParts & {
  *   fps: number,
@@ -394,7 +396,10 @@ export function createFrameMeter({
    * @param {FrameCosts} costs
    */
   function addCosts(time, costs) {
-    parts[CPU] = costs.cpuMs;
+    // The scene's own: the readout's time is left out here as in the parts,
+    // so a bar and its tick stand on the same base, and the frame the
+    // readout commits in is not the one the chart calls the slowest.
+    parts[CPU] = costs.cpuMs - costs.instrumentMs;
     parts[MIRROR] = costs.mirrorMs;
     parts[DRAW] = costs.drawMs;
     parts[INPUT] = costs.inputMs;
@@ -404,10 +409,7 @@ export function createFrameMeter({
     // What the accounts and the phases leave. Clock reads a few
     // microseconds apart can leave it a hair under nought, which a bar
     // cannot show.
-    parts[OTHER] = Math.max(
-      0,
-      costs.cpuMs - costs.mirrorMs - costs.drawMs - parts[CALLBACKS] - costs.instrumentMs,
-    );
+    parts[OTHER] = Math.max(0, parts[CPU] - costs.mirrorMs - costs.drawMs - parts[CALLBACKS]);
     const index = recent.costs.push(time);
     for (let part = 0; part < PARTS.length; part += 1) {
       period[part].add(parts[part]);

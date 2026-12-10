@@ -53,7 +53,8 @@
  *   what it needs inside its own frame callback, which runs after the
  *   previous frame ended and before this one does. No frame allocates.
  */
-import { sceneHostOf } from "./sceneServices.js";
+import { RendererContext } from "./scene.js";
+import { sceneHostOf, sceneHostOfRenderer } from "./sceneServices.js";
 
 /** How many GPU timer queries can be in flight at once. */
 export const GPU_QUERY_COUNT = 6;
@@ -205,7 +206,13 @@ export function createFrameTiming(gl) {
       timing.measuring = holders > 0;
       if (!timing.measuring) {
         // A frame that was in progress when the last holder let go ends
-        // unrecorded, and its charges with it.
+        // unrecorded, and its charges with it, and so does its GPU query,
+        // which no `end` will close now.
+        if (running >= 0 && gl && !gl.isContextLost()) {
+          gl.endQuery(/** @type {TimerQueryExtension} */ (ext).TIME_ELAPSED_EXT);
+          waiting[running] = 0;
+        }
+        running = -1;
         inFrame = false;
         mirror = 0;
         instrument = 0;
@@ -389,17 +396,48 @@ export const UNMEASURED = { start: () => NaN, stop: () => {} };
  */
 export function frameWork(ctx, account) {
   const host = sceneHostOf(ctx);
-  if (!host) {
+  if (host) {
+    return {
+      start: () => (host.timing?.measuring ? performance.now() : NaN),
+      stop(started) {
+        if (!Number.isNaN(started)) {
+          host.timing?.charge(account, performance.now() - started);
+        }
+      },
+    };
+  }
+  // A context made before the scene's host, as `render()`'s own
+  // controllers' is, finds the host by its renderer once there is one.
+  // Outside a scene there is no renderer either, and nothing to charge.
+  const renderer = rendererOf(ctx);
+  if (!renderer) {
     return UNMEASURED;
   }
+  /** @type {import('./sceneServices.js').SceneHost | null} */
+  let found = null;
   return {
-    start: () => (host.timing?.measuring ? performance.now() : NaN),
+    start() {
+      found ??= sceneHostOfRenderer(renderer);
+      return found?.timing?.measuring ? performance.now() : NaN;
+    },
     stop(started) {
       if (!Number.isNaN(started)) {
-        host.timing?.charge(account, performance.now() - started);
+        found?.timing?.charge(account, performance.now() - started);
       }
     },
   };
+}
+
+/**
+ * @param {WeakKey} ctx
+ * @returns {import('three').WebGLRenderer | null}
+ */
+function rendererOf(ctx) {
+  try {
+    return RendererContext.get(ctx);
+  } catch {
+    return null;
+  }
 }
 
 /**

@@ -144,7 +144,7 @@ describe("createFrameMeter, with the frames' costs", () => {
     }
     assert.ok(readings.length >= 1);
     const [first] = readings;
-    assert.equal(first.cpuMs, 6);
+    assert.equal(first.cpuMs, 5.5, "less the readout's own");
     assert.equal(first.mirrorMs, 1.5);
     assert.equal(first.drawMs, 1);
     assert.equal(first.callbacksMs, 1, "input and app together");
@@ -155,7 +155,7 @@ describe("createFrameMeter, with the frames' costs", () => {
     assert.equal(first.mirrorDraws, 6);
   });
 
-  test("the parts of a bar add up to its CPU time less the readout's", () => {
+  test("the parts of a bar add up to its CPU time, and its worst leaves the readout out", () => {
     /** @type {readonly Sample[]} */
     let history = [];
     const meter = createFrameMeter({
@@ -170,6 +170,13 @@ describe("createFrameMeter, with the frames' costs", () => {
       record.drawMs = 2;
       record.appMs = frame % 3;
       record.instrumentMs = 0.25;
+      if (frame === 100) {
+        // The frame the readout commits in: 12 ms, 9 of them the readout's.
+        // Goes red with the worst taken over the whole CPU time.
+        record.cpuMs = 12;
+        record.instrumentMs = 9;
+        record.appMs = 0;
+      }
       meter.frame(frame * 10, record);
     }
     const [bar] = history;
@@ -178,8 +185,8 @@ describe("createFrameMeter, with the frames' costs", () => {
       /** @type {number} */ (bar.drawMs) +
       /** @type {number} */ (bar.callbacksMs) +
       /** @type {number} */ (bar.otherMs);
-    const cpuMs = /** @type {number} */ (bar.cpuMs);
-    assert.ok(Math.abs(sum - (cpuMs - 0.25)) < 1e-9, `${sum}`);
+    assert.ok(Math.abs(sum - /** @type {number} */ (bar.cpuMs)) < 1e-9, `${sum}`);
+    assert.equal(bar.cpuWorstMs, 6.75, "the scene's slowest frame, 7 ms less the readout's");
   });
 
   test("leaves the loop's own part at nought rather than under it", () => {

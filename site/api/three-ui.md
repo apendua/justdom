@@ -271,9 +271,10 @@ a switch names three views and marks the one shown; a press anywhere on the swit
   held there, and the tick turns red. A CPU bar is stacked from four parts in fixed colours, named
   in a key under the chart: **mirror** (blue), the panels copying their DOM into the scene; **draw**
   (purple), `renderer.render()`; **callbacks** (teal), the frame callbacks; and **other** (grey),
-  what is left. The four add up to the CPU time less the readout's own. A GPU bar is coloured by
-  health, as the readings are. Where the browser cannot time the GPU, as in Safari, its reading says
-  `n/a`. The caption gives the readout's own CPU time.
+  what is left. The CPU time is the scene's, less the readout's own, which the caption gives, and
+  the four add up to it, as a bar's tick, the slowest frame, leaves the readout out too. A GPU bar
+  is coloured by health, as the readings are. Where the browser cannot time the GPU, as in Safari,
+  its reading says `n/a`. The caption gives the readout's own CPU time.
 - **AVG**: over the last minute, the mean, the standard deviation of single frames around it and the
   worst frame, for the frame rate, the CPU time and its parts, and the GPU time. The callbacks are
   split into **input**, rays from hands and pointers and the carries and drags they move, and
@@ -304,7 +305,10 @@ through it, and dark enough that the reading is legible.
   frames is a few sums in a callback the renderer was making anyway. Timing them reads the clock at
   each end of a frame, of each of its phases and of each piece of charged work, and the GPU one
   query a frame, so the switch turns that off with the drawing: a hidden readout costs what a scene
-  without one does, but for the count. A panel switched back on starts its timings afresh.
+  without one does, but for the count. Shown means `visible`, whichever view is up and, on the page,
+  whether or not the chip's card is open. A panel switched back on has the frame rate's whole
+  minute; its timings keep what they had and miss the hidden stretch, so after a hide the CPU and
+  GPU rows on AVG cover fewer frames than the caption's seconds.
 
 ### In an emulator
 

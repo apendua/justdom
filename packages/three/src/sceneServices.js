@@ -90,6 +90,25 @@ const SceneHostContext = createProperty(
 );
 
 /**
+ * The hosts of the scenes being drawn, by their renderers.
+ *
+ * @type {WeakMap<THREE.WebGLRenderer, SceneHost>}
+ */
+const hostsByRenderer = new WeakMap();
+
+/**
+ * The host of the scene `renderer` draws, or null before `render()` has
+ * made it or after the scene has gone: for a context made before the host,
+ * as `render()`'s own controllers' is.
+ *
+ * @param {THREE.WebGLRenderer} renderer
+ * @returns {SceneHost | null}
+ */
+export function sceneHostOfRenderer(renderer) {
+  return hostsByRenderer.get(renderer) ?? null;
+}
+
+/**
  * The host of the scene `ctx` is under, or null outside one.
  *
  * @param {WeakKey} ctx
@@ -155,6 +174,7 @@ export function createSceneHost(ctx, renderer, options) {
     services: new Map(),
   };
   host.ctx = SceneHostContext.set(ctx, host);
+  hostsByRenderer.set(renderer, host);
   return [
     host.ctx,
     {
@@ -201,6 +221,9 @@ export function createSceneHost(ctx, renderer, options) {
           return;
         }
         disposed = true;
+        if (hostsByRenderer.get(renderer) === host) {
+          hostsByRenderer.delete(renderer);
+        }
         for (const fn of disposals.splice(0)) {
           fn();
         }

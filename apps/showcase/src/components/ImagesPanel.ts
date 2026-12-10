@@ -2,14 +2,21 @@ import { className, text, set, attr, $, children } from "justdom-core";
 import { component } from "justdom-signal";
 import { cardStyle, captionStyle, headingStyle, rowStyle } from "./panels.js";
 import { SPECIMEN } from "./specimen.js";
+// Eight frames of 125 ms, a dot going once round a ring: the same spinner
+// encoded both ways, so the row shows that each format plays and that they
+// keep time with each other. 48 by 48 pixels, which a panel uploads once per
+// frame change.
+import spinnerGif from "../assets/spinner.gif";
+import spinnerWebp from "../assets/spinner.webp";
 
 /**
  * The picture path: an `<img>` is an ordinary box with a bitmap in it, and
  * the bitmap is a layer on the same quad that draws the box's background and
  * border ring. Everything the box already knew how to do therefore applies to
  * the picture — the corner radii round it, the border frames it, an
- * overflow-hiding ancestor clips it — which is what the last two rows are
- * there to show.
+ * overflow-hiding ancestor clips it — which is what the second and third rows
+ * are there to show. The last row plays an animated GIF and an animated WebP,
+ * decoded frame by frame into the picture's texture.
  */
 
 /**
@@ -85,6 +92,11 @@ const tallStyle = className`
   object-fit: cover;
 `;
 
+const spinnerStyle = className`
+  width: 48px;
+  height: 48px;
+`;
+
 const ImagesPanel = component((_ctx: WeakKey) => {
   return $("div", [
     set("className", cardStyle),
@@ -117,6 +129,14 @@ const ImagesPanel = component((_ctx: WeakKey) => {
             set("className", windowStyle),
             children($("img", [set("className", tallStyle), attr({ src: SPECIMEN })])),
           ]),
+        ),
+      ]),
+      $("p", [set("className", captionStyle), children(text`animated: a GIF and a WebP`)]),
+      $("div", [
+        set("className", rowStyle),
+        children(
+          $("img", [set("className", spinnerStyle), attr({ src: spinnerGif, alt: "GIF" })]),
+          $("img", [set("className", spinnerStyle), attr({ src: spinnerWebp, alt: "WebP" })]),
         ),
       ]),
     ),

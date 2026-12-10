@@ -236,6 +236,18 @@ describe("the deck in an emulated headset", { timeout: 300_000 }, () => {
     }
   });
 
+  test("animated pictures hold still while the frames' clock is pinned", async () => {
+    // An animated picture keeps its time by the frames' timestamps, so the
+    // freeze holds it as it holds every other animation, and the images
+    // panel's baseline is a photograph of one moment of its spinners.
+    await showPanel(showcase.page, "images");
+    const before = await photographScene(showcase.page, { freeze: true });
+    await nextFrames(showcase.page, 24);
+    const after = await photographScene(showcase.page, { freeze: true });
+    const moved = comparePng(before, after, MOVEMENT);
+    assert.ok(moved.same, `the pinned images panel moved ${moved.changed} pixels`);
+  });
+
   test("text and borders wear the colour their stylesheet asked for", async () => {
     // The regression this stands guard over: text is drawn as a white mask and
     // tinted by its material, so a break in the tint path leaves every label
@@ -867,6 +879,43 @@ describe("the motion panel while it is animating", { timeout: 180_000 }, () => {
 
     const moved = comparePng(first, second, MOVEMENT);
     assert.ok(!moved.same, "the scene held perfectly still while three animations were running");
+  });
+});
+
+describe("the images panel while its pictures play", { timeout: 180_000 }, () => {
+  /** @type {Awaited<ReturnType<typeof openShowcase>>} */
+  let showcase;
+
+  before(async () => {
+    showcase = await openShowcase({ freeze: false });
+    await enterSession(showcase.page, { freeze: false });
+  });
+
+  after(async () => {
+    await showcase?.close();
+  });
+
+  test("an animated GIF and WebP play: the panel moves between readouts", async () => {
+    await showPanel(showcase.page, "images");
+    // The spinners go round once a second, eight frames of 125 ms. Three
+    // photographs 300 ms apart cannot all land on the same frame, and
+    // nothing else on the panel moves, so a panel that held still for all
+    // three drew its pictures still.
+    const shots = [];
+    for (let i = 0; i < 3; i += 1) {
+      if (i > 0) {
+        await showcase.page.waitForTimeout(300);
+      }
+      shots.push(await photographScene(showcase.page));
+    }
+    const moves = [
+      comparePng(shots[0], shots[1], MOVEMENT),
+      comparePng(shots[1], shots[2], MOVEMENT),
+    ];
+    assert.ok(
+      moves.some((moved) => !moved.same),
+      "the images panel held still over 600 ms while its spinners should have turned",
+    );
   });
 });
 

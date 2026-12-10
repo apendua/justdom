@@ -128,7 +128,10 @@ CI's.
 they wear the colours their stylesheets asked for, that a style or an SVG attribute written into the
 mirrored DOM reaches the scene, that a `clip-path` shows half of the SVG panel's orange bar and all
 of it once it is taken off, that a gradient or a picture left on `background-repeat: repeat` draws
-its edges as it does on `no-repeat`, and that the motion panel's animations play. These run and mean
+its edges as it does on `no-repeat`, and that the motion panel's animations play. The images panel's
+two spinners, an animated GIF and an animated WebP, are checked both ways: they hold still while the
+frames' clock is pinned, which is what makes the images baseline a photograph of one moment, and
+with the clock running the panel moves between three photographs 300 ms apart. These run and mean
 something on any machine.
 
 ## Crashing on purpose

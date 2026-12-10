@@ -7,9 +7,6 @@ import { animationOf, ImageAnimation, mayAnimate, warnStill } from "./animatedIm
 
 /**
  * @import {Watched} from './animatedImage.js';
- */
-
-/**
  * @import VisualProperties from '../VisualProperties.js';
  * @import {Size} from '../objectFit.js';
  * @import {SceneHost} from '../../sceneServices.js';

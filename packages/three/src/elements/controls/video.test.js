@@ -36,6 +36,7 @@ function fakeVideo({ callbacks = true, autoplay = false } = {}) {
     videoHeight: 90,
     currentTime: 0,
     paused: true,
+    played: 0,
     plays: 0,
     /** @type {Map<number, () => void>} */
     pending: new Map(),
@@ -50,10 +51,15 @@ function fakeVideo({ callbacks = true, autoplay = false } = {}) {
   ])) {
     Object.defineProperty(video, key, { configurable: true, get: () => state[key] });
   }
+  Object.defineProperty(video, "played", {
+    configurable: true,
+    get: () => /** @type {TimeRanges} */ (/** @type {unknown} */ ({ length: state.played })),
+  });
   video.autoplay = autoplay;
   video.play = async () => {
     state.plays += 1;
     state.paused = false;
+    state.played = 1;
   };
   if (callbacks) {
     video.requestVideoFrameCallback = (callback) => {
@@ -85,6 +91,29 @@ function fakeVideo({ callbacks = true, autoplay = false } = {}) {
 const RENDERER = {};
 const NO_FRAMES = () => () => {};
 
+/**
+ * A stand-in for `VideoFrame`: the element's size when it was taken, and
+ * whether it was closed.
+ */
+class FakeFrame {
+  /** @param {HTMLVideoElement} video */
+  constructor(video) {
+    this.displayWidth = video.videoWidth;
+    this.displayHeight = video.videoHeight;
+    this.closed = false;
+  }
+
+  close() {
+    this.closed = true;
+  }
+}
+
+/**
+ * @param {HTMLVideoElement} video
+ * @returns {VideoFrame}
+ */
+const grab = (video) => /** @type {VideoFrame} */ (/** @type {unknown} */ (new FakeFrame(video)));
+
 describe("a video's frames", () => {
   test("only a video element is one", () => {
     assert.equal(isVideoElement(document.createElement("video")), true);
@@ -93,8 +122,8 @@ describe("a video's frames", () => {
 
   test("seen, it uploads the frame it has, then one per new frame", () => {
     const { video, frame } = fakeVideo();
-    const texture = new THREE.Texture(video);
-    const frames = new VideoFrames(video, texture);
+    const texture = new THREE.Texture();
+    const frames = new VideoFrames(video, texture, grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     frames.tick(0);
     assert.equal(texture.version, 1, "the frame it has when first seen");
@@ -109,8 +138,8 @@ describe("a video's frames", () => {
 
   test("unseen, it stops listening and uploads nothing; seen again, it catches up", () => {
     const { video, state, frame } = fakeVideo();
-    const texture = new THREE.Texture(video);
-    const frames = new VideoFrames(video, texture);
+    const texture = new THREE.Texture();
+    const frames = new VideoFrames(video, texture, grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     frames.tick(0);
     frames.removeViewer(RENDERER);
@@ -126,8 +155,8 @@ describe("a video's frames", () => {
   test("nothing uploads before the element has a frame", () => {
     const { video, state } = fakeVideo();
     state.readyState = 1;
-    const texture = new THREE.Texture(video);
-    const frames = new VideoFrames(video, texture);
+    const texture = new THREE.Texture();
+    const frames = new VideoFrames(video, texture, grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     frames.tick(0);
     assert.equal(texture.version, 0);
@@ -138,8 +167,8 @@ describe("a video's frames", () => {
 
   test("without frame callbacks, it uploads when the clock has moved", () => {
     const { video, state } = fakeVideo({ callbacks: false });
-    const texture = new THREE.Texture(video);
-    const frames = new VideoFrames(video, texture);
+    const texture = new THREE.Texture();
+    const frames = new VideoFrames(video, texture, grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     frames.tick(0);
     frames.tick(14);
@@ -151,7 +180,7 @@ describe("a video's frames", () => {
 
   test("autoplay starts it once, the first time it is seen", () => {
     const { video, state } = fakeVideo({ autoplay: true });
-    const frames = new VideoFrames(video, new THREE.Texture(video));
+    const frames = new VideoFrames(video, new THREE.Texture(), grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     assert.equal(state.plays, 1);
     // The page pauses it, and it is hidden and shown again: not overruled.
@@ -163,9 +192,97 @@ describe("a video's frames", () => {
 
   test("a video without autoplay is not started", () => {
     const { video, state } = fakeVideo();
-    const frames = new VideoFrames(video, new THREE.Texture(video));
+    const frames = new VideoFrames(video, new THREE.Texture(), grab);
     frames.addViewer(RENDERER, NO_FRAMES);
     assert.equal(state.plays, 0);
+  });
+});
+
+describe("a video's frames as they are taken", () => {
+  test("each upload is a frame taken from the element; the one it replaces is closed", () => {
+    const { video, state, frame } = fakeVideo();
+    const texture = new THREE.Texture();
+    let disposed = 0;
+    texture.addEventListener("dispose", () => {
+      disposed += 1;
+    });
+    const frames = new VideoFrames(video, texture, grab);
+    frames.addViewer(RENDERER, NO_FRAMES);
+    frames.tick(0);
+    const first = /** @type {FakeFrame} */ (texture.image);
+    assert.ok(first instanceof FakeFrame);
+    frame();
+    frames.tick(14);
+    assert.equal(first.closed, true, "the frame it showed is closed");
+    assert.equal(disposed, 1, "only the first frame allocated storage");
+    // A stream that changes size: the storage is allocated again.
+    state.videoWidth = 320;
+    state.videoHeight = 180;
+    frame();
+    frames.tick(28);
+    assert.equal(disposed, 2);
+    const last = /** @type {FakeFrame} */ (texture.image);
+    frames.dispose();
+    assert.equal(last.closed, true, "the box going closes the last frame");
+  });
+
+  test("with no ticks, it asks for no more frames", () => {
+    // A `presentingOnly` scene after its session: the box stays mounted,
+    // and no renderer frame comes to take a frame.
+    const { video, state, frame } = fakeVideo();
+    const frames = new VideoFrames(video, new THREE.Texture(), grab);
+    frames.addViewer(RENDERER, NO_FRAMES);
+    frames.tick(0);
+    assert.equal(state.pending.size, 1);
+    frame();
+    assert.equal(state.pending.size, 0, "the callback did not ask again");
+    frames.tick(14);
+    assert.equal(state.pending.size, 1, "the next tick did");
+  });
+
+  test("a video whose frames cannot be taken is named once and tried no more", () => {
+    const { video, frame } = fakeVideo();
+    let tries = 0;
+    const refuse = () => {
+      tries += 1;
+      throw new DOMException("tainted", "SecurityError");
+    };
+    /** @type {unknown[][]} */
+    const warnings = [];
+    const warn = console.warn;
+    console.warn = (...args) => {
+      warnings.push(args);
+    };
+    try {
+      const texture = new THREE.Texture();
+      const frames = new VideoFrames(video, texture, refuse);
+      frames.addViewer(RENDERER, NO_FRAMES);
+      frames.tick(0);
+      frame();
+      frames.tick(14);
+      assert.equal(tries, 1);
+      assert.equal(texture.version, 0);
+      assert.equal(warnings.length, 1);
+      assert.match(String(warnings[0][0]), /crossorigin/);
+    } finally {
+      console.warn = warn;
+    }
+  });
+
+  test("a box built again does not start a video the page stopped", () => {
+    // The page's stop button: `pause()` and back to the start. The element
+    // is then moved, and its new box has a `VideoFrames` of its own.
+    const { video, state } = fakeVideo({ autoplay: true });
+    const first = new VideoFrames(video, new THREE.Texture(), grab);
+    first.addViewer(RENDERER, NO_FRAMES);
+    assert.equal(state.plays, 1);
+    state.paused = true;
+    state.currentTime = 0;
+    first.dispose();
+    const second = new VideoFrames(video, new THREE.Texture(), grab);
+    second.addViewer(RENDERER, NO_FRAMES);
+    assert.equal(state.plays, 1, "it has played, so autoplay is answered");
+    second.dispose();
   });
 });
 
@@ -188,12 +305,19 @@ describe("videoImage", () => {
     const painted = picture.get();
     assert.ok(painted);
     assert.ok(painted.animation instanceof VideoFrames);
-    assert.equal(painted.texture.image, video);
-    // Built, and seen by no box: it asks for no frames and uploads nothing,
-    // though three's `VideoTexture` would on its own.
+    // Built, and seen by no box: it asks for no frames and uploads nothing.
     assert.equal(state.pending.size, 0);
-    /** @type {THREE.VideoTexture} */ (painted.texture).update();
     assert.equal(painted.texture.version, 0);
+    // Not a `VideoTexture`: three stores those as plain RGBA8 and leaves
+    // the sRGB decode to its own materials' shaders, which the rect shader
+    // does not run, so a mid grey would come out too light. The frames go
+    // in as `VideoFrame`s, into sRGB storage like a picture's.
+    assert.notEqual(
+      /** @type {{ isVideoTexture?: boolean }} */ (painted.texture).isVideoTexture,
+      true,
+    );
+    assert.equal(painted.texture.colorSpace, THREE.SRGBColorSpace);
+    assert.equal(painted.texture.generateMipmaps, false);
     // `contain` in a 160 by 180 box: the full width, centred down it.
     assert.deepEqual([painted.left, painted.top, painted.right, painted.bottom], [0, 45, 160, 135]);
     const texture = painted.texture;
@@ -217,7 +341,7 @@ describe("videoImage", () => {
     const subscription = div(InteractionContext.set({}, manager), video).subscribe(() => {});
     assert.equal(state.pending.size, 1, "the box listens for frames");
     frame();
-    assert.equal(state.pending.size, 1, "and goes on listening");
+    assert.equal(state.pending.size, 0, "the renderer's next tick asks again, and none comes here");
     subscription.unsubscribe();
     assert.equal(state.pending.size, 0, "and stops when it goes");
     video.remove();

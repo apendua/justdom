@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { addDependency, Derived, fromEvent, onCleanup } from "justdom-signal";
 import { getComputedStyleCached } from "../mirror/styleReads.js";
-import { Watched } from "./animatedImage.js";
+import { closeImage, showFrame, Watched } from "./animatedImage.js";
 import { contentImageEqual, getContentBox, placeContentImage } from "./image.js";
 
 /**
@@ -23,14 +23,18 @@ import { contentImageEqual, getContentBox, placeContentImage } from "./image.js"
  *   like any other click, so a page that plays on click works.
  * - **`autoplay` is followed.** A panel's elements live off screen, and
  *   Chrome pauses a muted `autoplay` video that is out of view, so the page
- *   copy would never start. The first time a box shows a video that has
- *   `autoplay`, is paused and has not played, the panel calls `play()`
- *   once; a page that pauses it later is not overruled.
+ *   copy would never start. When a box shows a video that has `autoplay`,
+ *   is paused and has never played (`played` is empty), the panel calls
+ *   `play()`; a page that pauses it after it played is not overruled, in
+ *   this box or one built for the element later. A page that pauses it
+ *   before it ever played cannot be told from a video waiting to start,
+ *   and is overruled once per box.
  * - **One upload per new frame, while a box shows it.** A box shows it while
  *   it is mounted with a quad, not `visibility: hidden` and not culled, as
  *   an animated picture (`AnimationWatch`). While one does, the element's
  *   `requestVideoFrameCallback` says when a new frame is ready, and the
- *   texture uploads it at the next tick of the renderer. A paused video
+ *   next tick of the renderer takes it as a `VideoFrame` and uploads it,
+ *   then asks for the following one; with no ticks, nothing is asked. A paused video
  *   uploads nothing; a seek while paused uploads the one frame it lands on.
  *   Where the element has no `requestVideoFrameCallback`, a tick uploads
  *   when `currentTime` has moved, as three's `VideoTexture` does.
@@ -40,7 +44,13 @@ import { contentImageEqual, getContentBox, placeContentImage } from "./image.js"
  * - **Its own texture.** Unlike a picture's, a video's texture is not shared
  *   by URL, since two elements with one `src` play apart. It is built when
  *   the box first shows a frame and disposed when the box goes. It has no
- *   mipmaps, which would cost a pass per frame (`PanelVideoTexture`).
+ *   mipmaps, which would cost a pass per frame (`videoTexture`).
+ * - **Uploaded at its own size.** The animated pictures' pixel cap does not
+ *   apply: a 1080p video uploads about 8 MB a frame.
+ * - **A video WebGL may not read draws nothing.** A cross-origin video
+ *   without `crossorigin` and CORS headers plays on the page, but its
+ *   frames cannot be taken: the box stays empty, and the video is named
+ *   once on the console. So does a browser without `VideoFrame`.
  *
  * Not followed: sound in a session is the page's (it plays through the
  * page), the browser's own controls are not drawn, nor are captions, and
@@ -69,23 +79,28 @@ export class VideoFrames extends Watched {
   /**
    * @param {HTMLVideoElement} video
    * @param {THREE.Texture} texture
+   * @param {(video: HTMLVideoElement) => VideoFrame} [grab] Takes the frame
+   *   the element shows.
    */
-  constructor(video, texture) {
+  constructor(video, texture, grab = grabFrame) {
     super();
     this.video = video;
     this.texture = texture;
+    this.grab = grab;
     /** Whether a frame has come that the texture has not uploaded. */
     this.fresh = true;
     /** The pending frame callback, or 0. */
     this.callback = 0;
     /** `currentTime` at the last upload, without a frame callback. */
     this.lastTime = -1;
-    /** Whether `autoplay` has been answered. */
+    /** Whether this box has answered `autoplay`. */
     this.autoplayed = false;
-    /** The frame callback, bound once. */
+    /** Whether its frames cannot be taken, so nothing is tried again. */
+    this.blocked = false;
+    /** The frame callback, bound once. The next tick asks again. */
     this.onFrame = () => {
       this.fresh = true;
-      this.callback = this.video.requestVideoFrameCallback(this.onFrame);
+      this.callback = 0;
     };
   }
 
@@ -98,9 +113,8 @@ export class VideoFrames extends Watched {
    */
   watched(watching) {
     const video = this.video;
-    const callbacks = typeof video.requestVideoFrameCallback === "function";
     if (!watching) {
-      if (callbacks && this.callback) {
+      if (this.callback) {
         video.cancelVideoFrameCallback(this.callback);
       }
       this.callback = 0;
@@ -108,12 +122,10 @@ export class VideoFrames extends Watched {
     }
     this.fresh = true;
     this.lastTime = -1;
-    if (callbacks) {
-      this.callback = video.requestVideoFrameCallback(this.onFrame);
-    }
+    this.#listen();
     if (!this.autoplayed) {
       this.autoplayed = true;
-      if (video.autoplay && video.paused && !video.ended && video.currentTime === 0) {
+      if (video.autoplay && video.paused && !video.ended && video.played.length === 0) {
         // A rejection is the browser's policy (a video with sound and no
         // gesture yet); the page sees the same one it would on screen.
         video.play()?.catch(() => {});
@@ -122,14 +134,15 @@ export class VideoFrames extends Watched {
   }
 
   /**
-   * Upload the frame the element has, if it is new.
+   * Upload the frame the element has, if it is new, and ask for the next.
    *
    * @param {number} _time
    * @returns {void}
    */
   tick(_time) {
     const video = this.video;
-    if (video.readyState < HAVE_CURRENT_DATA) {
+    this.#listen();
+    if (this.blocked || video.readyState < HAVE_CURRENT_DATA) {
       return;
     }
     if (typeof video.requestVideoFrameCallback !== "function") {
@@ -142,49 +155,77 @@ export class VideoFrames extends Watched {
       return;
     }
     this.fresh = false;
-    this.texture.needsUpdate = true;
+    let frame;
+    try {
+      frame = this.grab(video);
+    } catch (error) {
+      this.blocked = true;
+      const hint =
+        error instanceof Error && error.name === "SecurityError"
+          ? " (a cross-origin video needs `crossorigin` and CORS headers)"
+          : "";
+      console.warn(
+        `freedom: a panel cannot draw the frames of ${video.currentSrc || "a video"}${hint},` +
+          " so its box stays empty:",
+        error,
+      );
+      return;
+    }
+    showFrame(this.texture, frame);
   }
 
-  /** The box went: stop listening and free the texture. */
+  /** Ask for the next frame callback, unless one is pending. */
+  #listen() {
+    if (this.callback === 0 && typeof this.video.requestVideoFrameCallback === "function") {
+      this.callback = this.video.requestVideoFrameCallback(this.onFrame);
+    }
+  }
+
+  /** The box went: stop listening and free the texture and its frame. */
   dispose() {
     this.stopWatching();
     this.watched(false);
+    closeImage(this.texture.image);
     this.texture.dispose();
   }
 }
 
 /**
- * The texture a video's frames go into, uploaded only when `VideoFrames`
- * says so.
+ * The frame a video shows, as a `VideoFrame`.
  *
- * A `VideoTexture`, because three sizes any other texture's storage by the
- * element's `width` and `height` attributes, which a video usually does not
- * have, and allocates nothing for 0 by 0; a `VideoTexture` is uploaded with
- * `texImage2D`, at the frame's own size. But a `VideoTexture` uploads on its
- * own: from its constructor it asks for every frame the video presents, and
- * where the video cannot say, three calls its `update` every frame to
- * upload. Both would upload a video nobody sees, so the first request is
- * taken back and `update` does nothing.
+ * A `VideoFrame` rather than the element. Three sizes a plain texture of
+ * a `<video>` by its `width` and `height` attributes, often 0 by 0, so the
+ * element uploads only as a `VideoTexture`, and that three stores as plain
+ * `RGBA8` and leaves the sRGB decode to its own materials' shaders. The
+ * panel's rect shader does not run that step, so the colours would be
+ * encoded twice and come out too light. A `VideoFrame` uploads as any
+ * picture does, into sRGB storage the GPU decodes, at its display size.
+ *
+ * @param {HTMLVideoElement} video
+ * @returns {VideoFrame}
  */
-class PanelVideoTexture extends THREE.VideoTexture {
-  /** @param {HTMLVideoElement} video */
-  constructor(video) {
-    super(video);
-    const own = /** @type {{ _requestVideoFrameCallbackId: number }} */ (
-      /** @type {unknown} */ (this)
-    );
-    if (own._requestVideoFrameCallbackId) {
-      video.cancelVideoFrameCallback(own._requestVideoFrameCallbackId);
-      own._requestVideoFrameCallbackId = 0;
-    }
-    // sRGB, as a picture's is, and clamped; a `VideoTexture` is already
-    // linear and without mipmaps, which would cost a pass per frame.
-    this.colorSpace = THREE.SRGBColorSpace;
-    this.wrapS = THREE.ClampToEdgeWrapping;
-    this.wrapT = THREE.ClampToEdgeWrapping;
+function grabFrame(video) {
+  if (typeof VideoFrame !== "function") {
+    throw new Error("this browser has no VideoFrame");
   }
+  return new VideoFrame(video);
+}
 
-  update() {}
+/**
+ * The texture a video's frames go into: sRGB and clamped, as a picture's
+ * is, and without mipmaps, which would cost a pass per frame. Empty until
+ * the first frame is shown.
+ *
+ * @returns {THREE.Texture}
+ */
+function videoTexture() {
+  const texture = new THREE.Texture();
+  texture.colorSpace = THREE.SRGBColorSpace;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  return texture;
 }
 
 /**
@@ -230,7 +271,7 @@ export function videoImage(element, properties) {
   const video = /** @type {HTMLVideoElement} */ (element);
   const size = new Derived(() => videoSize(video), { isEqual: sizeEqual });
   const frames = new Derived(() => {
-    const owned = new VideoFrames(video, new PanelVideoTexture(video));
+    const owned = new VideoFrames(video, videoTexture());
     onCleanup(() => owned.dispose());
     return owned;
   });

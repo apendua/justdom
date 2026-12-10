@@ -11,6 +11,7 @@ import { $, $$, attr, children } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
 import { acquireImage, releaseImage } from "../controls/image.js";
+import { DomMirror } from "../mirror.js";
 import { fakeClock } from "../../test/clock.js";
 import { syntheticEvent } from "../../test/events.js";
 
@@ -143,6 +144,51 @@ describe("createPortal", () => {
 
     subscription.unsubscribe();
     portal.disconnect();
+  });
+
+  test("a video's size is announced as a picture's is, when it arrives and when it changes", async () => {
+    // An unsized `<video>` takes its size from its metadata, as an `<img>`
+    // takes its picture's, and a stream can change it as it plays. The
+    // video's own box hears both events too, so what is checked here is
+    // the layout half: the mirror is told the video's content arrived.
+    /** @type {Node[][]} */
+    const announced = [];
+    const original = DomMirror.prototype.contentLoaded;
+    DomMirror.prototype.contentLoaded = function (elements) {
+      announced.push([...(elements ?? [])]);
+      return original.call(this, elements);
+    };
+    try {
+      const ctx = InteractionContext.set({}, new InteractionManager());
+      const portal = createPortal(ctx, { budget: Infinity });
+      portal.addTo(new THREE.Group());
+
+      /** @type {import("justdom-core").Mountable | undefined} */
+      let mountable;
+      const subscription = $("div", [children($("video", []))]).subscribe((value) => {
+        mountable = value;
+      });
+      assert.ok(mountable);
+      portal.mount(mountable);
+      await settle(portal);
+
+      const containers = document.querySelectorAll(`[${"data-xr-portal"}]`);
+      const video = containers[containers.length - 1].querySelector("video");
+      assert.ok(video, "the video is in the panel");
+
+      for (const type of ["loadedmetadata", "resize"]) {
+        announced.length = 0;
+        video.dispatchEvent(new Event(type));
+        flushFrame();
+        await pump();
+        assert.deepEqual(announced, [[video]], `the video's ${type} is announced`);
+      }
+
+      subscription.unsubscribe();
+      portal.disconnect();
+    } finally {
+      DomMirror.prototype.contentLoaded = original;
+    }
   });
 
   test("the container is busy while a transition is sampled, until its end is drawn", async () => {

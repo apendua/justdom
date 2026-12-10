@@ -514,20 +514,27 @@ Followed:
 - Play, pause, seek, `loop` and the rate are the page's. The panel has no controls of its own and
   draws the frame the element has, and a ray's click reaches the element like any other click.
 - `autoplay`. A panel's elements are off screen, where Chrome pauses a muted `autoplay` video, so
-  the first time a box shows a video that has `autoplay` and has not played, the panel calls
-  `play()` once. A page that pauses it later is not overruled.
+  when a box shows a video that has `autoplay` and has never played, the panel calls `play()`. A
+  page that pauses it after it played is not overruled, even by a box built for the element later. A
+  page that pauses it before it ever played looks the same as a video waiting to start, and each new
+  box starts it once.
 - One upload per new frame, while a box shows the video: mounted, not `visibility: hidden` and not
   scrolled out of its clip. `requestVideoFrameCallback` says when a frame is new; where a browser
   has none, a frame uploads when `currentTime` has moved. A paused video uploads nothing. Shown
   again after it was hidden, the frame it has now is uploaded at once.
 - The video's size arrives with its metadata, and an unsized `<video>` takes it, as an `<img>` takes
   its picture's.
-- Each `<video>` has a texture of its own, without mipmaps, disposed when its box goes.
+- Each `<video>` has a texture of its own, without mipmaps, disposed when its box goes. A frame is
+  uploaded at the video's own size: the 1024 by 1024 cap of animated pictures does not apply, and a
+  1080p video uploads about 8 MB a frame.
 
 Not followed:
 
 - Sound is the page's, so it plays through the page and not from the panel. The browser's controls,
   captions and the `poster` are not drawn; until its first frame has loaded the box is empty.
+- A cross-origin video without `crossorigin` and CORS headers plays on the page, but WebGL may not
+  read its frames: its box stays empty and the video is named once on the console. A browser without
+  `VideoFrame` draws no video either.
 
 ## Gradients
 

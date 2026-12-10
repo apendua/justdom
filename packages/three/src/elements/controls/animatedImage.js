@@ -532,7 +532,7 @@ export class ImageAnimation extends Watched {
     }
     this.ready = null;
     this.catchingUp = false;
-    this.#show(ready);
+    showFrame(this.texture, ready.image);
     if (this.#isLast(this.want)) {
       this.#settle("ended");
       return;
@@ -610,27 +610,6 @@ export class ImageAnimation extends Watched {
       this.ready = null;
     }
     this.#decodeWant();
-  }
-
-  /**
-   * Upload `frame`, closing the frame the texture showed.
-   *
-   * @param {DecodedFrame} frame
-   * @returns {void}
-   */
-  #show(frame) {
-    const before = this.texture.image;
-    if (!sameSize(before, frame.image)) {
-      // Three allocates a texture's storage once, at its first upload, and
-      // writes later uploads into it, so a frame of another size (the
-      // first one under the pixel cap, after the cache's full-size still
-      // frame) would fill a corner of it. Disposing frees the storage, and
-      // the upload this asks for allocates it again at the new size.
-      this.texture.dispose();
-    }
-    closeImage(before);
-    this.texture.image = frame.image;
-    this.texture.needsUpdate = true;
   }
 
   /** Decode `want`, unless it is decoded or on its way. */
@@ -755,6 +734,31 @@ export class ImageAnimation extends Watched {
 }
 
 /**
+ * Put `image`, a decoded frame, in `texture` and ask for its upload,
+ * closing the frame the texture showed. An animated picture and a video
+ * (`video.js`) both show their frames this way.
+ *
+ * @param {THREE.Texture} texture
+ * @param {TexImageSource & { close?(): void }} image
+ * @returns {void}
+ */
+export function showFrame(texture, image) {
+  const before = texture.image;
+  if (!sameSize(before, image)) {
+    // Three allocates a texture's storage once, at its first upload, and
+    // writes later uploads into it, so a frame of another size (the first
+    // one under the pixel cap, after the cache's full-size still frame, or
+    // a video's after a resize) would fill a corner of it. Disposing frees
+    // the storage, and the upload this asks for allocates it again at the
+    // new size.
+    texture.dispose();
+  }
+  closeImage(before);
+  texture.image = image;
+  texture.needsUpdate = true;
+}
+
+/**
  * The size an image uploads at: a `VideoFrame`'s display size, or anything
  * else's own.
  *
@@ -789,7 +793,7 @@ function sameSize(a, b) {
  * @param {unknown} image
  * @returns {void}
  */
-function closeImage(image) {
+export function closeImage(image) {
   if (image && typeof (/** @type {{ close?: unknown }} */ (image).close) === "function") {
     /** @type {{ close(): void }} */ (image).close();
   }

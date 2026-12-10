@@ -7,6 +7,7 @@ import VisualProperties from "../VisualProperties.js";
 import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
+import { watchAnimation } from "./animatedImage.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import {
   getBorderBoxSize,
@@ -191,6 +192,9 @@ const committedPlacements = new WeakMap();
  *   hides it, read reactively. Content drawn inside the box is the box's
  *   own painting and goes with it — unlike the element's child nodes, which
  *   answer for themselves.
+ * @property {() => boolean} shown Whether any of the element is left inside
+ *   its overflow-hiding ancestors, read reactively: false while it is
+ *   culled, a row scrolled out of its list.
  * @property {(size: () => { width: number, height: number }, hidden: () => boolean) => Source<Component>} overlayBlocker
  *   The blocker an overlay puts behind itself, covering `size` from the
  *   corner of the object it is mounted under, opaque to rays while not
@@ -901,8 +905,16 @@ export function box(ctx, element, options = {}) {
       // Its own effect: a texture arriving late must not look like a reason
       // to rewrite the box, and the box moving must not look like a reason
       // to rebind a texture.
+      //
+      // An animated picture plays while the box shows it. Only a picture
+      // that may animate reads whether the box is hidden or culled, so a
+      // still one is not rebound for either.
       effects(() => {
-        numbers.image(shownPicture());
+        const picture = shownPicture();
+        numbers.image(picture);
+        if (picture?.animation && !hidden() && shown.get()) {
+          watchAnimation(ctx, picture.animation);
+        }
       }),
     ]);
 
@@ -1057,6 +1069,7 @@ export function box(ctx, element, options = {}) {
         contentRenderOrder: () => getContentRenderOrder(element),
         clipBox: () => getLocalClipBox(element),
         hidden,
+        shown: () => shown.get(),
         // The snapshot rather than the signal, and this element's frame rather
         // than the mesh's — the same two reasons the box's own quad is trimmed
         // this way: the filter runs inside three's traversal, and content is

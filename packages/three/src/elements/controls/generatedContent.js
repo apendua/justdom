@@ -9,6 +9,7 @@ import { rectGeometry } from "../paint/sdfRect.js";
 import { BoxNumbers } from "../boxNumbers.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImageEqual, placeContentImage } from "./image.js";
+import { watchAnimation } from "./animatedImage.js";
 import { toLocalClipBox } from "../clip.js";
 import {
   getBoxRenderOrder,
@@ -293,6 +294,7 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
         size,
         state.texture,
         properties.opacity,
+        state.animation,
       );
     },
     { isEqual: contentImageEqual },
@@ -317,8 +319,14 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
       numbers.order(getBoxRenderOrder(generated) + (batch() ? 0 : UNBATCHED_BOX_BIAS));
       numbers.show(!surface.hidden());
     }),
+    // An animated picture plays while the pseudo-element shows it, by the
+    // rule its element's own picture follows (`div.js`).
     effects(() => {
-      numbers.image(shown.get());
+      const picture = shown.get();
+      numbers.image(picture);
+      if (picture?.animation && !surface.hidden() && surface.shown()) {
+        watchAnimation(ctx, picture.animation);
+      }
     }),
     // The scan orders the pseudo-element by this mesh while it is mounted.
     effects(() => {

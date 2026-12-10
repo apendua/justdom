@@ -476,9 +476,28 @@ Followed:
   frame: about 3 ms for a 256 by 208 picture and 34 ms at 1024 by 832 in Chromium on SwiftShader. An
   SVG with only a `viewBox` has the browser's default size, 150 px tall in Chrome, so give it a
   `width` and a `height` for a sharp picture; one that reports no size is drawn at 300 by 150.
+- An animated GIF, WebP or APNG plays, in an `<img>`, a `url()` background and a `::before` or
+  `::after` `content: url()` alike. It is decoded with `ImageDecoder` and each frame uploaded into
+  the picture's shared texture, so every box naming the URL shows the same frame and the upload is
+  paid once per frame change. Each frame shows for the duration the file gives it (100 ms for one
+  that says 10 ms or less), and the loop count is followed: a file that plays once stops on its last
+  frame. Only a URL whose path ends in `.gif`, `.webp`, `.png`, `.apng` or `.avif`, or a data URL of
+  those types, is looked at, and a still one costs one more fetch of the URL, which the browser's
+  cache answers, and the parse of its header.
+- The animation runs on the renderer's frames, so it plays in a session as on the page. It plays
+  while a box shows it: mounted, not `visibility: hidden` and not scrolled out of its clip. When the
+  last such box stops showing it, it pauses on its frame and resumes from there. When the last
+  element lets go of the URL, its decoder is closed and the texture joins the idle pictures.
+- A frame bigger than 1024 by 1024 pixels is scaled down before it is uploaded, keeping its aspect.
 
 Not followed:
 
+- Without `ImageDecoder`, or when a picture fails to decode, an animated picture shows one frame,
+  and the console says so once for each `.gif`, `.webp` or `.apng` URL.
+- An animated picture's clock stops while nobody sees it, where a page keeps a GIF's clock running
+  off screen. Shown again, it goes on from the frame it paused on.
+- A late frame is not shown late: when a frame takes longer than a picture's frame, the frames the
+  clock passed are skipped.
 - A picture that fails to load draws nothing at all. The element's box, border and background stay,
   but there is no `alt` text and no broken-image frame.
 - An SVG behind a URL that names no such type, a blob URL or an endpoint with no extension, is

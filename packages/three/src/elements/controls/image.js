@@ -3,6 +3,7 @@ import { addDependency, Derived, fromEvent, onCleanup, Signal, withChannel } fro
 import { getComputedStyleCached } from "../mirror/styleReads.js";
 import { layoutTile } from "../paint/gradient.js";
 import { fitImage } from "../objectFit.js";
+import { ImageAnimation, mayAnimate, warnStill } from "./animatedImage.js";
 
 /**
  * @import VisualProperties from '../VisualProperties.js';
@@ -41,6 +42,10 @@ import { fitImage } from "../objectFit.js";
  * @property {THREE.Texture | null} texture
  * @property {number} width
  * @property {number} height
+ * @property {ImageAnimation | null} animation The picture's animation while
+ *   it may play one (`animatedImage.js`): from the moment a picture that may
+ *   be animated lands, in a browser that can decode one, until it turns out
+ *   still or stops for good. Null for every other picture.
  */
 
 /**
@@ -73,6 +78,8 @@ import { fitImage } from "../objectFit.js";
  * @property {number} right
  * @property {number} bottom
  * @property {ContentBox} content What clips it.
+ * @property {ImageAnimation | null} [animation] What the box plays while it
+ *   shows the picture (`watchAnimation`), if anything.
  * @property {boolean} [repeatX] Whether copies of the picture tile the clip
  *   box across, from where the one above lands. Only a background repeats.
  * @property {boolean} [repeatY]
@@ -173,7 +180,9 @@ function leaveIdle(url, entry) {
 function forget(url, entry) {
   leaveIdle(url, entry);
   entries.delete(url);
-  entry.state.peek().texture?.dispose();
+  const { texture, animation } = entry.state.peek();
+  animation?.dispose();
+  texture?.dispose();
 }
 
 /**
@@ -214,10 +223,10 @@ function fitIdle(url, entry) {
 const loader = new THREE.TextureLoader();
 
 /** @type {ImageState} */
-const PENDING = { status: "loading", texture: null, width: 0, height: 0 };
+const PENDING = { status: "loading", texture: null, width: 0, height: 0, animation: null };
 
 /** @type {ImageState} */
-const FAILED = { status: "error", texture: null, width: 0, height: 0 };
+const FAILED = { status: "error", texture: null, width: 0, height: 0, animation: null };
 
 /**
  * A URL whose picture is an SVG: a path ending in `.svg` or `.svgz`, before
@@ -272,6 +281,26 @@ function uploadable(url, image) {
 }
 
 /**
+ * The animation a landed picture may play: one for a URL that may be
+ * animated, in a browser with `ImageDecoder`, and none otherwise. A browser
+ * without one draws the first frame, and says so once for the URL.
+ *
+ * @param {string} url
+ * @param {THREE.Texture} texture
+ * @returns {ImageAnimation | null}
+ */
+function animationFor(url, texture) {
+  if (!mayAnimate(url)) {
+    return null;
+  }
+  if (typeof ImageDecoder === "undefined") {
+    warnStill(url, "this browser has no ImageDecoder");
+    return null;
+  }
+  return new ImageAnimation(url, texture);
+}
+
+/**
  * @param {string} url
  * @returns {ImageEntry}
  */
@@ -314,12 +343,25 @@ function entryFor(url) {
       /** @type {THREE.Texture<HTMLImageElement | HTMLCanvasElement>} */ (texture).image =
         uploadable(url, texture.image);
       const image = /** @type {{ width?: number, height?: number } | null} */ (texture.image);
-      entry.state.set({
+      /** @type {ImageState} */
+      const loaded = {
         status: "loaded",
         texture,
         width: image?.width ?? 0,
         height: image?.height ?? 0,
-      });
+        animation: animationFor(url, texture),
+      };
+      if (loaded.animation) {
+        // Still or ended: the boxes stop watching it, and the picture is
+        // drawn on as any still one is.
+        loaded.animation.onSettled = () => {
+          if (entries.get(url) === entry) {
+            entry.state.set({ ...entry.state.peek(), animation: null });
+          }
+        };
+        loaded.animation.hold(entry.users > 0);
+      }
+      entry.state.set(loaded);
       if (idle.has(url)) {
         // Everyone let go while it was in flight. It lands idle, now weighs
         // something, and moves to the back of the line as the newest.
@@ -360,6 +402,9 @@ export function acquireImage(url) {
   const entry = entryFor(url);
   leaveIdle(url, entry);
   entry.users += 1;
+  if (entry.users === 1) {
+    entry.state.peek().animation?.hold(true);
+  }
   return entry;
 }
 
@@ -380,6 +425,7 @@ export function releaseImage(url) {
   if (entry.users > 0) {
     return;
   }
+  entry.state.peek().animation?.hold(false);
   if (entry.state.peek().status === "error") {
     forget(url, entry);
     return;
@@ -494,9 +540,18 @@ export function getContentBox(element, properties) {
  * @param {Size} natural The image's intrinsic size.
  * @param {THREE.Texture} texture
  * @param {number} opacity
+ * @param {ImageAnimation | null} [animation]
  * @returns {ContentImage}
  */
-export function placeContentImage(content, fit, position, natural, texture, opacity) {
+export function placeContentImage(
+  content,
+  fit,
+  position,
+  natural,
+  texture,
+  opacity,
+  animation = null,
+) {
   const rect = fitImage(
     fit,
     position,
@@ -511,6 +566,7 @@ export function placeContentImage(content, fit, position, natural, texture, opac
     right: content.left + rect.x + rect.width,
     bottom: content.top + rect.y + rect.height,
     content,
+    animation,
   };
 }
 
@@ -525,6 +581,7 @@ export function contentImageEqual(a, b) {
   }
   return (
     a.texture === b.texture &&
+    (a.animation ?? null) === (b.animation ?? null) &&
     a.opacity === b.opacity &&
     a.left === b.left &&
     a.top === b.top &&
@@ -585,6 +642,7 @@ export function contentImage(element, properties) {
         { width: state.width, height: state.height },
         state.texture,
         properties.opacity,
+        state.animation,
       );
     },
     { isEqual: contentImageEqual },
@@ -657,6 +715,7 @@ export function backgroundImage(properties) {
       const [bt, br, bb, bl] = box.border;
       return {
         texture: state.texture,
+        animation: state.animation,
         opacity: properties.opacity,
         left: x,
         top: y,

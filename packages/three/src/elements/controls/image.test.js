@@ -21,6 +21,8 @@ import { testScene } from "../../test/sceneHost.js";
 import VisualProperties from "../VisualProperties.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
 import { deferredLoader, fakeTexture } from "../../test/deferredLoader.js";
+import { stubDecoder } from "../../test/stubImageDecoder.js";
+import { animationOf } from "./animatedImage.js";
 
 // Same stub as the other element suites: jsdom has no Font Loading API, and
 // `VisualProperties` will not resolve size units until `document.fonts` says
@@ -695,6 +697,51 @@ describe("an image projected through the element path", () => {
     } finally {
       THREE.TextureLoader.prototype.load = original;
       releaseImage(RED_DOT);
+    }
+  });
+
+  test("a box that shows an animated picture plays it until it goes", () => {
+    const stub = stubDecoder([100, 100]);
+    const loader = deferredLoader();
+    const url = "http://localhost/spinner.gif";
+    try {
+      const { node } = element("img");
+      const image = /** @type {HTMLImageElement} */ (node);
+      image.src = url;
+      image.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ left: 0, top: 0, width: 4, height: 4 });
+      const { subscription } = project(image);
+      const { texture } = loader.loads[0].land(4, 4);
+      const animation = animationOf(texture);
+      assert.ok(animation);
+      assert.equal(animation.viewers.size, 1);
+      subscription.unsubscribe();
+      assert.equal(animation.viewers.size, 0);
+    } finally {
+      loader.restore();
+      stub.restore();
+    }
+  });
+
+  test("a box that visibility hides does not play its picture", () => {
+    const stub = stubDecoder([100, 100]);
+    const loader = deferredLoader();
+    const url = "http://localhost/hidden.gif";
+    try {
+      const { node } = element("img", { visibility: "hidden" });
+      const image = /** @type {HTMLImageElement} */ (node);
+      image.src = url;
+      image.getBoundingClientRect = () =>
+        /** @type {DOMRect} */ ({ left: 0, top: 0, width: 4, height: 4 });
+      const { subscription } = project(image);
+      const { texture } = loader.loads[0].land(4, 4);
+      const animation = animationOf(texture);
+      assert.ok(animation);
+      assert.equal(animation.viewers.size, 0);
+      subscription.unsubscribe();
+    } finally {
+      loader.restore();
+      stub.restore();
     }
   });
 

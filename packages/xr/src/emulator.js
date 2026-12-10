@@ -1,4 +1,4 @@
-import { XRDevice, metaQuest3 } from "iwer";
+import { XRDevice, XRSession, metaQuest3 } from "iwer";
 import { DevUI, useKeyMapStore } from "@iwer/devui";
 import { shadowClearStateQueries } from "./clearState.js";
 
@@ -46,6 +46,7 @@ export function install({ devUI = true, keyMap } = {}) {
   // and IWER steps aside for it unless told not to; the whole point of asking
   // for the emulator is to have it stand in for that.
   xrDevice.installRuntime({ forceInstall: true });
+  hideFrameRate();
   if (devUI) {
     xrDevice.installDevUI(DevUI);
     const { bindKey } = useKeyMapStore.getState();
@@ -75,4 +76,23 @@ function turnAway(xrDevice) {
   for (const controller of Object.values(xrDevice.controllers)) {
     controller.quaternion.set(0, 1, 0, 0);
   }
+}
+
+/**
+ * Keep the emulated session from saying what rate it runs at. IWER's
+ * `XRSession.frameRate` is the emulated device's nominal rate, 120 once
+ * `requestFrameRate` has asked for the fastest, but IWER draws its frames on
+ * the window's `requestAnimationFrame`, at the monitor's rate. A reader that
+ * takes the session at its word, as the diagnostics readout does, would chart
+ * a 60 Hz monitor keeping up as a session dropping half its frames. Without
+ * the property it measures the rate from the frames instead, as it does on any
+ * runtime that does not report one. `supportedFrameRates` and
+ * `updateTargetFrameRate` stay, so asking for a rate still works.
+ */
+export function hideFrameRate() {
+  Object.defineProperty(XRSession.prototype, "frameRate", {
+    get: () => undefined,
+    configurable: true,
+    enumerable: false,
+  });
 }

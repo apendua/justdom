@@ -311,8 +311,17 @@ export const statsHead = stylesheet`
   }
 `;
 
+/**
+ * Three cells of `STATS_CELL_WIDTH` leave the label column 84 px of the
+ * card's 264, room for the widest label, the indented "panels". The label
+ * takes what is left rather than what its text asks for, so a label that is
+ * too long overflows into its own row and never pushes that row's numbers
+ * out of line with the rest.
+ */
 const STATS_LABEL = `
-    flex: 1 1 auto;
+    flex: 1 1 0;
+    min-width: 0;
+    white-space: nowrap;
     font-size: 13px;
     letter-spacing: 0.14em;
     color: rgba(255, 255, 255, 0.62);
@@ -331,10 +340,16 @@ export const statsSubLabel = stylesheet`
   }
 `;
 
+/**
+ * Wide enough for a five-character reading, "100.0". A worst frame of a
+ * second or more, "1000.0", runs 1.4 px over.
+ */
+const STATS_CELL_WIDTH = 60;
+
 export const statsCell = stylesheet`
   .${CLASS_NAME} {
     flex: 0 0 auto;
-    width: 72px;
+    width: ${STATS_CELL_WIDTH}px;
     text-align: right;
   }
 `;

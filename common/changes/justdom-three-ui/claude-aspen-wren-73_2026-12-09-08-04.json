@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The diagnostics readout takes the display's rate from the XR session, and measures it again when a session starts or ends",
+      "type": "patch",
+      "packageName": "justdom-three-ui"
+    }
+  ],
+  "packageName": "justdom-three-ui",
+  "email": "noreply@anthropic.com"
+}

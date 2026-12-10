@@ -476,13 +476,72 @@ Followed:
   frame: about 3 ms for a 256 by 208 picture and 34 ms at 1024 by 832 in Chromium on SwiftShader. An
   SVG with only a `viewBox` has the browser's default size, 150 px tall in Chrome, so give it a
   `width` and a `height` for a sharp picture; one that reports no size is drawn at 300 by 150.
+- An animated GIF, WebP or APNG plays, in an `<img>`, a `url()` background and a `::before` or
+  `::after` `content: url()` alike. It is decoded with `ImageDecoder` and each frame uploaded into
+  the picture's shared texture, so every box naming the URL shows the same frame and the upload is
+  paid once per frame change. Each frame shows for the duration the file gives it (100 ms for one
+  that says 10 ms or less), and the loop count is followed: a file that plays once stops on its last
+  frame. Only a URL whose path ends in `.gif`, `.webp`, `.png`, `.apng` or `.avif`, or a data URL of
+  those types, is looked at, and a still one costs one more fetch of the URL, which the browser's
+  cache answers, and the parse of its header.
+- The animation runs on the renderer's frames, so it plays in a session as on the page. It plays
+  while a box shows it: mounted, not `visibility: hidden` and not scrolled out of its clip. When the
+  last such box stops showing it, it pauses on its frame and resumes from there. When the last
+  element lets go of the URL, its decoder is closed and the texture joins the idle pictures.
+- A frame bigger than 1024 by 1024 pixels is scaled down before it is uploaded, keeping its aspect.
 
 Not followed:
 
+- Without `ImageDecoder` (iOS Safari, and Safari before 27.3), an animated WebP or APNG shows one
+  frame, and the console says so once for each `.webp` or `.apng` URL. A GIF still plays there: a
+  small decoder in script, loaded the first time such a browser meets a `.gif` or a GIF data URL,
+  takes `ImageDecoder`'s place. It decodes on the page's thread, one frame at a time and in order,
+  so a large GIF costs more there, and one the page cannot keep up with plays slower rather than
+  skipping frames. Shown again after every element let go of it, such a GIF starts from its first
+  frame rather than the one it paused on.
+- When a picture fails to decode, it shows one frame, and the console says so once for each `.gif`,
+  `.webp` or `.apng` URL.
+- An animated picture's clock stops while nobody sees it, where a page keeps a GIF's clock running
+  off screen. Shown again, it goes on from the frame it paused on.
+- A late frame is not shown late: when a frame takes longer than a picture's frame, the frames the
+  clock passed are skipped. A GIF played by the script decoder is the exception, above.
 - A picture that fails to load draws nothing at all. The element's box, border and background stay,
   but there is no `alt` text and no broken-image frame.
 - An SVG behind a URL that names no such type, a blob URL or an endpoint with no extension, is
   uploaded as it came.
+
+## Video
+
+A `<video>` in a panel is drawn as an `<img>` is: its box, border and corners, with the frame the
+element shows as the picture, fitted by `object-fit` (`contain` unless a rule says otherwise) and
+`object-position`.
+
+Followed:
+
+- Play, pause, seek, `loop` and the rate are the page's. The panel has no controls of its own and
+  draws the frame the element has, and a ray's click reaches the element like any other click.
+- `autoplay`. A panel's elements are off screen, where Chrome pauses a muted `autoplay` video, so
+  when a box shows a video that has `autoplay` and has never played, the panel calls `play()`. A
+  page that pauses it after it played is not overruled, even by a box built for the element later. A
+  page that pauses it before it ever played looks the same as a video waiting to start, and each new
+  box starts it once.
+- One upload per new frame, while a box shows the video: mounted, not `visibility: hidden` and not
+  scrolled out of its clip. `requestVideoFrameCallback` says when a frame is new; where a browser
+  has none, a frame uploads when `currentTime` has moved. A paused video uploads nothing. Shown
+  again after it was hidden, the frame it has now is uploaded at once.
+- The video's size arrives with its metadata, and an unsized `<video>` takes it, as an `<img>` takes
+  its picture's.
+- Each `<video>` has a texture of its own, without mipmaps, disposed when its box goes. A frame is
+  uploaded at the video's own size: the 1024 by 1024 cap of animated pictures does not apply, and a
+  1080p video uploads about 8 MB a frame.
+
+Not followed:
+
+- Sound is the page's, so it plays through the page and not from the panel. The browser's controls,
+  captions and the `poster` are not drawn; until its first frame has loaded the box is empty.
+- A cross-origin video without `crossorigin` and CORS headers plays on the page, but WebGL may not
+  read its frames: its box stays empty and the video is named once on the console. A browser without
+  `VideoFrame` draws no video either.
 
 ## Gradients
 

@@ -1,6 +1,20 @@
 # Change Log - justdom-three
 
-This log was last generated on Thu, 03 Dec 2026 21:54:43 GMT and should not be manually modified.
+This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+
+## 0.42.0
+Tue, 08 Dec 2026 22:07:01 GMT
+
+### Minor changes
+
+- SVG dashes are cut in the fragment shader from a solid stroke, so an animated stroke-dashoffset writes a uniform instead of building the stroke again every frame; zero-length dashes under round or square caps are exact dots, and a pattern keeps its first 64 entries
+- frameTimingOf(ctx) measures each frame's CPU time, the panels' and instruments' parts of it and, where the browser can, its GPU time; portals take an instrument option
+- createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)
+
+### Patches
+
+- The layer order's walk no longer allocates new tables or lists in a still frame: layer bases live in records kept from walk to walk, a cut layer keeps its list of pieces, and the walk's empty scratch is not cleared
+- A text node swapped for another in place, as setting textContent does, keeps its run instead of building a new one
 
 ## 0.41.0
 Thu, 03 Dec 2026 21:54:43 GMT

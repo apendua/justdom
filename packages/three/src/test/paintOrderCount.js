@@ -96,11 +96,8 @@ import {
   hasDepthTransform,
 } from "../elements/css/cssTransform.js";
 import { getFirstLine, getTextLayout } from "../elements/mirror/textLayout.js";
-import {
-  getBorderBoxSize,
-  getBoxOffset,
-  getScrollOffset,
-} from "../elements/mirror/geometryReads.js";
+import { getBorderBoxSize, getScrollOffset } from "../elements/mirror/geometryReads.js";
+import { getBoxOffset } from "../elements/mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,

@@ -33,10 +33,11 @@ page**, ends the session.
 The session sets the deck in a dim room, on a pull-down projector screen, with a projector on the
 ceiling behind the viewer whose beam is drawn before the slide, so the slide covers it and is never
 tinted. On the slide, the few boxes it is built round stand off it: its cards, rows and code, its
-pictures and the cover's control, three at most on a slide. Their depths are written as a
-`translateZ` in `src/index.css` under `body[data-session]`, so they shift against the slide as the
-head moves and cast a shadow on it. The headings, the text and the counter stay on the screen, and
-the page itself stays flat.
+pictures and the cover's control, three at most on a slide. Their depths are written as `--z` in
+`src/index.css` under `body[data-session]`, which the entrance animation turns into a `translateZ`,
+so they shift against the slide as the head moves and cast a shadow on it. The headings and the text
+stay on the screen, and the page itself stays flat. The counter is drawn 8 mm in front of the slide
+on every slide, as an overlay, since it has to stay over a slide that is leaving to take its clicks.
 
 A change of slide keeps the slide on the screen, as a projector would, and moves its layers instead.
 The slide that was on show stays over the next one for 400 ms (`LEAVE_MS` in `src/main.ts`) and

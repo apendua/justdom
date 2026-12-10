@@ -415,9 +415,13 @@ body[data-session] .nav-step[aria-disabled="true"] {
  * changes nothing it shows.
  *
  * Only the few boxes a slide is built round are raised: its cards, rows and
- * code, its pictures, and the cover's control, three at most on a slide.
- * Every raised box is drawn apart from the slide, with an entrance of its
- * own, so the headings, the text and the counter stay on the screen.
+ * code, its pictures, and the cover's control, three at most on a slide,
+ * listed once in the rule that moves them (below). Every raised box is
+ * drawn apart from the slide, with an entrance of its own, so the headings
+ * and the text stay on the screen. The counter is drawn apart too, as an
+ * overlay 8 mm in front, on every slide: its `z-index` (above)
+ * keeps it over a slide that is leaving, which is drawn apart as well and
+ * would otherwise cover it and take its clicks.
  *
  * `--z` does not inherit, so a box only stands out by the depth written on
  * it, never by its parent's again. No raised box holds another one. Nothing
@@ -428,14 +432,6 @@ body[data-session] .nav-step[aria-disabled="true"] {
   syntax: "<length>";
   inherits: false;
   initial-value: 0px;
-}
-
-body[data-session] :is(.card, .row, .code, .demo) {
-  --z: 72px;
-}
-
-body[data-session] :is(.shot, .door-slot) {
-  --z: 112px;
 }
 
 /*
@@ -465,12 +461,18 @@ body[data-session] :is(.shot, .door-slot) {
  * again.
  */
 body[data-session] :is(.card, .row, .code, .demo, .shot, .door-slot) {
+  --z: 72px;
   animation: emerge 600ms ease-out both;
   animation-delay: calc(var(--i, 0) * 120ms);
 
   #deck > section[data-leaving] & {
     animation: sink var(--leave) ease-in both;
   }
+}
+
+/* The pictures stand further off than the cards. */
+body[data-session] :is(.shot, .door-slot) {
+  --z: 112px;
 }
 
 /*

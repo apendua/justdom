@@ -106,13 +106,25 @@ describe("whilePresenting", () => {
 
 describe("Backdrop", () => {
   /**
-   * The backdrop's mesh, mounted under a group, and a renderer that records
-   * the GL calls its `onBeforeRender` makes.
-   *
-   * @param {{ scissored?: boolean }} [options] Whether the app has its own
-   *   scissor test on.
+   * @typedef {object} FakeOptions
+   * @property {boolean} [pageScissor] The page's scissor test on its canvas.
+   * @property {THREE.Vector4} [pageBox] The page's scissor box, in CSS px.
+   * @property {number} [pixelRatio]
+   * @property {THREE.WebGLRenderTarget | null} [target] The target bound.
    */
-  function mountWithRenderer({ scissored = false } = {}) {
+
+  /**
+   * The backdrop's mesh, mounted under a group, and a renderer that records
+   * the GL state its `onBeforeRender` sets.
+   *
+   * @param {FakeOptions} [options]
+   */
+  function mountWithRenderer({
+    pageScissor = false,
+    pageBox = new THREE.Vector4(0, 0, 100, 100),
+    pixelRatio = 1,
+    target = null,
+  } = {}) {
     const group = new THREE.Group();
     const mounted = $(group, [children(Backdrop("#0b0f17"))]).subscribe({});
     const mesh = /** @type {THREE.Mesh} */ (group.children[0]);
@@ -125,7 +137,12 @@ describe("Backdrop", () => {
     const renderer = /** @type {THREE.WebGLRenderer} */ (
       /** @type {unknown} */ ({
         outputColorSpace: THREE.SRGBColorSpace,
-        getScissorTest: () => scissored,
+        getRenderTarget: () => target,
+        getScissorTest: () => pageScissor,
+        getScissor: (/** @type {THREE.Vector4} */ v) => v.copy(pageBox),
+        getPixelRatio: () => pixelRatio,
+        getClearAlpha: () => 0,
+        setClearAlpha: record("setClearAlpha"),
         getContext: () => ({ COLOR_BUFFER_BIT: 0x4000, clear: record("clear") }),
         state: {
           buffers: { color: { setMask: record("setMask"), setClear: record("setClear") } },
@@ -137,7 +154,13 @@ describe("Backdrop", () => {
     return { mesh, renderer, calls, mounted };
   }
 
-  /** @param {THREE.Mesh} mesh @param {THREE.WebGLRenderer} renderer @param {THREE.Camera} camera */
+  /**
+   * Call the mesh's `onBeforeRender` as three does for `camera`.
+   *
+   * @param {THREE.Mesh} mesh
+   * @param {THREE.WebGLRenderer} renderer
+   * @param {THREE.Camera} camera
+   */
   const beforeRender = (mesh, renderer, camera) =>
     mesh.onBeforeRender(
       renderer,
@@ -148,6 +171,21 @@ describe("Backdrop", () => {
       new THREE.Group(),
     );
 
+  /** @param {number} x @param {number} width */
+  const eye = (x, width) =>
+    Object.assign(new THREE.PerspectiveCamera(), {
+      viewport: new THREE.Vector4(x, 0, width, 1920),
+    });
+
+  /** The calls made, but for the clear colour's values. @param {unknown[][]} calls */
+  const steps = (calls) => calls.filter(([name]) => name !== "setClear");
+
+  /** The clear colour set, as bytes. @param {unknown[][]} calls */
+  const clearBytes = (calls) =>
+    /** @type {number[]} */ (calls.find(([name]) => name === "setClear"))
+      .slice(1, 5)
+      .map((v) => Math.round(/** @type {number} */ (v) * 255));
+
   it("draws nothing itself", () => {
     const { mesh, mounted } = mountWithRenderer();
     assert.equal(mesh.geometry.drawRange.count, 0);
@@ -155,50 +193,86 @@ describe("Backdrop", () => {
     mounted.unsubscribe();
   });
 
-  it("clears an eye's view to its colour, opaque, in the frame's colour space", () => {
+  it("clears an eye's view to its colour, opaque, and puts the clear colour back", () => {
     const { mesh, renderer, calls, mounted } = mountWithRenderer();
-    const eye = Object.assign(new THREE.PerspectiveCamera(), {
-      viewport: new THREE.Vector4(1832, 0, 1832, 1920),
-    });
-    beforeRender(mesh, renderer, eye);
-    const clear = /** @type {number[]} */ (calls.find(([name]) => name === "setClear"));
+    beforeRender(mesh, renderer, eye(1832, 1832));
     // #0b0f17 written as the bytes it is, not as its linear values.
-    assert.deepEqual(
-      clear.slice(1, 5).map((v) => Math.round(v * 255)),
-      [0x0b, 0x0f, 0x17, 255],
-    );
-    assert.deepEqual(
-      calls.filter(([name]) => name !== "setClear"),
-      [
-        ["setMask", true],
-        ["setScissorTest", true],
-        ["scissor", [1832, 0, 1832, 1920]],
-        ["clear", 0x4000],
-        ["setScissorTest", false],
-      ],
-    );
+    assert.deepEqual(clearBytes(calls), [0x0b, 0x0f, 0x17, 255]);
+    assert.deepEqual(steps(calls), [
+      ["setMask", true],
+      ["setScissorTest", true],
+      ["scissor", [1832, 0, 1832, 1920]],
+      ["clear", 0x4000],
+      ["scissor", [0, 0, 100, 100]],
+      ["setScissorTest", false],
+      ["setClearAlpha", 0],
+    ]);
     mounted.unsubscribe();
   });
 
-  it("clears the whole target for a camera with no viewport", () => {
+  it("clears the target in force for a camera with no viewport", () => {
     const { mesh, renderer, calls, mounted } = mountWithRenderer();
     beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
     assert.deepEqual(
-      calls.map(([name]) => name),
-      ["setMask", "setClear", "clear"],
+      steps(calls).map(([name]) => name),
+      ["setMask", "clear", "setClearAlpha"],
     );
     mounted.unsubscribe();
   });
 
-  it("leaves an app's own scissor as it is", () => {
-    const { mesh, renderer, calls, mounted } = mountWithRenderer({ scissored: true });
-    const eye = Object.assign(new THREE.PerspectiveCamera(), {
-      viewport: new THREE.Vector4(0, 0, 1832, 1920),
+  it("cuts an eye's clear to the page's scissor, and puts that scissor back", () => {
+    // A scissor over both 100 px eyes on a canvas at a pixel ratio of 2.
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({
+      pageScissor: true,
+      pageBox: new THREE.Vector4(10, 0, 95, 960),
+      pixelRatio: 2,
     });
-    beforeRender(mesh, renderer, eye);
+    beforeRender(mesh, renderer, eye(100, 100));
+    assert.deepEqual(steps(calls), [
+      ["setMask", true],
+      ["setScissorTest", true],
+      ["scissor", [100, 0, 100, 1920]],
+      ["clear", 0x4000],
+      ["scissor", [20, 0, 190, 1920]],
+      ["setScissorTest", true],
+      ["setClearAlpha", 0],
+    ]);
+    mounted.unsubscribe();
+  });
+
+  it("scissors to the eye in a session whatever the page's flag says", () => {
+    const session = Object.assign(new THREE.WebGLRenderTarget(3664, 1920), {
+      isXRRenderTarget: true,
+    });
+    session.texture.colorSpace = THREE.SRGBColorSpace;
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({
+      pageScissor: true,
+      target: session,
+    });
+    beforeRender(mesh, renderer, eye(1832, 1832));
+    assert.deepEqual(clearBytes(calls), [0x0b, 0x0f, 0x17, 255]);
+    assert.deepEqual(steps(calls), [
+      ["setMask", true],
+      ["setScissorTest", true],
+      ["scissor", [1832, 0, 1832, 1920]],
+      ["clear", 0x4000],
+      ["scissor", [0, 0, 3664, 1920]],
+      ["setScissorTest", false],
+      ["setClearAlpha", 0],
+    ]);
+    mounted.unsubscribe();
+  });
+
+  it("writes its colour in the working space into any other target", () => {
+    // Three's transmission pass, or a page's own render into a target.
+    const { mesh, renderer, calls, mounted } = mountWithRenderer({
+      target: new THREE.WebGLRenderTarget(64, 64),
+    });
+    beforeRender(mesh, renderer, new THREE.PerspectiveCamera());
+    const linear = new THREE.Color("#0b0f17");
     assert.deepEqual(
-      calls.map(([name]) => name),
-      ["setMask", "setClear", "clear"],
+      clearBytes(calls),
+      [linear.r, linear.g, linear.b, 1].map((v) => Math.round(v * 255)),
     );
     mounted.unsubscribe();
   });

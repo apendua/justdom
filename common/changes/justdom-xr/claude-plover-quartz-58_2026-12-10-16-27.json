@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "Backdrop clears each eye's view to its colour instead of drawing a sphere round the viewer, which shaded the whole view once more every frame",
+      "comment": "Backdrop clears each eye's view to its colour instead of drawing a sphere round the viewer, which shaded the whole view once more every frame; like scene.background, it is no longer fogged or tone-mapped",
       "type": "patch",
       "packageName": "justdom-xr"
     }

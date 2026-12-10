@@ -11,12 +11,14 @@ import { backdropShown } from "./session.js";
  */
 
 /**
- * What the backdrop hands three to draw: one triangle that is never drawn.
- * Its draw range is empty, so three gets as far as the mesh's
- * `onBeforeRender` and stops there.
+ * The draw the backdrop's clear stands in for: none. A position to keep
+ * three's bounds happy and a draw range of nothing, so three calls the
+ * mesh's `onBeforeRender` in its place in the order and then draws no
+ * triangle. The same recipe as justdom-three's depth clear (`nothing` in
+ * `elements/blocker.js`), which it does not export.
  */
 const backdropGeometry = new THREE.BufferGeometry();
-backdropGeometry.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
+backdropGeometry.setAttribute("position", new THREE.Float32BufferAttribute([0, 0, 0], 3));
 backdropGeometry.setDrawRange(0, 0);
 
 /**
@@ -36,13 +38,17 @@ backdropGeometry.setDrawRange(0, 0);
  * It used to be a sphere round the viewer, which shaded every pixel of the
  * view once more before the scene was drawn over it, and in an emulated
  * session in software GL that was about two fifths of a frame. A clear
- * writes the same colour without shading anything.
+ * writes the same colour without shading anything. Like `scene.background`,
+ * and unlike the sphere, it is neither fogged nor tone-mapped.
  *
  * Each eye is cleared alone, scissored to the viewport three gives the
  * eye's camera, since three draws the left eye before the right into the
  * one framebuffer, and an unscissored clear for the right would wipe the
- * left. A camera with no viewport (a multiview session, or a page's own
- * render) has its whole target cleared. The depth buffer is not touched.
+ * left. A scissor already in force (the page's on the canvas, a target's
+ * own) cuts that further. A camera with no viewport (three's transmission
+ * pass, or a page's own render) has the scissor in force or else its
+ * whole target cleared. The depth buffer is not touched, and the
+ * renderer's own clear colour and scissor are put back after.
  *
  * @type {(color: THREE.ColorRepresentation) => Source<Component>}
  */
@@ -66,12 +72,26 @@ export const Backdrop = component(
 
 /** The backdrop's colour as the frame stores it; reused, so nothing allocates. */
 const backdropRGB = { r: 0, g: 0, b: 0 };
+/** The scissor in force when the backdrop clears, to put back after. */
+const scissorInForce = new THREE.Vector4();
+/** What the backdrop clears: the eye's viewport, cut to that scissor. */
+const clearBox = new THREE.Vector4();
 
 /**
  * `onBeforeRender` of the backdrop's mesh: clears the colour of the view
- * `camera` is drawn into to the mesh's colour, opaque. The colour is
- * converted to the renderer's output colour space, which is how three
- * writes every other colour into the frame.
+ * `camera` is drawn into to the mesh's colour, opaque.
+ *
+ * The colour is written in the space three writes the frame's other colours
+ * in for the target bound: the renderer's output space for the canvas, the
+ * target's own for a session's, and the working space for any other target
+ * (three's transmission pass draws the opaque list, the backdrop with it,
+ * into one of those).
+ *
+ * The scissor in force is the bound target's when there is one, and
+ * otherwise the renderer's own, scaled by the pixel ratio, as
+ * `setRenderTarget` sets it. The renderer's flag alone says nothing in a
+ * session, where three turns the scissor off for the session's target
+ * whatever the page asked for its canvas.
  *
  * @this {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>}
  * @param {THREE.WebGLRenderer} renderer
@@ -81,21 +101,61 @@ const backdropRGB = { r: 0, g: 0, b: 0 };
 function clearBackdrop(renderer, _scene, camera) {
   const { state } = renderer;
   const gl = renderer.getContext();
-  this.material.color.getRGB(backdropRGB, renderer.outputColorSpace);
+  const target = renderer.getRenderTarget();
+
+  this.material.color.getRGB(
+    backdropRGB,
+    target === null
+      ? renderer.outputColorSpace
+      : /** @type {any} */ (target).isXRRenderTarget
+        ? target.texture.colorSpace
+        : THREE.ColorManagement.workingColorSpace,
+  );
   state.buffers.color.setMask(true);
   // Opaque, so premultiplying the alpha would change nothing.
   state.buffers.color.setClear(backdropRGB.r, backdropRGB.g, backdropRGB.b, 1, false);
-  // An app that scissors its own render keeps its scissor, and the clear
-  // stays inside it.
-  const scissor = camera.viewport !== undefined && !renderer.getScissorTest();
-  if (scissor) {
+
+  let scissored;
+  if (target === null) {
+    scissored = renderer.getScissorTest();
+    renderer.getScissor(scissorInForce).multiplyScalar(renderer.getPixelRatio()).floor();
+  } else {
+    scissored = target.scissorTest;
+    scissorInForce.copy(target.scissor);
+  }
+  const { viewport } = camera;
+  const cut = viewport !== undefined;
+  if (cut) {
+    clearBox.copy(viewport);
+    if (scissored) {
+      intersect(clearBox, scissorInForce);
+    }
     state.setScissorTest(true);
-    state.scissor(/** @type {THREE.Vector4} */ (camera.viewport));
+    state.scissor(clearBox);
   }
   gl.clear(gl.COLOR_BUFFER_BIT);
-  if (scissor) {
-    state.setScissorTest(false);
+  if (cut) {
+    state.scissor(scissorInForce);
+    state.setScissorTest(scissored);
   }
+  // Three's own clear colour back, through the same state, for a clear the
+  // app makes later in the frame.
+  renderer.setClearAlpha(renderer.getClearAlpha());
+}
+
+/**
+ * Cuts the box `a` (x, y, width, height) to where it meets `b`, in place.
+ * Where they do not meet it is left with no area.
+ *
+ * @param {THREE.Vector4} a
+ * @param {THREE.Vector4} b
+ */
+function intersect(a, b) {
+  const x = Math.max(a.x, b.x);
+  const y = Math.max(a.y, b.y);
+  const right = Math.min(a.x + a.z, b.x + b.z);
+  const top = Math.min(a.y + a.w, b.y + b.w);
+  a.set(x, y, Math.max(0, right - x), Math.max(0, top - y));
 }
 
 /**

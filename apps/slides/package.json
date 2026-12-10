@@ -1,0 +1,35 @@
+{
+  "name": "slides",
+  "version": "0.1.0",
+  "private": true,
+  "description": "The \"Why justdom\" talk as a deck that also runs in a headset",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apendua/justdom.git",
+    "directory": "apps/slides"
+  },
+  "type": "module",
+  "scripts": {
+    "build": "npm run --loglevel=warn test && tsc && vite build",
+    "build:watch": "",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@types/node": "^24.7.0",
+    "@types/three": "~0.185.0",
+    "justdom-core": "workspace:*",
+    "justdom-signal": "workspace:*",
+    "justdom-three": "workspace:*",
+    "justdom-vite-hmr": "workspace:*",
+    "justdom-xr": "workspace:*",
+    "three": "~0.185.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.4"
+  },
+  "justdom-site": {
+    "listed": false
+  }
+}

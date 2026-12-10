@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Why justdom</title>
+    <meta name="description" content="Why justdom exists and the hard problem it solves, as slides that also run in a WebXR headset" />
+    <!-- Not on the demos page, and not for search engines either. -->
+    <meta name="robots" content="noindex" />
+    <meta name="theme-color" content="#0E1420" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;600&family=JetBrains+Mono:wght@400;600&display=swap"
+    />
+  </head>
+  <body>
+    <!--
+      One <section> per slide, on a 1920 by 1080 canvas that the page scales
+      to the window. The <aside> in each is the speaker's notes, not shown.
+      The deck element is what the headset mirrors, so the counter and the
+      buttons in it are there in a session too.
+    -->
+    <main id="deck">
+<section id="cover" class="dark">
+<img class="cover-bg" src="./src/assets/desk.headset.webp" alt="The Desk demo in a headset: a monitor, a chart, a cork board and a keyboard, all drawn from HTML and CSS">
+<div class="cover-shade"></div>
+<div class="cover-text">
+<p class="eyebrow in" style="--i:0">justdom</p>
+<h1 class="in" style="--i:1">Your HTML and CSS, live inside a WebXR headset</h1>
+<p class="lede in" style="--i:2">Why we built it, and the hard problem it solves</p>
+<div id="door" class="door-slot in" style="--i:3"></div>
+</div>
+<aside>Everything in this picture is an ordinary web page: the chart, the monitor, the cork board, the keyboard. In the headset justdom draws that page as real objects in the room, and it stays live while you use it. This talk is about why that is hard and how justdom does it.</aside>
+</section>
+
+<section id="need">
+<div class="head">
+<p class="eyebrow">The motivation</p>
+<h2>A headset app still needs an interface</h2>
+</div>
+<div class="cards three">
+<div class="card in" style="--i:0"><p class="num">WHAT IT NEEDS</p><h3>Menus, forms, lists, text</h3><p>Layout, scrolling, text fields, a keyboard, hover and press states.</p></div>
+<div class="card in" style="--i:1"><p class="num">WHO HAS IT</p><h3>The web, for thirty years</h3><p>HTML and CSS already solve all of it, and every web developer knows them.</p></div>
+<div class="card in" style="--i:2"><p class="num">THE GAP</p><h3>None of it reaches the room</h3><p>In an immersive session, the page’s DOM isn’t what the headset shows.</p></div>
+</div>
+<p class="lede">justdom’s bet: keep writing ordinary HTML and CSS, and let the headset show that same DOM as panels in the room.</p>
+<aside>justdom grew out of freedom, a reactive renderer for Three.js. The moment it became a UI library for XR, it needed what every page already has: layout, text, scrolling, text fields, a keyboard. Rather than build those again in 3D, it learned to mirror the real DOM into the scene.</aside>
+</section>
+
+<section id="notrendered" class="accent" data-transition="fade">
+<p class="eyebrow" style="color:#3B2604">The hard problem</p>
+<p class="statement in" style="--i:0">On a Quest, the page stops rendering the moment the session starts.</p>
+<p class="in" style="--i:1;font-size:36px;max-width:1400px;color:#2A1C05">In an immersive WebXR session the headset shows only the WebGL layer. <b>window.requestAnimationFrame</b> stops, transition events stop, and so does the paint the browser would show. The DOM is still there, still changing, but nothing tells you how it looks now.</p>
+<aside>This is the single fact the rest of the talk hangs on. In an immersive session the headset draws only the WebGL layer. The DOM keeps running, handlers fire, state changes, but the browser doesn’t render the page, so every mechanism tied to the rendering steps goes quiet.</aside>
+</section>
+
+<section id="options">
+<div class="head">
+<p class="eyebrow">What developers do today</p>
+<h2>Two ways round it, and what each costs</h2>
+</div>
+<div class="cards two">
+<div class="card in" style="--i:0">
+<p class="num">REBUILD THE UI IN 3D</p>
+<h3>React Three Fiber + UIKit and similar toolkits</h3>
+<p>Works in a session, but the interface is written again in a separate component set with its own layout model. The flat app and the headset app drift apart.</p>
+</div>
+<div class="card in" style="--i:1">
+<p class="num">PAINT THE PAGE INTO A TEXTURE</p>
+<h3>three-web-layer, HTML-in-Canvas (Babylon, PlayCanvas)</h3>
+<p>Keeps HTML and CSS, but needs a manual refresh or the browser’s <b>paint</b> event, which is tied to page rendering.</p>
+</div>
+</div>
+<p class="lede">Rebuild it, or photograph it. Neither keeps your own HTML and CSS live inside an immersive session.</p>
+<aside>Lume, which also brings HTML concepts to 3D, can’t show HTML and CSS in immersive mode at all. A texture also flattens the UI into one picture, so nothing can rise off the board, and a ticking clock re-uploads the whole texture.</aside>
+</section>
+
+<section id="nosignal" class="dark withfoot">
+<div class="head">
+<p class="eyebrow">Why it’s hard</p>
+<h2>Nothing tells you that a computed style changed</h2>
+</div>
+<p class="in" style="--i:0;font-family:'Space Grotesk', Arial, sans-serif;font-size:56px;line-height:1.2;max-width:1500px">A class toggles. A stylesheet loads. An animation runs. <span class="hl">No event says the element now looks different.</span></p>
+<div class="rows">
+<div class="row in" style="--i:1"><h3>The platform</h3><p>There is no ComputedStyleObserver. The proposal, csswg-drafts#8982, is still open.</p></div>
+<div class="row in" style="--i:2"><h3>Style-observer libraries</h3><p>They listen for CSS transition events, which stop firing in a headset session.</p></div>
+</div>
+<p class="foot"><span>As far as we found, no prior art keeps real HTML and CSS live in an immersive session.</span><span></span></p>
+<aside>The style-observer libraries are Bramus’s and Lea Verou’s; both work by attaching a tiny transition and listening for its events, and transition events go quiet in a session. Texture layers wait for a refresh or a paint that never comes, and Lume doesn’t show HTML and CSS in immersive mode. Keep the “as far as we found” hedge when you say this aloud.</aside>
+</section>
+
+<section id="mirror" data-transition="fade">
+<div class="head">
+<p class="eyebrow">justdom’s answer</p>
+<h2>Mirror the DOM, don’t photograph it</h2>
+</div>
+<div class="split-wide">
+<div style="display:flex;flex-direction:column;gap:32px">
+<p class="in" style="--i:0">justdom-three reads each element’s <b>layout and computed style</b> and draws it again in WebGL: boxes, borders, gradients, text, images, SVG.</p>
+<p class="in" style="--i:1">Each element is an <b>object of its own</b>, so a card can rise off its board and layers sit at real depths.</p>
+<p class="in muted" style="--i:2;font-size:28px">It draws what it has rebuilt: no filters or blend modes, no native &lt;select&gt;.</p>
+</div>
+<div style="display:flex;flex-direction:column;gap:16px">
+<img class="shot" src="./src/assets/mirror-vs-texture.webp" alt="The Desk demo drawn twice, by justdom’s mirror and by the browser into a texture; the two match closely" style="height:500px;object-fit:contain;background:#E8E2D5">
+<p class="small muted">The same desk, drawn by justdom’s mirror and by the browser’s own paint.</p>
+</div>
+</div>
+<aside>The comparison shot is from our reference check: the same desk drawn by the mirror and by Chrome’s HTML-in-Canvas texture. The texture is pixel-exact but only works on a desktop, while the page renders. The mirror runs in a Quest session today; we use the texture to find where the mirror is off. Text is rasterized for the headset’s screen, up to four device pixels per CSS pixel, so it stays sharp as you lean in.</aside>
+</section>
+
+<section id="watchers">
+<div class="head">
+<p class="eyebrow">Keeping panels live</p>
+<h2>If nothing tells you, look for yourself</h2>
+</div>
+<div class="cards three">
+<div class="card in" style="--i:0"><p class="num">01</p><h3>The panel’s DOM</h3><p>A MutationObserver catches class, attribute and text changes inside each panel.</p></div>
+<div class="card in" style="--i:1"><p class="num">02</p><h3>The page’s stylesheets</h3><p>A &lt;style&gt; or &lt;link&gt; coming or going restyles the panels it can affect.</p></div>
+<div class="card in" style="--i:2"><p class="num">03</p><h3>Running animations</h3><p>getAnimations() finds them; they are sampled each frame and stop costing when they end.</p></div>
+</div>
+<p class="lede">All of it runs from the XR frame loop, so it keeps working while the page isn’t rendered.</p>
+<aside>Each watcher produces the same kind of invalidation, scoped to the elements it touched, and the rest of the mirror reuses it. A stylesheet whose rules all start from a class restyles only the panels those classes can reach; anything else restyles every panel. Not followed: rules edited through the CSSOM, such as insertRule, unless theming mode is on.</aside>
+</section>
+
+<section id="onecode">
+<div class="head">
+<p class="eyebrow">For the developer</p>
+<h2>One app, on a page and in a headset</h2>
+</div>
+<div class="split-wide">
+<div class="code in" style="--i:0"><span class="c">// The page’s own HUD, as it already is</span><br><span class="k">const</span> hud = document.getElementById("hud");<br><br><span class="c">// …shown as a panel in the room</span><br>dom(ctx, hud, [<br>&#160;&#160;effects((panel) =&gt;<br>&#160;&#160;&#160;&#160;panel.position.copy(position)),<br>]);</div>
+<div style="display:flex;flex-direction:column;gap:32px">
+<p class="in" style="--i:1">The element stays in the page, with the page’s styles. Whatever the page does to it is followed.</p>
+<p class="in" style="--i:2"><b>A ray’s click is a click.</b> The page gets the pointer, mouse and keyboard events it already handles.</p>
+<p class="in muted" style="--i:3;font-size:28px">With a 3D toolkit, this HUD would be written a second time.</p>
+</div>
+</div>
+<aside>This is the Todo demo’s pattern: an app that delivers a flat interface first, and a headset session as something extra, already has its DOM laid out, styled and wired to its state. The trigger sends pointerdown, mousedown, pointerup, mouseup and click with coordinates mapped onto the page; a text field brings up a keyboard that sends keydown, input and keyup; scrolling and drag and drop work. The page’s :hover, :active and :focus rules answer the ray too, for colour, opacity and transform. When the session ends, the page is as it was.</aside>
+</section>
+
+<section id="cost" class="dark">
+<div class="head">
+<p class="eyebrow">Built for the frame budget</p>
+<h2>A mirror pays only when something changes</h2>
+</div>
+<div class="cards two">
+<div class="card in" style="--i:0"><p class="num">THE MIRROR</p><h3>Pays per change</h3><p>An idle panel costs one matrix multiply a frame. A colour or a transform is one material or matrix write.</p></div>
+<div class="card in" style="--i:1"><p class="num">A TEXTURE</p><h3>Pays per paint</h3><p>A ticking clock or a blinking cursor re-uploads the whole 1600 × 1000 px desk.</p></div>
+</div>
+<aside>A headset that misses its frame budget makes its wearer feel it. Mounting a large panel is spread over a budget of each frame, shared by every panel, so the frame rate holds; a panel shows a loading frame if its mount takes longer than a quarter of a second, and an update lands whole, never half-drawn. Expect a question on how many elements a panel can hold: we have no published numbers yet.</aside>
+</section>
+
+<section id="demos" class="dark withfoot">
+<div class="head">
+<p class="eyebrow">What it looks like</p>
+<h2>Ordinary web pages, standing in the room</h2>
+</div>
+<div class="demos">
+<div class="demo in" style="--i:0"><img src="./src/assets/todo.headset.webp" alt="Todo demo in a headset: a panel with a text field, a list of todos with checkboxes and delete buttons, and scroll arrows"><h3>Todo</h3><p>The same app on the page and in the headset.</p></div>
+<div class="demo in" style="--i:1"><img src="./src/assets/desk.headset.webp" alt="Desk demo: a chart, a monitor and a cork board laid out on a desk in a room"><h3>Desk</h3><p>A desk drawn in HTML and CSS, set out as panels.</p></div>
+<div class="demo in" style="--i:2"><img src="./src/assets/euclid.headset.webp" alt="Euclid demo: a code panel and a drawing panel with a toolbar above them"><h3>Euclid</h3><p>The code is the source of truth, the drawing its result.</p></div>
+</div>
+<p class="foot"><span>Also Showcase · every demo opens on justdom.dev, with an emulated headset</span><span></span></p>
+<aside>Each demo is a full app, and each one that runs in a headset also opens in a desktop browser with an emulated headset. The pictures are captures from those sessions. A periodic table demo is on its way. Showcase lays out what a panel can draw: lists, images, motion, SVG.</aside>
+</section>
+
+<section id="close" class="accent">
+<p class="eyebrow" style="color:#3B2604">In one line</p>
+<p class="statement in" style="--i:0">Write the interface once, in HTML and CSS. justdom keeps it live in the headset.</p>
+<div class="cards two in" style="--i:1">
+<div class="card" style="background:#F7C774"><h3>Try it</h3><p style="color:#2A1C05">justdom.dev: guide, API reference and demos with an emulated headset</p></div>
+<div class="card" style="background:#F7C774"><h3>If you work on CSS or a browser</h3><p style="color:#2A1C05">csswg-drafts#8982: a ComputedStyleObserver with takeRecords() would replace much of this code</p></div>
+</div>
+<aside>Close on the ask. We commented on csswg-drafts#8982 with this use case: subtree observation, and records pulled with takeRecords() from the XR frame loop, because callbacks tied to rendering never fire there. Until then, justdom does it itself, and it works on the Quest today.</aside>
+</section>
+
+<nav id="nav" aria-label="Slides"></nav>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -39,7 +39,9 @@ slide as the head moves and the cards cast a shadow on it. The page itself stays
 A change of slide keeps the slide on the screen, as a projector would, and moves its layers instead.
 The slide that was on show stays over the next one for 400 ms (`LEAVE_MS` in `src/main.ts`) and
 fades, its raised boxes sinking back onto the screen, while the next slide's boxes rise out of the
-screen to their depths one after another. On the page the same change is a crossfade.
+screen to their depths one after another. A slide stepped past before its boxes have come up is
+taken down at once instead, so clicking through at speed changes slides outright. On the page the
+same change is a crossfade, under the counter.
 
 Where no session can be opened, the cover links to the same page under `?emulator`, with an emulated
 headset; `?emulator=bare` leaves out the emulator's panels.

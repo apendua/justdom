@@ -264,6 +264,8 @@ a {
 /* The counter and the steps, in the bottom right corner of every slide. */
 #nav {
   position: absolute;
+  /* Over a slide that is leaving, too, so that its buttons take a click. */
+  z-index: 2;
   right: 96px;
   bottom: 48px;
   display: flex;
@@ -478,15 +480,25 @@ body[data-session] :is(.eyebrow, .head h2, .lede, .card, .shot, #nav) {
   }
 }
 
+/*
+ * One list of the boxes that move, for both ways: the slide on show brings
+ * them up, and a slide leaving (below) takes them down again.
+ */
 body[data-session] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
   animation: emerge 600ms ease-out both;
   animation-delay: calc(var(--i, 0) * 120ms);
+
+  #deck > section[data-leaving] & {
+    animation: sink var(--leave) ease-in both;
+  }
 }
 
 /*
  * The slide that was on show stays over the next one for `--leave`, which
- * `main.ts` sets, and fades. Pressed on through, it is the one a click
- * meets, and the deck's click steps from the slide on show all the same.
+ * `main.ts` sets, and fades. A click on the slide meanwhile meets it, and
+ * the deck's click steps from the slide on show all the same; the counter
+ * stays above both. `main.ts` says which slides leave and which are taken
+ * down at once.
  */
 @keyframes leave {
   to {
@@ -506,10 +518,6 @@ body[data-session] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
 #deck > section[data-leaving] {
   z-index: 1;
   animation: leave var(--leave) ease-in both;
-}
-
-body[data-session] #deck > section[data-leaving] :is(.in, .eyebrow, .head h2, .lede, .card, .shot) {
-  animation: sink var(--leave) ease-in both;
 }
 
 /* Cards lift off the slide, so they cast a shadow on it. */

@@ -22,7 +22,9 @@
  *   screen, and a click on its left half goes back to the cover;
  * - `›` moves on to slide 2, and `‹` back from the last slide;
  * - on the cover, a click on the greyed `‹` stays on the cover;
- * - the cover's control ends the session.
+ * - the cover's control ends the session;
+ * - on the page, a slide stepped past while its boxes still come on is
+ *   taken down at once, and `‹` takes clicks while a slide leaves.
  *
  * It fails if any of them does not happen, or if the page throws. It needs a
  * browser and takes about half a minute under SwiftShader, so it is kept out
@@ -136,6 +138,62 @@ function depthOf(page, selector) {
   }, selector);
 }
 
+/**
+ * Wait until no box of `selector`'s slide is still coming on, so that the
+ * slide leaves when stepped past rather than being taken down at once.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {string} selector
+ */
+function entranceOver(page, selector) {
+  return page.waitForFunction(
+    (sel) =>
+      !document
+        .querySelector(sel)
+        ?.getAnimations({ subtree: true })
+        .some((a) => a.playState === "running"),
+    selector,
+    { timeout: 10_000 },
+  );
+}
+
+/**
+ * Note, at the moment `selector`'s slide is marked as leaving, whether it is
+ * still on show, which animation its first `.in` box and `watched` then run, however late the
+ * check comes. `leavingSeen` reads it; it is null while nothing has left.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {string} selector
+ * @param {string} watched
+ */
+function watchLeaving(page, selector, watched) {
+  return page.evaluate(
+    ([sel, other]) => {
+      const w = /** @type {any} */ (window);
+      w.leavingSeen = null;
+      const slide = /** @type {HTMLElement} */ (document.querySelector(sel));
+      new MutationObserver((_, observer) => {
+        if (!slide.hasAttribute("data-leaving")) return;
+        const box = document.querySelector(other);
+        const own = slide.querySelector(".in");
+        w.leavingSeen = {
+          shown: !slide.hidden,
+          sinking: own ? getComputedStyle(own).animationName : "",
+          animation: box ? getComputedStyle(box).animationName : "",
+        };
+        observer.disconnect();
+      }).observe(slide, { attributes: true, attributeFilter: ["data-leaving"] });
+    },
+    [selector, watched],
+  );
+}
+
+/**
+ * @param {import("playwright-core").Page} page
+ * @returns {Promise<{ shown: boolean, sinking: string, animation: string } | null>}
+ */
+const leavingSeen = (page) => page.evaluate(() => /** @type {any} */ (window).leavingSeen);
+
 /** @param {import("playwright-core").Page} page */
 const slideShown = (page) => page.evaluate(() => location.hash || "#1");
 
@@ -213,28 +271,26 @@ async function main() {
       await aimAtPoint(page, head, 1500, 300, "#cover"),
       "the ray is on the cover's right half",
     );
+    await entranceOver(page, "#cover");
+    await watchLeaving(page, "#cover", "#need .card");
     await press(page, "trigger");
     check((await slideShown(page)) === "#2", "a click on the right half moved on to slide 2");
+    const coverLeft = await leavingSeen(page);
+    check(!!coverLeft?.shown, "and the cover stays on show over it while it leaves");
+    check(coverLeft?.sinking === "sink", "its boxes sinking back onto the screen");
+    check(coverLeft?.animation === "emerge", "while slide 2's cards rise out of the screen");
     check(
-      await page.evaluate(() => {
-        const cover = document.getElementById("cover");
-        return !!cover && !cover.hidden && cover.hasAttribute("data-leaving");
-      }),
-      "and the cover stays on show over it while it leaves",
-    );
-    check(
-      (await page.evaluate(() => {
-        const card = document.querySelector("#need .card");
-        return card ? getComputedStyle(card).animationName : "";
-      })) === "emerge",
-      "while slide 2's cards rise out of the screen",
-    );
-    await settle(page);
-    await page.waitForTimeout(500);
-    check(
-      await page.evaluate(() => document.getElementById("cover")?.hidden === true),
+      await page
+        .waitForFunction(() => document.getElementById("cover")?.hidden, undefined, {
+          timeout: 5_000,
+        })
+        .then(
+          () => true,
+          () => false,
+        ),
       "and once it has left, the cover is hidden",
     );
+    await settle(page);
     check((await depthOf(page, "#need .card")) === 72, "slide 2's cards stand 72 px off it");
     check((await depthOf(page, "#need .head h2")) === 56, "and its heading 56 px, behind them");
 
@@ -279,6 +335,33 @@ async function main() {
     check(left, "the cover's control ended the session");
     check((await slideShown(page)) === "#1", "and the deck is still on the cover");
     check((await depthOf(page, "#need .card")) === 0, "and on the page the cards lie flat");
+
+    console.log("\n== stepping on the page");
+    await entranceOver(page, "#cover");
+    await watchLeaving(page, "#need", "#need");
+    await page.keyboard.press("ArrowRight");
+    await page.keyboard.press("ArrowRight");
+    check((await slideShown(page)) === "#3", "two quick steps on reach slide 3");
+    await page.waitForTimeout(600);
+    check(
+      (await leavingSeen(page)) === null,
+      "and slide 2, stepped past while it came on, never stayed to leave",
+    );
+    await entranceOver(page, "#notrendered");
+    const back = await page.evaluate(() => {
+      const box = document
+        .querySelector('.nav-step[title="Previous slide"]')
+        ?.getBoundingClientRect();
+      return box ? { x: box.left + box.width / 2, y: box.top + box.height / 2 } : null;
+    });
+    if (back) {
+      await page.mouse.click(back.x, back.y);
+      await page.mouse.click(back.x, back.y);
+    }
+    check(
+      (await slideShown(page)) === "#1",
+      "two quick clicks on ‹ go back two slides, past the one leaving",
+    );
 
     check(errors.length === 0, `the page threw nothing (${errors.length} errors)`);
     await page.close();

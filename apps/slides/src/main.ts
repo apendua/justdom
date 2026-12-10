@@ -36,10 +36,28 @@ const LEAVE_MS = 400;
 const leaving = Signal.of(-1);
 let leaveTimer: ReturnType<typeof setTimeout> | undefined;
 
+/** The animations a slide's boxes come on with, on the page and in a session. */
+const ENTRANCES = new Set(["rise", "emerge"]);
+
+/** Whether any box of `slide` is still coming on, or waiting to. */
+const entering = (slide: HTMLElement) =>
+  slide
+    .getAnimations({ subtree: true })
+    .some(
+      (a) =>
+        a instanceof CSSAnimation && ENTRANCES.has(a.animationName) && a.playState === "running",
+    );
+
 /**
  * Put slide `index` on show, and keep the one before it for `LEAVE_MS` as
- * it leaves. A step taken while one is still leaving takes that one down
- * at once: only the last slide on show leaves.
+ * it leaves. The rules:
+ *
+ * - Only the last slide on show leaves. A step taken while one is still
+ *   leaving takes that one down at once.
+ * - A slide whose boxes are still coming on does not leave: it is taken
+ *   down at once. Its leaving would swap their entrance for the sink and
+ *   show them, for a moment, at full depth and opacity before it fades.
+ *   Clicking through the slides at speed so changes them outright.
  */
 const go = (index: number) => {
   const from = current.get();
@@ -47,7 +65,7 @@ const go = (index: number) => {
     return;
   }
   clearTimeout(leaveTimer);
-  leaving.set(from);
+  leaving.set(entering(slides[from]) ? -1 : from);
   current.set(index);
   leaveTimer = setTimeout(() => leaving.set(-1), LEAVE_MS);
 };

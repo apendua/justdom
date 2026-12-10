@@ -1,0 +1,216 @@
+/**
+ * Steps through the slides in a session on the emulated headset (IWER
+ * standing in for a Quest 3), with the real browser stack: vite-served
+ * slides in headless Chromium.
+ *
+ *   node tests/xr-check.mjs
+ *   SHOTS=out node tests/xr-check.mjs   # and photograph the session
+ *   CHROMIUM=<path> node tests/xr-check.mjs  # with a Chromium found elsewhere
+ *
+ * The session is entered by the cover's control, with no XR button on the
+ * page. The right controller is then aimed at a point on the deck from the
+ * figures `src/Scene.ts` places it by, and the script checks that the ray
+ * is on the element it was aimed at before it presses the trigger. In
+ * order:
+ *
+ * - Enter, typed in the session, does not end it;
+ * - a click on the slide moves on to slide 2;
+ * - `›` moves on to slide 3, and `‹` back from the last slide;
+ * - on the cover, a click on the greyed `‹` stays on the cover;
+ * - the cover's control ends the session.
+ *
+ * It fails if any of them does not happen, or if the page throws. It needs a
+ * browser and takes about half a minute under SwiftShader, so it is kept out
+ * of `npm test`; `.github/workflows/driven.yml` runs it on pull requests.
+ */
+import { join, resolve, dirname } from "node:path";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import {
+  aimAt,
+  check,
+  closeAll,
+  finish,
+  frames,
+  headPosition,
+  launch,
+  press,
+} from "justdom-xr/driver";
+
+const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+
+const SHOTS = process.env.SHOTS;
+if (SHOTS) {
+  mkdirSync(SHOTS, { recursive: true });
+}
+
+/** Mirrors `src/Scene.ts`: a centimetre a px, scaled, and how far away. */
+const METRES_PER_PX = 0.01 * 0.08;
+const DISTANCE = 1.6;
+const SLIDE = { width: 1920, height: 1080 };
+
+/**
+ * Where the middle of the first element `selector` names is on the deck,
+ * in the deck's own px, whatever the page scales it to.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {string} selector
+ * @returns {Promise<{ x: number, y: number }>}
+ */
+function onDeck(page, selector) {
+  return page.evaluate((sel) => {
+    const deck = /** @type {HTMLElement} */ (document.getElementById("deck"));
+    const target = document.querySelector(sel);
+    if (!target) throw new Error(`nothing is ${sel}`);
+    const d = deck.getBoundingClientRect();
+    const t = target.getBoundingClientRect();
+    const scale = d.width / deck.offsetWidth;
+    return {
+      x: (t.left + t.width / 2 - d.left) / scale,
+      y: (t.top + t.height / 2 - d.top) / scale,
+    };
+  }, selector);
+}
+
+/**
+ * Aim the ray at the middle of `selector`'s element and say whether it is
+ * on `hovered`, which takes `data-xr-hover` when it is.
+ *
+ * @param {import("playwright-core").Page} page
+ * @param {[number, number, number]} head
+ * @param {string} selector
+ * @param {string} [hovered]
+ */
+async function aimAtElement(page, head, selector, hovered = selector) {
+  const { x, y } = await onDeck(page, selector);
+  await aimAt(page, head, [
+    (x - SLIDE.width / 2) * METRES_PER_PX,
+    (SLIDE.height / 2 - y) * METRES_PER_PX,
+    -DISTANCE,
+  ]);
+  return page.evaluate(
+    (sel) => document.querySelector(sel)?.hasAttribute("data-xr-hover") ?? false,
+    hovered,
+  );
+}
+
+/** @param {import("playwright-core").Page} page */
+const slideShown = (page) => page.evaluate(() => location.hash || "#1");
+
+/** @param {import("playwright-core").Page} page */
+async function settle(page) {
+  await page.waitForFunction(() => !document.querySelector("[data-xr-loading]"), undefined, {
+    timeout: 60_000,
+  });
+  await frames(page, 10);
+}
+
+async function main() {
+  const server = await createServer({
+    root: HERE,
+    configFile: join(HERE, "vite.config.mts"),
+    logLevel: "warn",
+    server: { port: 0, strictPort: false },
+  });
+  await server.listen();
+  const url = server.resolvedUrls?.local?.[0];
+  if (!url) throw new Error("no vite url");
+
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+    /** @type {string[]} */
+    const errors = [];
+    page.on("pageerror", (error) => {
+      errors.push(error.message);
+      console.log("[pageerror]", error.message);
+    });
+    await page.goto(`${url}?emulator=bare`, { waitUntil: "load" });
+
+    console.log("\n== entering by the cover");
+    await page.waitForSelector("button.door", { timeout: 60_000 });
+    check(
+      (await page.locator("#ARButton, #VRButton").count()) === 0,
+      "the page has no XR button of its own",
+    );
+    await page.click("button.door");
+    const entered = await page
+      .waitForFunction(
+        () => document.getElementById("deck")?.hasAttribute("data-xr-portal"),
+        undefined,
+        {
+          timeout: 60_000,
+        },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    check(entered, "the cover's control started a session that mirrors the deck");
+    if (!entered) {
+      throw new Error("no session to check");
+    }
+    await settle(page);
+    if (SHOTS) await page.screenshot({ path: join(SHOTS, "cover.png") });
+    const head = await headPosition(page);
+    const inSession = () => page.evaluate(() => document.body.hasAttribute("data-session"));
+
+    await page.keyboard.press("Enter");
+    await frames(page, 10);
+    check(await inSession(), "Enter typed in the session does not end it");
+
+    console.log("\n== stepping by the ray");
+    check(await aimAtElement(page, head, "#cover h1", "#cover"), "the ray is on the cover");
+    await press(page, "trigger");
+    check((await slideShown(page)) === "#2", "a click on the slide moved on to slide 2");
+    await settle(page);
+
+    check(await aimAtElement(page, head, '.nav-step[title="Next slide"]'), "the ray is on ›");
+    await press(page, "trigger");
+    check((await slideShown(page)) === "#3", "› moved on to slide 3");
+    await settle(page);
+
+    // From the last slide, so that ‹ is checked apart from ›.
+    await page.keyboard.press("End");
+    await settle(page);
+    check(await aimAtElement(page, head, '.nav-step[title="Previous slide"]'), "the ray is on ‹");
+    await press(page, "trigger");
+    check((await slideShown(page)) === "#10", "‹ moved back from slide 11 to slide 10");
+
+    await page.keyboard.press("Home");
+    await settle(page);
+    check(
+      await aimAtElement(page, head, '.nav-step[title="Previous slide"]'),
+      "the ray is on the cover's greyed ‹",
+    );
+    await press(page, "trigger");
+    check((await slideShown(page)) === "#1", "a click on the greyed ‹ stayed on the cover");
+
+    console.log("\n== leaving by the cover");
+    await settle(page);
+    check(await aimAtElement(page, head, "button.door"), "the ray is on the cover's control");
+    await press(page, "trigger");
+    const left = await page
+      .waitForFunction(() => !document.body.hasAttribute("data-session"), undefined, {
+        timeout: 10_000,
+      })
+      .then(
+        () => true,
+        () => false,
+      );
+    check(left, "the cover's control ended the session");
+    check((await slideShown(page)) === "#1", "and the deck is still on the cover");
+
+    check(errors.length === 0, `the page threw nothing (${errors.length} errors)`);
+    await page.close();
+  } finally {
+    await closeAll(browser, server);
+  }
+  finish();
+}
+
+main().catch((error) => {
+  console.error(error);
+  process.exit(1);
+});

@@ -281,19 +281,32 @@ a {
   transition: opacity 150ms, transform 150ms;
 }
 
-.nav-step:hover:not(:disabled),
-.nav-step[data-xr-hover]:not(:disabled) {
+.nav-step:hover:not([aria-disabled="true"]),
+.nav-step[data-xr-hover]:not([aria-disabled="true"]) {
   opacity: 1;
 }
 
-.nav-step:active:not(:disabled),
-.nav-step[data-xr-active]:not(:disabled) {
-  transform: translateZ(-4px) scale(0.94);
+/*
+ * A press shrinks the button and never sinks it: a panel draws a negative
+ * translateZ behind the slide, and the release would then land on the slide.
+ */
+.nav-step:active:not([aria-disabled="true"]),
+.nav-step[data-xr-active]:not([aria-disabled="true"]) {
+  transform: scale(0.94);
 }
 
-.nav-step:disabled {
+.nav-step[aria-disabled="true"] {
   opacity: 0.2;
   cursor: default;
+}
+
+/*
+ * In a session a step at the end of the deck stays a ray target, so that a
+ * click on it is the button's, which does nothing, and not the slide's
+ * behind it, which would move on.
+ */
+body[data-session] .nav-step[aria-disabled="true"] {
+  cursor: pointer;
 }
 
 /*
@@ -340,7 +353,7 @@ a {
 
 .door:active,
 .door[data-xr-active] {
-  transform: translateZ(-6px) scale(0.98);
+  transform: scale(0.98);
 }
 
 .door-icon {

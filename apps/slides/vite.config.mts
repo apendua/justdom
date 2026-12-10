@@ -4,14 +4,6 @@ import HMRPlugin from "justdom-vite-hmr/plugin";
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [HMRPlugin()],
-  server: {
-    fs: {
-      // The demo stills on the slides are the site's own, under
-      // site/public/screenshots/demos, so the dev server has to reach
-      // outside this folder for them.
-      allow: ["../.."],
-    },
-  },
   build: {
     target: "esnext",
     sourcemap: true,

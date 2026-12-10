@@ -60,17 +60,20 @@ slides.forEach((slide, index) => {
   just(slide, [set("hidden", () => current.get() !== index)]).subscribe({ error: fail });
 });
 
+const inDeck = (index: number) => index >= 0 && index < count;
+
 const step = (label: string, title: string, by: number) =>
   $("button", [
     set({ className: "nav-step", type: "button", title }),
     attr({ "aria-label": title }),
-    set("disabled", () => {
-      const to = current.get() + by;
-      return to < 0 || to >= count;
-    }),
+    // Not `disabled`, which would make a ray pass through it to the slide.
+    attr("aria-disabled", () => String(!inDeck(current.get() + by))),
     on("click", (event: MouseEvent) => {
       event.stopPropagation();
-      show(current.get() + by);
+      const to = current.get() + by;
+      if (inDeck(to)) {
+        show(to);
+      }
     }),
     children(text`${label}`),
   ]);

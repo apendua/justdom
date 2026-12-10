@@ -53,6 +53,10 @@ export const HeadsetDoor = () =>
           on("click", (event: MouseEvent) => {
             // Not a step to the next slide, which a click on a slide is.
             event.stopPropagation();
+            // A focused button is clicked by Enter, so the first Enter typed
+            // in the session would end it. justdom-three's button blurs
+            // itself for this, but it was never focused: this one was.
+            (event.currentTarget as HTMLElement).blur();
             const current = door.get();
             if (current.kind === "headset") {
               current.xrButton.click();

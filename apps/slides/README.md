@@ -11,7 +11,12 @@ does not list it: its `package.json` says `"justdom-site": { "listed": false }` 
 ```
 npm run dev        # http://localhost:5173/demos/slides/
 npm run build      # what `rush build` runs
+node tests/xr-check.mjs   # a session on the emulated headset, driven by a script
 ```
+
+`tests/xr-check.mjs` enters by the cover, steps through the deck with the controller's ray and
+leaves by the cover again, in headless Chromium. `.github/workflows/driven.yml` runs it on pull
+requests.
 
 On a page, the arrow keys, Page Up and Page Down (what a presentation clicker sends), Space, Home
 and End step through the slides, and so does a click on a slide or the buttons in its bottom right

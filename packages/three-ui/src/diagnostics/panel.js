@@ -172,7 +172,7 @@ function formatMs(ms) {
  * Stacked by height, in whole px, where the frame rate chart's bars are
  * squashed by a transform. A transformed box reads its place again whenever
  * the panel lays out, which it does at every change of the readings' text,
- * twice a second: the hundred and twenty transformed bars and ticks of the
+ * then twice a second: the hundred and twenty transformed bars and ticks of the
  * two charts cost the readout 0.9 ms a frame on the emulated headset, and
  * boxes stacked by height cost it 0.3. A height moves the boxes after it,
  * but the bars change only once every two seconds.
@@ -264,7 +264,7 @@ function fpsView(controls) {
           children(
             text`${() => {
               const fps = controls.reading.get()?.fps ?? null;
-              // Half a second in, before there is anything to say. An
+              // Two seconds in, before there is anything to say. An
               // eager zero would read as a hung scene.
               return fps === null ? "--" : `${Math.round(fps)}`;
             }}`,

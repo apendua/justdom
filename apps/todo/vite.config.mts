@@ -51,6 +51,8 @@ export default defineConfig({
         // splits three's core into a chunk the two share, and the limits
         // it shares with `justdom-three`'s pointer into another.
         // `focusDiagnostics` is the key log, imported only behind `?keylog`.
+        // `gifFrames` decodes a GIF where the browser has no `ImageDecoder`,
+        // imported only when a panel shows one.
         globIgnores: [
           "**/xr-*.js",
           "**/three.module-*.js",
@@ -59,6 +61,7 @@ export default defineConfig({
           "**/touch-*.js",
           "**/limits-*.js",
           "**/focusDiagnostics-*.js",
+          "**/gifFrames-*.js",
         ],
       },
     }),

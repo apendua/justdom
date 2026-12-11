@@ -9,12 +9,9 @@
 //
 // The body opens with a briefing, one to three plain sentences as its own
 // first paragraph, and has a `## What changes` and a `## Tests` section.
-// The labs preview feed on apendua.dev copies the briefing beside each pull
-// request's preview link. That repository is private, so these rules are a
-// copy of the ones its feed reads bodies with (`bodyBriefing` in
-// `pages/labs/src/previews/record.ts` and `prBodyProblems` in
-// `pages/labs/src/previews/pr-body.ts` there). A change to one is a change
-// to both.
+// A feed of pull request previews copies the briefing beside each pull
+// request's preview link, and reads bodies by these same rules, so a change
+// to them is a change to the feed as well.
 import { pathToFileURL } from "node:url";
 
 /** The sections every body has, by their heading's text. */

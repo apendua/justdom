@@ -1,5 +1,5 @@
 # Checks that a pull request body has the shape CONTRIBUTING.md asks for: a
-# briefing as its first paragraph, which the labs preview feed on apendua.dev
+# briefing as its first paragraph, which a feed of pull request previews
 # shows beside the pull request's preview link, and a "## What changes" and a
 # "## Tests" section. .github/pull_request_template.md is that shape, but
 # GitHub only fills it in for a pull request opened in the web form, not for

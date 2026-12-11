@@ -2,6 +2,7 @@ import { makeNonReactive, onCleanup, useEffect, withComputation } from "justdom-
 import { createHold } from "./hold.js";
 import { asReader, InteractionContext, setLocalMatrix } from "./interactions.js";
 import { useFrame } from "./scene.js";
+import { chargedFrame } from "./frameTiming.js";
 import { noteMatrixChange } from "./matrixEpoch.js";
 
 /**
@@ -232,13 +233,16 @@ export function drag(ctx, options = {}) {
           ...current,
           matrixWorld: object.matrixWorld,
         });
-        useFrame(ctx, () => {
-          // Detached from the frame's own computation, so that whatever the
-          // listeners read does not subscribe the frame loop to it.
-          withComputation(null, () => {
-            object.dispatchEvent(move);
-          });
-        });
+        useFrame(
+          ctx,
+          chargedFrame(ctx, "input", () => {
+            // Detached from the frame's own computation, so that whatever the
+            // listeners read does not subscribe the frame loop to it.
+            withComputation(null, () => {
+              object.dispatchEvent(move);
+            });
+          }),
+        );
       },
       { name: "dragmove" },
     );

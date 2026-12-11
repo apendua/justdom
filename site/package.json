@@ -40,6 +40,7 @@
     "playwright-core": "^1.56.0",
     "rxjs": "^7.8.2",
     "showcase": "workspace:*",
+    "slides": "workspace:*",
     "three": "~0.185.0",
     "todo": "workspace:*",
     "typescript": "^7.0.2",

@@ -86,6 +86,15 @@ const NO_LAYER = -1;
  * whole array, freshly allocated, once per rebuild that changed anything --
  * `commit` says why a layer at a time was not enough.
  */
+/**
+ * EXPERIMENT, not for merge: `?textUpload=layers` sends only the layers that
+ * changed into the existing array (`addLayerUpdate`), the first design that
+ * `commit` describes, to check on a Quest whether its mip bug still shows.
+ */
+const LAYER_UPLOADS =
+  typeof location !== "undefined" &&
+  new URLSearchParams(location.search).get("textUpload") === "layers";
+
 class SizeClass {
   /** @type {THREE.DataArrayTexture | null} */
   texture = null;
@@ -111,6 +120,13 @@ class SizeClass {
    * @type {Set<number>}
    */
   #staged = new Set();
+  /**
+   * EXPERIMENT: the layers written since the texture was built, shown and
+   * staged alike, which a layer upload sends.
+   *
+   * @type {Set<number>}
+   */
+  #written = new Set();
 
   /**
    * @param {number} width
@@ -235,8 +251,18 @@ class SizeClass {
     this.stale = false;
     this.#staged.clear();
     if (!this.data) {
+      this.#written.clear();
       return;
     }
+    if (LAYER_UPLOADS && this.texture && this.texture.image.data === this.data) {
+      for (const layer of this.#written) {
+        this.texture.addLayerUpdate(layer);
+      }
+      this.#written.clear();
+      this.texture.needsUpdate = true;
+      return;
+    }
+    this.#written.clear();
     if (this.texture) {
       this.texture.dispose();
     }
@@ -346,6 +372,7 @@ class SizeClass {
     }
     const pixels = context.getImageData(0, 0, this.width, this.height).data;
     this.data.set(pixels, layer * this.layerBytes);
+    this.#written.add(layer);
     if (staged) {
       this.#staged.add(layer);
     } else {
@@ -363,6 +390,7 @@ class SizeClass {
     this.capacity = 0;
     this.stale = false;
     this.#staged.clear();
+    this.#written.clear();
   }
 }
 

@@ -7,6 +7,7 @@ export {
   useFrame,
   size,
   getCamera,
+  CameraContext,
   getScene,
   getXRSession,
   controllers,
@@ -72,6 +73,7 @@ export { createXRButton, requestFrameRate, suppressSessionOffers } from "./xr.js
 export { createSessionButton, createUnsupportedButton } from "./button.js";
 export { anchorToViewer } from "./anchor.js";
 export { installCrashPanel, CRASH_PANEL_ID } from "./crash.js";
+export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";
 export {
   canDrawHtmlInCanvas,
   createElementTexture,

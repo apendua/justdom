@@ -1,6 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { createFrameTiming, frameTimingOf, GPU_QUERY_COUNT, panelWork } from "./frameTiming.js";
+import {
+  chargedFrame,
+  createFrameTiming,
+  frameTimingOf,
+  frameWork,
+  GPU_QUERY_COUNT,
+} from "./frameTiming.js";
+import { RendererContext } from "./scene.js";
+import { createSceneHost, panelDraws } from "./sceneServices.js";
 import { testScene } from "./test/sceneHost.js";
 
 const TIME_ELAPSED_EXT = 0x88bf;
@@ -126,41 +134,76 @@ describe("createFrameTiming", () => {
     timing.begin(100);
     timing.end(106.5);
     assert.equal(timing.cpuMs, 6.5);
-    assert.equal(timing.panelsMs, 0);
+    assert.equal(timing.mirrorMs, 0);
     assert.equal(timing.instrumentMs, 0);
   });
 
-  test("keeps the panels' work and the instruments' apart", () => {
+  test("keeps the mirror's, the instruments' and the input's work apart", () => {
     const timing = createFrameTiming(null);
     timing.begin(0);
-    timing.charge(false, 2);
-    timing.charge(true, 0.25);
-    timing.charge(false, 1);
+    timing.charge("mirror", 2);
+    timing.charge("instrument", 0.25);
+    timing.charge("mirror", 1);
+    timing.charge("input", 0.5);
     timing.end(8);
     assert.equal(timing.cpuMs, 8, "work inside the span is already in it");
-    assert.equal(timing.panelsMs, 3);
+    assert.equal(timing.mirrorMs, 3);
     assert.equal(timing.instrumentMs, 0.25);
+    assert.equal(timing.inputMs, 0.5);
 
     timing.begin(20);
     timing.end(25);
-    assert.equal(timing.panelsMs, 0, "each frame starts its accounts at zero");
+    assert.equal(timing.mirrorMs, 0, "each frame starts its accounts at zero");
     assert.equal(timing.instrumentMs, 0);
+    assert.equal(timing.inputMs, 0);
+  });
+
+  test("takes the work charged inside a phase out of it", () => {
+    // Goes red if the phases count the mirror's or the input's work a
+    // second time, which would leave the loop's own share negative.
+    const timing = createFrameTiming(null);
+    timing.begin(0);
+    timing.beginApp(1);
+    timing.charge("mirror", 2);
+    timing.charge("input", 1);
+    timing.endApp(5);
+    timing.charge("input", 0.5);
+    timing.beginDraw(6, 10);
+    timing.charge("instrument", 0.25);
+    timing.endDraw(9, 40, 16);
+    timing.end(10);
+    assert.equal(timing.cpuMs, 10);
+    assert.equal(timing.appMs, 1, "4 ms of callbacks, 3 of them charged");
+    assert.equal(timing.drawMs, 2.75);
+    assert.equal(timing.inputMs, 1.5);
+    assert.equal(timing.draws, 40);
+    assert.equal(timing.mirrorDraws, 6, "the panels' draws during render()");
+
+    timing.charge("mirror", 3);
+    timing.begin(20);
+    timing.beginApp(20);
+    timing.endApp(22);
+    timing.end(25);
+    assert.equal(timing.appMs, 2, "work between frames is in no phase");
+    assert.equal(timing.drawMs, 0, "each frame starts its phases at zero");
+    assert.equal(timing.draws, 0);
+    assert.equal(timing.mirrorMs, 3);
   });
 
   test("charges work between frames to the next frame, on top of its span", () => {
-    // Goes red if work outside the span is dropped, or counted in panelsMs
+    // Goes red if work outside the span is dropped, or counted in mirrorMs
     // without being added to cpuMs, which would leave the scene's share
     // negative.
     const timing = createFrameTiming(null);
     timing.begin(0);
     timing.end(5);
-    timing.charge(false, 1.5);
-    timing.charge(true, 0.5);
-    assert.equal(timing.panelsMs, 0, "not yet: the frame it delays has not ended");
+    timing.charge("mirror", 1.5);
+    timing.charge("instrument", 0.5);
+    assert.equal(timing.mirrorMs, 0, "not yet: the frame it delays has not ended");
     timing.begin(10);
     timing.end(14);
     assert.equal(timing.cpuMs, 6);
-    assert.equal(timing.panelsMs, 1.5);
+    assert.equal(timing.mirrorMs, 1.5);
     assert.equal(timing.instrumentMs, 0.5);
   });
 
@@ -301,6 +344,21 @@ describe("createFrameTiming", () => {
     assert.ok(timing.gpuFrames > GPU_QUERY_COUNT, "results come back after the restore");
   });
 
+  test("ends a frame's query when the last holder lets go inside it", () => {
+    // Goes red with the query left running: no `end` comes for a frame
+    // nobody measures any more.
+    const gl = fakeGl();
+    const timing = createFrameTiming(asGl(gl));
+    const stopCpu = timing.measure();
+    const stopGpu = timing.measureGpu();
+    timing.begin(16);
+    assert.ok(gl.active, "running through the frame");
+    stopGpu();
+    stopCpu();
+    assert.equal(gl.active, null);
+    assert.equal(gl.ended, 1);
+  });
+
   test("says where the GPU cannot be timed", () => {
     const timing = createFrameTiming(asGl(fakeGl({ supported: false })));
     timing.measureGpu();
@@ -311,43 +369,107 @@ describe("createFrameTiming", () => {
   });
 });
 
-describe("frameTimingOf and panelWork", () => {
-  test("nothing is measured before something asks", () => {
+describe("frameTimingOf and frameWork", () => {
+  test("nothing is measured unless something holds it", () => {
     const scene = testScene();
-    const work = panelWork(scene.ctx, false);
+    const work = frameWork(scene.ctx, "mirror");
     assert.ok(Number.isNaN(work.start()), "no clock read for nobody");
 
     const timing = frameTimingOf(scene.ctx);
     assert.ok(timing);
     assert.equal(frameTimingOf(scene.ctx), timing, "one per scene");
+    assert.ok(Number.isNaN(work.start()), "made, but not measuring");
 
+    const release = timing.measure();
     scene.driver.frame(0);
     const started = work.start();
-    assert.ok(!Number.isNaN(started), "measured once asked, by a panel made before");
+    assert.ok(!Number.isNaN(started), "measured once held, by work made before");
     work.stop(started);
     scene.driver.endFrame();
-    assert.ok(timing.panelsMs >= 0);
+    assert.ok(timing.cpuMs >= timing.mirrorMs);
+
+    // Goes red if the record keeps measuring after its readout has gone,
+    // which every scene that once showed the readout would pay for.
+    release();
+    assert.equal(timing.measuring, false);
+    assert.ok(Number.isNaN(work.start()), "no clock read once let go");
+    const cpuMs = timing.cpuMs;
+    scene.driver.frame(100);
+    scene.driver.endFrame();
+    assert.equal(timing.cpuMs, cpuMs, "no frame recorded once let go");
+    assert.equal(timing.cpuFrames, 1);
     scene.driver.dispose();
   });
 
-  test("charges an instrument's work to its own account", () => {
+  test("measures while any holder holds it", () => {
+    const timing = createFrameTiming(null);
+    const first = timing.measure();
+    const second = timing.measure();
+    first();
+    first();
+    assert.equal(timing.measuring, true, "still held by the second");
+    second();
+    assert.equal(timing.measuring, false);
+  });
+
+  test("counts the panels' draws in render() apart from the rest", () => {
     const scene = testScene();
     const timing = /** @type {import('./frameTiming.js').FrameTiming} */ (frameTimingOf(scene.ctx));
-    /** @type {boolean[]} */
-    const accounts = [];
-    timing.charge = (instrument) => {
-      accounts.push(instrument);
-    };
-    const panel = panelWork(scene.ctx, false);
-    const readout = panelWork(scene.ctx, true);
-    panel.stop(panel.start());
-    readout.stop(readout.start());
-    assert.deepEqual(accounts, [false, true]);
+    timing.measure();
+    scene.renderer.info = /** @type {any} */ ({ render: { calls: 0 } });
+    panelDraws.count += 3;
+    scene.driver.frame(0);
+    scene.driver.beginDraw();
+    panelDraws.count += 5;
+    /** @type {any} */ (scene.renderer.info).render.calls = 12;
+    scene.driver.endDraw();
+    scene.driver.endFrame();
+    assert.equal(timing.draws, 12);
+    assert.equal(timing.mirrorDraws, 5);
     scene.driver.dispose();
+  });
+
+  test("charges each account to its own", () => {
+    const scene = testScene();
+    const timing = /** @type {import('./frameTiming.js').FrameTiming} */ (frameTimingOf(scene.ctx));
+    timing.measure();
+    /** @type {string[]} */
+    const accounts = [];
+    timing.charge = (account) => {
+      accounts.push(account);
+    };
+    for (const account of /** @type {const} */ (["mirror", "instrument", "input"])) {
+      const work = frameWork(scene.ctx, account);
+      work.stop(work.start());
+    }
+    assert.deepEqual(accounts, ["mirror", "instrument", "input"]);
+    scene.driver.dispose();
+  });
+
+  test("charges work from a context made before the scene's host", () => {
+    // `render()` registers its controllers' rays under a context that has
+    // the renderer and not yet the host. Goes red with such a context's
+    // work charged nowhere, as the rays were: `input` read 0.00 ms.
+    const renderer = /** @type {import('three').WebGLRenderer} */ (
+      /** @type {unknown} */ ({ xr: {} })
+    );
+    const before = RendererContext.set({}, renderer);
+    const early = chargedFrame(before, "input", () => {});
+    const [ctx, driver] = createSceneHost(before, renderer, {});
+    const timing = /** @type {import('./frameTiming.js').FrameTiming} */ (frameTimingOf(ctx));
+    timing.measure();
+    /** @type {string[]} */
+    const accounts = [];
+    timing.charge = (account) => {
+      accounts.push(account);
+    };
+    early(0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
+    assert.deepEqual(accounts, ["input"]);
+    driver.dispose();
   });
 
   test("is null outside a scene", () => {
     assert.equal(frameTimingOf({}), null);
-    assert.ok(Number.isNaN(panelWork({}, false).start()));
+    assert.ok(Number.isNaN(frameWork({}, "mirror").start()));
   });
 });

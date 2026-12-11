@@ -8,15 +8,18 @@
  * the same reading, in the room, where it can be read while playing.
  */
 import { Signal, useEffect, useEffects } from "justdom-signal";
+import { children as pageChildren } from "justdom-core";
 import {
   children,
   frameTimingOf,
   getCamera,
   getXRSession,
+  pageHud,
   RendererContext,
   useFrame,
 } from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
+import { PageReadout } from "./pageReadout.js";
 import { Panel } from "./panel.js";
 
 /**
@@ -42,8 +45,9 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
  *
  * @typedef {object} DiagnosticsControls
  * @property {Signal<boolean>} visible Whether the panel is being drawn. The
- *   readings are taken either way, so a panel switched back on has the last
- *   minute to show rather than an empty chart.
+ *   frame rate is counted either way, so a panel switched back on has the
+ *   last minute of it to show rather than an empty chart; the frame times
+ *   are measured only while the panel is shown.
  * @property {Signal<DiagnosticsView>} view What the panel shows.
  * @property {() => void} nextView Shows the next of `DIAGNOSTICS_VIEWS`,
  *   after the last the first. What the panel's own switch calls.
@@ -108,7 +112,10 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
  * what makes it a HUD: the panel keeps its place in the corner of the view
  * however the player turns, and the coordinates it is placed at are the ones
  * measured from the eye. The camera is already in the scene, so there has
- * never been anything for a caller to mount.
+ * never been anything for a caller to mount. In a session an emulator draws
+ * into a browser tab, it mounts the same card on the page instead, in the
+ * place the emulator offers (`pageHud`), under a chip that opens it
+ * (`PageReadout`).
  *
  * It used to say that by being a component whose value was the camera, handed
  * to `use()` so the value could be dropped again. Call it from any effect
@@ -122,12 +129,12 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
  * ```
  *
  * The meter runs for as long as that computation does, whether or not the
- * panel is being drawn. Counting frames is a few sums in a callback the
- * renderer was making anyway, and timing the GPU one query a frame; it is
- * drawing the panel that costs anything, and that is what the switch turns
- * off. What the meter and the panel do cost is charged to the frame
- * timing's `instrument` account, so the panels' and the scene's figures are
- * the scene's own.
+ * panel is being drawn: counting frames is a few sums in a callback the
+ * renderer was making anyway. Timing them, the CPU's parts and the GPU,
+ * runs only while the panel is shown, so a hidden readout costs what a
+ * scene without one does, but for the count. What the meter and the panel
+ * do cost is charged to the frame timing's `instrument` account, so the
+ * other figures are the scene's own.
  *
  * @param {WeakKey} ctx
  * @param {DiagnosticsControls} controls
@@ -183,20 +190,41 @@ export function useDiagnostics(ctx, controls) {
     { name: "diagnostics-display" },
   );
   if (timing) {
-    // A timer query a frame, from the moment the meter runs, so that a
-    // panel switched to the timings has the last minute to show.
-    useEffect(() => timing.measureGpu(), { name: "diagnostics-gpu" });
+    // The frames are timed, and the GPU with them, only while the panel is
+    // shown (`visible`, whichever view, and on the page whether or not its
+    // card is open): a scene whose readout is hidden pays for counting
+    // frames and nothing else. A panel switched back on has the frame rate's
+    // whole minute to show; its timings keep what they had and miss the
+    // hidden stretch.
+    useEffect(
+      () => {
+        if (!controls.visible.get()) {
+          return;
+        }
+        const stopCpu = timing.measure();
+        const stopGpu = timing.measureGpu();
+        return () => {
+          stopGpu();
+          stopCpu();
+        };
+      },
+      { name: "diagnostics-timing" },
+    );
   }
+  // The measured frames this callback has seen, so that it passes on only
+  // a frame measured since, and never the record's last figures again.
+  let seen = timing ? timing.cpuFrames : 0;
   useFrame(ctx, (time) => {
-    if (!timing) {
+    if (!timing || timing.cpuFrames === seen) {
       meter.frame(time);
       return;
     }
+    seen = timing.cpuFrames;
     // The meter's own time, and what the signals it sets run in the panel
     // right away, is the readout's and not the scene's.
     const started = performance.now();
     meter.frame(time, timing);
-    timing.charge(true, performance.now() - started);
+    timing.charge("instrument", performance.now() - started);
   });
 
   // The switch, as the guard on an effect of its own: the panel is built by a
@@ -205,9 +233,20 @@ export function useDiagnostics(ctx, controls) {
   // own effect rather than the caller's, so that hiding the panel rebuilds
   // nothing else — the meter above included, which would otherwise lose the
   // minute of history a panel switched back on is there to show.
+  //
+  // Where it goes is the same effect's business. A session the emulator
+  // draws into a tab shows it on the page, in the place the emulator offers
+  // (`pageHud`), where it is the page's text and the page's buttons rather
+  // than a few pixels of the view; anything else, a headset's session or
+  // the page's own scene, in the scene, on the camera.
   useEffect(
     () => {
       if (!controls.visible.get()) {
+        return;
+      }
+      const place = pageHud.get();
+      if (place && getXRSession(ctx)) {
+        useEffects(place, [pageChildren(PageReadout(controls))]);
         return;
       }
       useEffects(getCamera(ctx), [children(Panel(ctx, controls))]);

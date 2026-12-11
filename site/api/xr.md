@@ -35,10 +35,10 @@ forces IWER's runtime in, since a desktop browser has a `navigator.xr` of its ow
 nothing and IWER would otherwise step aside for it. It also leaves the device on `window.xrDevice`,
 which is how the apps' check scripts drive the headset and controllers in headless Chromium.
 
-| Option   | Default | What it does                                                                                                                                                                                                                                                                                                      |
-| -------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `devUI`  | `true`  | Draws IWER's panels over the page. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one. |
-| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                  |
+| Option   | Default | What it does                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| -------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `devUI`  | `true`  | Draws IWER's panels over the page, and offers a HUD a place on it (`pageHud` in `justdom-three`) in the window's top left corner, which the panels leave free. `?emulator=bare` is the apps' convention for leaving them out, for a script that sets the poses itself or photographs the scene. Without them both controllers start turned half round, pointing away from the scene, so that no ray reaches anything until a script aims one, and a HUD stays in the scene. |
+| `keyMap` | IWER's  | Moves the dev UI's controllers to other keys, by hand and by the dev UI's name for the input (`thumbstick-up`, `trigger`, `squeeze`, `pose`, …). The defaults are WASD, the arrow keys and Q/E/R, so a game that listens to those on a desktop gets every press twice in the dev UI's play mode.                                                                                                                                                                            |
 
 Installing it also answers WebGL's three clear-state queries from a shadow kept by `clearColor`,
 `clearDepth` and `clearStencil` (`src/clearState.js`). IWER reads them around its own clear every
@@ -134,6 +134,15 @@ page the phone's orientation only once a tap has asked for it.
 **Exit**, in the top left corner, ends the session. The layer covers the whole screen while a
 session is up, the page's own button for ending it included.
 
+Between them, the layer offers a HUD a place on the page (`pageHud` in `justdom-three`): the middle
+of the top row, what it holds centred between the two buttons. On a screen shorter than 500 px, a
+phone on its side, it keeps to the left, right after **Exit**, so that what hangs under it leaves
+the middle of the view to the scene, and asks for a card at four fifths of its size
+(`PAGE_HUD_SCALE`). A touch on what a HUD mounts there is the page's, not the scene's: it neither
+aims the controller nor loses its click. `PAGE_HUD_BUTTON` is the dress of the row's buttons, for a
+HUD's own control to wear. The [diagnostics readout](/api/three-ui#diagnostics) puts its chip and
+card there.
+
 | Option    | Default | What it does                                                                                                                                                                                                   |
 | --------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `buttons` | none    | The app's desk keys, as a row of buttons along the bottom: `{ label, code, hold }`. A touch sends `keydown` and `keyup` for `code`, the `KeyboardEvent.code`, at once, or with `hold` the `keyup` on the lift. |
@@ -145,10 +154,11 @@ the key does. An app whose every control is a panel or a thing in the scene pass
 The touch layer imports three.js, which splits three's core into a chunk of its own,
 `three.core-<hash>.js`, shared with the scene's chunk, and `justdom-three/limits`, which lands in a
 small `limits-<hash>.js` chunk the same way. It also reads `isRayOnKey` from `justdom-three/page`,
-whose flags can land in a `flags-<hash>.js` chunk shared with the scene's. A service worker that
-precaches the app should leave these out with the emulator's: `minesweeper` and `todo` add
-`"**/touch-*.js"`, `"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and
-`minesweeper`, whose build splits the flags off, adds `"**/flags-*.js"` too.
+whose flags can land in a `flags-<hash>.js` chunk shared with the scene's, and offers `pageHud` from
+there, which can land in a `pageHud-<hash>.js` chunk the same way. A service worker that precaches
+the app should leave these out with the emulator's: `minesweeper` and `todo` add `"**/touch-*.js"`,
+`"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and `minesweeper`, whose build
+splits the flags and `pageHud` off, adds `"**/flags-*.js"` and `"**/pageHud-*.js"` too.
 
 ## `justdom-xr/offer`
 
@@ -196,11 +206,18 @@ each with `touch`.
 What the scene of a headset app repeats. It imports three.js and `justdom-three`, so import it from
 the module that makes the scene, never from the page's entry.
 
-- `Backdrop(color)` is a sphere of one colour round the viewer, shown while `backdropShown()` says
-  so. In an `alpha-blend` session three clears the frame to transparent whatever `scene.background`
-  says, so that the passthrough shows; the sphere is a background three has no rule about. It is
-  drawn first and takes no part in the depth test. A scene sets its `background` to the same colour
-  for a VR session, where three honours it.
+- `Backdrop(color)` sets the view against one colour, shown while `backdropShown()` says so. In an
+  `alpha-blend` session three clears the frame to transparent whatever `scene.background` says, so
+  that the passthrough shows. The backdrop is a mesh with nothing to draw, first in the scene's
+  order, whose `onBeforeRender` clears the colour again, opaque. In a session it clears the whole
+  target once, at the first eye, straight after three's own clear, which a tiled GPU such as the
+  Quest's can take as a fast clear; the later eye clears nothing. Anywhere else, or when the
+  session's target has a scissor on, it clears each view alone, scissored to the camera's viewport
+  and to any scissor in force, since a page may draw into part of its canvas. The depth buffer, the
+  renderer's clear colour and its scissor are left as they were. A clear shades nothing, where the
+  sphere it replaces (up to justdom-xr 0.7.9) shaded the whole view once more. Like
+  `scene.background`, and unlike that sphere, the backdrop is neither fogged nor tone-mapped. A
+  scene sets its `background` to the same colour for a VR session, where three honours it.
 - `inputModels(profiles?)` returns `createControllerModel` and `createHandModel` for `render()`'s
   options. Both read the WebXR input profiles when a controller or hand connects. With no argument
   they read them from three's default, the jsDelivr CDN, so a headset with no network draws neither.

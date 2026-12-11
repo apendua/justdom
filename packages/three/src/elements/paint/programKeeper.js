@@ -1,6 +1,7 @@
 /**
  * @import {GeometryGroup, Material, WebGLRenderer, WebGLRenderTarget} from 'three';
  */
+import { panelDraws } from "../../sceneServices.js";
 
 /**
  * Keeping the programs justdom-three draws with linked for the life of the
@@ -89,7 +90,8 @@ function isScreen(target) {
 /**
  * Keep the program `material` is drawn with linked once the material is gone.
  * Takes the material's `onBeforeRender`, which nothing else in justdom-three
- * uses.
+ * uses, and counts each draw in `panelDraws` while it is there, which is how
+ * the frame timing tells the panels' draws from the rest.
  *
  * @template {Material} M
  * @param {M} material
@@ -104,6 +106,7 @@ export function keepProgram(material, kind) {
   let keptOnScreen = -1;
   let keptOffScreen = -1;
   material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
+    panelDraws.count += 1;
     // A draw of a material already kept is a call and three comparisons, and
     // a frame has one of these per draw.
     const onScreen = isScreen(renderer.getRenderTarget());

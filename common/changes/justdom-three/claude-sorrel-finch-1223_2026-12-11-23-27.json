@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Experiment, not for merge: ?textUpload=layers uploads only changed text array layers",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

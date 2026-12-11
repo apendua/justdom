@@ -110,28 +110,96 @@ describe("createFrameMeter, with the frames' costs", () => {
    * @returns {FrameCosts}
    */
   function costs() {
-    return { cpuMs: 0, panelsMs: 0, instrumentMs: 0, gpuMs: NaN, gpuFrames: 0 };
+    return {
+      cpuMs: 0,
+      mirrorMs: 0,
+      instrumentMs: 0,
+      inputMs: 0,
+      appMs: 0,
+      drawMs: 0,
+      draws: 0,
+      mirrorDraws: 0,
+      gpuMs: NaN,
+      gpuFrames: 0,
+    };
   }
 
-  test("reads the mean CPU time, split into panels, scene and the readout", () => {
+  test("reads the mean CPU time in four parts, less the readout's own", () => {
     /** @type {Reading[]} */
     const readings = [];
     const meter = createFrameMeter({ onReadout: (reading) => readings.push(reading) });
     const record = costs();
     for (let frame = 0; frame <= 210; frame += 1) {
-      // Alternating 4 and 8 ms frames, a quarter of each the panels'.
+      // Alternating 4 and 8 ms frames: a quarter of each the mirror's, half
+      // a millisecond each of input, app and the readout, and 1 ms drawing.
       record.cpuMs = frame % 2 ? 8 : 4;
-      record.panelsMs = record.cpuMs / 4;
+      record.mirrorMs = record.cpuMs / 4;
+      record.inputMs = 0.5;
+      record.appMs = 0.5;
       record.instrumentMs = 0.5;
+      record.drawMs = 1;
+      record.draws = frame;
+      record.mirrorDraws = 6;
       meter.frame(frame * 10, record);
     }
     assert.ok(readings.length >= 1);
     const [first] = readings;
-    assert.equal(first.cpuMs, 6);
-    assert.equal(first.panelsMs, 1.5);
+    assert.equal(first.cpuMs, 5.5, "less the readout's own");
+    assert.equal(first.mirrorMs, 1.5);
+    assert.equal(first.drawMs, 1);
+    assert.equal(first.callbacksMs, 1, "input and app together");
     assert.equal(first.instrumentMs, 0.5);
-    assert.equal(first.sceneMs, 4, "what is left once the panels and the readout are taken off");
+    assert.equal(first.otherMs, 2, "what is left once the rest and the readout are taken off");
     assert.equal(first.gpuMs, null, "no GPU time came back");
+    assert.equal(first.draws, 200, "the last frame's count, not a mean");
+    assert.equal(first.mirrorDraws, 6);
+  });
+
+  test("the parts of a bar add up to its CPU time, and its worst leaves the readout out", () => {
+    /** @type {readonly Sample[]} */
+    let history = [];
+    const meter = createFrameMeter({
+      onSample: (latest) => {
+        history = latest;
+      },
+    });
+    const record = costs();
+    for (let frame = 0; frame <= 200; frame += 1) {
+      record.cpuMs = 5 + (frame % 3);
+      record.mirrorMs = 1;
+      record.drawMs = 2;
+      record.appMs = frame % 3;
+      record.instrumentMs = 0.25;
+      if (frame === 100) {
+        // The frame the readout commits in: 12 ms, 9 of them the readout's.
+        // Goes red with the worst taken over the whole CPU time.
+        record.cpuMs = 12;
+        record.instrumentMs = 9;
+        record.appMs = 0;
+      }
+      meter.frame(frame * 10, record);
+    }
+    const [bar] = history;
+    const sum =
+      /** @type {number} */ (bar.mirrorMs) +
+      /** @type {number} */ (bar.drawMs) +
+      /** @type {number} */ (bar.callbacksMs) +
+      /** @type {number} */ (bar.otherMs);
+    assert.ok(Math.abs(sum - /** @type {number} */ (bar.cpuMs)) < 1e-9, `${sum}`);
+    assert.equal(bar.cpuWorstMs, 6.75, "the scene's slowest frame, 7 ms less the readout's");
+  });
+
+  test("leaves the loop's own part at nought rather than under it", () => {
+    /** @type {Reading[]} */
+    const readings = [];
+    const meter = createFrameMeter({ onReadout: (reading) => readings.push(reading) });
+    const record = costs();
+    record.cpuMs = 3;
+    record.drawMs = 3.001;
+    for (let frame = 0; frame <= 210; frame += 1) {
+      meter.frame(frame * 10, record);
+    }
+    assert.equal(readings[0].otherMs, 0);
   });
 
   test("takes a GPU time only when a new one has come back", () => {
@@ -211,6 +279,7 @@ describe("createFrameMeter, with the frames' costs", () => {
     );
     assert.equal(result.fps.worst, 50);
     assert.equal(result.gpu, null);
+    assert.equal(/** @type {import('./frameMeter.js').Spread} */ (result.other).mean, cpu.mean);
   });
 });
 

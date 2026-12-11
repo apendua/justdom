@@ -35,7 +35,7 @@ import { CameraContext, frames, onLateFrame, RendererContext } from "../../scene
 import { InteractionContext } from "../../interactions.js";
 import { objectNodes } from "../../drawOrder.js";
 import { registerOutlineHost } from "../dev/outlines.js";
-import { panelWork } from "../../frameTiming.js";
+import { frameWork } from "../../frameTiming.js";
 import { claimRoot, createContainerElement, disconnect } from "./portalContainer.js";
 import {
   attach,
@@ -157,7 +157,7 @@ export const OBSERVER_OPTIONS = {
  *   for itself.
  * @property {boolean} [instrument] Whether the panel is an instrument that
  *   measures the scene, such as a frame rate readout. Its work is charged
- *   to the frame timing's `instrument` account rather than to `panels`
+ *   to the frame timing's `instrument` account rather than to `mirror`
  *   (`frameTiming.js`), so that it does not report its own cost as the
  *   scene's. False by default. Not among the scene's `PanelOptions`.
  * @property {number | (() => number)} [budget] Milliseconds of each frame the
@@ -350,7 +350,7 @@ function buildPortal(ctx, ownOptions = {}) {
     atomic,
     onLoadingChanged,
     interactionManager,
-    work: panelWork(ctx, instrument),
+    work: frameWork(ctx, instrument ? "instrument" : "mirror"),
   });
 
   // The context this panel was built from, before it derives its own below:

@@ -111,11 +111,12 @@ describe("a panel under a render() scene", () => {
     const timing = /** @type {import('../../frameTiming.js').FrameTiming} */ (
       frameTimingOf(scene.ctx)
     );
-    /** @type {Set<boolean>} */
+    timing.measure();
+    /** @type {Set<string>} */
     const accounts = new Set();
     let charges = 0;
-    timing.charge = (instrument) => {
-      accounts.add(instrument);
+    timing.charge = (account) => {
+      accounts.add(account);
       charges += 1;
     };
     const a = panel(scene.ctx, options);
@@ -133,17 +134,17 @@ describe("a panel under a render() scene", () => {
     return { accounts: [...accounts], charges };
   }
 
-  test("charges its work to the scene's panels", async () => {
+  test("charges its work to the scene's mirror", async () => {
     const { accounts, charges } = await chargedAccounts({});
     assert.ok(charges > 0, "the mount and the observer were measured");
-    assert.deepEqual(accounts, [false]);
+    assert.deepEqual(accounts, ["mirror"]);
   });
 
-  test("charges an instrument's work to the instruments, not the panels", async () => {
+  test("charges an instrument's work to the instruments, not the mirror", async () => {
     // Goes red if any of the portal's entry points forgets the option and
-    // charges the readout's own work as the scene's panels.
+    // charges the readout's own work as the scene's mirror.
     const { accounts, charges } = await chargedAccounts({ instrument: true });
     assert.ok(charges > 0);
-    assert.deepEqual(accounts, [true]);
+    assert.deepEqual(accounts, ["instrument"]);
   });
 });

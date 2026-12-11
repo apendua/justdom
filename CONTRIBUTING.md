@@ -64,6 +64,25 @@ A change to a published package needs a change file, and CI checks for one with
 node common/scripts/install-run-rush.js change
 ```
 
+## Pull requests
+
+A pull request body opens with a briefing: one to three plain sentences, as its own first paragraph,
+on what the pull request changes for someone using what it touches. The labs preview feed on
+[apendua.dev](https://apendua.dev) lists justdom's pull requests beside the author's other previews,
+and it shows that paragraph, cut to 280 characters, beside each preview link. So it has to make
+sense without the rest of the body. Then the body says where the pull request sits in its stack, or
+that it is not stacked, and has a `## What changes` and a `## Tests` section, with a `## Stack` list
+when it is stacked.
+
+[`.github/pull_request_template.md`](.github/pull_request_template.md) is that shape. GitHub fills
+it in only for a pull request opened in the web form, so one opened through the API or `gh` writes
+the body into its headings by hand. The `Pull request body` check
+([`pr-body.yml`](.github/workflows/pr-body.yml)) fails a body without the briefing or either
+section. It runs on drafts and again when the description is edited, so fix the description rather
+than push. A leading byline, a one-line paragraph wholly in italics such as `_Requested by …_`, is
+skipped. [`common/scripts/check-pr-body.mjs`](common/scripts/check-pr-body.mjs) has the rules,
+copied from the feed's own in apendua.dev, which is private: a change to one is a change to both.
+
 ## Package scripts
 
 A script that calls another script spells it `npm run --loglevel=warn <name>`. npm 12 prints the

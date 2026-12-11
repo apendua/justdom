@@ -224,11 +224,28 @@ const leavingSeen = (page) => page.evaluate(() => /** @type {any} */ (window).le
 /** @param {import("playwright-core").Page} page */
 const slideShown = (page) => page.evaluate(() => location.hash || "#1");
 
-/** @param {import("playwright-core").Page} page */
+/**
+ * Waits until the slide stands still: loaded, no slide leaving, and no
+ * finite animation running (a slide rises over 600 ms plus a stagger, the
+ * old one sinks over 400 ms). A ray aimed before then misses what it aims
+ * at. Endless animations are not waited for.
+ *
+ * @param {import("playwright-core").Page} page
+ */
 async function settle(page) {
-  await page.waitForFunction(() => !document.querySelector("[data-xr-loading]"), undefined, {
-    timeout: 60_000,
-  });
+  await page.waitForFunction(
+    () =>
+      !document.querySelector("[data-xr-loading], [data-leaving]") &&
+      document
+        .getAnimations()
+        .every(
+          (animation) =>
+            animation.playState !== "running" ||
+            animation.effect?.getComputedTiming().endTime === Infinity,
+        ),
+    undefined,
+    { timeout: 60_000 },
+  );
   await frames(page, 10);
 }
 

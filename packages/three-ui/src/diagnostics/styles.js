@@ -55,7 +55,10 @@ export const hudCard = stylesheet`
 
 /**
  * How tall the stage is that the card stands in, in the scene: the tallest
- * view's height, the averages'.
+ * view's height, the averages', as measured in the emulator. Nothing derives
+ * it, so a view that grows past it has to bring it along: a taller card
+ * still hangs from the stage's foot, but past its top, and the placement is
+ * then no longer the tallest view's middle.
  */
 const STAGE_HEIGHT = 404;
 

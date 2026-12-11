@@ -63,10 +63,10 @@ import {
  * across, so that it covers as little as it can of a keyboard open under
  * the panel it types into, which reaches about twenty-one either side:
  * the card spans from twelve degrees left to twenty-eight, and hides the
- * keyboard's left edge, not its left third. Down because the eyes rest a little below the
- * horizon and turn down more easily than up: a card this size above the eye
- * line, where it started, had the reader rolling their eyes up to its top
- * rows. Below it also leaves clear the top of the view, where a page's
+ * keyboard's left edge, not its left third. Down because the eyes rest a
+ * little below the horizon and turn down more easily than up: a card this
+ * size above the eye line, where it started, had the reader rolling their
+ * eyes up to its top rows. Below it also leaves clear the top of the view, where a page's
  * heading is, and the middle, where the game is.
  *
  * A metre because a head-locked panel is read with both eyes and they have to

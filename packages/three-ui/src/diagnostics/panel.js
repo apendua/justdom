@@ -19,6 +19,7 @@ import {
   GPU_CHART_HEIGHT,
   gpuChart,
   hudCard,
+  hudStage,
   PART_COLOURS,
   partsKey,
   partsKeyItem,
@@ -55,9 +56,14 @@ import {
 
 /**
  * Where the panel hangs, in the camera's own coordinates: down and to the
- * left, a metre out. Its middle is twelve degrees across and fourteen down,
- * so the card spans from a few degrees under the eye line to about
- * twenty-five below it. Down because the eyes rest a little below the
+ * left, a metre out. This is the middle of the stage the card stands in
+ * (`hudStage`), twenty degrees across and fourteen down, so the tallest
+ * view spans from a few degrees under the eye line to about twenty-five
+ * below it, and a shorter one hangs from the same bottom edge. Twenty
+ * across, so that it covers as little as it can of a keyboard open under
+ * the panel it types into, which reaches about twenty-one either side:
+ * the card spans from twelve degrees left to twenty-eight, and hides the
+ * keyboard's left edge, not its left third. Down because the eyes rest a little below the
  * horizon and turn down more easily than up: a card this size above the eye
  * line, where it started, had the reader rolling their eyes up to its top
  * rows. Below it also leaves clear the top of the view, where a page's
@@ -67,13 +73,13 @@ import {
  * agree on where it is: much closer and it is a panel the player is going
  * cross-eyed at, much further and it is a panel behind the game.
  */
-const PLACEMENT = new THREE.Vector3(-0.2, -0.24, -0.95);
+const PLACEMENT = new THREE.Vector3(-0.35, -0.24, -0.95);
 
 /**
  * Turned to face the eye rather than left facing straight ahead, which even at
  * this angle would show the player more of the panel's edge than of its face.
  */
-const FACING = new THREE.Euler(-0.24, 0.21, 0);
+const FACING = new THREE.Euler(-0.24, 0.35, 0);
 
 /** How much of the last minute one bar stands for, in seconds. */
 const WINDOW_SECONDS = Math.round((SAMPLE_MS * SAMPLE_COUNT) / 1000);
@@ -668,7 +674,7 @@ export const Panel = component(
   (ctx, controls) => {
     return dom(
       ctx,
-      card(controls),
+      $("div", [set("className", hudStage), children(card(controls))]),
       [
         effects((obj) => {
           obj.position.copy(PLACEMENT);

@@ -53,6 +53,34 @@ export const hudCard = stylesheet`
   }
 `;
 
+/**
+ * How tall the stage is that the card stands in, in the scene: the tallest
+ * view's height, the averages'.
+ */
+const STAGE_HEIGHT = 404;
+
+/**
+ * What the card stands in, in the scene and not on the page. A portal is
+ * placed by its middle, so a card placed by its own would move its switch
+ * at every press, the views being of different heights. On a stage of fixed
+ * height with the card at its foot, the switch stays where it was pressed
+ * and a taller view grows upward; one taller than the stage still would,
+ * past its top. The scene's ground is darker than the page's: in the
+ * scene the card hangs over the apps' own panels, often light ones, and at
+ * the card's own alpha the small print on them is grey on grey.
+ */
+export const hudStage = stylesheet`
+  .${CLASS_NAME} {
+    height: ${STAGE_HEIGHT}px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .${CLASS_NAME} > div {
+    background: rgba(6, 10, 18, 0.85);
+  }
+`;
+
 export const readingRow = stylesheet`
   .${CLASS_NAME} {
     display: flex;

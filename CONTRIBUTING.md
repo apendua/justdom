@@ -9,7 +9,8 @@ and how to use it is in the [README](README.md) and on [justdom.dev](https://jus
   holds [`@apendua/sound`](packages/sound), [`@apendua/geometry`](packages/geometry) and
   [`@apendua/jsdom-env`](packages/jsdom-env), smaller packages the demos and the tests use, and the
   two private `@apendua/euclid-*` packages behind the Euclid demo.
-- [`apps/`](apps) holds the demos, one folder each.
+- [`apps/`](apps) holds the demos, one folder each, and the slides of a talk on justdom
+  ([`apps/slides`](apps/slides)), served beside them but not listed.
 - [`site/`](site) is justdom.dev (see [The site](#the-site) below).
 - [`bench/`](bench) holds the bundle-size benchmark behind
   [justdom.dev/bundle-size](https://justdom.dev/bundle-size), and justdom's entry for

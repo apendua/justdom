@@ -919,7 +919,9 @@ async function guide(browser, origin) {
 
 async function main() {
   const only = process.argv.slice(2);
-  const all = demos().map((d) => d.slug);
+  const all = demos()
+    .filter((d) => d.listed)
+    .map((d) => d.slug);
   const unknown = only.filter((name) => name !== "guide" && !all.includes(name));
   if (unknown.length) {
     throw new Error(

@@ -5,14 +5,20 @@
  *
  * Nothing here allocates per frame. A frame writes into running sums and
  * into ring buffers made up front; objects are made only for what is handed
- * out, twice a second and once every two.
+ * out, once every two seconds.
  */
-
-/** How often the big number is re-read, in milliseconds. */
-export const READOUT_MS = 500;
 
 /** How much time each bar of the chart stands for, in milliseconds. */
 export const SAMPLE_MS = 2000;
+
+/**
+ * How often the big numbers and the averages are re-read, in milliseconds:
+ * with every bar, since the meter has one period for all three. They land in
+ * the same frame, so the panel changes at most once every two seconds; each
+ * change re-lays-out the panel and re-rasterizes its text on the headset the
+ * readout is measuring.
+ */
+export const READOUT_MS = SAMPLE_MS;
 
 /** How many bars there are. Thirty of two seconds is the last minute. */
 export const SAMPLE_COUNT = 30;
@@ -56,42 +62,64 @@ export function chartCeiling(peak) {
 
 /**
  * What one frame cost, as `justdom-three`'s `FrameTiming` keeps it: the CPU
- * time of the frame, the panels' and the instruments' shares of it, and the
- * latest GPU time with a count that moves when a new one arrives.
+ * time of the frame and what went on it, the draws it made, and the latest
+ * GPU time with a count that moves when a new one arrives.
  *
  * @typedef {object} FrameCosts
  * @property {number} cpuMs
- * @property {number} panelsMs
+ * @property {number} mirrorMs
  * @property {number} instrumentMs
+ * @property {number} inputMs
+ * @property {number} appMs
+ * @property {number} drawMs
+ * @property {number} draws
+ * @property {number} mirrorDraws
  * @property {number} gpuMs
  * @property {number} gpuFrames
  */
 
 /**
- * The big numbers, as means over the last `readoutMs`. A time is null when
- * the frames came with no costs, and the GPU's when no GPU time came back.
+ * The CPU's time, less the instruments' own, in four parts that add up to
+ * it: the panels' mirror work, `renderer.render()`, the frame callbacks
+ * (rays and what follows them, and the app's own), and what is left (the
+ * loop's own work). Means over a stretch of frames, or null where the
+ * frames came with no costs.
  *
- * @typedef {object} Reading
- * @property {number} fps
- * @property {number | null} cpuMs
- * @property {number | null} panelsMs The panels' part of `cpuMs`.
- * @property {number | null} sceneMs The rest of `cpuMs`, less the
- *   instruments' part.
- * @property {number | null} instrumentMs The instruments' own part.
- * @property {number | null} gpuMs
+ * @typedef {object} CpuParts
+ * @property {number | null} mirrorMs
+ * @property {number | null} drawMs
+ * @property {number | null} callbacksMs
+ * @property {number | null} otherMs
+ */
+
+/**
+ * The big numbers, as means over the last `sampleMs`, the same frames as the
+ * newest bar. A time is null when the frames came with no costs, and the
+ * GPU's when no GPU time came back. `cpuMs` is the CPU time less the
+ * instruments' own, `instrumentMs`, so it is the sum of the four parts; the
+ * same holds for the bars and the averages.
+ *
+ * @typedef {CpuParts & {
+ *   fps: number,
+ *   cpuMs: number | null,
+ *   instrumentMs: number | null,
+ *   gpuMs: number | null,
+ *   draws: number | null,
+ *   mirrorDraws: number | null,
+ * }} Reading `draws` and `mirrorDraws` are the last frame's.
  */
 
 /**
  * One bar of the chart: means over `sampleMs`, and the slowest single frame
  * in it, which a mean over two seconds would otherwise average away.
  *
- * @typedef {object} Sample
- * @property {number} fps
- * @property {number | null} cpuMs
- * @property {number | null} cpuWorstMs
- * @property {number | null} panelsMs
- * @property {number | null} gpuMs
- * @property {number | null} gpuWorstMs
+ * @typedef {CpuParts & {
+ *   fps: number,
+ *   cpuMs: number | null,
+ *   cpuWorstMs: number | null,
+ *   gpuMs: number | null,
+ *   gpuWorstMs: number | null,
+ * }} Sample
  */
 
 /**
@@ -116,21 +144,24 @@ export function chartCeiling(peak) {
  * @property {number} frames
  * @property {Spread} fps
  * @property {Spread | null} cpu
- * @property {Spread | null} panels
- * @property {Spread | null} scene
+ * @property {Spread | null} mirror
+ * @property {Spread | null} draw
+ * @property {Spread | null} callbacks
+ * @property {Spread | null} input
+ * @property {Spread | null} app
+ * @property {Spread | null} other
  * @property {Spread | null} gpu
  * @property {number | null} instrumentMs The instruments' mean.
  */
 
 /**
  * @typedef {object} FrameMeterOptions
- * @property {(reading: Reading) => void} [onReadout] Once every `readoutMs`.
+ * @property {(reading: Reading) => void} [onReadout] Once every `sampleMs`.
  * @property {(history: readonly Sample[]) => void} [onSample] The chart,
- *   once every `sampleMs`: oldest bar first, at most `sampleCount` of them.
- * @property {(averages: Averages) => void} [onAverages] Once every
- *   `readoutMs`, with the readout.
- * @property {number} [readoutMs]
- * @property {number} [sampleMs]
+ *   in the same frame: oldest bar first, at most `sampleCount` of them.
+ * @property {(averages: Averages) => void} [onAverages] In the same frame
+ *   again.
+ * @property {number} [sampleMs] The one period all three are handed out at.
  * @property {number} [sampleCount]
  * @property {number} [averageMs]
  */
@@ -177,40 +208,51 @@ class Tally {
 }
 
 /**
- * The last `capacity` values with the times they were taken, for the
- * averages, which a running sum cannot give: the window slides, and what
- * falls off its back has to be known to be taken off.
+ * The last `capacity` frames' values with the times they were taken, for
+ * the averages, which a running sum cannot give: the window slides, and
+ * what falls off its back has to be known to be taken off. A frame's values
+ * share one time, so each is a column of the same ring.
  */
 class Ring {
-  /** @param {number} capacity */
-  constructor(capacity) {
+  /**
+   * @param {number} capacity
+   * @param {number} [columns]
+   */
+  constructor(capacity, columns = 1) {
     this.times = new Float64Array(capacity);
-    this.values = new Float64Array(capacity);
+    /** @type {Float64Array[]} */
+    this.columns = Array.from({ length: columns }, () => new Float64Array(capacity));
     this.head = 0;
     this.size = 0;
   }
 
   /**
+   * Makes room for a frame taken at `time`, and says where its values go in
+   * each column.
+   *
    * @param {number} time
-   * @param {number} value
+   * @returns {number}
    */
-  push(time, value) {
-    this.times[this.head] = time;
-    this.values[this.head] = value;
-    this.head = (this.head + 1) % this.times.length;
+  push(time) {
+    const index = this.head;
+    this.times[index] = time;
+    this.head = (index + 1) % this.times.length;
     if (this.size < this.times.length) {
       this.size += 1;
     }
+    return index;
   }
 
   /**
-   * The values taken at or after `since`: mean, spread and largest.
+   * One column's values taken at or after `since`: mean, spread and largest.
    *
    * @param {number} since
+   * @param {number} [column]
    * @returns {Spread | null}
    */
-  spread(since) {
+  spread(since, column = 0) {
     const capacity = this.times.length;
+    const values = this.columns[column];
     let count = 0;
     let sum = 0;
     let squares = 0;
@@ -220,7 +262,7 @@ class Ring {
       if (this.times[index] < since) {
         break;
       }
-      const value = this.values[index];
+      const value = values[index];
       count += 1;
       sum += value;
       squares += value * value;
@@ -244,6 +286,7 @@ class Ring {
    */
   rate(since) {
     const capacity = this.times.length;
+    const intervals = this.columns[0];
     let frames = 0;
     let elapsed = 0;
     let sum = 0;
@@ -254,7 +297,7 @@ class Ring {
       if (this.times[index] < since) {
         break;
       }
-      const interval = this.values[index];
+      const interval = intervals[index];
       const rate = 1000 / interval;
       frames += 1;
       elapsed += interval;
@@ -281,9 +324,32 @@ class Ring {
 }
 
 /**
- * A frame counter with two speeds, a reading often enough to be worth
- * looking at and a coarser one for the chart, and the averages over a longer
- * window beside them.
+ * The parts a frame's CPU time is kept in, as the columns of the costs ring
+ * and the period's tallies.
+ */
+const PARTS = /** @type {const} */ ([
+  "cpu",
+  "mirror",
+  "draw",
+  "callbacks",
+  "input",
+  "app",
+  "other",
+  "instrument",
+]);
+const CPU = 0;
+const MIRROR = 1;
+const DRAW = 2;
+const CALLBACKS = 3;
+const INPUT = 4;
+const APP = 5;
+const OTHER = 6;
+const INSTRUMENT = 7;
+
+/**
+ * A frame counter with one period, at which it hands out the reading, the
+ * chart with a new bar and the averages over a longer window, all three in
+ * the same frame.
  *
  * All of it is counted between the timestamps the frame callbacks carry
  * rather than against a timer of its own, so a session that stops being
@@ -297,37 +363,31 @@ export function createFrameMeter({
   onReadout,
   onSample,
   onAverages,
-  readoutMs = READOUT_MS,
   sampleMs = SAMPLE_MS,
   sampleCount = SAMPLE_COUNT,
   averageMs = AVERAGE_MS,
 } = {}) {
   /** @type {number | null} */
   let previous = null;
-  let readoutSince = 0;
-  let sampleSince = 0;
-  let readoutFrames = 0;
-  let sampleFrames = 0;
+  let since = 0;
+  let count = 0;
   let gpuFrames = 0;
   /** @type {readonly Sample[]} */
   let history = [];
 
-  const readout = {
-    cpu: new Tally(),
-    panels: new Tally(),
-    scene: new Tally(),
-    instrument: new Tally(),
-    gpu: new Tally(),
-  };
-  const sample = { cpu: new Tally(), panels: new Tally(), gpu: new Tally() };
+  /** The period's tallies, one per part, in the order of `PARTS`. */
+  const period = PARTS.map(() => new Tally());
+  const gpuPeriod = new Tally();
+  let draws = 0;
+  let mirrorDraws = 0;
+  let costed = false;
+  /** What one frame's parts come to, written in place. */
+  const parts = new Float64Array(PARTS.length);
 
   const capacity = Math.ceil((averageMs / 1000) * MAX_RATE) + 1;
   const recent = {
     intervals: new Ring(capacity),
-    cpu: new Ring(capacity),
-    panels: new Ring(capacity),
-    scene: new Ring(capacity),
-    instrument: new Ring(capacity),
+    costs: new Ring(capacity, PARTS.length),
     gpu: new Ring(capacity),
   };
 
@@ -336,22 +396,32 @@ export function createFrameMeter({
    * @param {FrameCosts} costs
    */
   function addCosts(time, costs) {
-    const scene = costs.cpuMs - costs.panelsMs - costs.instrumentMs;
-    readout.cpu.add(costs.cpuMs);
-    readout.panels.add(costs.panelsMs);
-    readout.scene.add(scene);
-    readout.instrument.add(costs.instrumentMs);
-    sample.cpu.add(costs.cpuMs);
-    sample.panels.add(costs.panelsMs);
-    recent.cpu.push(time, costs.cpuMs);
-    recent.panels.push(time, costs.panelsMs);
-    recent.scene.push(time, scene);
-    recent.instrument.push(time, costs.instrumentMs);
+    // The scene's own: the readout's time is left out here as in the parts,
+    // so a bar and its tick stand on the same base, and the frame the
+    // readout commits in is not the one the chart calls the slowest.
+    parts[CPU] = costs.cpuMs - costs.instrumentMs;
+    parts[MIRROR] = costs.mirrorMs;
+    parts[DRAW] = costs.drawMs;
+    parts[INPUT] = costs.inputMs;
+    parts[APP] = costs.appMs;
+    parts[CALLBACKS] = costs.inputMs + costs.appMs;
+    parts[INSTRUMENT] = costs.instrumentMs;
+    // What the accounts and the phases leave. Clock reads a few
+    // microseconds apart can leave it a hair under nought, which a bar
+    // cannot show.
+    parts[OTHER] = Math.max(0, parts[CPU] - costs.mirrorMs - costs.drawMs - parts[CALLBACKS]);
+    const index = recent.costs.push(time);
+    for (let part = 0; part < PARTS.length; part += 1) {
+      period[part].add(parts[part]);
+      recent.costs.columns[part][index] = parts[part];
+    }
+    draws = costs.draws;
+    mirrorDraws = costs.mirrorDraws;
+    costed = true;
     if (costs.gpuFrames !== gpuFrames) {
       gpuFrames = costs.gpuFrames;
-      readout.gpu.add(costs.gpuMs);
-      sample.gpu.add(costs.gpuMs);
-      recent.gpu.push(time, costs.gpuMs);
+      gpuPeriod.add(costs.gpuMs);
+      recent.gpu.columns[0][recent.gpu.push(time)] = costs.gpuMs;
     }
   }
 
@@ -362,14 +432,19 @@ export function createFrameMeter({
     if (!rate) {
       return;
     }
-    const instrument = recent.instrument.spread(since);
+    const costs = recent.costs;
+    const instrument = costs.spread(since, INSTRUMENT);
     onAverages?.({
       seconds: rate.seconds,
       frames: rate.frames,
       fps: rate.spread,
-      cpu: recent.cpu.spread(since),
-      panels: recent.panels.spread(since),
-      scene: recent.scene.spread(since),
+      cpu: costs.spread(since, CPU),
+      mirror: costs.spread(since, MIRROR),
+      draw: costs.spread(since, DRAW),
+      callbacks: costs.spread(since, CALLBACKS),
+      input: costs.spread(since, INPUT),
+      app: costs.spread(since, APP),
+      other: costs.spread(since, OTHER),
       gpu: recent.gpu.spread(since),
       instrumentMs: instrument ? instrument.mean : null,
     });
@@ -382,62 +457,64 @@ export function createFrameMeter({
       // infinity. Nor are there costs yet that belong to a measured frame.
       if (previous === null) {
         previous = time;
-        readoutSince = time;
-        sampleSince = time;
+        since = time;
         if (costs) {
           gpuFrames = costs.gpuFrames;
         }
         return;
       }
-      recent.intervals.push(time, time - previous);
+      recent.intervals.columns[0][recent.intervals.push(time)] = time - previous;
       previous = time;
-      readoutFrames += 1;
-      sampleFrames += 1;
+      count += 1;
       if (costs) {
         addCosts(time, costs);
       }
 
-      const readoutElapsed = time - readoutSince;
-      if (readoutElapsed >= readoutMs) {
-        onReadout?.({
-          fps: (1000 * readoutFrames) / readoutElapsed,
-          cpuMs: readout.cpu.mean(),
-          panelsMs: readout.panels.mean(),
-          sceneMs: readout.scene.mean(),
-          instrumentMs: readout.instrument.mean(),
-          gpuMs: readout.gpu.mean(),
-        });
-        if (onAverages) {
-          averages(time);
-        }
-        readout.cpu.reset();
-        readout.panels.reset();
-        readout.scene.reset();
-        readout.instrument.reset();
-        readout.gpu.reset();
-        readoutFrames = 0;
-        readoutSince = time;
+      const elapsed = time - since;
+      if (elapsed < sampleMs) {
+        return;
       }
-
-      const sampleElapsed = time - sampleSince;
-      if (sampleElapsed >= sampleMs) {
-        /** @type {Sample} */
-        const bar = {
-          fps: (1000 * sampleFrames) / sampleElapsed,
-          cpuMs: sample.cpu.mean(),
-          cpuWorstMs: sample.cpu.max(),
-          panelsMs: sample.panels.mean(),
-          gpuMs: sample.gpu.mean(),
-          gpuWorstMs: sample.gpu.max(),
-        };
-        history = [...history, bar].slice(-sampleCount);
-        onSample?.(history);
-        sample.cpu.reset();
-        sample.panels.reset();
-        sample.gpu.reset();
-        sampleFrames = 0;
-        sampleSince = time;
+      // One period for the reading, the bar and the averages, so all three
+      // are handed out in this frame and a panel showing any of them changes
+      // once per period.
+      const fps = (1000 * count) / elapsed;
+      /** @type {CpuParts} */
+      const means = {
+        mirrorMs: period[MIRROR].mean(),
+        drawMs: period[DRAW].mean(),
+        callbacksMs: period[CALLBACKS].mean(),
+        otherMs: period[OTHER].mean(),
+      };
+      onReadout?.({
+        fps,
+        cpuMs: period[CPU].mean(),
+        ...means,
+        instrumentMs: period[INSTRUMENT].mean(),
+        gpuMs: gpuPeriod.mean(),
+        draws: costed ? draws : null,
+        mirrorDraws: costed ? mirrorDraws : null,
+      });
+      /** @type {Sample} */
+      const bar = {
+        fps,
+        cpuMs: period[CPU].mean(),
+        cpuWorstMs: period[CPU].max(),
+        ...means,
+        gpuMs: gpuPeriod.mean(),
+        gpuWorstMs: gpuPeriod.max(),
+      };
+      history = [...history, bar].slice(-sampleCount);
+      onSample?.(history);
+      if (onAverages) {
+        averages(time);
       }
+      for (const tally of period) {
+        tally.reset();
+      }
+      gpuPeriod.reset();
+      costed = false;
+      count = 0;
+      since = time;
     },
   };
 }

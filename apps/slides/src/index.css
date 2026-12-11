@@ -1,0 +1,534 @@
+/*
+ * The deck's look, from the "Why justdom" slides: a 1920 by 1080 canvas
+ * with 128 px margins, two background tones and an amber accent. The page's
+ * own rules come after it.
+ */
+
+:root {
+  --ink: #0E1420;
+  --ink-2: #172031;
+  --paper: #F3EFE6;
+  --paper-2: #E8E2D5;
+  --amber: #F2A93B;
+  --amber-deep: #9A5B0A;
+  --muted-dark: #4A5160;
+  --muted-light: #A9B4C4;
+  --line-dark: #2A3447;
+  --line-light: #D2CABA;
+}
+
+section {
+  position: absolute;
+  inset: 0;
+  box-sizing: border-box;
+  overflow: hidden;
+  padding: 128px;
+  background: var(--paper);
+  color: var(--ink);
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+}
+
+section.dark {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+section.accent {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+h1, h2, h3 {
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  font-weight: 600;
+  margin: 0;
+}
+
+h1 { font-size: 120px; line-height: 1.02; letter-spacing: -2px; }
+h2 { font-size: 72px; line-height: 1.08; letter-spacing: -1px; }
+h3 { font-size: 44px; line-height: 1.15; }
+
+p { margin: 0; font-size: 32px; line-height: 1.4; }
+
+.eyebrow {
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: 3px;
+  text-transform: uppercase;
+  color: var(--amber-deep);
+}
+section.dark .eyebrow { color: var(--amber); }
+
+.lede { font-size: 32px; color: var(--muted-dark); max-width: 1300px; }
+section.dark .lede { color: var(--muted-light); }
+
+.small { font-size: 24px; line-height: 1.4; }
+.muted { color: var(--muted-dark); }
+section.dark .muted { color: var(--muted-light); }
+.hl { color: var(--amber-deep); }
+section.dark .hl { color: var(--amber); }
+
+.head { display: flex; flex-direction: column; gap: 20px; }
+
+/* footer */
+.foot {
+  position: absolute;
+  left: 128px;
+  bottom: 64px;
+  width: 1664px;
+  font-size: 24px;
+  color: var(--muted-dark);
+  display: flex;
+  justify-content: space-between;
+}
+section.dark .foot { color: var(--muted-light); }
+section.withfoot { padding: 128px 128px 160px; }
+
+/* cover */
+.cover-bg {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  object-fit: cover;
+}
+.cover-shade {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1920px;
+  height: 1080px;
+  background: linear-gradient(90deg, rgba(14,20,32,0.96) 0%, rgba(14,20,32,0.88) 42%, rgba(14,20,32,0.15) 75%);
+}
+.cover-text {
+  position: absolute;
+  left: 128px;
+  top: 300px;
+  width: 980px;
+  display: flex;
+  flex-direction: column;
+  gap: 36px;
+}
+
+/* split */
+.split { display: grid; grid-template-columns: 1fr 1fr; gap: 80px; align-items: center; flex: 1; }
+.split-wide { display: grid; grid-template-columns: 820px 1fr; gap: 72px; align-items: center; flex: 1; }
+.shot {
+  width: 100%;
+  border-radius: 20px;
+  object-fit: cover;
+  box-shadow: 0 24px 64px rgba(14,20,32,0.35);
+}
+
+/* cards */
+.cards { display: grid; gap: 32px; }
+.cards.three { grid-template-columns: 1fr 1fr 1fr; }
+.cards.two { grid-template-columns: 1fr 1fr; }
+.cards.four { grid-template-columns: 1fr 1fr 1fr 1fr; }
+.card {
+  background: var(--paper-2);
+  border-radius: 20px;
+  padding: 40px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+section.dark .card { background: var(--ink-2); border: 2px solid var(--line-dark); }
+.card p { font-size: 28px; color: var(--muted-dark); }
+section.dark .card p { color: var(--muted-light); }
+.card .num {
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--amber-deep);
+  letter-spacing: 2px;
+}
+section.dark .card .num { color: var(--amber); }
+
+/* rows list */
+.rows { display: flex; flex-direction: column; }
+.row {
+  display: grid;
+  grid-template-columns: 420px 1fr;
+  gap: 48px;
+  padding: 28px 0;
+  border-top: 2px solid var(--line-light);
+}
+section.dark .row { border-top: 2px solid var(--line-dark); }
+.row h3 { font-size: 36px; }
+.row p { font-size: 28px; color: var(--muted-dark); }
+section.dark .row p { color: var(--muted-light); }
+
+/* statement */
+.statement { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 96px; font-weight: 600; line-height: 1.05; letter-spacing: -2px; max-width: 1600px; }
+
+/* code */
+.code {
+  font-family: 'JetBrains Mono', 'Courier New', monospace;
+  font-size: 28px;
+  line-height: 1.5;
+  background: var(--ink);
+  color: #DCE3EE;
+  border-radius: 20px;
+  padding: 44px 52px;
+}
+.code .c { color: #7D8AA0; }
+.code .k { color: var(--amber); }
+
+/* table */
+table { font-size: 28px; color: var(--ink); width: 100%; }
+section.dark table { color: var(--paper); }
+
+/* big number */
+.big { font-family: 'Space Grotesk', Arial, sans-serif; font-size: 120px; font-weight: 600; line-height: 1; color: var(--amber-deep); }
+section.dark .big { color: var(--amber); }
+.card .big, section.dark .card .big { font-size: 120px; line-height: 1; color: var(--amber); }
+
+/* demo grid */
+.demos { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 28px; flex: 1; }
+.demo { display: flex; flex-direction: column; gap: 14px; }
+.demo img { width: 100%; height: 300px; object-fit: cover; border-radius: 16px; }
+.demo p { font-size: 24px; color: var(--muted-light); }
+.demo h3 { font-size: 32px; }
+
+/* motion */
+@keyframes rise { from { opacity: 0; transform: translateY(24px); } to { opacity: 1; transform: translateY(0); } }
+.in { animation: rise 600ms ease-out both; animation-delay: calc(var(--i, 0) * 120ms); }
+
+.rows.tight .row { grid-template-columns: 300px 1fr; gap: 32px; }
+
+/* The page around the deck */
+
+/*
+ * Safari on an iPhone lays the text of a block wider than the screen out
+ * bigger than its computed font-size, which is the size a panel draws, so
+ * the panel's lines would break in the wrong places. See "Writing CSS for a
+ * panel" in the justdom guide.
+ */
+html {
+  -webkit-text-size-adjust: none;
+  text-size-adjust: none;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #05080D;
+}
+
+body {
+  font-family: 'Inter', Arial, sans-serif;
+  color: var(--ink);
+}
+
+/*
+ * The slide is laid out at its own size and scaled to the window, which
+ * justdom-three divides back out of everything it measures, so the headset
+ * draws it at 1920 by 1080 whatever the window.
+ */
+#deck {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 1920px;
+  height: 1080px;
+  margin: -540px 0 0 -960px;
+  transform: scale(var(--fit, 1));
+  overflow: hidden;
+  user-select: none;
+}
+
+#deck > section[hidden] {
+  display: none;
+}
+
+section aside {
+  display: none;
+}
+
+/* In a session the whole slide is a ray target: a click steps by its half. */
+body[data-session] #deck > section {
+  cursor: pointer;
+}
+
+a {
+  color: inherit;
+}
+
+/* The counter and the steps, in the bottom right corner of every slide. */
+#nav {
+  position: absolute;
+  /* Over a slide that is leaving, too, so that its buttons take a click. */
+  z-index: 2;
+  right: 96px;
+  bottom: 48px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  font-size: 24px;
+  color: var(--muted-dark);
+}
+
+.nav-count {
+  min-width: 88px;
+  text-align: center;
+}
+
+.nav-step {
+  width: 56px;
+  height: 56px;
+  border: 2px solid currentColor;
+  border-radius: 28px;
+  background: transparent;
+  color: inherit;
+  font: 600 32px/1 'Space Grotesk', Arial, sans-serif;
+  cursor: pointer;
+  opacity: 0.55;
+  transition: opacity 150ms, transform 150ms;
+}
+
+.nav-step:hover:not([aria-disabled="true"]),
+.nav-step[data-xr-hover]:not([aria-disabled="true"]) {
+  opacity: 1;
+}
+
+/*
+ * A press shrinks the button and never sinks it: a panel draws a negative
+ * translateZ behind the slide, and the release would then land on the slide.
+ */
+.nav-step:active:not([aria-disabled="true"]),
+.nav-step[data-xr-active]:not([aria-disabled="true"]) {
+  transform: scale(0.94);
+}
+
+.nav-step[aria-disabled="true"] {
+  opacity: 0.2;
+  cursor: default;
+}
+
+/*
+ * In a session a step at the end of the deck stays a ray target, so that a
+ * click on it is the button's, which does nothing, and not the slide's
+ * behind it, which would move on.
+ */
+body[data-session] .nav-step[aria-disabled="true"] {
+  cursor: pointer;
+}
+
+/*
+ * The counter's tools, before its steps: the way into a headset and out,
+ * and in a session the frame rate panel's switch, pressed while it is up.
+ */
+.nav-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  text-decoration: none;
+}
+
+.nav-fps {
+  font-size: 17px;
+  letter-spacing: 0.04em;
+}
+
+.nav-fps[aria-pressed="true"] {
+  opacity: 1;
+  background: rgba(128, 128, 128, 0.25);
+}
+
+.nav-icon {
+  display: block;
+}
+
+/*
+ * The counter takes the tone of the slide under it, written on it by
+ * main.ts rather than found with :has(), which a panel does not follow.
+ */
+#nav[data-tone="dark"] {
+  color: var(--muted-light);
+}
+
+#nav[data-tone="accent"] {
+  color: #3B2604;
+}
+
+/* The way into a headset, on the cover. */
+.door-slot {
+  margin-top: 28px;
+  min-height: 112px;
+}
+
+.door {
+  display: inline-flex;
+  align-items: center;
+  gap: 28px;
+  box-sizing: border-box;
+  padding: 24px 40px 24px 32px;
+  border: 2px solid var(--amber);
+  border-radius: 999px;
+  background: rgba(242, 169, 59, 0.12);
+  color: var(--paper);
+  font-family: 'Space Grotesk', Arial, sans-serif;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    background-color 200ms,
+    transform 200ms;
+}
+
+.door:hover,
+.door[data-xr-hover] {
+  background: rgba(242, 169, 59, 0.28);
+}
+
+.door:active,
+.door[data-xr-active] {
+  transform: scale(0.98);
+}
+
+.door-icon {
+  flex: none;
+  width: 48px;
+  height: 32px;
+  color: var(--amber);
+}
+
+.door-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.door-label {
+  font-size: 36px;
+  font-weight: 600;
+  line-height: 1.1;
+}
+
+.door-note {
+  font-family: 'Inter', Arial, sans-serif;
+  font-size: 24px;
+  color: var(--muted-light);
+}
+
+.door-quiet {
+  border-color: var(--line-dark);
+  background: transparent;
+}
+
+.door-quiet .door-icon {
+  color: var(--muted-light);
+}
+
+.door-quiet .door-label {
+  font-size: 28px;
+}
+
+/*
+ * Depth, in a session only. A panel draws an element's translateZ as a real
+ * distance in front of its slide, 0.8 mm a px at the scene's scale, so a
+ * box given one stands off the slide and shifts against it as the head
+ * moves. The page itself stays flat: without a perspective a translateZ
+ * changes nothing it shows.
+ *
+ * Only the few boxes a slide is built round are raised: its cards, rows and
+ * code, its pictures, and the cover's control, three at most on a slide,
+ * listed once in the rule that moves them (below). Every raised box is
+ * drawn apart from the slide, with an entrance of its own, so the headings
+ * and the text stay on the screen. The counter is drawn apart too, as an
+ * overlay 8 mm in front, on every slide: its `z-index` (above)
+ * keeps it over a slide that is leaving, which is drawn apart as well and
+ * would otherwise cover it and take its clicks.
+ *
+ * `--z` does not inherit, so a box only stands out by the depth written on
+ * it, never by its parent's again. No raised box holds another one. Nothing
+ * goes behind the slide: a negative depth would put a box behind the
+ * slide's own background.
+ */
+@property --z {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+
+/*
+ * Changing slides, in a session. The slide itself stays on the screen, as a
+ * projected one would; its raised boxes move instead. Each one of the slide
+ * coming on rises out of the screen to its depth, in the order `--i` gives,
+ * and those of the slide leaving sink back onto the screen as it fades
+ * (below). The rest of a slide comes on as it does on the page. Swapping
+ * the animation in also plays the slide on show again as a session starts,
+ * and on the page once more as it ends. The animation holds a raised box
+ * at its depth once it is over (`both`).
+ */
+@keyframes emerge {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, var(--z));
+  }
+}
+
+/*
+ * One list of the boxes that move, the raised ones, for both ways: the
+ * slide on show brings them up, and a slide leaving (below) takes them down
+ * again.
+ */
+body[data-session] :is(.card, .row, .code, .demo, .shot, .door-slot) {
+  --z: 72px;
+  animation: emerge 600ms ease-out both;
+  animation-delay: calc(var(--i, 0) * 120ms);
+
+  #deck > section[data-leaving] & {
+    animation: sink var(--leave) ease-in both;
+  }
+}
+
+/* The pictures stand further off than the cards. */
+body[data-session] :is(.shot, .door-slot) {
+  --z: 112px;
+}
+
+/*
+ * The slide that was on show stays over the next one for `--leave`, which
+ * `main.ts` sets, and fades. A click on the slide meanwhile meets it, and
+ * the deck's click steps from the slide on show all the same; the counter
+ * stays above both. `main.ts` says which slides leave and which are taken
+ * down at once.
+ */
+@keyframes leave {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes sink {
+  from {
+    transform: translate3d(0, 0, var(--z));
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+#deck > section[data-leaving] {
+  z-index: 1;
+  animation: leave var(--leave) ease-in both;
+}
+
+/* Cards lift off the slide, so they cast a shadow on it. */
+body[data-session] :is(.card, .shot, .demo img, .code) {
+  box-shadow: 0 18px 40px rgba(14, 20, 32, 0.28);
+}

@@ -99,8 +99,8 @@ one; `SHOT=theme.png` keeps the photographs.
 drawn and no frame callback runs between sessions, and the panel is mounted when a session starts
 and taken down when it ends: a visitor who never presses Enter pays for a button and nothing else,
 and the page is never mirrored into a scene nobody is looking at. The session is set against one
-dark colour all the way round — an opaque sphere around the viewer, since in AR three clears to the
-passthrough whatever the scene's background says.
+dark colour all the way round: `Backdrop` clears each eye's view to it, opaque, since in AR three
+clears to the passthrough whatever the scene's background says.
 
 **The keyboard is the scene's to place.** `TodoKeyboard` says what a key looks like, and `xr.ts`
 hands it to `render()` as a panel option, so every panel in the scene gets it without asking. When

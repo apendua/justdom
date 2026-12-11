@@ -84,7 +84,7 @@
  * @property {ReturnType<typeof createPortalPump> | null} pump
  * @property {Effect} resizeEffect
  * @property {MutationObserver} mutationObserver
- * @property {import('../../frameTiming.js').PanelWork} work How the panel
+ * @property {import('../../frameTiming.js').FrameWork} work How the panel
  *   charges its work to the scene's frame timing.
  * @property {ReturnType<typeof createAnimationClock>} animationClock
  * @property {(event: Event) => void} onScroll The container's scroll

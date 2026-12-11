@@ -16,7 +16,7 @@ import { UNMEASURED } from "../../frameTiming.js";
  *   asks for it when there is work and leaves the queue by finishing, not by
  *   being stopped.
  * @property {number} priority This pump's say in the scheduler's pool.
- * @property {import('../../frameTiming.js').PanelWork} [work] Where each
+ * @property {import('../../frameTiming.js').FrameWork} [work] Where each
  *   tick's time is charged, from its top to the end of `finish`.
  * @property {() => void} [beforeTick] Told at the top of every tick, before
  *   anything is read: the portal's cue to take whatever its observer holds

@@ -64,7 +64,9 @@ describe("prBodyProblems", () => {
   });
 
   it("refuses a body that opens with a rule, an HTML block or a lone link or image", () => {
-    for (const opening of ["---", "* * *", "<details>", "[shot](a.png)", "![shot](a.png)"]) {
+    const openings = ["---", "* * *", "| a |", "<details>", "[shot](a.png)", "![shot](a.png)"];
+
+    for (const opening of openings) {
       assert.match(prBodyProblems(`${opening}\n\n${good}`)[0], /briefing/u, opening);
     }
   });
@@ -102,5 +104,47 @@ describe("prBodyProblems", () => {
   it("fails the template as it comes, and passes it once the briefing is written", () => {
     assert.equal(prBodyProblems(template).length, 1);
     assert.deepEqual(prBodyProblems(`A panel now plays an animated GIF.\n\n${template}`), []);
+  });
+});
+
+describe("bodyBriefing", () => {
+  it("reads a line that opens with a pull request reference as text, not a heading", () => {
+    assert.equal(
+      bodyBriefing("Rain now hides the convoy, as discussed in\n#492, until it is close."),
+      "Rain now hides the convoy, as discussed in #492, until it is close.",
+    );
+    assert.equal(
+      bodyBriefing("#492 brought the rain back.\n\n## What changes"),
+      "#492 brought the rain back.",
+    );
+  });
+
+  it("stops at a heading of any level, and at a bare #", () => {
+    assert.equal(bodyBriefing("Briefing.\n###### Deep\nx"), "Briefing.");
+    assert.equal(bodyBriefing("Briefing.\n#\nx"), "Briefing.");
+  });
+
+  it("keeps the text of Markdown and drops its syntax", () => {
+    assert.equal(
+      bodyBriefing(
+        "**Rain** hides the [convoy](https://example.com) in `justdom-three`, " +
+          "*mostly*; ![a picture](x.png) and __JUSTDOM_FLAG__ stay readable.",
+      ),
+      "Rain hides the convoy in justdom-three, mostly; a picture and JUSTDOM_FLAG stay readable.",
+    );
+  });
+
+  it("leaves underscores and lone asterisks inside words alone", () => {
+    assert.equal(
+      bodyBriefing("Sets JUSTDOM_FLAG to 2*3 things."),
+      "Sets JUSTDOM_FLAG to 2*3 things.",
+    );
+  });
+
+  it("reads a quoted paragraph as its text", () => {
+    assert.equal(
+      bodyBriefing("> Quoted briefing.\n> Second line."),
+      "Quoted briefing. Second line.",
+    );
   });
 });

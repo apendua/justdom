@@ -7,8 +7,9 @@
 #
 # It runs on drafts too, since that is where a description gets written, and
 # on "edited", so fixing the description turns it green without a push. It
-# reads the body from the event and checks out nothing but common/scripts, so
-# it takes seconds rather than the full build ci.yml spends. A pull request
+# reads the body from the event and checks out nothing but common/scripts
+# and .github, where the checker's tests read the template, so it takes
+# seconds rather than the full build ci.yml spends. A pull request
 # opened by a bot, such as the release one, gets no run.
 name: Pull request body
 on:

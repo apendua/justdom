@@ -16,17 +16,17 @@ import { PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "justdom-three/page";
 /**
  * Authored at roughly twice the size it is read at, and scaled back down: text
  * is rasterized at the pixel size the stylesheet asks for, so the larger
- * source is what keeps a 9 mm-tall reading from being a blur. See `UI_SCALE`.
+ * source is what keeps a 13 mm-tall reading from being a blur. See `UI_SCALE`.
  */
 export const CARD_WIDTH = 300;
 
 /**
  * Panel px to metres, on top of the hundredth the portal already applies. The
- * card comes out 18 cm across, which at the metre it floats at is about the
- * size of a credit card held at arm's length — big enough to read a
- * two-digit number off, small enough to forget about.
+ * card comes out 27 cm across, about sixteen degrees at the metre it floats
+ * at: big enough that the averages' small print reads in a headset, which
+ * at 18 cm it did not once the card grew past a frame rate and a chart.
  */
-export const UI_SCALE = 0.06;
+export const UI_SCALE = 0.09;
 
 /**
  * Monospaced on purpose, and by generic family rather than by a font this

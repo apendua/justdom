@@ -54,24 +54,26 @@ import {
  */
 
 /**
- * Where the panel hangs, in the camera's own coordinates: up and to the left,
- * a metre out. Fourteen degrees across and ten up — off the middle of the view,
- * where the game is, and inside the arc an eye covers on its own. Twenty-odd
- * degrees, which is where this started, is past that: it is a glance the neck
- * ends up helping with, which is not what a reading you take every few seconds
- * should cost.
+ * Where the panel hangs, in the camera's own coordinates: down and to the
+ * left, a metre out. Its middle is twelve degrees across and fourteen down,
+ * so the card spans from a few degrees under the eye line to about
+ * twenty-five below it. Down because the eyes rest a little below the
+ * horizon and turn down more easily than up: a card this size above the eye
+ * line, where it started, had the reader rolling their eyes up to its top
+ * rows. Below it also leaves clear the top of the view, where a page's
+ * heading is, and the middle, where the game is.
  *
  * A metre because a head-locked panel is read with both eyes and they have to
  * agree on where it is: much closer and it is a panel the player is going
  * cross-eyed at, much further and it is a panel behind the game.
  */
-const PLACEMENT = new THREE.Vector3(-0.24, 0.17, -0.95);
+const PLACEMENT = new THREE.Vector3(-0.2, -0.24, -0.95);
 
 /**
  * Turned to face the eye rather than left facing straight ahead, which even at
  * this angle would show the player more of the panel's edge than of its face.
  */
-const FACING = new THREE.Euler(0.17, 0.25, 0);
+const FACING = new THREE.Euler(-0.24, 0.21, 0);
 
 /** How much of the last minute one bar stands for, in seconds. */
 const WINDOW_SECONDS = Math.round((SAMPLE_MS * SAMPLE_COUNT) / 1000);

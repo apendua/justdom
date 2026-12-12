@@ -1,6 +1,27 @@
 # Change Log - justdom-three
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sat, 12 Dec 2026 16:50:51 GMT and should not be manually modified.
+
+## 0.43.0
+Sat, 12 Dec 2026 16:50:51 GMT
+
+### Minor changes
+
+- A text node builds its run's style as one node rather than a selector proxy that built two nodes for every key.
+- Animated GIFs play in panels in browsers without ImageDecoder, such as iOS Safari, through a small decoder in script loaded on first use
+- Diagnostics: the CPU's time in four parts (mirror, draw, callbacks, other) with draw counts, taller timings charts scaled to 1.25 frame budgets, and frame timing measured only while something holds it (FrameTiming.panelsMs is now mirrorMs; charge takes an account name)
+- A circle, ellipse or rect moved by cx, cy, x or y alone moves its meshes instead of building its fill and stroke again
+- Animated GIF, WebP and APNG pictures play in panels, decoded with ImageDecoder and uploaded once per frame change
+- An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene
+- textWork(ctx): the scene's account of what its panels' prepare pumps spend drawing and uploading text, held only while measured; the diagnostics panel shows it in a TEXT view
+- Add data-xr-lit: an element's own box is shaded by the scene's lights (Lambert diffuse from ambient, hemisphere, directional, point and spot lights), and with setLitMaterial(name, material) glows as a named emissive material does
+- A video element in a panel draws its frames, uploading one per new frame while a box shows it
+
+### Patches
+
+- A panel follows a list's scroll offset when the browser clamps it, such as rows deleted from a list scrolled to its end, inside an immersive session where no scroll event says so
+- A text array sends only the layers that changed into the array already up, instead of a new array per change; the Quest mip workaround is gone.
+- A bold or other inline run that wraps across lines is drawn where it is laid out inside a transformed or animating element, not shifted to where its first line starts.
 
 ## 0.42.0
 Tue, 08 Dec 2026 22:07:01 GMT

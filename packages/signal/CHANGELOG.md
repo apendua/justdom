@@ -1,6 +1,13 @@
 # Change Log - justdom-signal
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sat, 12 Dec 2026 16:50:51 GMT and should not be manually modified.
+
+## 1.5.0
+Sat, 12 Dec 2026 16:50:51 GMT
+
+### Minor changes
+
+- A Derived holds its value without a box and runs its evaluation without a closure per recompute, cutting garbage that died in the old generation; new ReactiveNode.trackCall
 
 ## 1.4.1
 Tue, 08 Dec 2026 22:07:01 GMT

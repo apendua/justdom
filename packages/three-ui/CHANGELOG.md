@@ -1,6 +1,22 @@
 # Change Log - justdom-three-ui
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sat, 12 Dec 2026 16:50:51 GMT and should not be manually modified.
+
+## 0.9.0
+Sat, 12 Dec 2026 16:50:51 GMT
+
+### Minor changes
+
+- Diagnostics: the CPU's time in four parts (mirror, draw, callbacks, other) with draw counts, taller timings charts scaled to 1.25 frame budgets, and frame timing measured only while something holds it (FrameTiming.panelsMs is now mirrorMs; charge takes an account name)
+- The diagnostics readout in a headset is half as big again and hangs below the eye line, down and to the left, so its rows read without rolling the eyes up and it no longer covers a page's heading.
+- The diagnostics readout updates its readings and averages once every two seconds, with the bars, instead of twice a second
+- An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene
+- The diagnostics panel has a fourth view, TEXT: what the panels' prepare pumps spend drawing and uploading text each frame, and the longest single draw and upload of the last minute, read from justdom-three's textWork(ctx)
+
+### Patches
+
+- The diagnostics readout takes the display's rate from the XR session, and measures it again when a session starts or ends
+- Line up the diagnostics readout's averages columns on every row
 
 ## 0.8.0
 Tue, 08 Dec 2026 22:07:01 GMT

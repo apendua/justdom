@@ -2,6 +2,61 @@
   "name": "justdom-three-ui",
   "entries": [
     {
+      "version": "0.9.0",
+      "tag": "justdom-three-ui_v0.9.0",
+      "date": "Sat, 12 Dec 2026 16:50:51 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "The diagnostics readout takes the display's rate from the XR session, and measures it again when a session starts or ends"
+          },
+          {
+            "comment": "Line up the diagnostics readout's averages columns on every row"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "Diagnostics: the CPU's time in four parts (mirror, draw, callbacks, other) with draw counts, taller timings charts scaled to 1.25 frame budgets, and frame timing measured only while something holds it (FrameTiming.panelsMs is now mirrorMs; charge takes an account name)"
+          },
+          {
+            "comment": "The diagnostics readout in a headset is half as big again and hangs below the eye line, down and to the left, so its rows read without rolling the eyes up and it no longer covers a page's heading."
+          },
+          {
+            "comment": "The diagnostics readout updates its readings and averages once every two seconds, with the bars, instead of twice a second"
+          },
+          {
+            "comment": "An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene"
+          },
+          {
+            "comment": "The diagnostics panel has a fourth view, TEXT: what the panels' prepare pumps spend drawing and uploading text each frame, and the longest single draw and upload of the last minute, read from justdom-three's textWork(ctx)"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-core\" to `0.9.2`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.5.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.43.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.8`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-core\" to `^0.9.2`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.5.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.43.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.8.0",
       "tag": "justdom-three-ui_v0.8.0",
       "date": "Tue, 08 Dec 2026 22:07:01 GMT",

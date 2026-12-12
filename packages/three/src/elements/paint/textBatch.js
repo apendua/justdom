@@ -86,7 +86,6 @@ const NO_LAYER = -1;
  * layers written since the last build, into the array already there, and the
  * whole array only when the mirror grew (`commit`).
  */
-
 class SizeClass {
   /** @type {THREE.DataArrayTexture | null} */
   texture = null;
@@ -119,6 +118,13 @@ class SizeClass {
    * @type {Set<number>}
    */
   #written = new Set();
+  /**
+   * Whether three has sent the texture up once, which `onUpdate` says at
+   * the end of its upload. Until then the texture is a first upload, which
+   * three also limits to the layers in `layerUpdates`, so a build names none
+   * and the whole mirror goes up.
+   */
+  #sent = false;
 
   /**
    * @param {number} width
@@ -151,10 +157,15 @@ class SizeClass {
    * @returns {number}
    */
   get pendingBytes() {
-    if (this.texture && this.data && this.texture.image.data === this.data) {
-      return this.#written.size * this.layerBytes;
-    }
-    return this.capacity * this.layerBytes;
+    return this.#layersFit ? this.#written.size * this.layerBytes : this.capacity * this.layerBytes;
+  }
+
+  /**
+   * Whether a build can send the layers written alone: the texture there is
+   * over this mirror and three has sent it up once.
+   */
+  get #layersFit() {
+    return this.#sent && this.texture !== null && this.texture.image.data === this.data;
   }
 
   /** @returns {number} */
@@ -191,19 +202,23 @@ class SizeClass {
 
   /**
    * Send what changed in the mirror since the last build. While the mirror
-   * is the one the texture was made over, that is the layers written since,
-   * named with `addLayerUpdate`: three sends each with `texSubImage3D` and
-   * then regenerates the array's mips. Once the mirror has grown, the array
-   * has the wrong depth, and a new `DataArrayTexture` goes up whole.
+   * is the one the texture was made over and three has sent the texture up
+   * once, that is the layers written since, named with `addLayerUpdate`:
+   * three sends each with `texSubImage3D` and then regenerates the array's
+   * mips. Before that first upload nothing is named, since three honours the
+   * names on a first upload too and would leave out what earlier builds
+   * wrote; the array goes up whole. Once the mirror has grown, the array has
+   * the wrong depth, and a new `DataArrayTexture` goes up whole.
    *
    * Every change used to get a new array. On the Quest the mip chain of an
    * array whose storage already existed once stayed as it was after a layer
    * went up, so a label read right at arm's length and showed its old value
    * as the player stepped back and the smaller levels took over. Tried again
    * on a Quest on 2026-12-12 with layer uploads, it no longer shows. What the
-   * workaround cost was the upload: a change sent the whole array, 3 MB for
-   * a change on a class of two hundred labels where one layer is 60 kB
-   * (`bench/textBatch.bench.mjs`).
+   * workaround cost was the upload: a change sent the whole array, 3 MB on a
+   * class of two hundred 128x24 labels where the layer that changed is
+   * 12 kB. `bench/textBatch.bench.mjs` prints both: the array going up whole
+   * when it is made, and the layers each flush sends.
    *
    * Called between the writes of a rebuild and the draws' rebind, which is
    * the one order that works: a draw reads the texture off its class when
@@ -232,9 +247,10 @@ class SizeClass {
   }
 
   /**
-   * The layers written since the last build into the texture there is, or a
-   * new texture over the whole mirror when there is none or the mirror grew
-   * past it. Either carries every layer, shown and staged alike.
+   * The layers written since the last build into the texture there is, the
+   * whole mirror into it when three has not sent it up yet, or a new texture
+   * over the whole mirror when there is none or the mirror grew past it.
+   * Each carries every layer, shown and staged alike.
    *
    * @returns {void}
    */
@@ -245,7 +261,7 @@ class SizeClass {
       this.#written.clear();
       return;
     }
-    if (this.texture && this.texture.image.data === this.data) {
+    if (this.#layersFit && this.texture) {
       for (const layer of this.#written) {
         this.texture.addLayerUpdate(layer);
       }
@@ -254,6 +270,13 @@ class SizeClass {
       return;
     }
     this.#written.clear();
+    if (this.texture && this.texture.image.data === this.data) {
+      // Over this mirror but not sent yet: it goes up whole when it does,
+      // carrying what this build wrote.
+      this.texture.clearLayerUpdates();
+      this.texture.needsUpdate = true;
+      return;
+    }
     if (this.texture) {
       this.texture.dispose();
     }
@@ -270,8 +293,14 @@ class SizeClass {
     // a batched run is on a panel that is hardly ever square-on to the eye.
     texture.anisotropy = TEXT_ANISOTROPY;
     texture.generateMipmaps = true;
+    texture.onUpdate = () => {
+      if (this.texture === texture) {
+        this.#sent = true;
+      }
+    };
     texture.needsUpdate = true;
     this.texture = texture;
+    this.#sent = false;
     this.generation += 1;
   }
 
@@ -382,6 +411,7 @@ class SizeClass {
     this.stale = false;
     this.#staged.clear();
     this.#written.clear();
+    this.#sent = false;
   }
 }
 

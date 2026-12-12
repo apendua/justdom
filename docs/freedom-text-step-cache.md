@@ -356,7 +356,9 @@ freed when no held step has a layer in it.
 A class that `P` filled is uploaded when it is complete, and not on the commit frame. "Complete"
 means every queued run of that size has been written. The prepare pump knows this once its queue is
 empty, so it uploads after its last raster, at most `UPLOAD_BYTES_PER_FRAME` (512 kB) a frame and at
-least one class, through `renderer.initTexture`. `P` is complete after its last class is uploaded.
+least one class, through `renderer.initTexture`. A class counts by what its build sends
+(`pendingBytes`): the layers written, or the whole array where the class grew or was never sent up.
+`P` is complete after its last class is uploaded.
 
 The batch has no renderer and should not get one. The portal passes it an `upload(texture)`
 callback, which is `renderer.initTexture` in a session and nothing in a test. The batch rebinds the

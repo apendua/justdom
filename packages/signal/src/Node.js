@@ -5,6 +5,7 @@ import {
   Resource,
   makeNonReactive,
   skipSynchronousValues,
+  callWithComputation,
   withComputation,
 } from "./core.js";
 import { updateQueue } from "./scheduler.js";
@@ -398,6 +399,21 @@ export default class ReactiveNode {
    * @returns {T}
    */
   track(fn, keepCleanups = false) {
+    return this.trackCall(fn, undefined, keepCleanups);
+  }
+
+  /**
+   * `track` for a function of one argument: `fn(argument)` runs as this
+   * node's evaluation. For a caller that would otherwise build a closure at
+   * every run only to carry the argument.
+   *
+   * @template A, T
+   * @param {(argument: A) => T} fn
+   * @param {A} argument
+   * @param {boolean} [keepCleanups] As `track` takes it.
+   * @returns {T}
+   */
+  trackCall(fn, argument, keepCleanups = false) {
     if (!keepCleanups) {
       this.cleanup();
     }
@@ -405,7 +421,7 @@ export default class ReactiveNode {
       edge.seen = edge.pinned;
     }
     try {
-      return withComputation(this, fn);
+      return callWithComputation(this, fn, argument, undefined);
     } finally {
       this.settleDependencies();
     }

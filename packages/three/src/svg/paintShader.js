@@ -10,9 +10,11 @@ import { SPREAD_PAD } from "./paintServer.js";
  * space.
  *
  * The fill and stroke geometry are built in user space (`buildFillGeometry`,
- * `buildStrokeGeometry`), so a vertex's position is the point the gradient
- * is evaluated at. One matrix takes it into gradient space, folding in the
- * bounding box for `objectBoundingBox` and the inverse `gradientTransform`.
+ * `buildStrokeGeometry`), less the shape's origin (`shapeOrigin`), so a
+ * vertex's position is the point the gradient is evaluated at, less that
+ * origin. One matrix takes it into gradient space, folding in the origin,
+ * the bounding box for `objectBoundingBox` and the inverse
+ * `gradientTransform`.
  * There the fragment finds how far along the gradient it is, carries that
  * past the ends by the spread method, and reads the colour from the ramp
  * atlas the CSS boxes bake their stops into (`rampUniforms`). A pattern's

@@ -137,7 +137,8 @@ function setup(
 }
 
 /**
- * The extent of a mesh's vertices.
+ * The extent of a mesh's vertices in the shape's user space: measured from
+ * the shape's origin, where the mesh stands under the shape's object.
  *
  * @param {Mesh} mesh
  */
@@ -147,6 +148,7 @@ function bounds(mesh) {
   for (let i = 0; i < position.count; i++) {
     box.expandByPoint(new THREE.Vector2(position.getX(i), position.getY(i)));
   }
+  box.translate(new THREE.Vector2(mesh.position.x, mesh.position.y));
   return {
     left: round(box.min.x),
     top: round(box.min.y),
@@ -164,8 +166,20 @@ function round(value) {
 }
 
 /**
+ * A point of the shape's user space where the mesh's vertices are: measured
+ * from where the mesh stands, the shape's origin, as homogeneous 2D.
+ *
+ * @param {Mesh} mesh
+ * @param {number} x
+ * @param {number} y
+ */
+function meshPoint(mesh, x, y) {
+  return new THREE.Vector3(x - mesh.position.x, y - mesh.position.y, 1);
+}
+
+/**
  * The extent of the clip patch's box, taken back through the clip matrix
- * into the mesh's own user space, where a `clip-path` of the shape's own
+ * into the shape's user space, where a `clip-path` of the shape's own
  * stands still however the shape moves. All four corners are mapped, so a
  * rotation gives the extent of the rotated box.
  *
@@ -184,6 +198,7 @@ function localClipOf(mesh) {
     const at = new THREE.Vector3(x, y, 1).applyMatrix3(back);
     extent.expandByPoint(new THREE.Vector2(at.x, at.y));
   }
+  extent.translate(new THREE.Vector2(mesh.position.x, mesh.position.y));
   return {
     left: round(extent.min.x),
     top: round(extent.min.y),
@@ -432,6 +447,99 @@ describe("svg shape", () => {
       );
     }
     assert.deepEqual(matrix2d(s.object), [1, 0, 0, 1, -10, 0]);
+    s.teardown();
+  });
+
+  for (const [tag, attributes, move, at] of /** @type {const} */ ([
+    ["circle", { cx: "20", cy: "20", r: "5" }, { cx: "60", cy: "30" }, [60, 30]],
+    ["ellipse", { cx: "20", cy: "20", rx: "5", ry: "5" }, { cx: "60", cy: "30" }, [60, 30]],
+    ["rect", { x: "15", y: "15", width: "10", height: "10" }, { x: "55", y: "25" }, [60, 30]],
+  ])) {
+    test(`<${tag}> moved by its position alone keeps its geometry and moves its meshes`, () => {
+      const s = setup(tag, { ...attributes, fill: "red", stroke: "blue", "stroke-width": "2" });
+      const [fill, stroke] = s.meshes;
+      const built = [fill.geometry, stroke.geometry];
+      assert.deepEqual(hitsAt(s.object, 20, 20), [fill]);
+      for (const [name, value] of Object.entries(move)) {
+        s.element.setAttribute(name, value);
+      }
+      s.flush();
+      assert.deepEqual(s.meshes, [fill, stroke], "the meshes are kept");
+      assert.equal(fill.geometry, built[0], "the fill is not built again");
+      assert.equal(stroke.geometry, built[1], "the stroke is not built again");
+      assert.deepEqual(bounds(fill), {
+        left: at[0] - 5,
+        top: at[1] - 5,
+        right: at[0] + 5,
+        bottom: at[1] + 5,
+      });
+      assert.deepEqual(rootBounds(fill), bounds(fill), "the clip matrix measures from the move");
+      assert.deepEqual(hitsAt(s.object, 20, 20), [], "a ray finds nothing where it stood");
+      assert.deepEqual(hitsAt(s.object, at[0], at[1]), [fill]);
+      assert.deepEqual(matrix2d(s.object), [1, 0, 0, 1, 0, 0], "the object stays in user space");
+      s.teardown();
+    });
+  }
+
+  test("a move by cx reaches the meshes and the clip together, under a budget of one effect", () => {
+    // The meshes stand at the circle's centre, and the clip matrix measures
+    // their vertices from there. A clip-path of the shape's own stays put
+    // in user space, so a move by cx changes where the meshes stand and the
+    // clip matrix, and the two must not be drawn apart.
+    let time = 0;
+    const channel = new UpdateChannel({
+      manual: true,
+      now: () => time++,
+      maxStalePasses: Infinity,
+    });
+    const s = withChannel(channel, () =>
+      setup("circle", {
+        cx: "5",
+        cy: "5",
+        r: "5",
+        fill: "red",
+        stroke: "blue",
+        "clip-path": "url(#one-frame)",
+      }),
+    );
+    const frame = document.createElementNS(SVG_NS, "rect");
+    frame.setAttribute("width", "10");
+    frame.setAttribute("height", "10");
+    const clipPath = document.createElementNS(SVG_NS, "clipPath");
+    clipPath.id = "one-frame";
+    clipPath.appendChild(frame);
+    s.root.appendChild(clipPath);
+    s.flush();
+    channel.flush({ budget: Infinity });
+    const meshes = s.meshes;
+    assert.equal(meshes.length, 2);
+
+    s.setAttribute("cx", "25");
+    let passes = 0;
+    while (channel.hasPendingUpdates) {
+      channel.flush({ budget: 1 });
+      passes += 1;
+      for (const mesh of meshes) {
+        const m = clipMatrixOf(mesh).elements;
+        assert.deepEqual(
+          [m[6], m[7]].map(round),
+          [mesh.position.x, mesh.position.y],
+          `after pass ${passes}, the clip matrix measures from where the mesh stands`,
+        );
+        assert.deepEqual(
+          localClipOf(mesh),
+          { left: 0, top: 0, right: 10, bottom: 10 },
+          `after pass ${passes}, the clip is where the clip-path is`,
+        );
+      }
+    }
+    assert.deepEqual(
+      meshes.map((mesh) => [mesh.position.x, mesh.position.y]),
+      [
+        [25, 5],
+        [25, 5],
+      ],
+    );
     s.teardown();
   });
 
@@ -1208,7 +1316,7 @@ describe("svg shape painted by a gradient", () => {
    * @param {number} y
    */
   function toGradient(mesh, x, y) {
-    const at = new THREE.Vector3(x, y, 1).applyMatrix3(paintOf(mesh).matrix);
+    const at = meshPoint(mesh, x, y).applyMatrix3(paintOf(mesh).matrix);
     return [round(at.x), round(at.y)];
   }
 
@@ -1250,6 +1358,27 @@ describe("svg shape painted by a gradient", () => {
     assert.deepEqual(toGradient(s.meshes[0], 30, 30), [1, 1]);
     s.setAttribute("r", "20");
     assert.deepEqual(toGradient(s.meshes[0], 40, 40), [1, 1]);
+    s.teardown();
+  });
+
+  test("a gradient stays on the shape as it moves, in both units", () => {
+    const s = setup(
+      "circle",
+      { cx: "20", cy: "20", r: "10", fill: "url(#box)", stroke: "url(#user)" },
+      {
+        defs:
+          `<linearGradient id="box">${STOPS}</linearGradient>` +
+          `<linearGradient id="user" gradientUnits="userSpaceOnUse" x1="0" x2="100">${STOPS}</linearGradient>`,
+      },
+    );
+    const [fill, stroke] = s.meshes;
+    s.setAttribute("cx", "70");
+    // Over the box, which moved with the circle.
+    assert.deepEqual(toGradient(fill, 60, 10), [0, 0]);
+    assert.deepEqual(toGradient(fill, 80, 30), [1, 1]);
+    // In user space, which did not: gradient space is user space for a
+    // gradient in those units with no transform.
+    assert.deepEqual(toGradient(stroke, 70, 20), [70, 20]);
     s.teardown();
   });
 
@@ -1382,7 +1511,7 @@ describe("svg shape painted by a pattern", () => {
       assert.equal(uniforms.paintTile.value, texture);
       assert.equal(material(fill).color.getHexString(), "ffffff");
       // Half the box a tile: the box's far corner is two tiles along.
-      const at = new THREE.Vector3(50, 30, 1).applyMatrix3(
+      const at = meshPoint(fill, 50, 30).applyMatrix3(
         /** @type {THREE.Matrix3} */ (uniforms.paintMatrix.value),
       );
       assert.deepEqual([round(at.x), round(at.y)], [2, 2]);

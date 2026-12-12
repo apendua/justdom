@@ -1,0 +1,48 @@
+# Checks that a pull request body has the shape CONTRIBUTING.md asks for: a
+# briefing as its first paragraph, which a feed of pull request previews
+# shows beside the pull request's preview link, and a "## What changes" and a
+# "## Tests" section. .github/pull_request_template.md is that shape, but
+# GitHub only fills it in for a pull request opened in the web form, not for
+# one opened through the API, which is how the agent sessions open theirs.
+#
+# It runs on drafts too, since that is where a description gets written, and
+# on "edited", so fixing the description turns it green without a push. It
+# reads the body from the event and checks out nothing but common/scripts
+# and .github, where the checker's tests read the template, so it takes
+# seconds rather than the full build ci.yml spends. A pull request
+# opened by a bot, such as the release one, gets no run.
+name: Pull request body
+on:
+  pull_request:
+    branches: ["develop", "claude/**"]
+    types: [opened, edited, synchronize, reopened, ready_for_review]
+
+# An edit makes the run still checking the previous body worthless.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    if: github.event.pull_request.user.type != 'Bot'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            common/scripts
+            .github
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Test the checker
+        run: node --test common/scripts/check-pr-body.test.mjs
+      - name: Check the body
+        # The body reaches the script through env, never through an
+        # expression in the script, so nothing in it is run as shell.
+        env:
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node common/scripts/check-pr-body.mjs

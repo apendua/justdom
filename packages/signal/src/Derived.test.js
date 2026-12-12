@@ -431,3 +431,60 @@ describe("a node's edges walked on every resolve", () => {
     holder.dispose();
   });
 });
+
+describe("a node's value", () => {
+  it("is held as it is, null and undefined among the values", () => {
+    // The value is held without a box around it, and "no value" is a
+    // marker of the node's own, so no value an evaluation can return is
+    // taken for an empty cache.
+    const source = Signal.of(0);
+    /** @type {unknown[]} */
+    const values = [null, undefined, 0, false, ""];
+    const node = new Derived(() => values[source.get()]);
+    /** @type {unknown[]} */
+    const seen = [];
+    const holder = new Effect(() => seen.push(node.get()));
+    for (let index = 1; index < values.length; index++) {
+      source.set(index);
+    }
+    assert.deepEqual(seen, values);
+    const before = node.getEvaluations();
+    assert.equal(node.get(), "");
+    assert.equal(node.peek(), "");
+    assert.equal(node.getEvaluations(), before, "read again from the cache");
+    holder.dispose();
+  });
+
+  it("keeps the value it holds through a cutoff, and lets go of it on disconnect", () => {
+    const source = Signal.of(1);
+    const node = new Derived(() => ({ parity: source.get() % 2 }), {
+      isEqual: (a, b) => a.parity === b.parity,
+    });
+    const holder = new Effect(() => node.get());
+    const held = node.peek();
+    source.set(3);
+    assert.equal(node.get(), held, "the held value survives an equal one");
+    source.set(2);
+    assert.notEqual(node.get(), held);
+    holder.dispose();
+    assert.throws(() => node.peek(), /no cached value/);
+  });
+
+  it("is computed by the function, handed the same context at every run", () => {
+    /** @type {unknown[]} */
+    const contexts = [];
+    const source = Signal.of(1);
+    const node = new Derived(
+      (/** @type {import('./Derived.js').EvaluationContext<number>} */ context) => {
+        contexts.push(context);
+        return source.get() + (context.hasValue() ? context.getValue() : 0);
+      },
+    );
+    const holder = new Effect(() => node.get());
+    source.set(2);
+    assert.equal(node.get(), 3, "the run after the first reads the value it replaces");
+    assert.equal(contexts.length, 2);
+    assert.equal(contexts[0], contexts[1]);
+    holder.dispose();
+  });
+});

@@ -23,16 +23,20 @@ import { CLEAN, DIRTY } from "./core.js";
  */
 export class Computation extends ReactiveNode {
   /**
-   * Run `fn` as this scope's evaluation, and consider the scope settled
-   * afterwards so that the next invalidation is announced afresh.
+   * Run `fn(argument)` as this scope's evaluation, and consider the scope
+   * settled afterwards so that the next invalidation is announced afresh.
    *
-   * @template T
-   * @param {() => T} fn
+   * `track` comes through here too, so this covers both ways in.
+   *
+   * @template A, T
+   * @param {(argument: A) => T} fn
+   * @param {A} argument
+   * @param {boolean} [keepCleanups]
    * @returns {T}
    */
-  track(fn) {
+  trackCall(fn, argument, keepCleanups) {
     try {
-      return super.track(fn);
+      return super.trackCall(fn, argument, keepCleanups);
     } finally {
       this.state = CLEAN;
     }

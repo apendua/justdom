@@ -44,14 +44,16 @@ import { measureBoard, measureList } from "../test/benchCases.js";
  * no longer an evaluation of a node. "mount" and "+1 row" came down again
  * when a selector proxy answered `has`, a descriptor and the kind of value
  * from one node a key, so a text run's spread of its style evaluates two
- * nodes a key rather than three. They went up by four a row when a node's
- * lines began to be cut into bands (`cutIntoBands`): the cut, the list of
- * the bands' runs, and each run's own band.
+ * nodes a key rather than three. They came down again when a text node's
+ * style for its run became one node in place of a selector proxy
+ * (`renderStyleEqual`), and went up by four a row when a node's lines began
+ * to be cut into bands (`cutIntoBands`): the cut, the list of the bands'
+ * runs, and each run's own band.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 22527, rectReads: 203 },
-    "+1 row": { evaluations: 272, rectReads: 5 },
+    mount: { evaluations: 19627, rectReads: 203 },
+    "+1 row": { evaluations: 243, rectReads: 5 },
     "insert top": { evaluations: 4413, rectReads: 106 },
     hover: { evaluations: 35, rectReads: 0 },
     "app attr": { evaluations: 381, rectReads: 106 },

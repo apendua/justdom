@@ -112,12 +112,94 @@ function intoTarget(renderer, target, draw) {
 }
 
 /**
+ * Whether `panel` draws a box lit by the scene's lights (`data-xr-lit`,
+ * `createLitRectMaterial`).
+ *
+ * @param {THREE.Object3D} panel
+ * @returns {boolean}
+ */
+function hasLitBox(panel) {
+  let lit = false;
+  panel.traverse((object) => {
+    const { material } = /** @type {Partial<THREE.Mesh>} */ (object);
+    lit ||= material instanceof THREE.ShaderMaterial && material.lights;
+  });
+  return lit;
+}
+
+/** Scratch for the panel's inverse world matrix. */
+const intoPanel = new THREE.Matrix4();
+
+/**
+ * Run `draw` with the scene's lights in `panel`'s pass. Three takes its
+ * lights from the object it renders, and a snapshot renders the panel
+ * alone, so a lit box would be drawn in no light at all, black. For a
+ * panel with a lit box, a stand-in for each light the scene shows goes
+ * under the panel for the pass: a copy placed where the light is in the
+ * world, aimed at its target's world position, casting no shadow, since
+ * the pass draws the panel and nothing that could cast one. The stand-ins
+ * go again once the pass ends. `prepareSnapshot` wraps its compile in the
+ * same, since three keys a program on the number of lights. A panel with
+ * no lit box is drawn without them, as before.
+ *
+ * @param {THREE.Object3D} panel
+ * @param {() => void} draw
+ * @returns {void}
+ */
+function withSceneLights(panel, draw) {
+  if (!hasLitBox(panel)) {
+    draw();
+    return;
+  }
+  let root = panel;
+  while (root.parent) {
+    root = root.parent;
+  }
+  panel.updateWorldMatrix(true, false);
+  intoPanel.copy(panel.matrixWorld).invert();
+  /** @type {THREE.Light[]} */
+  const standIns = [];
+  root.traverseVisible((object) => {
+    const light = /** @type {THREE.Light & { target?: THREE.Object3D }} */ (object);
+    if (!light.isLight) {
+      return;
+    }
+    light.updateWorldMatrix(true, false);
+    const standIn = /** @type {THREE.Light & { target?: THREE.Object3D }} */ (light.clone(false));
+    standIn.castShadow = false;
+    standIn.matrixAutoUpdate = false;
+    // Not placed: a stand-in lives for one pass and is never drawn, so no
+    // panel's bookkeeping needs to hear it moved; it only has to be where
+    // the light is in the world.
+    standIn.matrix.multiplyMatrices(intoPanel, light.matrixWorld);
+    standIn.matrixWorld.copy(light.matrixWorld);
+    if (light.target && standIn.target) {
+      light.target.updateWorldMatrix(true, false);
+      standIn.target.matrixWorld.copy(light.target.matrixWorld);
+    }
+    standIns.push(standIn);
+  });
+  for (const standIn of standIns) {
+    panel.add(standIn);
+  }
+  try {
+    draw();
+  } finally {
+    for (const standIn of standIns) {
+      panel.remove(standIn);
+      standIn.dispose();
+    }
+  }
+}
+
+/**
  * Render `panel` once into a new render target, through a camera framed on
  * `box` of `frame`, and put the renderer back as it was.
  *
  * @param {THREE.WebGLRenderer} renderer
  * @param {THREE.Object3D} panel The panel's container object, which holds
- *   its batches; rendered on its own, without the rest of the scene.
+ *   its batches; rendered on its own, without the rest of the scene but
+ *   its lights (`withSceneLights`).
  * @param {THREE.Object3D} frame
  * @param {Box} box
  * @returns {THREE.WebGLRenderTarget | null} The caller's to dispose. Null for
@@ -135,7 +217,7 @@ export function takeSnapshot(renderer, panel, frame, box) {
   const camera = cameraFor(frame, box);
   intoTarget(renderer, target, () => {
     renderer.clear();
-    renderer.render(panel, camera);
+    withSceneLights(panel, () => renderer.render(panel, camera));
   });
   return target;
 }
@@ -166,7 +248,7 @@ const compileCamera = new THREE.OrthographicCamera();
 export function prepareSnapshot(renderer, panel) {
   compileTarget ??= new THREE.WebGLRenderTarget(1, 1);
   intoTarget(renderer, compileTarget, () => {
-    renderer.compile(panel, compileCamera);
+    withSceneLights(panel, () => renderer.compile(panel, compileCamera));
   });
 }
 

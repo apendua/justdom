@@ -342,6 +342,20 @@ export function isTintableText(style) {
 }
 
 /**
+ * Whether two render styles say the same, key by key. What a run's style
+ * is compared with, so a restyle that leaves every key alone draws nothing
+ * again.
+ *
+ * @param {TextRenderStyle} a
+ * @param {TextRenderStyle} b
+ * @returns {boolean}
+ */
+export function renderStyleEqual(a, b) {
+  const keys = /** @type {(keyof TextRenderStyle)[]} */ (Object.keys(a));
+  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
+}
+
+/**
  * What a run is actually rasterized with. For tintable text the colours are
  * pinned to white, so a colour change leaves every key of the style alone
  * and the texture is never re-drawn: the glyphs become a mask, and the

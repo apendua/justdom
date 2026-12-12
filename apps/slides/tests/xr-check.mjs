@@ -224,11 +224,25 @@ const leavingSeen = (page) => page.evaluate(() => /** @type {any} */ (window).le
 /** @param {import("playwright-core").Page} page */
 const slideShown = (page) => page.evaluate(() => location.hash || "#1");
 
-/** @param {import("playwright-core").Page} page */
+/**
+ * Waits until the scene shows the slide the page shows. `#deck` is an atomic
+ * panel: it brings a slide change into the scene only once its animations
+ * stop invalidating what it read (the old slide sinks over 400 ms, the new
+ * one rises over 600 ms plus a stagger), and until then the scene still holds
+ * the old slide, which is what a ray aimed early meets. `data-xr-busy` is off
+ * the panel once it has caught up. The `getAnimations()` clause sees a change
+ * in the same task as the key or click that starts it.
+ *
+ * @param {import("playwright-core").Page} page
+ */
 async function settle(page) {
-  await page.waitForFunction(() => !document.querySelector("[data-xr-loading]"), undefined, {
-    timeout: 60_000,
-  });
+  await page.waitForFunction(
+    () =>
+      !document.querySelector("[data-xr-loading], [data-leaving], [data-xr-busy]") &&
+      document.getAnimations().every((animation) => animation.playState !== "running"),
+    undefined,
+    { timeout: 60_000 },
+  );
   await frames(page, 10);
 }
 

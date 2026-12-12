@@ -89,9 +89,10 @@ function isScreen(target) {
 
 /**
  * Keep the program `material` is drawn with linked once the material is gone.
- * Takes the material's `onBeforeRender`, which nothing else in justdom-three
- * uses, and counts each draw in `panelDraws` while it is there, which is how
- * the frame timing tells the panels' draws from the rest.
+ * Takes the material's `onBeforeRender`, which in justdom-three only a lit
+ * box's glow (`createLitRectMaterial`) wraps, and counts each draw in
+ * `panelDraws` while it is there, which is how the frame timing tells the
+ * panels' draws from the rest.
  *
  * @template {Material} M
  * @param {M} material

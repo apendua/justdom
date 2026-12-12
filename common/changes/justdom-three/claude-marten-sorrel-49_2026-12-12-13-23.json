@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel follows a list's scroll offset when the browser clamps it, such as rows deleted from a list scrolled to its end, inside an immersive session where no scroll event says so",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

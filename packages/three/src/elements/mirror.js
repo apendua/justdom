@@ -1119,6 +1119,7 @@ export class DomMirror {
           }
           settled.set(current, from);
           this.#childrenMoved(current, from);
+          this.#followClamp(current);
           if (isPortalRoot(current)) {
             // The top of what this portal mirrors. Nothing above is projected
             // and there is nobody to tell, but the panel's own size follows
@@ -1174,7 +1175,46 @@ export class DomMirror {
       if (record) {
         probeRipple(child);
         bump(record.moved);
+        this.#followClamp(child);
       }
+    }
+  }
+
+  /**
+   * Read a scrolled element's offset again, after layout that could have
+   * clamped it.
+   *
+   * A browser keeps a scroller's offset inside its range as part of layout.
+   * Take rows out of a list scrolled to its end, or give the list more room,
+   * and the offset comes down by itself, to 0 once everything fits. The
+   * `scroll` event that says so is dispatched in the rendering step, like
+   * every other one, and an immersive session suspends that step (see
+   * `renderingUpdates.js`). So the mirror kept the old offset and drew the
+   * content shifted up by it, cut at the top and blank at the bottom, until
+   * something scrolled the list again.
+   *
+   * A clamp happens where `#settleLayout` reaches: inside a scroller whose
+   * content changed, which the climb passes through, or to a scroller that
+   * was given a different size, whose parent tells it it moved. Both visits
+   * come here. A clamp only brings an offset towards 0, so an element whose
+   * offset is already 0 is skipped without a read, and that is nearly every
+   * element the walk visits.
+   *
+   * @param {Node} node
+   * @returns {void}
+   */
+  #followClamp(node) {
+    const record = recordOf(node);
+    if (!record || node.nodeType !== Node.ELEMENT_NODE) {
+      return;
+    }
+    const { left, top } = record.scroll.peek();
+    if (left === 0 && top === 0) {
+      return;
+    }
+    const element = /** @type {Element} */ (node);
+    if (element.scrollLeft !== left || element.scrollTop !== top) {
+      this.scrolled(element);
     }
   }
 

@@ -5,7 +5,12 @@ import { batch, Computation, Derived, Effect, selector, toObservable } from "jus
 import { createMirror } from "./mirror.js";
 import { getCheckedCached } from "./mirror/styleReads.js";
 import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirror/textLayout.js";
-import { getBorderBoxSize, getContentPosition, getObjectPosition } from "./mirror/geometryReads.js";
+import {
+  getBorderBoxSize,
+  getContentPosition,
+  getObjectPosition,
+  getScrollOffset,
+} from "./mirror/geometryReads.js";
 import { getBoxOffset, getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
 import {
   getChildNodes,
@@ -4774,5 +4779,85 @@ describe("a node two panels have let go of", () => {
     assert.deepEqual(seen, [0, 1], "the second panel's change still reaches the read");
     subscription.unsubscribe();
     node.remove();
+  });
+});
+
+describe("a scroller the browser clamped", () => {
+  // A browser clamps a scroller's offset to its range as part of layout:
+  // take rows out of a list scrolled to its end and the offset comes down
+  // with them, to 0 once everything fits. The `scroll` event that would say
+  // so is dispatched in the rendering step, which an immersive session
+  // suspends, so the mirror has to read the offset again itself whenever
+  // layout could have moved it.
+
+  /**
+   * A list in a panel, scrolled by `top()`: panel > scroller > row.
+   *
+   * @param {() => number} top
+   * @param {() => number} height The scroller's height.
+   */
+  function scrolledList(top, height) {
+    const panel = document.createElement("div");
+    const scroller = document.createElement("div");
+    const row = document.createElement("div");
+    scroller.appendChild(row);
+    panel.appendChild(scroller);
+    document.body.appendChild(panel);
+    layout(panel, () => [0, 0, 200, 400]);
+    layout(scroller, () => [0, 0, 200, height()]);
+    layout(row, () => [0, -top(), 200, 40 - top()]);
+    scrollable(scroller, top);
+    const mirror = createMirror();
+    for (const node of [panel, scroller, row]) {
+      mirror.adopt(node);
+    }
+    return { panel, scroller, row, mirror };
+  }
+
+  test("a row taken out of the list brings the offset down with it", () => {
+    let top = 50;
+    const { panel, scroller, row, mirror } = scrolledList(
+      () => top,
+      () => 100,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      // What fits now, the browser no longer scrolls, and no event says so.
+      row.remove();
+      top = 0;
+      mirror.childListChanged(scroller);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  test("a scroller made taller brings the offset down with it", () => {
+    let top = 50;
+    let height = 100;
+    const { panel, scroller, mirror } = scrolledList(
+      () => top,
+      () => height,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      // Something beside the scroller left and gave it more room: its own
+      // content is untouched, and the change is its parent's.
+      height = 300;
+      top = 0;
+      panel.appendChild(document.createElement("div")).remove();
+      mirror.childListChanged(panel);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
   });
 });

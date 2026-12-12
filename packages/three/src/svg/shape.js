@@ -1522,11 +1522,11 @@ export function buildFillGeometry(path, fillRule, scale) {
 /**
  * The stroke's triangles, in the space the path is in — each of the
  * element's subpaths sampled and given width, joins and caps by three's
- * stroker, solid. A
- * dashed stroke's vertices also say where they lie along their subpath and
- * across it, from which its shader cuts the dashes (`dash.js`). The
- * matrices above take the stroke where the shape goes, so a `viewBox` that
- * stretches one axis stretches the stroke with it, as the browser does.
+ * stroker, solid. A dashed stroke's vertices also say where they lie along
+ * their subpath and across it, from which its shader cuts the dashes
+ * (`dash.js`). The matrices above take the stroke where the shape goes, so
+ * a `viewBox` that stretches one axis stretches the stroke with it, as the
+ * browser does.
  * Null for nothing to draw.
  *
  * @param {ShapePath} path

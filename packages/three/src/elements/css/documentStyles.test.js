@@ -7,6 +7,7 @@ import {
   getGeneratedSelectors,
   getSiblingReach,
   leadingClass,
+  rulesMention,
   watchDocumentStyles,
   withGeneratedCopyRule,
 } from "./documentStyles.js";
@@ -1103,6 +1104,69 @@ describe("getSiblingReach", () => {
       });
     } finally {
       watcher.stop();
+    }
+  });
+});
+
+describe("rulesMention", () => {
+  test("finds a name as the DOM spells it, through escapes and case", () => {
+    const style = document.createElement("style");
+    style.textContent = ".md\\:Flex { color: red; } [Data-Kb-Theme] p { width: var(--kb-width); }";
+    document.head.appendChild(style);
+    const stop = watchDocumentStyles(() => {});
+    try {
+      assert.ok(rulesMention(".md:flex"), "an escaped class");
+      assert.ok(rulesMention("[data-kb-theme"), "an attribute in any case");
+      assert.ok(rulesMention("--kb-width"), "a custom property in a var()");
+      assert.ok(!rulesMention(".kb-unnamed"), "a class no rule names");
+      assert.ok(!rulesMention("--kb-unread"), "a property no rule reads");
+    } finally {
+      stop();
+      style.remove();
+    }
+  });
+
+  test("reads the rules again when one is inserted", () => {
+    const style = document.createElement("style");
+    style.textContent = "p { color: red; }";
+    document.head.appendChild(style);
+    const stop = watchDocumentStyles(() => {});
+    try {
+      assert.ok(!rulesMention(".kb-later"), "before");
+      /** @type {CSSStyleSheet} */ (style.sheet).insertRule(".kb-later { color: blue; }");
+      assert.ok(rulesMention(".kb-later"), "after");
+    } finally {
+      stop();
+      style.remove();
+    }
+  });
+
+  test("says yes to everything while a sheet cannot be read, or no panel watches", () => {
+    const style = document.createElement("style");
+    style.textContent = "p { color: red; }";
+    document.head.appendChild(style);
+    assert.ok(rulesMention(".kb-unnamed"), "with no panel watching");
+    const stop = watchDocumentStyles(() => {});
+    try {
+      assert.ok(!rulesMention(".kb-unnamed"), "readable");
+      // A cross-origin sheet with no CORS throws for its rules.
+      const other = document.createElement("style");
+      other.textContent = "a { color: red; }";
+      document.head.appendChild(other);
+      Object.defineProperty(other.sheet, "cssRules", {
+        configurable: true,
+        get: () => {
+          throw new DOMException("cross-origin", "SecurityError");
+        },
+      });
+      try {
+        assert.ok(rulesMention(".kb-unnamed"), "unreadable");
+      } finally {
+        other.remove();
+      }
+    } finally {
+      stop();
+      style.remove();
     }
   });
 });

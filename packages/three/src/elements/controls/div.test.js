@@ -5,7 +5,8 @@ import { UpdateChannel, withChannel } from "justdom-signal";
 import { InteractionContext } from "../../interactions.js";
 import { createMirror } from "../mirror.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
-import { div } from "./div.js";
+import { div, LIT_ATTRIBUTE } from "./div.js";
+import { setLitMaterial } from "../paint/litBox.js";
 import { getClearedSiblings, getContentRenderOrder } from "../paint/elevation.js";
 import { GRADIENT_LINEAR, rampAtlas } from "../paint/gradient.js";
 import { createHaptics, HapticsContext } from "../input/haptics.js";
@@ -2074,6 +2075,42 @@ describe("div gradients", () => {
   });
 });
 
+/**
+ * One card drawn by a panel's batch, and how to read its box.
+ *
+ * @param {string} cssText
+ * @param {Record<string, string>} [attributes] Set on the card before it is
+ *   built.
+ */
+function batchedCard(cssText, attributes = {}) {
+  const board = setupSiblings();
+  const container = new THREE.Group();
+  const draws = paintBatch(container);
+  const batch = draws.boxes;
+  const card = board.place(`position: absolute; ${cssText}`, [0, 0, 200, 100]);
+  for (const [name, value] of Object.entries(attributes)) {
+    card.setAttribute(name, value);
+  }
+  const object = board.drawWith(card, (ctx) => div(BoxBatchContext.set(ctx, batch), card));
+  container.add(object);
+  const box = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
+    object.children.find((child) => child instanceof THREE.Mesh && child.geometry === rectGeometry)
+  );
+  assert.ok(box, "expected the card's box");
+  return {
+    board,
+    card,
+    box,
+    /** Whether the box is drawn by the batch rather than by itself. */
+    batched: () => box.material === batchedBoxMaterial(),
+    teardown: () => {
+      board.teardown();
+      draws.dispose();
+      batch.dispose();
+    },
+  };
+}
+
 describe("a box's background-image: url()", () => {
   /**
    * A texture loader that hands back a picture of `width` by `height` only
@@ -2099,39 +2136,6 @@ describe("a box's background-image: url()", () => {
       },
       restore: () => {
         THREE.TextureLoader.prototype.load = original;
-      },
-    };
-  }
-
-  /**
-   * One card drawn by a panel's batch, and how to read its box.
-   *
-   * @param {string} cssText
-   */
-  function batchedCard(cssText) {
-    const board = setupSiblings();
-    const container = new THREE.Group();
-    const draws = paintBatch(container);
-    const batch = draws.boxes;
-    const card = board.place(`position: absolute; ${cssText}`, [0, 0, 200, 100]);
-    const object = board.drawWith(card, (ctx) => div(BoxBatchContext.set(ctx, batch), card));
-    container.add(object);
-    const box = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
-      object.children.find(
-        (child) => child instanceof THREE.Mesh && child.geometry === rectGeometry,
-      )
-    );
-    assert.ok(box, "expected the card's box");
-    return {
-      board,
-      card,
-      box,
-      /** Whether the box is drawn by the batch rather than by itself. */
-      batched: () => box.material === batchedBoxMaterial(),
-      teardown: () => {
-        board.teardown();
-        draws.dispose();
-        batch.dispose();
       },
     };
   }
@@ -2212,6 +2216,109 @@ describe("a box's background-image: url()", () => {
     } finally {
       drawn.teardown();
       pictures.restore();
+    }
+  });
+});
+
+describe("a lit box (data-xr-lit)", () => {
+  /**
+   * A renderer as far as what runs before a draw reads one: the program
+   * keeper's (`programKeeper.js`) and the glow's.
+   */
+  const renderer = /** @type {THREE.WebGLRenderer} */ (
+    /** @type {unknown} */ ({
+      properties: {},
+      getRenderTarget: () => null,
+      renderBufferDirect: () => {},
+    })
+  );
+
+  /**
+   * Run what three runs as a draw of `box` starts.
+   *
+   * @param {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} box
+   */
+  function drawStarts(box) {
+    const scene = new THREE.Scene();
+    const camera = new THREE.Camera();
+    // Three passes the geometry group, null for a whole mesh; the typings
+    // call it a `Group`.
+    const group = /** @type {THREE.Group} */ (/** @type {unknown} */ (null));
+    box.material.onBeforeRender(renderer, scene, camera, box.geometry, box, group);
+  }
+
+  /** @param {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} box */
+  function glowOf(box) {
+    const { x, y, z } = box.material.uniforms.uLitGlow.value;
+    return [x, y, z];
+  }
+
+  test("draws itself, with the scene's lights, from the box's own numbers", () => {
+    const plain = batchedCard("background-color: rgb(0, 0, 255)");
+    const drawn = batchedCard("background-color: rgb(0, 0, 255)", { [LIT_ATTRIBUTE]: "" });
+    try {
+      assert.equal(plain.batched(), true, "a box without the attribute stays in the batch");
+      assert.equal(plain.box.material.lights, false);
+      assert.equal(drawn.batched(), false, "a lit box leaves the batch");
+      const { material } = drawn.box;
+      assert.equal(material.lights, true);
+      for (const name of Object.keys(THREE.UniformsLib.lights)) {
+        assert.ok(name in material.uniforms, `${name} is a uniform`);
+      }
+      const fill = material.uniforms.uFillColor.value;
+      assert.deepEqual([fill.x, fill.y, fill.z, fill.w], [0, 0, 1, 1], "the box's own fill");
+      assert.equal(material.depthWrite, false);
+    } finally {
+      plain.teardown();
+      drawn.teardown();
+    }
+  });
+
+  test("glows as the material it names, read as each draw starts", () => {
+    const paper = new THREE.MeshLambertMaterial({
+      color: new THREE.Color(0.4, 0.5, 0),
+      emissive: new THREE.Color(0.2, 0.1, 0.3),
+      emissiveIntensity: 1,
+    });
+    setLitMaterial("paper", paper);
+    const drawn = batchedCard("background-color: rgb(255, 255, 255)", {
+      [LIT_ATTRIBUTE]: "paper",
+    });
+    try {
+      drawStarts(drawn.box);
+      const [r, g, b] = glowOf(drawn.box);
+      assert.ok(Math.abs(r - 0.5) < 1e-6, `red ${r}: emissive over colour`);
+      assert.ok(Math.abs(g - 0.2) < 1e-6, `green ${g}`);
+      assert.equal(b, 0, "a channel the colour lacks glows not at all");
+
+      paper.emissiveIntensity = 2;
+      drawStarts(drawn.box);
+      assert.ok(Math.abs(glowOf(drawn.box)[0] - 1) < 1e-6, "turned up in the same frame");
+
+      setLitMaterial("paper", null);
+      drawStarts(drawn.box);
+      assert.deepEqual(glowOf(drawn.box), [0, 0, 0], "a name taken away glows not at all");
+    } finally {
+      setLitMaterial("paper", null);
+      drawn.teardown();
+    }
+  });
+
+  test("glows not at all for an empty value or a name nothing is set for", () => {
+    setLitMaterial("", new THREE.MeshLambertMaterial({ emissive: 0xffffff }));
+    const empty = batchedCard("background-color: rgb(255, 255, 255)", { [LIT_ATTRIBUTE]: "" });
+    const unknown = batchedCard("background-color: rgb(255, 255, 255)", {
+      [LIT_ATTRIBUTE]: "nothing-here",
+    });
+    try {
+      drawStarts(empty.box);
+      drawStarts(unknown.box);
+      assert.deepEqual(glowOf(empty.box), [0, 0, 0]);
+      assert.deepEqual(glowOf(unknown.box), [0, 0, 0]);
+    } finally {
+      setLitMaterial("", null);
+      empty.teardown();
+      unknown.teardown();
     }
   });
 });

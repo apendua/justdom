@@ -65,6 +65,7 @@ export {
 } from "./elements/portal/portalScheduler.js";
 export { createFrameShareBudget } from "./frameShare.js";
 export { frameTimingOf, GPU_QUERY_COUNT } from "./frameTiming.js";
+export { textWork } from "./elements/textWork.js";
 export {
   isRenderingSuspended,
   sampleRenderingUpdates,
@@ -123,6 +124,10 @@ export {
 
 /**
  * @typedef {import('./elements/panelOptions.js').PanelOptions} PanelOptions
+ */
+
+/**
+ * @typedef {import('./elements/textWork.js').TextWork} TextWork
  */
 
 /**

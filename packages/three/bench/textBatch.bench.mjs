@@ -5,19 +5,19 @@
  *
  *   node --import ./src/test/setup-jsdom.js bench/textBatch.bench.mjs
  *
- * Written for one question. A size class used to rewrite the changed run's
- * layer of an array it already had and ask three to upload that layer alone;
- * it now rebuilds the array from its mirror and lets the whole thing go up,
- * because a Quest's driver does not regenerate the mip chain of an array
- * whose storage already existed and the label then blended into its own
- * previous value with distance. This measures what that cost.
+ * A size class sends the layers a change wrote into the array it already
+ * has, and a whole new array only when its mirror grows (`SizeClass.commit`
+ * in `textBatch.js`). The `mounting` column is that whole array going up
+ * once; `per flush` is what a change sends after it. For a while every
+ * change built a new array and sent it whole, as a workaround for a Quest
+ * driver that left the mips of an existing array stale; on the row of two
+ * hundred 128x24 labels that was the 3 MB of the `mounting` column for
+ * every change, where the layer is 12 kB.
  *
- * **The mip chain is not the difference, and that is worth saying first.**
- * Three regenerates mipmaps in `uploadTexture`, after whichever upload branch
- * it took, and for a `TEXTURE_2D_ARRAY` that call covers every layer of the
- * array. It did so for a one-layer update too -- the old code said as much in
- * its own comment. So both strategies regenerate the same mips just as often.
- * What changed is the upload underneath them, and the texture object.
+ * **The mip chain is the same either way.** Three regenerates mipmaps in
+ * `uploadTexture`, after whichever upload branch it took, and for a
+ * `TEXTURE_2D_ARRAY` that call covers every layer of the array. What a layer
+ * upload saves is the upload underneath, and the texture object.
  *
  * The numbers below are counted, not timed, wherever counting is possible:
  * under jsdom there is no GL, so bytes and allocations are the portable
@@ -141,6 +141,11 @@ function uploadedBytes(arrays, seen, versions) {
     // does hide the one that uploads a layer at a time.
     texture.clearLayerUpdates();
   }
+  for (const texture of arrays) {
+    // As the renderer does at the end of an upload: the class then knows
+    // the array is up and names its layers from the next change on.
+    texture.onUpdate?.(texture);
+  }
   return { bytes, fresh };
 }
 
@@ -216,13 +221,13 @@ measure("64 labels, 128x24", 64, 128, 24, 1);
 measure("200 labels, 128x24", 200, 128, 24, 1);
 measure("8 readouts, 512x48 (dpr 2)", 8, 512, 48, 1);
 console.log("-".repeat(87));
-// The other end: a whole list re-rendering in one flush, where a strategy
-// that uploads changed layers has nothing left to save.
+// The other end: a whole list re-rendering in one flush, where uploading
+// the changed layers has nearly nothing left to save.
 measure("24 labels, 128x24", 24, 128, 24, 24);
 measure("200 labels, 128x24", 200, 128, 24, 200);
 
 console.log(
-  "\nEvery one of these regenerates the same mip chain, over the same array," +
-    "\nas often as it did before: three makes that call per upload, not per" +
-    "\nlayer, and it covers a TEXTURE_2D_ARRAY whole either way.\n",
+  "\nEvery flush regenerates the mip chain of the whole array: three makes" +
+    "\nthat call per upload, not per layer, and it covers a TEXTURE_2D_ARRAY" +
+    "\nwhole.\n",
 );

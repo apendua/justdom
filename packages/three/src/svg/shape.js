@@ -1784,15 +1784,17 @@ function paintedMesh(
 }
 
 /**
- * The clip patch's three uniforms for what one element draws, and the write
- * that keeps them current. All are shared by every mesh the element has.
+ * Three of the clip patch's uniforms for what one element draws, and the
+ * write that keeps them current. All are shared by every mesh the element
+ * has; the fourth, `clipOrigin`, is each mesh's own (see `paintedMesh`).
  *
  * `clip` is what the root's overflow, the scrollers above it and the
  * viewports in the chain leave, in the root's frame, and `clipRadii` its
  * corners, which a `border-radius` on the root rounds as it rounds a box's
- * overflow. `clipMatrix` goes from the element's user space, where its
- * vertices are, to that frame: the composition of every matrix above the
- * meshes, the element's own included.
+ * overflow. `clipMatrix` goes from the element's user space to that frame:
+ * the composition of every matrix above the meshes, the element's own
+ * included. A mesh's vertices are about its `clipOrigin` in user space,
+ * which the shader adds before `clipMatrix`.
  *
  * `follow` writes all three, and is called from the effect that writes the
  * element's own matrix (see `svgNode`), not from effects of its own. The

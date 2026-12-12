@@ -256,7 +256,7 @@ fourteen below it: below and left of the middle, clear of the top, where a page'
 below the eye line, where the eyes turn more easily than above it. A shorter view hangs from the
 same bottom edge, so the switch stays where it was pressed. On a Quest it does not get in the way of
 typing on a keyboard open under the panel it types into. Over a light panel the card's ground is
-darker in the scene than on the page. Along its bottom a switch names three views and marks the one
+darker in the scene than on the page. Along its bottom a switch names four views and marks the one
 shown; a press anywhere on the switch shows the next:
 
 - **FPS**: the frame rate, and a minute of history as thirty two-second bars, coloured as fractions
@@ -288,6 +288,19 @@ shown; a press anywhere on the switch shows the next:
   rate the mean is frames over time, the spread is of each frame's own rate and the worst is the
   slowest frame's. The means and worst frames of the frame rate, the CPU and the GPU are coloured as
   the charts are; the spread and the parts, which have no budget of their own, are not.
+
+- **TEXT**: what getting text ready cost over the last minute, as the AVG view gives it, mean,
+  spread and worst. A panel draws its text again, sharper, before the viewer is near enough to need
+  it, a run at a time in what the frame has left
+  ([text sharpness](/api/three/panels#how-sharp-the-text-comes-out)). **prep** is what that took in
+  a frame, split into **draw**, drawing runs on their canvases, and **upload**, handing them to the
+  GPU. Under **longest** are the longest single draw and the longest single upload of each two
+  seconds. That work stops between runs when the frame's time is up and cannot stop inside one, so a
+  run that takes several milliseconds is one that can drop a frame, whatever the budget. Drawing is
+  what a worker could take off the frame; uploading has to stay where the GL context is. Text drawn
+  in the update that shows it, such as a label whose content changed, is the mirror's and not
+  counted here, and neither is what the GPU does with an upload after the call returns. The figures
+  are what `textWork(ctx)` from `justdom-three` keeps.
 
 The parts are where the time went, not where to look first: CSS animations and a panel's text are
 the mirror's, since a panel samples and draws them, and drawing the panels, the readout's included,

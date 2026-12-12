@@ -8,7 +8,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Derived, Effect, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
-import { $, attr, children, className, stylesheet } from "justdom-core";
+import { $, attr, children, className, stylesheet, text } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
 import { getComputedStyleCached, getTransformStyle } from "../mirror/styleReads.js";
@@ -18,8 +18,24 @@ import { objectNodes } from "../../drawOrder.js";
 import { installRange } from "../../test/textRange.js";
 import { syntheticEvent } from "../../test/events.js";
 
+/**
+ * @import {TextWork} from '../textWork.js';
+ */
+
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
-import { createPortal, drain, flushFrame, pump, settle } from "../../test/portalHarness.js";
+import { CameraContext, lateListeners, RendererContext } from "../../scene.js";
+import { placeAndScale } from "../place.js";
+import { createSceneHost } from "../../sceneServices.js";
+import { textWork } from "../textWork.js";
+import { stubCanvas } from "../../test/stubCanvas.js";
+import {
+  createPortal,
+  drain,
+  flushFrame,
+  nextMacrotask,
+  pump,
+  settle,
+} from "../../test/portalHarness.js";
 import { isRevealNode, makeReveal } from "../reveal.js";
 
 describe("createPortal", () => {
@@ -887,6 +903,82 @@ describe("a text node swapped for another", () => {
         `the first row's text is drawn, stopped after ${k} frames`,
       );
       panel.cleanup();
+    }
+  });
+});
+
+describe("a panel's prepare pump and the scene's text account", () => {
+  test("a panel under a scene adds what its pump draws to the scene's account", async () => {
+    const canvas = stubCanvas();
+    const restoreRange = installRange();
+    try {
+      // A thousand device pixels across a unit held a unit away, so a
+      // panel at a centimetre a px measures ten over its distance.
+      const renderer = /** @type {any} */ ({
+        xr: { isPresenting: false },
+        getDrawingBufferSize: (/** @type {THREE.Vector2} */ target) => target.set(1000, 1000),
+        initTexture: () => {},
+      });
+      const camera = new THREE.PerspectiveCamera((2 * Math.atan(0.5) * 180) / Math.PI, 1, 0.1, 100);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      // Under a scene's host, as a panel `render()` mounts is, so the
+      // pump has the scene's account to add to.
+      const [ctx, driver] = createSceneHost(
+        CameraContext.set(
+          RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer),
+          camera,
+        ),
+        renderer,
+        {},
+      );
+      // Kept, as the readout keeps it while it is shown.
+      const work = /** @type {TextWork} */ (textWork(ctx));
+      const release = work.measure();
+      const portal = createPortal(ctx);
+      const parent = new THREE.Group();
+      // 0.8 device pixels to the px: step 1, under the share of it that
+      // prepares the step above.
+      placeAndScale(parent, 0, 0, -12.5, 1, 1, 1);
+      portal.addTo(parent);
+      /** @type {import("justdom-core").Mountable | undefined} */
+      let mountable;
+      const subscription = $("div", [children(text`a label`)]).subscribe((value) => {
+        mountable = value;
+      });
+      assert.ok(mountable);
+      portal.mount(mountable);
+      await settle(portal, renderer);
+      // A frame as `render()` runs one: the pumps, and then the late phase,
+      // which is where the panel measures.
+      const frame = async () => {
+        flushFrame(renderer);
+        for (const late of lateListeners.get(renderer) ?? []) {
+          late(0, /** @type {any} */ ({}));
+        }
+        await nextMacrotask();
+      };
+      await frame();
+      assert.equal(work.longestDrawMs, 0, "nothing prepared at rest");
+
+      // 11.1 units away, 0.9 device pixels to the px: still step 1, and
+      // past the share of it that has the pump draw the step above.
+      camera.position.z = -1.4;
+      camera.updateMatrixWorld();
+      for (let count = 0; count < 20 && work.longestDrawMs === 0; count += 1) {
+        await frame();
+      }
+      // Goes red with the panel's pump made without the scene's account.
+      assert.ok(work.longestDrawMs > 0, "the scene has how long the run took to draw");
+
+      release();
+      subscription.unsubscribe();
+      portal.disconnect();
+      await drain();
+      driver.dispose();
+    } finally {
+      restoreRange();
+      canvas.restore();
     }
   });
 });

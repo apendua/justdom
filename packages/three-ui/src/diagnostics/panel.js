@@ -505,6 +505,48 @@ function statsLine(label, spread, format, { level = 0, health } = {}) {
 }
 
 /**
+ * A table's heading and its column heads.
+ *
+ * @param {string} heading
+ * @returns {Source<Mountable>[]}
+ */
+function statsTop(heading) {
+  return [
+    $("div", [set("className", statsHeading), children(text`${heading}`)]),
+    $("div", [
+      set("className", statsHead),
+      children(
+        $("div", [set("className", statsLabel)]),
+        $("div", [set("className", statsCell), children(text`MEAN`)]),
+        $("div", [set("className", statsCell), children(text`± σ`)]),
+        $("div", [set("className", statsCell), children(text`WORST`)]),
+      ),
+    ]),
+  ];
+}
+
+/**
+ * The averages' caption: how much time they cover, and the readout's own
+ * cost.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>}
+ */
+function statsCaption(controls) {
+  return $("div", [
+    set("className", caption),
+    children(
+      text`${() => {
+        const value = controls.averages.get();
+        return value === null
+          ? "--"
+          : `${Math.round(value.seconds)} s · readout ${formatMs(value.instrumentMs)} ms`;
+      }}`,
+    ),
+  ]);
+}
+
+/**
  * Mean, spread and worst frame over the last minute, for every measure at
  * once: the numbers to read off before a change and after it.
  *
@@ -520,16 +562,7 @@ function averagesView(controls) {
   /** @param {number} value */
   const timeHealth = (value) => timeRatio(controls, value);
   return [
-    $("div", [set("className", statsHeading), children(text`average`)]),
-    $("div", [
-      set("className", statsHead),
-      children(
-        $("div", [set("className", statsLabel)]),
-        $("div", [set("className", statsCell), children(text`MEAN`)]),
-        $("div", [set("className", statsCell), children(text`± σ`)]),
-        $("div", [set("className", statsCell), children(text`WORST`)]),
-      ),
-    ]),
+    ...statsTop("average"),
     statsLine("fps", () => averages()?.fps ?? null, ms, { health: fpsHealth }),
     statsLine("cpu", () => averages()?.cpu ?? null, ms, { health: timeHealth }),
     statsLine(
@@ -549,17 +582,39 @@ function averagesView(controls) {
     statsLine("app", () => averages()?.app ?? null, ms, { level: 2 }),
     statsLine("other", () => averages()?.other ?? null, ms, { level: 1 }),
     statsLine("gpu", () => averages()?.gpu ?? null, ms, { health: timeHealth }),
+    statsCaption(controls),
+  ];
+}
+
+/**
+ * What the panels' prepare pumps spent getting text ready for the step it
+ * is shown at next, over the last minute: per frame, all of it and its two
+ * kinds, drawing runs and uploading them, which are part of the mirror on
+ * the averages; and the longest single piece of each kind, which is what a
+ * frame can lose to text whatever its budget, as a mean and spread of each
+ * two seconds' longest and the minute's longest as the worst. Zeros in a
+ * scene where no text is changing step; `--` only in the first two seconds
+ * and outside a scene `render()` made, which keeps no account.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>[]}
+ */
+function textView(controls) {
+  const textAverages = () => controls.averages.get()?.text ?? null;
+  /** @param {number} value */
+  const ms = (value) => value.toFixed(1);
+  return [
+    ...statsTop("text"),
+    statsLine("prep", () => textAverages()?.prep ?? null, ms),
+    statsLine("draw", () => textAverages()?.draw ?? null, ms, { level: 1 }),
+    statsLine("upload", () => textAverages()?.upload ?? null, ms, { level: 1 }),
     $("div", [
-      set("className", caption),
-      children(
-        text`${() => {
-          const value = averages();
-          return value === null
-            ? "--"
-            : `${Math.round(value.seconds)} s · readout ${formatMs(value.instrumentMs)} ms`;
-        }}`,
-      ),
+      set("className", statsRow),
+      children($("div", [set("className", statsLabel), children(text`longest`)])),
     ]),
+    statsLine("draw", () => textAverages()?.longestDraw ?? null, ms, { level: 1 }),
+    statsLine("upload", () => textAverages()?.longestUpload ?? null, ms, { level: 1 }),
+    statsCaption(controls),
   ];
 }
 
@@ -576,10 +631,15 @@ export function counted(label, count) {
 }
 
 /** What the switch calls each view. */
-const VIEW_LABELS = /** @type {const} */ ({ fps: "FPS", timings: "CPU/GPU", averages: "AVG" });
+const VIEW_LABELS = /** @type {const} */ ({
+  fps: "FPS",
+  timings: "CPU/GPU",
+  averages: "AVG",
+  text: "TEXT",
+});
 
 /**
- * The switch: the three views named in a row, the one shown marked. A press
+ * The switch: the four views named in a row, the one shown marked. A press
  * anywhere on it shows the next.
  *
  * @param {DiagnosticsControls} controls
@@ -603,7 +663,7 @@ function viewSwitch(controls) {
     on("click", () => {
       controls.nextView();
     }),
-    children(label("fps"), label("timings"), label("averages")),
+    children(label("fps"), label("timings"), label("averages"), label("text")),
   ]);
 }
 
@@ -629,7 +689,9 @@ export function card(controls) {
                 ? timingsView(controls)
                 : view === "averages"
                   ? averagesView(controls)
-                  : fpsView(controls)),
+                  : view === "text"
+                    ? textView(controls)
+                    : fpsView(controls)),
             ),
           ]),
       ),

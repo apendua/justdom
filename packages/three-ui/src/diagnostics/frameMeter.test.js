@@ -281,6 +281,62 @@ describe("createFrameMeter, with the frames' costs", () => {
     assert.equal(result.gpu, null);
     assert.equal(/** @type {import('./frameMeter.js').Spread} */ (result.other).mean, cpu.mean);
   });
+
+  test("reads the text account each frame and its longest pieces each period, clearing it", () => {
+    /** @type {Averages | null} */
+    let averages = null;
+    const meter = createFrameMeter({
+      onAverages: (latest) => {
+        averages = latest;
+      },
+    });
+    const text = { drawMs: 50, uploadMs: 50, longestDrawMs: 50, longestUploadMs: 50 };
+    meter.frame(0, null, text);
+    assert.deepEqual(
+      text,
+      { drawMs: 0, uploadMs: 0, longestDrawMs: 0, longestUploadMs: 0 },
+      "what was there before the meter is left out",
+    );
+    // Four seconds at 10 ms a frame: every other frame draws 1 ms and
+    // uploads 0.5, with a piece of 3 ms drawn once in each period.
+    for (let frame = 1; frame <= 400; frame += 1) {
+      if (frame % 2) {
+        text.drawMs += 1;
+        text.uploadMs += 0.5;
+        text.longestDrawMs = Math.max(text.longestDrawMs, 1);
+        text.longestUploadMs = Math.max(text.longestUploadMs, 0.5);
+      }
+      if (frame === 100) {
+        text.drawMs += 3;
+        text.longestDrawMs = 3;
+      }
+      meter.frame(frame * 10, null, text);
+      assert.equal(text.drawMs, 0, "the sums are cleared every frame");
+    }
+    const result = /** @type {import('./frameMeter.js').TextAverages} */ (
+      /** @type {Averages | null} */ (averages)?.text
+    );
+    assert.ok(result);
+    const prep = /** @type {import('./frameMeter.js').Spread} */ (result.prep);
+    assert.ok(Math.abs(prep.mean - (200 * 1.5 + 3) / 400) < 1e-9, `${prep.mean}`);
+    assert.equal(prep.worst, 3);
+    const longestDraw = /** @type {import('./frameMeter.js').Spread} */ (result.longestDraw);
+    assert.equal(longestDraw.worst, 3, "the minute's longest piece");
+    assert.equal(longestDraw.mean, 2, "one period's 3 and the next one's 1");
+    assert.equal(/** @type {import('./frameMeter.js').Spread} */ (result.longestUpload).worst, 0.5);
+  });
+
+  test("has no text averages for frames that came without the account", () => {
+    /** @type {Averages | null} */
+    let averages = null;
+    const meter = createFrameMeter({
+      onAverages: (latest) => {
+        averages = latest;
+      },
+    });
+    run(meter, 60, 3000);
+    assert.equal(/** @type {Averages | null} */ (averages)?.text, null);
+  });
 });
 
 describe("chartCeiling", () => {

@@ -143,6 +143,33 @@ remote DevTools performance trace on the headset (`chrome://inspect`) while lean
 monitor would settle both. The design below does not depend on the answer, but the order of the
 stack in section 6 does.
 
+### 3.7 The pump's longest piece of work, read on the headset
+
+The text of the step above is drawn by the prepare pump. The pump stops between pieces of work when
+the frame's time is up, and it cannot stop inside one. A piece is a run's `prepare`, which draws the
+run on a 2D canvas and copies it into its layer, or an upload: one texture a run handed back, or a
+frame's share of the staged arrays. So what a frame can lose to preparing a step is one piece, and
+how much the pump did in a frame says nothing about it, since that is about what the frame had left
+whatever the pieces cost.
+
+The pump keeps the longest piece of each kind in an account the scene has, `textWork(ctx)`:
+`longestDrawMs` and `longestUploadMs`, each a maximum since its reader last set it to zero. The
+diagnostics panel of `justdom-three-ui` is that reader. It takes the two every two seconds and shows
+the largest of the last minute in its TEXT view.
+
+The split is the one the next change depends on. A worker with an `OffscreenCanvas` could take the
+drawing off the frame and not the uploading, which stays with the thread that owns the GL context.
+Cutting a large run into bands would bound both without moving either. Two things the readings leave
+out:
+
+- `longestUploadMs` is the time the upload calls took to return on the page's thread. What the GPU
+  process does with the pixels afterwards, the copy and the mipmaps, is not in it and can land in a
+  later frame. A small reading does not say that uploads are cheap, and the trace of 3.6 is still
+  what would.
+- The account covers the pump's work only. A run drawn in the update that shows it, which is a run
+  whose content changed, a view's first measurement and a step shown before the pump drew it, is not
+  in it.
+
 ## 4. Goals
 
 - A step that the panel showed recently is shown again without rasterizing or uploading anything.
@@ -347,5 +374,8 @@ added rule 12; 5.1 says what the code does.
 - Should a measurement that rises fast enough to skip a step prepare the step it is heading for
   instead of the next one? Rule 3 covers it by retargeting. A velocity estimate would do it earlier,
   at the cost of another state to describe.
+- Is one run's drawing, or one upload, long enough on a headset to drop a frame? The readings of 3.7
+  say which on the page's thread, and so whether drawing in a worker or cutting large runs into
+  bands is worth building.
 - The forced sweeps in 3.5 drop frames on the desk with or without step changes. They need their own
   investigation.

@@ -4,6 +4,7 @@ import { createProperty } from "justdom-signal";
  * @import {PortalPump, PortalScheduler} from './portal/portalScheduler.js';
  * @import {Texture} from 'three';
  * @import {TextBatch} from './paint/textBatch.js';
+ * @import {TextWork} from './textWork.js';
  */
 
 /**
@@ -52,6 +53,28 @@ export const TextPrepareContext = createProperty(
 );
 
 /**
+ * @param {TextWork} work
+ * @param {number} ms
+ */
+function addDraw(work, ms) {
+  work.drawMs += ms;
+  if (ms > work.longestDrawMs) {
+    work.longestDrawMs = ms;
+  }
+}
+
+/**
+ * @param {TextWork} work
+ * @param {number} ms
+ */
+function addUpload(work, ms) {
+  work.uploadMs += ms;
+  if (ms > work.longestUploadMs) {
+    work.longestUploadMs = ms;
+  }
+}
+
+/**
  * A panel's prepare pump: it draws every run at the step the panel is
  * preparing, a run at a time, in whatever time the panels' own pumps leave
  * in the frame, and then uploads the arrays those runs were staged into. The
@@ -62,10 +85,13 @@ export const TextPrepareContext = createProperty(
  *   batch: TextBatch,
  *   holds: (step: number) => boolean,
  *   upload: (texture: Texture) => void,
+ *   work?: TextWork | null,
  *   now?: () => number,
  * }} options `holds` is the panel's `TextScale.holds`, asked about the step
  *   a retarget moves away from. `upload` is `renderer.initTexture`, which
  *   sends the arrays up before the step that draws from them is shown.
+ *   `work` is the scene's account of its pumps' work (`textWork`), which
+ *   this one adds to while somebody keeps it.
  * @returns {TextPreparer}
  */
 export function createTextPreparer({
@@ -73,6 +99,7 @@ export function createTextPreparer({
   batch,
   holds,
   upload,
+  work = null,
   now = () => performance.now(),
 }) {
   /** @type {Set<PreparedRun>} */
@@ -95,20 +122,38 @@ export function createTextPreparer({
       if (target === null) {
         return true;
       }
+      // The clock is read once after each piece of work, and that reading
+      // is checked against the deadline before the next, and ends the piece
+      // in the account while somebody keeps it.
+      const kept = work?.measuring ? work : null;
+      let time = now();
       for (const run of queue) {
-        if (now() >= deadline) {
+        if (time >= deadline) {
           return false;
         }
         queue.delete(run);
         const unstaged = run.prepare(target);
+        const drawn = now();
+        if (kept) {
+          addDraw(kept, drawn - time);
+        }
+        time = drawn;
         if (unstaged) {
           upload(unstaged);
+          time = now();
+          if (kept) {
+            addUpload(kept, time - drawn);
+          }
         }
       }
-      if (now() >= deadline) {
+      if (time >= deadline) {
         return false;
       }
-      return !batch.commitStaged(UPLOAD_BYTES_PER_FRAME, upload);
+      const done = !batch.commitStaged(UPLOAD_BYTES_PER_FRAME, upload);
+      if (kept) {
+        addUpload(kept, now() - time);
+      }
+      return done;
     },
   };
 

@@ -115,7 +115,7 @@ export const GPU_QUERY_COUNT = 6;
  * @param {(holders: number) => void} changed
  * @returns {() => () => void}
  */
-function holdCount(changed) {
+export function holdCount(changed) {
   let holders = 0;
   return () => {
     holders += 1;

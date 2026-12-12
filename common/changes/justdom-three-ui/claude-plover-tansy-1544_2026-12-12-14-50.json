@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "textWork(ctx): the scene's account of what its panels' prepare pumps spend drawing and uploading text, held only while measured; the diagnostics panel shows it in a TEXT view",
+      "type": "minor",
+      "packageName": "justdom-three-ui"
+    }
+  ],
+  "packageName": "justdom-three-ui",
+  "email": "noreply@anthropic.com"
+}

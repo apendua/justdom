@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A circle, ellipse or rect moved by cx, cy, x or y alone moves its meshes instead of building its fill and stroke again",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

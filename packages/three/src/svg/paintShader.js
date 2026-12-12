@@ -9,10 +9,12 @@ import { SPREAD_PAD } from "./paintServer.js";
  * material that evaluates the paint per pixel, from the shape's own user
  * space.
  *
- * The fill and stroke geometry are built in user space (`buildFillGeometry`,
- * `buildStrokeGeometry`), so a vertex's position is the point the gradient
- * is evaluated at. One matrix takes it into gradient space, folding in the
- * bounding box for `objectBoundingBox` and the inverse `gradientTransform`.
+ * The fill and stroke geometry are built about the shape's origin
+ * (`shapeOrigin`), and a vertex's position plus that origin, which the clip
+ * patch carries as `clipOrigin`, is the point of user space the gradient is
+ * evaluated at. One matrix takes it into gradient space, folding in the
+ * bounding box for `objectBoundingBox` and the inverse
+ * `gradientTransform`.
  * There the fragment finds how far along the gradient it is, carries that
  * past the ends by the spread method, and reads the colour from the ramp
  * atlas the CSS boxes bake their stops into (`rampUniforms`). A pattern's
@@ -94,7 +96,9 @@ const CACHE_KEY = "svg-paint";
 
 /**
  * Install the patch on a material that already carries its clip patch
- * (`applyClip`), after it, so both run.
+ * (`applyClip`), after it, so both run. A paint is evaluated where the clip
+ * patch puts the vertex in user space: its position plus the clip patch's
+ * `clipOrigin`, the point the shape is built about.
  *
  * @param {THREE.Material} material
  * @param {PaintUniforms} uniforms
@@ -124,7 +128,10 @@ function patchPaint(shader, uniforms) {
   Object.assign(shader.uniforms, uniforms, rampUniforms);
   shader.vertexShader = shader.vertexShader
     .replace("void main() {", "varying vec2 vPaintPosition;\nvoid main() {")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvPaintPosition = position.xy;");
+    .replace(
+      "#include <begin_vertex>",
+      "#include <begin_vertex>\n\tvPaintPosition = position.xy + clipOrigin;",
+    );
   shader.fragmentShader = shader.fragmentShader
     .replace("void main() {", `${GRADIENT_GLSL}\n${PAINT_GLSL}\nvoid main() {`)
     .replace(

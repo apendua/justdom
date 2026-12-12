@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "textWork(ctx): the scene's account of what its panels' prepare pumps spend drawing and uploading text, held only while measured; the diagnostics panel shows it in a TEXT view",
+      "comment": "The diagnostics panel has a fourth view, TEXT: what the panels' prepare pumps spend drawing and uploading text each frame, and the longest single draw and upload of the last minute, read from justdom-three's textWork(ctx)",
       "type": "minor",
       "packageName": "justdom-three-ui"
     }

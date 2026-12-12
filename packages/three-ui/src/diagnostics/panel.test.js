@@ -99,7 +99,7 @@ describe("the diagnostics panel", () => {
       controls.view.set("fps");
       assert.match(page(), /full height/);
       assert.doesNotMatch(page(), /WORST/);
-      assert.doesNotMatch(page(), /text ahead/);
+      assert.doesNotMatch(page(), /longest/);
     });
   });
 
@@ -340,7 +340,7 @@ describe("the diagnostics panel", () => {
         },
       });
       const text = page();
-      assert.match(text, /prep0\.30\.59\.5/);
+      assert.match(text, /prep0\.30\.59\.5draw0\.20\.57\.6upload0\.10\.51\.9/);
       assert.match(text, /longestdraw1\.20\.53\.1upload0\.40\.50\.9/);
     });
   });

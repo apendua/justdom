@@ -815,6 +815,55 @@ describe("createPortal", () => {
       elsewhere.remove();
     }
   });
+
+  test("a transition on <body> that the panel inherits is sampled until it ends", async () => {
+    // A theme that fades from above: the class is on `<html>` and the
+    // transition on `<body>`, so nothing inside the panel animates. The
+    // restyle the class asks for reads the colour the fade starts from,
+    // and the panel kept it, since its clock looks only inside the panel.
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "faded";
+    root.append(label);
+    document.body.append(root);
+    let fading = false;
+    const fade = {
+      playState: "running",
+      pending: false,
+      effect: { getKeyframes: () => [{ color: "red" }, { color: "blue" }] },
+    };
+    Object.assign(document.body, { getAnimations: () => (fading ? [fade] : []) });
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const off = enableOutlinesMode();
+    // How many times the label's style has been read again.
+    const reads = () =>
+      outlinesReport(Infinity)
+        .filter((row) => row.element.endsWith("#faded"))
+        .reduce((sum, row) => sum + row.recalculated + row.unchanged, 0);
+    try {
+      fading = true;
+      document.documentElement.classList.add("kb_dark");
+      // The class's own restyle, and the frames that follow it.
+      await pump();
+      const whileFading = reads();
+      await pump();
+      assert.ok(reads() > whileFading, `while it fades, ${whileFading} then ${reads()}`);
+
+      fading = false;
+      await pump();
+      const after = reads();
+      await pump();
+      assert.equal(reads(), after, "and not after it has ended");
+    } finally {
+      off();
+      document.documentElement.classList.remove("kb_dark");
+      Reflect.deleteProperty(document.body, "getAnimations");
+      portal.disconnect();
+      root.remove();
+    }
+  });
 });
 
 describe("a text node swapped for another", () => {

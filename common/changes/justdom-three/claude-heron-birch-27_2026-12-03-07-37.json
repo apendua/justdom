@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel follows a transition or an animation that runs on an element above its root and moves something the panel inherits, such as a colour fading on <body> under a theme class",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

@@ -9,7 +9,20 @@ import {
   pageHud,
   RendererContext,
   runFrame,
+  textWork,
 } from "justdom-three";
+
+/**
+ * The host `render()` gives a scene, which keeps the text account. It is
+ * not exported, since only `render()` makes one, and a static import of
+ * the file would put justdom-three's sources in this package's type check,
+ * so it is loaded by URL, from the copy `justdom-three` resolves to.
+ *
+ * @type {(ctx: WeakKey, renderer: unknown, options: object) => [WeakKey, { dispose(): void }]}
+ */
+const createSceneHost = (
+  await import(new URL("../../../three/src/sceneServices.js", import.meta.url).href)
+).createSceneHost;
 import { createDiagnostics, useDiagnostics } from "./diagnostics.js";
 
 /**
@@ -69,15 +82,18 @@ function fakeRenderer() {
  *
  * @param {import('./diagnostics.js').DiagnosticsControls} controls
  * @param {(renderer: ReturnType<typeof fakeRenderer>,
- *   run: (fps: number, ms: number, after?: (time: number) => void) => void)
- *   => Promise<void>} fn
+ *   run: (fps: number, ms: number, after?: (time: number) => void) => void,
+ *   ctx: WeakKey) => Promise<void>} fn
+ * @param {{ scene?: boolean }} [options] `scene` puts the readout under a
+ *   scene's host, as `render()` does, for the accounts the host keeps.
  */
-async function withMeter(controls, fn) {
+async function withMeter(controls, fn, { scene = false } = {}) {
   const renderer = fakeRenderer();
-  const ctx = InteractionContext.set(
-    CameraContext.set(RendererContext.set({}, /** @type {any} */ (renderer)), camera),
-    new InteractionManager(),
-  );
+  const base = RendererContext.set({}, /** @type {any} */ (renderer));
+  const [hosted, driver] = scene
+    ? createSceneHost(base, /** @type {any} */ (renderer), {})
+    : [base, null];
+  const ctx = InteractionContext.set(CameraContext.set(hosted, camera), new InteractionManager());
   let time = 0;
   /**
    * @param {number} fps
@@ -96,9 +112,10 @@ async function withMeter(controls, fn) {
     useDiagnostics(ctx, controls);
   });
   try {
-    await fn(renderer, run);
+    await fn(renderer, run, ctx);
   } finally {
     effect.dispose();
+    driver?.dispose();
   }
 }
 
@@ -235,5 +252,48 @@ describe("the readout's updates", () => {
         assert.ok(gap >= 1999, `${gap.toFixed(1)} ms between changes`);
       }
     });
+  });
+});
+
+describe("the readout's text account", () => {
+  test("is held while the readout is shown and read into its averages", async () => {
+    // Goes red with the readout not holding the account (the TEXT view
+    // stays `--`), and with the meter handed an account nobody holds.
+    const controls = createDiagnostics({ visible: true });
+    /** @type {import('justdom-three').TextWork | null} */
+    let work = null;
+    await withMeter(
+      controls,
+      async (_renderer, run, ctx) => {
+        work = textWork(ctx);
+        assert.ok(work);
+        assert.equal(work.measuring, true, "held while shown");
+        const held = work;
+        run(60, 4500, () => {
+          held.drawMs += 1;
+          held.uploadMs += 0.5;
+          held.longestDrawMs = 3;
+        });
+        const text = controls.averages.get()?.text;
+        assert.ok(text, "the averages carry the text");
+        const { draw, prep, longestDraw } = text;
+        assert.ok(draw && prep && longestDraw);
+        assert.ok(Math.abs(draw.mean - 1) < 1e-9, `draw ${draw.mean}`);
+        assert.ok(Math.abs(prep.mean - 1.5) < 1e-9, `prep ${prep.mean}`);
+        assert.equal(longestDraw.worst, 3);
+
+        controls.visible.set(false);
+        await settled();
+        assert.equal(held.measuring, false, "let go once hidden");
+        held.drawMs = 7;
+        run(60, 100);
+        assert.equal(held.drawMs, 7, "a hidden readout reads nothing");
+        controls.visible.set(true);
+        await settled();
+        assert.equal(held.measuring, true, "held again once shown");
+      },
+      { scene: true },
+    );
+    assert.equal(/** @type {any} */ (work).measuring, false, "let go on unmount");
   });
 });

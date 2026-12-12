@@ -19,6 +19,7 @@ import {
   GPU_CHART_HEIGHT,
   gpuChart,
   hudCard,
+  hudStage,
   PART_COLOURS,
   partsKey,
   partsKeyItem,
@@ -42,7 +43,6 @@ import {
   timeTick,
   timeUnit,
   unit,
-  work,
   UI_SCALE,
 } from "./styles.js";
 
@@ -55,24 +55,30 @@ import {
  */
 
 /**
- * Where the panel hangs, in the camera's own coordinates: up and to the left,
- * a metre out. Fourteen degrees across and ten up — off the middle of the view,
- * where the game is, and inside the arc an eye covers on its own. Twenty-odd
- * degrees, which is where this started, is past that: it is a glance the neck
- * ends up helping with, which is not what a reading you take every few seconds
- * should cost.
+ * Where the panel hangs, in the camera's own coordinates: down and to the
+ * left, a metre out. This is the middle of the stage the card stands in
+ * (`hudStage`), ten degrees across and fourteen down, so the tallest view
+ * spans from a few degrees under the eye line to about twenty-five below
+ * it, and a shorter one hangs from the same bottom edge. Down because the
+ * eyes rest a little below the horizon and turn down more easily than up:
+ * a card this size above the eye line, where it started, had the reader
+ * rolling their eyes up to its top rows. Below it also leaves clear the top
+ * of the view, where a page's heading is. Ten across because that reads
+ * without turning the eyes far, and on a Quest the card there does not get
+ * in the way of typing on a keyboard open under the panel it types into;
+ * twenty, tried first, was further out than it needed to be.
  *
  * A metre because a head-locked panel is read with both eyes and they have to
  * agree on where it is: much closer and it is a panel the player is going
  * cross-eyed at, much further and it is a panel behind the game.
  */
-const PLACEMENT = new THREE.Vector3(-0.24, 0.17, -0.95);
+const PLACEMENT = new THREE.Vector3(-0.17, -0.24, -0.95);
 
 /**
  * Turned to face the eye rather than left facing straight ahead, which even at
  * this angle would show the player more of the panel's edge than of its face.
  */
-const FACING = new THREE.Euler(0.17, 0.25, 0);
+const FACING = new THREE.Euler(-0.24, 0.18, 0);
 
 /** How much of the last minute one bar stands for, in seconds. */
 const WINDOW_SECONDS = Math.round((SAMPLE_MS * SAMPLE_COUNT) / 1000);
@@ -164,21 +170,6 @@ export function chartBar(controls, index) {
       return value === null ? "" : healthColour(value, 0.72);
     }),
   ]);
-}
-
-/**
- * One of the two text readings as the panel words it: how long the slowest
- * piece of its kind took in the last minute. Each has a line of its own, at
- * a size that can be read in a headset. On one line the two were 9 mm tall
- * at a metre, and could not be.
- *
- * @param {string} name
- * @param {number | undefined} ms Undefined two seconds in, before there is a
- *   window to report.
- * @returns {string}
- */
-export function textWorkLine(name, ms) {
-  return `${name} ${ms === undefined ? "--" : ms.toFixed(1)} ms`;
 }
 
 /**
@@ -457,15 +448,6 @@ function timingsView(controls) {
         text`${() => `${WINDOW_SECONDS} s · readout ${formatMs(controls.reading.get()?.instrumentMs ?? null)} ms`}`,
       ),
     ]),
-    $("div", [set("className", caption), children(text`text ahead, longest piece`)]),
-    $("div", [
-      set("className", work),
-      children(text`${() => textWorkLine("draw", controls.textWork.get()?.drawMs)}`),
-    ]),
-    $("div", [
-      set("className", work),
-      children(text`${() => textWorkLine("upload", controls.textWork.get()?.uploadMs)}`),
-    ]),
   ];
 }
 
@@ -523,6 +505,48 @@ function statsLine(label, spread, format, { level = 0, health } = {}) {
 }
 
 /**
+ * A table's heading and its column heads.
+ *
+ * @param {string} heading
+ * @returns {Source<Mountable>[]}
+ */
+function statsTop(heading) {
+  return [
+    $("div", [set("className", statsHeading), children(text`${heading}`)]),
+    $("div", [
+      set("className", statsHead),
+      children(
+        $("div", [set("className", statsLabel)]),
+        $("div", [set("className", statsCell), children(text`MEAN`)]),
+        $("div", [set("className", statsCell), children(text`± σ`)]),
+        $("div", [set("className", statsCell), children(text`WORST`)]),
+      ),
+    ]),
+  ];
+}
+
+/**
+ * The averages' caption: how much time they cover, and the readout's own
+ * cost.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>}
+ */
+function statsCaption(controls) {
+  return $("div", [
+    set("className", caption),
+    children(
+      text`${() => {
+        const value = controls.averages.get();
+        return value === null
+          ? "--"
+          : `${Math.round(value.seconds)} s · readout ${formatMs(value.instrumentMs)} ms`;
+      }}`,
+    ),
+  ]);
+}
+
+/**
  * Mean, spread and worst frame over the last minute, for every measure at
  * once: the numbers to read off before a change and after it.
  *
@@ -538,16 +562,7 @@ function averagesView(controls) {
   /** @param {number} value */
   const timeHealth = (value) => timeRatio(controls, value);
   return [
-    $("div", [set("className", statsHeading), children(text`average`)]),
-    $("div", [
-      set("className", statsHead),
-      children(
-        $("div", [set("className", statsLabel)]),
-        $("div", [set("className", statsCell), children(text`MEAN`)]),
-        $("div", [set("className", statsCell), children(text`± σ`)]),
-        $("div", [set("className", statsCell), children(text`WORST`)]),
-      ),
-    ]),
+    ...statsTop("average"),
     statsLine("fps", () => averages()?.fps ?? null, ms, { health: fpsHealth }),
     statsLine("cpu", () => averages()?.cpu ?? null, ms, { health: timeHealth }),
     statsLine(
@@ -567,17 +582,39 @@ function averagesView(controls) {
     statsLine("app", () => averages()?.app ?? null, ms, { level: 2 }),
     statsLine("other", () => averages()?.other ?? null, ms, { level: 1 }),
     statsLine("gpu", () => averages()?.gpu ?? null, ms, { health: timeHealth }),
+    statsCaption(controls),
+  ];
+}
+
+/**
+ * What the panels' prepare pumps spent getting text ready for the step it
+ * is shown at next, over the last minute: per frame, all of it and its two
+ * kinds, drawing runs and uploading them, which are part of the mirror on
+ * the averages; and the longest single piece of each kind, which is what a
+ * frame can lose to text whatever its budget, as a mean and spread of each
+ * two seconds' longest and the minute's longest as the worst. Zeros in a
+ * scene where no text is changing step; `--` only in the first two seconds
+ * and outside a scene `render()` made, which keeps no account.
+ *
+ * @param {DiagnosticsControls} controls
+ * @returns {Source<Mountable>[]}
+ */
+function textView(controls) {
+  const textAverages = () => controls.averages.get()?.text ?? null;
+  /** @param {number} value */
+  const ms = (value) => value.toFixed(1);
+  return [
+    ...statsTop("text"),
+    statsLine("prep", () => textAverages()?.prep ?? null, ms),
+    statsLine("draw", () => textAverages()?.draw ?? null, ms, { level: 1 }),
+    statsLine("upload", () => textAverages()?.upload ?? null, ms, { level: 1 }),
     $("div", [
-      set("className", caption),
-      children(
-        text`${() => {
-          const value = averages();
-          return value === null
-            ? "--"
-            : `${Math.round(value.seconds)} s · readout ${formatMs(value.instrumentMs)} ms`;
-        }}`,
-      ),
+      set("className", statsRow),
+      children($("div", [set("className", statsLabel), children(text`longest`)])),
     ]),
+    statsLine("draw", () => textAverages()?.longestDraw ?? null, ms, { level: 1 }),
+    statsLine("upload", () => textAverages()?.longestUpload ?? null, ms, { level: 1 }),
+    statsCaption(controls),
   ];
 }
 
@@ -594,10 +631,15 @@ export function counted(label, count) {
 }
 
 /** What the switch calls each view. */
-const VIEW_LABELS = /** @type {const} */ ({ fps: "FPS", timings: "CPU/GPU", averages: "AVG" });
+const VIEW_LABELS = /** @type {const} */ ({
+  fps: "FPS",
+  timings: "CPU/GPU",
+  averages: "AVG",
+  text: "TEXT",
+});
 
 /**
- * The switch: the three views named in a row, the one shown marked. A press
+ * The switch: the four views named in a row, the one shown marked. A press
  * anywhere on it shows the next.
  *
  * @param {DiagnosticsControls} controls
@@ -621,7 +663,7 @@ function viewSwitch(controls) {
     on("click", () => {
       controls.nextView();
     }),
-    children(label("fps"), label("timings"), label("averages")),
+    children(label("fps"), label("timings"), label("averages"), label("text")),
   ]);
 }
 
@@ -647,7 +689,9 @@ export function card(controls) {
                 ? timingsView(controls)
                 : view === "averages"
                   ? averagesView(controls)
-                  : fpsView(controls)),
+                  : view === "text"
+                    ? textView(controls)
+                    : fpsView(controls)),
             ),
           ]),
       ),
@@ -691,7 +735,7 @@ export const Panel = component(
   (ctx, controls) => {
     return dom(
       ctx,
-      card(controls),
+      $("div", [set("className", hudStage), children(card(controls))]),
       [
         effects((obj) => {
           obj.position.copy(PLACEMENT);

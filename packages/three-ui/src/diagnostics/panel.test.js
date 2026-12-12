@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { HUD_PANEL_ORDER, InteractionContext, InteractionManager } from "justdom-three";
 import { createDiagnostics } from "./diagnostics.js";
-import { Panel, textWorkLine } from "./panel.js";
+import { Panel } from "./panel.js";
 
 describe("the diagnostics panel", () => {
   test("is in the HUD, so neither the scene nor an overlay can hide it", () => {
@@ -34,11 +34,6 @@ describe("the diagnostics panel", () => {
     }
   });
 
-  test("says how long the longest piece took, to a tenth of a millisecond", () => {
-    assert.equal(textWorkLine("draw", undefined), "draw -- ms");
-    assert.equal(textWorkLine("upload", 0.86), "upload 0.9 ms");
-  });
-
   /**
    * The panel's page, mounted under a made-up camera, for as long as `fn`
    * runs.
@@ -62,10 +57,10 @@ describe("the diagnostics panel", () => {
     }
   }
 
-  /** The switch on the panel's page: the element whose text names all three. */
+  /** The switch on the panel's page: the element whose text names all four. */
   function findSwitch() {
     const found = [...document.body.querySelectorAll("div")].find(
-      (element) => element.textContent === "FPSCPU/GPUAVG",
+      (element) => element.textContent === "FPSCPU/GPUAVGTEXT",
     );
     assert.ok(found, "the switch");
     return found;
@@ -81,6 +76,8 @@ describe("the diagnostics panel", () => {
       viewSwitch.click();
       assert.equal(controls.view.get(), "averages");
       viewSwitch.click();
+      assert.equal(controls.view.get(), "text");
+      viewSwitch.click();
       assert.equal(controls.view.get(), "fps");
     });
   });
@@ -91,15 +88,18 @@ describe("the diagnostics panel", () => {
       const page = () => document.body.textContent ?? "";
       assert.match(page(), /cpu--gpums/);
       assert.match(page(), /mirrordrawcallbacksother/, "the parts' key");
-      assert.match(page(), /text ahead/);
       assert.doesNotMatch(page(), /full height/);
       controls.view.set("averages");
       assert.match(page(), /WORST/);
       assert.doesNotMatch(page(), /cpu--gpums/);
+      assert.doesNotMatch(page(), /longest/);
+      controls.view.set("text");
+      assert.match(page(), /longest/);
+      assert.doesNotMatch(page(), /mirror/);
       controls.view.set("fps");
       assert.match(page(), /full height/);
       assert.doesNotMatch(page(), /WORST/);
-      assert.doesNotMatch(page(), /text ahead/);
+      assert.doesNotMatch(page(), /longest/);
     });
   });
 
@@ -270,6 +270,7 @@ describe("the diagnostics panel", () => {
       other: spread(0.3, 0.6),
       gpu: spread(8.3, 40),
       instrumentMs: 0.1,
+      text: null,
     });
     await withPanel(controls, () => {
       /** @type {Record<string, number>} */
@@ -307,6 +308,40 @@ describe("the diagnostics panel", () => {
       const text = document.body.textContent ?? "";
       assert.match(text, /mirror \(6\)--/);
       assert.match(text, /draw \(38\)--/);
+    });
+  });
+
+  test("shows the text's averages: per frame, and the longest pieces", async () => {
+    const controls = createDiagnostics({ view: "text" });
+    /** @param {number} mean @param {number} worst */
+    const spread = (mean, worst) => ({ mean, sd: 0.5, worst });
+    await withPanel(controls, () => {
+      const page = () => (document.body.textContent ?? "").replace(/\s+/g, " ");
+      assert.match(page(), /prep--/, "nothing before the first minute");
+      controls.averages.set({
+        seconds: 60,
+        frames: 5400,
+        fps: spread(90, 72),
+        cpu: null,
+        mirror: null,
+        draw: null,
+        callbacks: null,
+        input: null,
+        app: null,
+        other: null,
+        gpu: null,
+        instrumentMs: 0.1,
+        text: {
+          prep: spread(0.3, 9.5),
+          draw: spread(0.2, 7.6),
+          upload: spread(0.1, 1.9),
+          longestDraw: spread(1.2, 3.1),
+          longestUpload: spread(0.4, 0.9),
+        },
+      });
+      const text = page();
+      assert.match(text, /prep0\.30\.59\.5draw0\.20\.57\.6upload0\.10\.51\.9/);
+      assert.match(text, /longestdraw1\.20\.53\.1upload0\.40\.50\.9/);
     });
   });
 });

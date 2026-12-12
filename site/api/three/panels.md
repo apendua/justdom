@@ -1108,12 +1108,6 @@ about a megabyte at the top step, and a line that changes draws its own band and
 block with a `text-shadow`, or one typed out by `reveal.text`, is not batched, and is a draw call a
 band.
 
-`textWork(ctx)` has the longest piece of that work for the scene `ctx` is under, and is null outside
-a scene: `longestDrawMs`, the longest one run took to draw, and `longestUploadMs`, the longest one
-upload took to return. Each is a maximum since it was last set to zero, and the reader sets it back,
-so the account has one reader. The [diagnostics panel](/api/three-ui#diagnostics) of
-`justdom-three-ui` is that reader when a scene has one, and shows the longest of the last minute.
-
 ### A panel that never draws its text again
 
 ```js
@@ -1129,6 +1123,16 @@ matters more than the last step of sharpness. Pick the step the panel needs at t
 it is read from. From further away the mipmaps take care of it, and from nearer the text is
 magnified and goes soft. The memory is that step's the whole time. A floor under the cap, such as
 `{ minTextScale: 2 }`, leaves the panel measuring and takes the steps under 2 off its ladder.
+
+`textWork(ctx)` is what drawing and uploading text at a new step costs for the scene `ctx` is under,
+and is null outside a scene. It keeps nothing unless something holds it: `measure()` starts it and
+returns the function that stops it, and with more than one holder it stops with the last. While
+held, `drawMs` and `uploadMs` are the time spent drawing runs and uploading them in all, and
+`longestDrawMs` and `longestUploadMs` the longest single piece of each, all since they were last set
+to zero. The first holder starts them at zero, so nothing from a stretch nobody held is shown as
+recent. The pumps only raise them and the reader sets them back, so the account has one reader. The
+[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
+one, holds it while it is shown, and gives the figures in its TEXT view.
 
 ### Panel defaults
 

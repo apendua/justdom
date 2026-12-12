@@ -48,7 +48,7 @@ const chipOf = (place) => {
 
 /** @param {HTMLElement} place */
 const switchOf = (place) =>
-  [...place.querySelectorAll("div")].find((element) => element.textContent === "FPSCPU/GPUAVG");
+  [...place.querySelectorAll("div")].find((element) => element.textContent === "FPSCPU/GPUAVGTEXT");
 
 describe("the readout on the page", () => {
   test("starts as the chip alone, and a tap opens the HUD's card under it", async () => {

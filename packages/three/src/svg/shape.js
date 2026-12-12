@@ -1681,7 +1681,10 @@ function paintedMesh(
   uniforms,
 ) {
   const { clip, clipMatrix, clipRadii, clipBox } = uniforms;
-  const mesh = new THREE.Mesh();
+  // Built holding the shared empty geometry rather than three's default for
+  // a new mesh: a mesh drawn before the effect below first shows a build
+  // would upload that default, and nothing would dispose it.
+  const mesh = new THREE.Mesh(emptyGeometry);
   registerDrawOrder(mesh);
   /**
    * Where the mesh stands, and its vertices are measured from: the clip
@@ -1762,8 +1765,11 @@ function paintedMesh(
         placed = at;
       }
     }),
-    effects(() => {
+    effects((obj) => {
       onCleanup(() => {
+        // Not left holding what it disposes: a mesh drawn again would
+        // upload it again, and nothing would dispose it a second time.
+        obj.geometry = emptyGeometry;
         shown?.dispose();
         shown = null;
       });

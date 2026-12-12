@@ -474,6 +474,28 @@ describe("svg shape", () => {
     });
   }
 
+  test("a mesh taken down is left without the geometry it disposed", () => {
+    // A mesh drawn after it was taken down, as one mounted again can be
+    // before its first build is shown, uploads whatever it holds. A
+    // geometry it disposed would be uploaded again, and nothing would
+    // dispose it a second time.
+    const s = setup("circle", { cx: "20", cy: "20", r: "5", fill: "red", stroke: "blue" });
+    s.flush();
+    const meshes = [...s.meshes];
+    assert.equal(meshes.length, 2);
+    /** @type {Set<THREE.BufferGeometry>} */
+    const disposed = new Set();
+    for (const mesh of meshes) {
+      const geometry = /** @type {THREE.BufferGeometry} */ (mesh.geometry);
+      geometry.addEventListener("dispose", () => disposed.add(geometry));
+    }
+    s.teardown();
+    assert.equal(disposed.size, 2, "both builds are disposed");
+    for (const mesh of meshes) {
+      assert.ok(!disposed.has(/** @type {THREE.BufferGeometry} */ (mesh.geometry)));
+    }
+  });
+
   test("a move by cx is drawn whole under a budget of one effect: place, clip and paint", () => {
     // The mesh stands at the circle's centre and the patches add that back
     // to its vertices, so a move writes the position and the origin the

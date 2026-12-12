@@ -4836,6 +4836,77 @@ describe("a scroller the browser clamped", () => {
     }
   });
 
+  test("a scroller two levels below the change brings the offset down", () => {
+    // panel > header + wrapper > scroller > row: the header leaves, and the
+    // wrapper and the scroller filling it both grow. The panel's settle
+    // tells the wrapper, and the scroller hears of its new size from its
+    // parent's box rather than from the settle.
+    let top = 50;
+    let height = 100;
+    const panel = document.createElement("div");
+    const header = panel.appendChild(document.createElement("div"));
+    const wrapper = panel.appendChild(document.createElement("div"));
+    const scroller = wrapper.appendChild(document.createElement("div"));
+    const row = scroller.appendChild(document.createElement("div"));
+    document.body.appendChild(panel);
+    layout(panel, () => [0, 0, 200, 400]);
+    layout(header, () => [0, 0, 200, 400 - height]);
+    layout(wrapper, () => [0, 400 - height, 200, 400]);
+    layout(scroller, () => [0, 400 - height, 200, 400]);
+    layout(row, () => [0, 400 - height - top, 200, 550 - height - top]);
+    scrollable(scroller, () => top);
+    const mirror = createMirror();
+    for (const node of [panel, header, wrapper, scroller, row]) {
+      mirror.adopt(node);
+    }
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      header.remove();
+      height = 400;
+      top = 0;
+      mirror.childListChanged(panel, wrapper);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  // Layout that names no element, each of which can shorten a list: rows
+  // collapsing by a height transition, which the clock reports a frame at a
+  // time with `reflowed(null)`, fonts, a stylesheet and pictures arriving.
+  /** @type {[string, (mirror: ReturnType<typeof createMirror>) => void][]} */
+  const announcements = [
+    ["an animated layout property", (mirror) => mirror.reflowed(null)],
+    ["fonts arriving", (mirror) => mirror.fontsLoaded()],
+    ["the stylesheets changing", (mirror) => mirror.documentStylesChanged()],
+    ["pictures arriving", (mirror) => mirror.contentLoaded()],
+  ];
+  for (const [event, announce] of announcements) {
+    test(`${event} brings the offset down with it`, () => {
+      let top = 50;
+      const { panel, scroller, mirror } = scrolledList(
+        () => top,
+        () => 100,
+      );
+      const offset = new Derived(() => getScrollOffset(scroller).top);
+      const holder = new Effect(() => offset.get());
+      try {
+        mirror.scrolled(scroller);
+        assert.equal(offset.get(), 50);
+        top = 0;
+        announce(mirror);
+        assert.equal(offset.get(), 0);
+      } finally {
+        holder.dispose();
+        panel.remove();
+      }
+    });
+  }
+
   test("a scroller made taller brings the offset down with it", () => {
     let top = 50;
     let height = 100;

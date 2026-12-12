@@ -240,16 +240,19 @@ export class DomMirror {
    * So the rule: **after any layout the mirror announces, every element in
    * this set has its offset read again**, and one that moved goes through
    * `scrolled` as the event would have. That is the end of `#settleLayout`,
-   * `reflowed`, `#everythingChanged` and a portal-wide `contentLoaded`, which
-   * between them are every layout this mirror hears of. A clamp only brings
+   * `reflowed`, `#everythingChanged`, a portal-wide `contentLoaded` and an
+   * `attributeChanged` that re-measures without a climb, which between them
+   * are every layout this mirror hears of. A clamp only brings
    * an offset towards 0, and nothing else moves one without a `scroll`
    * event or a `scrollElementBy` announcement, so an element at 0 cannot
    * have been clamped and is left out. On most panels the set is empty and
    * the reread is a size check.
    *
-   * `scrolled` keeps the set. An element let go of stays in it, skipped
-   * while it is away, so that it is read again if it is taken back, and
-   * leaves it when it is forgotten.
+   * The set follows the cached offset wherever that is written: in
+   * `scrolled`, and in a new record, which starts at the offset the element
+   * already has, as a list scrolled on the page before a session does. An
+   * element let go of stays in it, skipped while it is away, so that it is
+   * read again if it is taken back, and leaves it when it is forgotten.
    *
    * @type {Set<Element>}
    */
@@ -291,7 +294,15 @@ export class DomMirror {
       forgetNode(node);
       record = undefined;
     }
-    records.set(node, record ?? new NodeRecord(this, node));
+    const held = record ?? new NodeRecord(this, node);
+    records.set(node, held);
+    // A new record starts at the offset the element already has, scrolled
+    // on the page before the portal took it, and that is a cached offset
+    // like any other (see `#scrolledAway`).
+    const { left, top } = held.scroll.peek();
+    if (left !== 0 || top !== 0) {
+      this.#scrolledAway.add(/** @type {Element} */ (node));
+    }
     const adoption = adoptions.get(node);
     if (adoption) {
       adoptions.delete(node);
@@ -385,11 +396,11 @@ export class DomMirror {
     // Held or let go of: one another panel has let go of since is still
     // that panel's, waiting for its own commit or to be taken back.
     const owner = (records.get(node) ?? departed.get(node))?.mirror;
-    if (owner && owner !== this) {
-      return;
-    }
     if (node.nodeType === Node.ELEMENT_NODE) {
       this.#scrolledAway.delete(/** @type {Element} */ (node));
+    }
+    if (owner && owner !== this) {
+      return;
     }
     forgetNode(node);
   }
@@ -627,6 +638,9 @@ export class DomMirror {
         (!isSvgElement(element) || isSvgRoot(element))
       ) {
         this.#layoutChangedAt(parent, getFlowMode(parent) === "flex" ? null : element);
+      } else {
+        // Re-measured without a climb, so there is no settle to reread after.
+        this.#rereadScrolled();
       }
     });
   }

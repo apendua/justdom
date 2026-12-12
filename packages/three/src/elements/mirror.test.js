@@ -4907,6 +4907,65 @@ describe("a scroller the browser clamped", () => {
     });
   }
 
+  test("a list scrolled before the panel took it brings the offset down", () => {
+    // Scrolled on the page before the session: the record starts at that
+    // offset, and nothing has scrolled it since.
+    let top = 50;
+    const { panel, scroller, row, mirror } = scrolledList(
+      () => top,
+      () => 100,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      assert.equal(offset.get(), 50);
+      row.remove();
+      top = 0;
+      mirror.childListChanged(scroller);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  // An attribute change that re-measures without a climb: on the panel's
+  // root, say a class that makes the panel and the list filling it taller,
+  // and an inline style that moved no box but the scroller's own, a
+  // positioned list given a height by a script.
+  /** @type {[string, (panel: HTMLElement, scroller: HTMLElement) => [Element, object]][]} */
+  const unclimbed = [
+    [
+      "an attribute on the panel's root",
+      (panel) => {
+        panel.setAttribute(PORTAL_ATTRIBUTE, "");
+        return [panel, {}];
+      },
+    ],
+    ["a contained style on the scroller", (_, scroller) => [scroller, { contained: true }]],
+  ];
+  for (const [change, target] of unclimbed) {
+    test(`${change} brings the offset down with it`, () => {
+      let top = 50;
+      const { panel, scroller, mirror } = scrolledList(
+        () => top,
+        () => 100,
+      );
+      const [element, options] = target(panel, scroller);
+      const offset = new Derived(() => getScrollOffset(scroller).top);
+      const holder = new Effect(() => offset.get());
+      try {
+        assert.equal(offset.get(), 50);
+        top = 0;
+        mirror.attributeChanged(element, options);
+        assert.equal(offset.get(), 0);
+      } finally {
+        holder.dispose();
+        panel.remove();
+      }
+    });
+  }
+
   test("a scroller made taller brings the offset down with it", () => {
     let top = 50;
     let height = 100;

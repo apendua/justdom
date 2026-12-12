@@ -34,10 +34,10 @@ both.
    asks the text batch for a rebuild.
 4. `TextBatch.rebuild()` walks the panel. Every run now has a canvas of a new pixel size, so it
    leaves its size class and joins another, and `getImageData` copies its pixels into the new
-   class's mirror. Every class that changed builds a fresh `DataArrayTexture` (fresh storage on
-   every change because of the Quest mip bug `SizeClass.commit` describes), and three uploads the
-   whole array and regenerates its mips on the next render. Classes left empty give their storage
-   back (`releaseStorageIfEmpty`).
+   class's mirror. Every class that changed sends the layers written since its last build into the
+   array it has, or builds a new `DataArrayTexture` when its mirror grew, and three uploads them and
+   regenerates the array's mips on the next render. Classes left empty give their storage back
+   (`releaseStorageIfEmpty`).
 
 The time-slicing and the atomic swap that this proposal first asked for already exist (steps 2 and
 3). What is missing is reuse, and keeping the GPU work out of the commit frame.
@@ -363,10 +363,10 @@ callback, which is `renderer.initTexture` in a session and nothing in a test. Th
 buckets drawing from a class in the same call that builds the class's new array, so no bucket is
 left sampling the array the build disposed.
 
-A class is never committed for `P` while `P` is still writing into it (rule 12). With fresh storage
-on every change, committing a class on each frame of preparation would upload the growing array
-again each time. Growing a class's mirror for a staged write marks nothing; the layer is marked when
-it is written.
+A class is never committed for `P` while `P` is still writing into it (rule 12). Each commit
+regenerates the mips of the class's whole array, so committing a class on each frame of preparation
+would regenerate them every frame. Growing a class's mirror for a staged write marks nothing; the
+layer is marked when it is written.
 
 A prepared run the batch does not stage, one with its colours baked in or one the batch does not
 draw, has a texture of its own. The pump sends that up through the same `upload` as it draws it.

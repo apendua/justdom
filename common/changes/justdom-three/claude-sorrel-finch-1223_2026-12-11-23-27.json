@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "Experiment, not for merge: ?textUpload=layers uploads only changed text array layers",
+      "comment": "A text array sends only the layers that changed into the array already up, instead of a new array per change; the Quest mip workaround is gone.",
       "type": "patch",
       "packageName": "justdom-three"
     }

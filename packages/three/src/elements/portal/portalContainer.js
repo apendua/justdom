@@ -206,6 +206,7 @@ function takeDownContainer(state, unlinked) {
     document.fonts.removeEventListener("loadingdone", state.onFontsLoaded);
   }
   state.stopWatchingStyles();
+  state.stopWatchingAncestors();
   state.containerElement.removeEventListener("scroll", state.onScroll, true);
   state.stopWatchingPage();
   state.containerElement.removeEventListener("load", state.onLoad, true);

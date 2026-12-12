@@ -888,6 +888,11 @@ export class DomMirror {
    * attribute the panel wears never changes, so nothing else in this file
    * ever hears about the change. See `documentStyles.js`.
    *
+   * An attribute written above the panel's root, a theme class on `<html>`
+   * say, comes here too (see `portal/ancestorAttributes.js`). The element
+   * is outside the panel, and a selector through it may reach any element
+   * inside, so it names no more than a rule does.
+   *
    * **It costs a whole-panel restyle and re-measure**, which is the honest
    * price of an event that names nothing. A change whose rules all start
    * from classes names what it styles, and goes to `classRulesChanged`
@@ -895,9 +900,9 @@ export class DomMirror {
    * value animated at frame rate. Animate through an inline `style` instead
    * — that is a mutation on the element that moved, and it is scoped to it.
    *
-   * A rule may also transform something above the panel's root, which is
-   * the one place the portal hears about that, so every frame reads its
-   * chain again too.
+   * A rule or an inline `style` may also transform something above the
+   * panel's root, and these are the places the portal hears about that, so
+   * every frame reads its chain again too.
    *
    * @returns {void}
    */

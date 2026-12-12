@@ -665,6 +665,108 @@ describe("createPortal", () => {
     portal.disconnect();
   });
 
+  test("a theme class on <html> restyles the panel under it", async () => {
+    // A page that themes from the top: one class on `<html>` and rules that
+    // descend from it. The class is outside the subtree the portal's
+    // observer watches, so the panel went on drawing the old theme.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_dark #themed { color: rgb(9, 8, 7); }";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "themed";
+    root.append(label);
+    document.body.append(root);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const observing = new UpdateChannel({ name: "observing", order: 1 });
+    const dependent = withChannel(
+      observing,
+      () => new Derived(() => getComputedStyleCached(label).color),
+    );
+    const dependentSubscription = dependent.subscribe({ next: () => dependent.get() });
+    try {
+      assert.notEqual(dependent.get(), "rgb(9, 8, 7)");
+
+      document.documentElement.classList.add("kb_dark");
+      await pump();
+      assert.equal(dependent.get(), "rgb(9, 8, 7)", "dark");
+
+      document.documentElement.classList.remove("kb_dark");
+      await pump();
+      assert.notEqual(dependent.get(), "rgb(9, 8, 7)", "and light again");
+    } finally {
+      document.documentElement.classList.remove("kb_dark");
+      dependentSubscription.unsubscribe();
+      portal.disconnect();
+      root.remove();
+      style.remove();
+    }
+  });
+
+  test("an attribute above the root restyles only when its value changes", async () => {
+    // Whatever wraps a page handed over, here a `data-theme` on a wrapper
+    // that is not `<body>`. A write of the value it already has is no
+    // change.
+    const wrapper = document.createElement("div");
+    wrapper.setAttribute("data-theme", "light");
+    const root = document.createElement("div");
+    const label = document.createElement("div");
+    label.id = "wrapped";
+    root.append(label);
+    wrapper.append(root);
+    document.body.append(wrapper);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const off = enableOutlinesMode();
+    const restyled = () => outlinesReport(Infinity).map((row) => row.element.split("#").pop());
+    try {
+      wrapper.setAttribute("data-theme", "light");
+      await drain();
+      assert.ok(!restyled().includes("wrapped"), `unchanged, among ${restyled()}`);
+
+      wrapper.setAttribute("data-theme", "dark");
+      await drain();
+      assert.ok(restyled().includes("wrapped"), `changed, among ${restyled()}`);
+    } finally {
+      off();
+      portal.disconnect();
+      wrapper.remove();
+    }
+  });
+
+  test("a class above the root has the clock look for the transition it starts", async () => {
+    // In a session no `transitionrun` arrives, so a mutation is the only
+    // trace of a transition starting, and a theme switch starts one more
+    // often than not. The clock looks after the panel's own mutations, and
+    // has to after one above the root as well.
+    const root = document.createElement("div");
+    root.append(document.createElement("div"));
+    document.body.append(root);
+    let looks = 0;
+    Object.assign(root, {
+      getAnimations: () => {
+        looks += 1;
+        return [];
+      },
+    });
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    try {
+      looks = 0;
+      document.documentElement.classList.add("kb_dark");
+      await pump();
+      assert.ok(looks > 0, `the clock looked ${looks} times`);
+    } finally {
+      document.documentElement.classList.remove("kb_dark");
+      portal.disconnect();
+      root.remove();
+    }
+  });
+
   test("a sheet that restyles the panel has the clock look for the transition it starts", async () => {
     // In a session no `transitionrun` arrives, so the clock learns of a
     // transition only by looking. A rule rewritten behind a class the panel

@@ -386,8 +386,9 @@ Followed:
 Not followed:
 
 - `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset` and `outset` outlines are drawn solid.
-- A box drawn on its own rather than in the batch, an `<img>` or a box with a `url()` picture, has
-  no outline, and nor has an SVG shape.
+- A box drawn on its own rather than in the batch, an `<img>`, a box with a `url()` picture or a
+  `data-xr-lit` box ([DOM panels](./panels#lit-by-the-scene)), has no outline, and nor has an SVG
+  shape.
 - A ring on the parent of an overlay draws under the overlay, which is a layer of its own in front.
   A page paints a stacking context's outline over its positive `z-index` children.
 - A ring is not a ray target.
@@ -428,8 +429,8 @@ Not followed:
   at it. Siblings a page orders against each other, a positioned one over a flow one say, are at
   different levels, and there the shadow falls as on a page.
 - Layers past the fourth are dropped.
-- A box drawn on its own rather than in the batch, an `<img>` or a box with a `url()` picture, has
-  no shadow.
+- A box drawn on its own rather than in the batch, an `<img>`, a box with a `url()` picture or a
+  `data-xr-lit` box ([DOM panels](./panels#lit-by-the-scene)), has no shadow.
 - A shadow is culled with its box: once the box's border box is wholly outside its clip, the shadow
   is not drawn either, though its blur could still reach inside.
 - The corners of a blurred shadow are an approximation, exact across and sampled down at four rows,

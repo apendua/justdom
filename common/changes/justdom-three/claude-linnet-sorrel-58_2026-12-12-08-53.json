@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The test helper that counts reactive evaluations patches justdom-signal's new trackCall",
+      "type": "none",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

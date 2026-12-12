@@ -66,6 +66,8 @@
  * @property {OutlineHost | null} outlines
  * @property {boolean} clockSampling
  * @property {boolean} pumpQueued
+ * @property {boolean} pumpBehind Whether the pump's last tick ended with its
+ *   work unfinished.
  * @property {PanelHandles | null} handles
  * @property {Signal<boolean>} drawn
  * @property {ReturnType<typeof createLoadingFrame> | null} loadingFrameObject

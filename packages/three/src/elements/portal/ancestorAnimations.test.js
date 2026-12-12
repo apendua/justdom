@@ -1,6 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { watchAncestorAnimations } from "./ancestorAnimations.js";
+import {
+  LONG_RUN_STRIDE,
+  MAX_BEHIND_FRAMES,
+  SMOOTH_FRAMES,
+  watchAncestorAnimations,
+} from "./ancestorAnimations.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
 import { fakeClock } from "../../test/clock.js";
 import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
@@ -35,9 +40,12 @@ function fakeAnimation(property, duration = 1000, startTime = null) {
  * A wrapper in the document with `panels` roots in it, each followed by a
  * watcher of its own, and the animations the wrapper reports.
  *
- * @param {{ panels?: number, held?: () => boolean }} [options]
+ * Unless `still`, each root reports a new width each time it is measured,
+ * so every frame has something that moved, as an animation does.
+ *
+ * @param {{ panels?: number, held?: () => boolean, behind?: () => boolean, still?: boolean }} [options]
  */
-function setup({ panels = 1, held } = {}) {
+function setup({ panels = 1, held, behind, still = false } = {}) {
   const wrapper = document.createElement("div");
   document.body.appendChild(wrapper);
   /** @type {ReturnType<typeof fakeAnimation>[]} */
@@ -52,6 +60,10 @@ function setup({ panels = 1, held } = {}) {
   const watched = Array.from({ length: panels }, () => {
     const root = document.createElement("div");
     wrapper.appendChild(root);
+    if (!still) {
+      let width = 0;
+      Object.defineProperty(root, "offsetWidth", { get: () => (width += 1) });
+    }
     /** @type {MutationBatch[][]} */
     const emitted = [];
     const frames = fakeFrames();
@@ -59,7 +71,7 @@ function setup({ panels = 1, held } = {}) {
       root,
       (batches) => emitted.push(batches),
       frames.requestFrames,
-      { held },
+      { held, behind },
     );
     return { root, emitted, frames, watcher };
   });
@@ -176,6 +188,133 @@ describe("watchAncestorAnimations", () => {
       assert.deepEqual(shape(emitted[2], root), ["animated:root"]);
       assert.equal(frames.running, false);
     } finally {
+      cleanup();
+    }
+  });
+
+  test("a frame on which nothing the panel reads moved announces no sample", () => {
+    // A `margin` on the wrapper, or a value held at the turn of an
+    // alternating animation: the root's colour and size stay as they are.
+    const { wrapper, root, emitted, frames, watcher, run, cleanup } = setup({ still: true });
+    try {
+      wrapper.style.color = "rgb(1, 2, 3)";
+      run([fakeAnimation("color")]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1, "the first frame reads it, and no other");
+
+      wrapper.style.color = "rgb(4, 5, 6)";
+      frames.step();
+      assert.equal(emitted.length, 2, "until the colour the root inherits moves");
+
+      Object.defineProperty(root, "offsetWidth", { get: () => 5 });
+      frames.step();
+      assert.equal(emitted.length, 3, "or the root's size does");
+      frames.step();
+      assert.equal(emitted.length, 3);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("an animation that runs on is sampled on every few frames after the first ones", () => {
+    const { emitted, frames, watcher, run, cleanup } = setup();
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      for (let frame = 0; frame < SMOOTH_FRAMES; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, SMOOTH_FRAMES, "every frame at first");
+      for (let frame = 0; frame < LONG_RUN_STRIDE * 10; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, SMOOTH_FRAMES + 10, "then one in every stride");
+
+      // Letting go starts the count again.
+      run([]);
+      frames.step();
+      const ended = emitted.length;
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, ended + 2, "smooth again");
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("no sample while the panel is still building the last one", () => {
+    let building = false;
+    const { emitted, frames, watcher, run, cleanup } = setup({ behind: () => building });
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      frames.step();
+      assert.equal(emitted.length, 1);
+      building = true;
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1, "none while it builds");
+      building = false;
+      frames.step();
+      assert.equal(emitted.length, 2, "and the next frame after it has");
+
+      // The end is announced whatever the panel is doing.
+      building = true;
+      run([]);
+      frames.step();
+      assert.equal(emitted.length, 3);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a panel behind on every frame is sampled once in every few all the same", () => {
+    const { emitted, frames, watcher, run, cleanup } = setup({ behind: () => true });
+    try {
+      run([fakeAnimation("color", Infinity)]);
+      watcher.look();
+      for (let frame = 0; frame < (MAX_BEHIND_FRAMES + 1) * 3; frame++) {
+        frames.step();
+      }
+      assert.equal(emitted.length, 3);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("what the panel reads past the root moving is a sample too", () => {
+    // `rem` reads the document element's font size, and a percentage or a
+    // container unit the size of an element above the root.
+    const { wrapper, emitted, frames, watcher, run, cleanup } = setup({ still: true });
+    const html = document.documentElement;
+    try {
+      run([fakeAnimation("fontSize", Infinity)]);
+      watcher.look();
+      frames.step();
+      frames.step();
+      assert.equal(emitted.length, 1);
+
+      html.style.fontSize = "20px";
+      frames.step();
+      assert.equal(emitted.length, 2, "the root element's font size");
+
+      html.style.lineHeight = "2";
+      frames.step();
+      assert.equal(emitted.length, 3, "and its line height");
+
+      Object.defineProperty(wrapper, "offsetWidth", { get: () => 300 });
+      frames.step();
+      assert.equal(emitted.length, 4, "an ancestor's size");
+      frames.step();
+      assert.equal(emitted.length, 4);
+    } finally {
+      html.style.removeProperty("font-size");
+      html.style.removeProperty("line-height");
       cleanup();
     }
   });

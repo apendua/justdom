@@ -34,6 +34,40 @@
  *    and everything re-measured as well when a layout property moves
  *    (`font-size`, a custom property). A held panel, one still loading,
  *    announces no sample, as for the panel's own clock.
+ *  - A sample is announced only when what the panel reads has moved since
+ *    the last one:
+ *     - the root's computed value of a property a counted animation names,
+ *       which is what the panel inherits;
+ *     - the document element's `font-size` and `line-height`, which `rem`
+ *       and `rlh` read past the root;
+ *     - the layout size of the root and of every ancestor, which a
+ *       percentage, a container unit and an `@container` rule read.
+ *    A `margin-top` moving on `<body>` moves none of them for a panel in
+ *    the portal's own container, though a `margin-left` does, since it
+ *    narrows the body; and an animation holding a value, at the turn of an
+ *    `alternate` say, moves nothing. One whose properties cannot be
+ *    read, an effect with no keyframes, is announced every frame.
+ *  - Nor while the panel is behind: the pump has ticked on work and not
+ *    finished it (`behind`), which a whole-panel re-measure of a large
+ *    panel does for several frames of the pump's budget. A sample each
+ *    frame on top of it kept the pump at its budget for as long as the
+ *    animation ran. Work queued and not yet ticked on is not behind: a
+ *    light panel builds it within the frame, and the page changing the
+ *    panel before every frame queues some on every one. The wait is
+ *    bounded: after `MAX_BEHIND_FRAMES` frames in a row that waited, the
+ *    next due frame announces one regardless, so a panel kept busy by
+ *    other work still follows the animation. The next due frame once the
+ *    pump has caught up announces one, from the values as they are then.
+ *  - A sample costs the whole panel, so an animation that runs on is
+ *    followed less often: after the first `SMOOTH_FRAMES` frames the
+ *    watcher holds without letting go, only every `LONG_RUN_STRIDE`th
+ *    frame may announce one. The count is the watcher's, not an
+ *    animation's: a theme's transition that starts with nothing else
+ *    running ends well inside the smooth frames, and one that starts while
+ *    another animation above the root has held the frames past them is
+ *    followed on the stride too. An infinite animation above the root is
+ *    followed at a fraction of the frame rate for as long as it runs.
+ *    Letting the frames go starts the count again.
  *  - The frame whose look finds none any more lets the frames go and
  *    announces one last sample, held or not, since the value has landed and
  *    no later frame will read it.
@@ -176,6 +210,18 @@ function drive(animation, number, now, documentNow, move) {
 
 const EVENTS = ["transitionrun", "transitionstart", "animationstart"];
 
+/** How many frames a watcher may announce a sample on each (see the rules). */
+export const SMOOTH_FRAMES = 72;
+
+/** After `SMOOTH_FRAMES`, a sample may be announced on every this many frames. */
+export const LONG_RUN_STRIDE = 4;
+
+/**
+ * After this many frames in a row that waited for a panel that was behind,
+ * a sample is announced regardless (see the rules).
+ */
+export const MAX_BEHIND_FRAMES = 12;
+
 /**
  * Follow the animations on `root`'s ancestors that reach the panel (see the
  * rules above).
@@ -187,11 +233,19 @@ const EVENTS = ["transitionrun", "transitionstart", "animationstart"];
  * @param {object} [options]
  * @param {() => boolean} [options.held] Whether the panel is held, asked
  *   every frame.
+ * @param {() => boolean} [options.behind] Whether the panel's pump has
+ *   ticked on work and not finished it, asked on a frame that may announce
+ *   a sample.
  * @returns {{ look: () => void, stop: () => void }} `look` after a change
  *   that may have started an animation above the root; `stop` to stop
  *   following.
  */
-export function watchAncestorAnimations(root, emit, requestFrames, { held = () => false } = {}) {
+export function watchAncestorAnimations(
+  root,
+  emit,
+  requestFrames,
+  { held = () => false, behind = () => false } = {},
+) {
   const ancestors = ancestorsOf(root);
   const targets = new Set([root]);
   /** @type {MutationBatch[]} What a sample of paint asks for. */
@@ -207,6 +261,28 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
   let sample = null;
   /** @type {(() => void) | null} */
   let stopFrames = null;
+  /** The frames held since the watcher last let go (see the rules). */
+  let heldFrames = 0;
+  /**
+   * What the counted animations move, as the last look read it, kept so
+   * that a frame allocates no list of its own; and whether all of it could
+   * be read.
+   *
+   * @type {string[]}
+   */
+  const moved = [];
+  let readable = true;
+  /**
+   * What `moves` read when the last sample was announced, in the order it
+   * reads them, and its place and verdict while it reads.
+   *
+   * @type {(string | number)[]}
+   */
+  const shown = [];
+  let taken = 0;
+  let changed = false;
+  /** The due frames in a row that waited for the panel (see the rules). */
+  let waited = 0;
 
   /**
    * Read what runs on the ancestors now, into `sample`.
@@ -222,6 +298,8 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     const now = number === null ? 0 : performance.now();
     const documentNow = number === null ? null : documentTime();
     sample = null;
+    moved.length = 0;
+    readable = true;
     for (const ancestor of ancestors) {
       if (typeof ancestor.getAnimations !== "function") {
         continue;
@@ -243,6 +321,11 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
         } else if (sample === null) {
           sample = paint;
         }
+        if (animated.names === null) {
+          readable = false;
+        } else {
+          moved.push(...animated.names);
+        }
       }
     }
   }
@@ -253,6 +336,59 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
       stopFrames = null;
       hold(-1);
     }
+    heldFrames = 0;
+    waited = 0;
+  }
+
+  /**
+   * Whether the root's value of a property the counted animations move, or
+   * its size, differs from what the last sample read; and if so, take them
+   * as read.
+   *
+   * @returns {boolean}
+   */
+  function moves() {
+    const view = root.ownerDocument.defaultView;
+    if (!readable || !view) {
+      return true;
+    }
+    taken = 0;
+    changed = false;
+    const style = view.getComputedStyle(root);
+    for (let index = 0; index < moved.length; index++) {
+      take(moved[index]);
+      take(style.getPropertyValue(moved[index]));
+    }
+    const top = view.getComputedStyle(root.ownerDocument.documentElement);
+    take(top.fontSize);
+    take(top.lineHeight);
+    // Layout sizes, in whole px: a client rect is the panel frame's to read
+    // (`panelFrame.js`), and a change of size is all this asks.
+    take(/** @type {HTMLElement} */ (root).offsetWidth);
+    take(/** @type {HTMLElement} */ (root).offsetHeight);
+    for (const ancestor of ancestors) {
+      take(/** @type {HTMLElement} */ (ancestor).offsetWidth);
+      take(/** @type {HTMLElement} */ (ancestor).offsetHeight);
+    }
+    if (shown.length !== taken) {
+      shown.length = taken;
+      changed = true;
+    }
+    return changed;
+  }
+
+  /**
+   * Compare the next reading of `moves` with the one the last sample took,
+   * and keep it.
+   *
+   * @param {string | number} value
+   */
+  function take(value) {
+    if (shown[taken] !== value) {
+      shown[taken] = value;
+      changed = true;
+    }
+    taken += 1;
   }
 
   function tick() {
@@ -261,9 +397,19 @@ export function watchAncestorAnimations(root, emit, requestFrames, { held = () =
     // Counted on a rendered page too, where it settles nothing: that is
     // the frame no account is kept through.
     const number = frameNumber();
+    heldFrames += 1;
     find(sampleRenderingUpdates() ? number : null, !isHeld);
     if (sample !== null) {
-      if (!isHeld) {
+      const due = heldFrames <= SMOOTH_FRAMES || heldFrames % LONG_RUN_STRIDE === 0;
+      if (isHeld || !due) {
+        return;
+      }
+      if (behind() && waited < MAX_BEHIND_FRAMES) {
+        waited += 1;
+        return;
+      }
+      waited = 0;
+      if (moves()) {
         emit(sample);
       }
       return;

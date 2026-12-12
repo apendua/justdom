@@ -7,6 +7,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { RendererContext } from "../../scene.js";
+import * as harness from "../../test/portalHarness.js";
 import { Derived, Effect, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
 import { $, attr, children, className, stylesheet } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
@@ -932,6 +934,10 @@ describe("createPortal", () => {
       effect: { getKeyframes: () => [{ color: "red" }, { color: "blue" }] },
     };
     Object.assign(document.body, { getAnimations: () => (fading ? [fade] : []) });
+    // What the fade moves, which jsdom does not animate: the root's size
+    // stands in for its colour, read anew on every frame.
+    let width = 0;
+    Object.defineProperty(root, "offsetWidth", { get: () => (width += 1) });
     const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
     portal.addTo(new THREE.Group());
     await settle(portal);
@@ -957,6 +963,67 @@ describe("createPortal", () => {
       assert.equal(reads(), after, "and not after it has ended");
     } finally {
       off();
+      document.documentElement.classList.remove("kb_dark");
+      Reflect.deleteProperty(document.body, "getAnimations");
+      portal.disconnect();
+      root.remove();
+      style.remove();
+    }
+  });
+  test("on a renderer's frames, a fade above the root is sampled on every frame", async () => {
+    // The scheduler lets its frames go when a pump settles and joins again
+    // behind the sampler, so the sampler's tick comes first in each frame,
+    // and the page may change the panel before every one. Neither is the
+    // panel being behind: a light panel builds such work within the frame.
+    const style = document.createElement("style");
+    style.textContent = "html.kb_dark body { color: rgb(1, 2, 3); }";
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    const bar = document.createElement("div");
+    root.append(document.createElement("div"), bar);
+    document.body.append(root);
+    let fading = false;
+    const fade = {
+      playState: "running",
+      pending: false,
+      effect: { getKeyframes: () => [{ color: "red" }, { color: "blue" }] },
+    };
+    Object.assign(document.body, { getAnimations: () => (fading ? [fade] : []) });
+    // What the fade moves, which jsdom does not animate; and the count of
+    // the frames that compared it, which a frame that may sample does.
+    let width = 0;
+    Object.defineProperty(root, "offsetWidth", { get: () => (width += 1) });
+    const renderer = /** @type {any} */ ({});
+    const portal = createPortal(
+      RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer),
+      { root },
+    );
+    portal.addTo(new THREE.Group());
+    await settle(portal, renderer);
+    try {
+      fading = true;
+      document.documentElement.classList.add("kb_dark");
+      for (let frame = 0; frame < 4; frame++) {
+        harness.flushFrame(renderer);
+        await harness.nextMacrotask();
+      }
+      for (const busy of [false, true]) {
+        let sampled = 0;
+        for (let frame = 0; frame < 12; frame++) {
+          if (busy) {
+            bar.style.width = `${frame + 1}px`;
+          }
+          const before = width;
+          harness.flushFrame(renderer);
+          await harness.nextMacrotask();
+          if (width > before) {
+            sampled += 1;
+          }
+        }
+        assert.equal(sampled, 12, busy ? "with the page changing the panel" : "alone");
+      }
+    } finally {
+      fading = false;
       document.documentElement.classList.remove("kb_dark");
       Reflect.deleteProperty(document.body, "getAnimations");
       portal.disconnect();

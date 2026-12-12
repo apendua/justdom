@@ -657,6 +657,7 @@ function buildPortal(ctx, ownOptions = {}) {
    */
   state.clockSampling = false;
   state.pumpQueued = false;
+  state.pumpBehind = false;
   /**
    * What a draggable panel is moved by. Its frame goes between the parent
    * and the container, so the carry is on top of where the scene put the
@@ -999,11 +1000,17 @@ function buildPortal(ctx, ownOptions = {}) {
           onSettled: () => markLoaded(state),
           onQueued: (queued) => {
             state.pumpQueued = queued;
+            if (!queued) {
+              state.pumpBehind = false;
+            }
             showBusy(state);
           },
           // Content appeared or moved under whatever rays are resting on
           // the panel.
           afterTick: (settled) => {
+            // Ticked on its work and not finished it: what an animation
+            // above the root waits out (`ancestorAnimations.js`).
+            state.pumpBehind = !settled;
             if (!settled && state.loading.get()) {
               // The mount needs another frame. Once it has needed them for
               // longer than the frame's delay, the player is looking at
@@ -1153,7 +1160,7 @@ function buildPortal(ctx, ownOptions = {}) {
     state.containerElement,
     emitSample,
     requestSampleFrames,
-    { held },
+    { held, behind: () => state.pumpBehind },
   );
   const stopWatchingAttributes = watchAncestorAttributes(state.containerElement, () => {
     projectChanges(state, () => state.mirror.documentStylesChanged());

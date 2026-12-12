@@ -137,7 +137,8 @@ function setup(
 }
 
 /**
- * The extent of a mesh's vertices.
+ * The extent of a mesh's vertices in the shape's user space: measured from
+ * the shape's origin, where the mesh stands under the shape's object.
  *
  * @param {Mesh} mesh
  */
@@ -147,6 +148,7 @@ function bounds(mesh) {
   for (let i = 0; i < position.count; i++) {
     box.expandByPoint(new THREE.Vector2(position.getX(i), position.getY(i)));
   }
+  box.translate(new THREE.Vector2(mesh.position.x, mesh.position.y));
   return {
     left: round(box.min.x),
     top: round(box.min.y),
@@ -193,17 +195,23 @@ function localClipOf(mesh) {
 }
 
 /**
- * The extent of a mesh's vertices in the root's frame: taken through its
- * clip matrix, which is where the clip patch compares them against the box.
+ * The extent of a mesh's vertices in the root's frame: moved by the origin
+ * they are measured from and taken through the clip matrix, as the clip
+ * patch does before it compares them against the box.
  *
  * @param {Mesh} mesh
  */
 function rootBounds(mesh) {
   const matrix = clipMatrixOf(mesh);
+  const origin = /** @type {THREE.Vector2} */ (clipUniformsOf(mesh).clipOrigin.value);
   const position = mesh.geometry.getAttribute("position");
   const box = new THREE.Box2();
   for (let i = 0; i < position.count; i++) {
-    const at = new THREE.Vector3(position.getX(i), position.getY(i), 1).applyMatrix3(matrix);
+    const at = new THREE.Vector3(
+      position.getX(i) + origin.x,
+      position.getY(i) + origin.y,
+      1,
+    ).applyMatrix3(matrix);
     box.expandByPoint(new THREE.Vector2(at.x, at.y));
   }
   return {
@@ -432,6 +440,154 @@ describe("svg shape", () => {
       );
     }
     assert.deepEqual(matrix2d(s.object), [1, 0, 0, 1, -10, 0]);
+    s.teardown();
+  });
+
+  for (const [tag, attributes, move, at] of /** @type {const} */ ([
+    ["circle", { cx: "20", cy: "20", r: "5" }, { cx: "60", cy: "30" }, [60, 30]],
+    ["ellipse", { cx: "20", cy: "20", rx: "5", ry: "5" }, { cx: "60", cy: "30" }, [60, 30]],
+    ["rect", { x: "15", y: "15", width: "10", height: "10" }, { x: "55", y: "25" }, [60, 30]],
+  ])) {
+    test(`<${tag}> moved by its position alone keeps its geometry and moves its meshes`, () => {
+      const s = setup(tag, { ...attributes, fill: "red", stroke: "blue", "stroke-width": "2" });
+      const [fill, stroke] = s.meshes;
+      const built = [fill.geometry, stroke.geometry];
+      assert.deepEqual(hitsAt(s.object, 20, 20), [fill]);
+      for (const [name, value] of Object.entries(move)) {
+        s.element.setAttribute(name, value);
+      }
+      s.flush();
+      assert.deepEqual(s.meshes, [fill, stroke], "the meshes are kept");
+      assert.equal(fill.geometry, built[0], "the fill is not built again");
+      assert.equal(stroke.geometry, built[1], "the stroke is not built again");
+      assert.deepEqual(bounds(fill), {
+        left: at[0] - 5,
+        top: at[1] - 5,
+        right: at[0] + 5,
+        bottom: at[1] + 5,
+      });
+      assert.deepEqual(rootBounds(fill), bounds(fill), "the clip measures from the move");
+      assert.deepEqual(hitsAt(s.object, 20, 20), [], "a ray finds nothing where it stood");
+      assert.deepEqual(hitsAt(s.object, at[0], at[1]), [fill]);
+      assert.deepEqual(matrix2d(s.object), [1, 0, 0, 1, 0, 0], "the object stays in user space");
+      s.teardown();
+    });
+  }
+
+  test("a mesh taken down is left without the geometry it disposed", () => {
+    // A mesh drawn after it was taken down, as one mounted again can be
+    // before its first build is shown, uploads whatever it holds. A
+    // geometry it disposed would be uploaded again, and nothing would
+    // dispose it a second time.
+    const s = setup("circle", { cx: "20", cy: "20", r: "5", fill: "red", stroke: "blue" });
+    s.flush();
+    const meshes = [...s.meshes];
+    assert.equal(meshes.length, 2);
+    /** @type {Set<THREE.BufferGeometry>} */
+    const disposed = new Set();
+    for (const mesh of meshes) {
+      const geometry = /** @type {THREE.BufferGeometry} */ (mesh.geometry);
+      geometry.addEventListener("dispose", () => disposed.add(geometry));
+    }
+    s.teardown();
+    assert.equal(disposed.size, 2, "both builds are disposed");
+    for (const mesh of meshes) {
+      assert.ok(!disposed.has(/** @type {THREE.BufferGeometry} */ (mesh.geometry)));
+    }
+  });
+
+  test("a move by cx is drawn whole under a budget of one effect: place, clip and paint", () => {
+    // The mesh stands at the circle's centre and the patches add that back
+    // to its vertices, so a move writes the position and the origin the
+    // patches read, and nothing else: the clip-path and the gradient stay
+    // in user space. A panel that is not atomic runs its effects under a
+    // budget, and a clock that moves a whole budget per effect stops every
+    // pass after one of them.
+    let time = 0;
+    const channel = new UpdateChannel({
+      manual: true,
+      now: () => time++,
+      maxStalePasses: Infinity,
+    });
+    const s = withChannel(channel, () =>
+      setup(
+        "circle",
+        { cx: "20", cy: "5", r: "5", fill: "url(#user)", "clip-path": "url(#strip)" },
+        {
+          defs:
+            `<linearGradient id="user" gradientUnits="userSpaceOnUse" x1="0" x2="100">` +
+            `<stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>` +
+            `</linearGradient>` +
+            `<clipPath id="strip"><rect width="100" height="8"/></clipPath>`,
+        },
+      ),
+    );
+    channel.flush({ budget: Infinity });
+    const [fill] = s.meshes;
+    const paintMatrix = /** @type {THREE.Matrix3} */ (clipUniformsOf(fill).paintMatrix.value);
+    const origin = /** @type {THREE.Vector2} */ (clipUniformsOf(fill).clipOrigin.value);
+    /** The point of gradient space the circle's centre is painted at. */
+    const paintedCentre = () => {
+      const at = new THREE.Vector3(origin.x, origin.y, 1).applyMatrix3(paintMatrix);
+      return [round(at.x), round(at.y)];
+    };
+    assert.deepEqual(paintedCentre(), [20, 5]);
+
+    s.setAttribute("cx", "70");
+    let passes = 0;
+    while (channel.hasPendingUpdates) {
+      channel.flush({ budget: 1 });
+      passes += 1;
+      const drawn = [fill.position.x, fill.position.y];
+      assert.deepEqual(
+        rootBounds(fill),
+        bounds(fill),
+        `after pass ${passes}, the clip measures the vertices from where the mesh stands`,
+      );
+      assert.deepEqual(
+        paintedCentre(),
+        drawn,
+        `after pass ${passes}, the gradient is painted where the mesh stands`,
+      );
+      assert.deepEqual(
+        localClipOf(fill),
+        { left: 0, top: 0, right: 100, bottom: 8 },
+        `after pass ${passes}, the clip is where the clip-path is`,
+      );
+    }
+    assert.deepEqual([fill.position.x, fill.position.y], [70, 5]);
+    s.teardown();
+  });
+
+  test("a rect whose y and height change at once is never drawn half moved", () => {
+    // A bar growing upwards: its bottom edge stays at 30. The buffer and the
+    // point it is built about are written in one effect, so no pass draws
+    // the new place with the old buffer or the other way round.
+    let time = 0;
+    const channel = new UpdateChannel({
+      manual: true,
+      now: () => time++,
+      maxStalePasses: Infinity,
+    });
+    const s = withChannel(channel, () =>
+      setup("rect", { x: "0", y: "20", width: "10", height: "10", fill: "red" }),
+    );
+    channel.flush({ budget: Infinity });
+    const [fill] = s.meshes;
+    s.element.setAttribute("y", "10");
+    s.element.setAttribute("height", "20");
+    s.flush();
+    let passes = 0;
+    while (channel.hasPendingUpdates) {
+      channel.flush({ budget: 1 });
+      passes += 1;
+      const { top, bottom } = bounds(fill);
+      assert.ok(
+        (top === 20 || top === 10) && bottom === 30,
+        `after pass ${passes}, the bar is drawn whole at 20..30 or 10..30, not ${top}..${bottom}`,
+      );
+    }
+    assert.deepEqual(bounds(fill), { left: 0, top: 10, right: 10, bottom: 30 });
     s.teardown();
   });
 
@@ -1250,6 +1406,27 @@ describe("svg shape painted by a gradient", () => {
     assert.deepEqual(toGradient(s.meshes[0], 30, 30), [1, 1]);
     s.setAttribute("r", "20");
     assert.deepEqual(toGradient(s.meshes[0], 40, 40), [1, 1]);
+    s.teardown();
+  });
+
+  test("a gradient stays on the shape as it moves, in both units", () => {
+    const s = setup(
+      "circle",
+      { cx: "20", cy: "20", r: "10", fill: "url(#box)", stroke: "url(#user)" },
+      {
+        defs:
+          `<linearGradient id="box">${STOPS}</linearGradient>` +
+          `<linearGradient id="user" gradientUnits="userSpaceOnUse" x1="0" x2="100">${STOPS}</linearGradient>`,
+      },
+    );
+    const [fill, stroke] = s.meshes;
+    s.setAttribute("cx", "70");
+    // Over the box, which moved with the circle.
+    assert.deepEqual(toGradient(fill, 60, 10), [0, 0]);
+    assert.deepEqual(toGradient(fill, 80, 30), [1, 1]);
+    // In user space, which did not: gradient space is user space for a
+    // gradient in those units with no transform.
+    assert.deepEqual(toGradient(stroke, 70, 20), [70, 20]);
     s.teardown();
   });
 

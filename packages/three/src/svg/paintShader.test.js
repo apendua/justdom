@@ -65,7 +65,7 @@ describe("the paint patch", () => {
     assert.ok(shader.uniforms.uRamp, "the ramp atlas is bound");
     // Every replacement found its anchor: a chunk renamed in three would
     // leave the patch silently undone.
-    assert.match(shader.vertexShader, /vPaintPosition = position\.xy;/);
+    assert.match(shader.vertexShader, /vPaintPosition = position\.xy \+ clipOrigin;/);
     assert.match(shader.fragmentShader, /diffuseColor \*= paintColor\(vPaintPosition\)/);
     assert.match(shader.fragmentShader, /vec4 paintColor\(vec2 position\)/);
     assert.match(shader.fragmentShader, /textureGrad\(paintTile/);

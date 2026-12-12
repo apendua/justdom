@@ -237,14 +237,13 @@ and `{ view: "timings" }` starts it on another view.
 | -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `visible`      | A `Signal<boolean>`: whether the panel is drawn. Frames are counted either way, so a panel switched back on has the last minute of the frame rate to show; frame times are measured only while it is drawn. |
 | `toggle()`     | Shows the panel, or hides it. What a button in the app's own panel calls.                                                                                                                                   |
-| `view`         | A `Signal<"fps" \| "timings" \| "averages">`: what the panel shows.                                                                                                                                         |
+| `view`         | A `Signal<"fps" \| "timings" \| "averages" \| "text">`: what the panel shows.                                                                                                                               |
 | `nextView()`   | Shows the next view, after the last the first. What the panel's own switch calls.                                                                                                                           |
 | `reading`      | A `Signal<Reading \| null>`: every two seconds, the frame rate, the mean frame times and the CPU's parts, and the last frame's draw calls, or null before there is one.                                     |
 | `history`      | A `Signal<readonly Sample[]>`: the charts, thirty two-second bars, oldest first.                                                                                                                            |
 | `averages`     | A `Signal<Averages \| null>`: mean, spread and worst frame of each measure over the last minute.                                                                                                            |
 | `gpuSupported` | A `Signal<boolean \| null>`: whether the browser can time the GPU, or null before it has been asked.                                                                                                        |
 | `ceiling`      | A `Signal<number>`: the display's rate, in fps, which full height on the frame rate chart means.                                                                                                            |
-| `textWork`     | A `Signal<{ drawMs, uploadMs } \| null>`: the longest one run took to draw ahead of its step in the last minute, and the longest one upload took.                                                           |
 
 `diagnosticsButton(controls, className)` is the switch that shows and hides the panel, for an app's
 own panel to carry: only the wording and the wiring are shared, and it wears the class name the app
@@ -252,9 +251,13 @@ supplies.
 
 ### What it draws
 
-A card a metre out, fourteen degrees left of straight ahead and ten above it: off the middle of the
-view, where the game is, and inside the arc an eye covers without the neck helping. Along its bottom
-a switch names three views and marks the one shown; a press anywhere on the switch shows the next:
+A card 27 cm across, a metre out, its tallest view's middle ten degrees left of straight ahead and
+fourteen below it: below and left of the middle, clear of the top, where a page's heading is, and
+below the eye line, where the eyes turn more easily than above it. A shorter view hangs from the
+same bottom edge, so the switch stays where it was pressed. On a Quest it does not get in the way of
+typing on a keyboard open under the panel it types into. Over a light panel the card's ground is
+darker in the scene than on the page. Along its bottom a switch names four views and marks the one
+shown; a press anywhere on the switch shows the next:
 
 - **FPS**: the frame rate, and a minute of history as thirty two-second bars, coloured as fractions
   of the display's own rate, since 72 fps is perfect on one headset and a quarter of the frames
@@ -286,6 +289,19 @@ a switch names three views and marks the one shown; a press anywhere on the swit
   slowest frame's. The means and worst frames of the frame rate, the CPU and the GPU are coloured as
   the charts are; the spread and the parts, which have no budget of their own, are not.
 
+- **TEXT**: what getting text ready cost over the last minute, as the AVG view gives it, mean,
+  spread and worst. A panel draws its text again, sharper, before the viewer is near enough to need
+  it, a run at a time in what the frame has left
+  ([text sharpness](/api/three/panels#how-sharp-the-text-comes-out)). **prep** is what that took in
+  a frame, split into **draw**, drawing runs on their canvases, and **upload**, handing them to the
+  GPU. Under **longest** are the longest single draw and the longest single upload of each two
+  seconds. That work stops between runs when the frame's time is up and cannot stop inside one, so a
+  run that takes several milliseconds is one that can drop a frame, whatever the budget. Drawing is
+  what a worker could take off the frame; uploading has to stay where the GL context is. Text drawn
+  in the update that shows it, such as a label whose content changed, is the mirror's and not
+  counted here, and neither is what the GPU does with an upload after the call returns. The figures
+  are what `textWork(ctx)` from `justdom-three` keeps.
+
 The parts are where the time went, not where to look first: CSS animations and a panel's text are
 the mirror's, since a panel samples and draws them, and drawing the panels, the readout's included,
 is the draw's.
@@ -293,15 +309,6 @@ is the draw's.
 The times are [`frameTimingOf`](/api/three/rendering#what-a-frame-costs)'s, and need a scene
 `render()` made; outside one the timings stay `--`. The panel is faint, so the room can be read
 through it, and dark enough that the reading is legible.
-
-At the foot of the CPU/GPU view is a line such as `draw 3.1 · upload 0.9 ms`. A panel draws its text
-again, sharper, before the viewer is near enough to need it, a run at a time in what the frame has
-left ([text sharpness](/api/three/panels#how-sharp-the-text-comes-out)). That work stops between
-runs when the frame's time is up and cannot stop inside one. The two numbers are the longest a
-single run took to draw in the last minute, and the longest a single upload took to return, as
-`textWork(ctx)` from `justdom-three` keeps them. A run that takes several milliseconds is one that
-can drop a frame. Text drawn in the update that shows it, such as a label whose content changed, is
-not counted, and neither is what the GPU does with an upload after the call returns.
 
 - **It lets rays through, but for its switch.** It is projected through a portal with
   `{ opaqueToRays: false }`, the option this widget is the reason for, and the switch is a control

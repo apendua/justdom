@@ -21,7 +21,6 @@ import {
 } from "justdom-three";
 import { chartCeiling, createFrameMeter } from "./frameMeter.js";
 import { PageReadout } from "./pageReadout.js";
-import { createWorkMeter } from "./workMeter.js";
 import { Panel } from "./panel.js";
 
 /**
@@ -29,15 +28,15 @@ import { Panel } from "./panel.js";
  */
 
 /**
- * What the panel shows: the frame rate, the CPU and GPU time of a frame, or
- * the averages over the last minute. A press on the panel's switch steps
- * through them in this order.
+ * What the panel shows: the frame rate, the CPU and GPU time of a frame, the
+ * averages over the last minute, or what getting text ready cost over it. A
+ * press on the panel's switch steps through them in this order.
  *
- * @typedef {"fps" | "timings" | "averages"} DiagnosticsView
+ * @typedef {"fps" | "timings" | "averages" | "text"} DiagnosticsView
  */
 
 /** @type {readonly DiagnosticsView[]} */
-export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
+export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages", "text"];
 
 /**
  * How the panel is switched and what it is reading, held apart from the
@@ -64,15 +63,7 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages"];
  *   frames per second: the display's own rate. In a session that reports it
  *   (`XRSession.frameRate`), that rate; otherwise the highest the display
  *   has managed since the session started or ended.
- * @property {Signal<WorkReading | null>} textWork The longest one run took
- *   to draw ahead of the step its panel is about to show, in the last
- *   minute, and the longest one upload took (`textWork` in
- *   `justdom-three`). Null until two seconds have been measured.
  * @property {() => void} toggle Shows the panel, or hides it.
- */
-
-/**
- * @import {WorkReading} from './workMeter.js';
  */
 
 /**
@@ -107,7 +98,6 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
     // one that starts too tall spends the first seconds saying the scene is
     // struggling when it is not.
     ceiling: Signal.of(chartCeiling(0)),
-    textWork: Signal.of(/** @type {WorkReading | null} */ (null)),
     toggle: () => {
       visible.setFn((shown) => !shown);
     },
@@ -200,53 +190,43 @@ export function useDiagnostics(ctx, controls) {
     },
     { name: "diagnostics-display" },
   );
-  if (timing) {
-    // The frames are timed, and the GPU with them, only while the panel is
-    // shown (`visible`, whichever view, and on the page whether or not its
-    // card is open): a scene whose readout is hidden pays for counting
-    // frames and nothing else. A panel switched back on has the frame rate's
-    // whole minute to show; its timings keep what they had and miss the
-    // hidden stretch.
-    useEffect(
-      () => {
-        if (!controls.visible.get()) {
-          return;
+  // What the panels' prepare pumps spend on text, kept by the scene. Null
+  // outside a scene `render()` made, like the timing.
+  const text = textWork(ctx);
+  // The frames are timed, the GPU and the text with them, only while the
+  // panel is shown (`visible`, whichever view, and on the page whether or
+  // not its card is open): a scene whose readout is hidden pays for counting
+  // frames and nothing else. A panel switched back on has the frame rate's
+  // whole minute to show; its timings and text keep what they had and miss
+  // the hidden stretch.
+  useEffect(
+    () => {
+      if (!controls.visible.get()) {
+        return;
+      }
+      const stops = [timing?.measure(), timing?.measureGpu(), text?.measure()];
+      return () => {
+        for (const stop of stops) {
+          stop?.();
         }
-        const stopCpu = timing.measure();
-        const stopGpu = timing.measureGpu();
-        return () => {
-          stopGpu();
-          stopCpu();
-        };
-      },
-      { name: "diagnostics-timing" },
-    );
-  }
-  const work = textWork(ctx);
-  const workMeter = createWorkMeter({
-    onSample: (reading) => {
-      controls.textWork.set(reading);
+      };
     },
-  });
+    { name: "diagnostics-timing" },
+  );
   // The measured frames this callback has seen, so that it passes on only
   // a frame measured since, and never the record's last figures again.
   let seen = timing ? timing.cpuFrames : 0;
   useFrame(ctx, (time) => {
+    const kept = text?.measuring ? text : null;
     if (!timing || timing.cpuFrames === seen) {
-      meter.frame(time);
-      if (work) {
-        workMeter.frame(time, work);
-      }
+      meter.frame(time, null, kept);
       return;
     }
     seen = timing.cpuFrames;
-    // The meters' own time, and what the signals they set run in the panel
+    // The meter's own time, and what the signals it sets run in the panel
     // right away, is the readout's and not the scene's.
     const started = performance.now();
-    meter.frame(time, timing);
-    if (work) {
-      workMeter.frame(time, work);
-    }
+    meter.frame(time, timing, kept);
     timing.charge("instrument", performance.now() - started);
   });
 

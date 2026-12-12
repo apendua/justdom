@@ -34,10 +34,10 @@ both.
    asks the text batch for a rebuild.
 4. `TextBatch.rebuild()` walks the panel. Every run now has a canvas of a new pixel size, so it
    leaves its size class and joins another, and `getImageData` copies its pixels into the new
-   class's mirror. Every class that changed builds a fresh `DataArrayTexture` (fresh storage on
-   every change because of the Quest mip bug `SizeClass.commit` describes), and three uploads the
-   whole array and regenerates its mips on the next render. Classes left empty give their storage
-   back (`releaseStorageIfEmpty`).
+   class's mirror. Every class that changed sends the layers written since its last build into the
+   array it has, or builds a new `DataArrayTexture` when its mirror grew, and three uploads them and
+   regenerates the array's mips on the next render. Classes left empty give their storage back
+   (`releaseStorageIfEmpty`).
 
 The time-slicing and the atomic swap that this proposal first asked for already exist (steps 2 and
 3). What is missing is reuse, and keeping the GPU work out of the commit frame.
@@ -180,7 +180,7 @@ frame had left whatever the pieces cost.
 The pump keeps the longest piece of each kind in an account the scene has, `textWork(ctx)`:
 `longestDrawMs` and `longestUploadMs`, each a maximum since its reader last set it to zero. The
 diagnostics panel of `justdom-three-ui` is that reader. It takes the two every two seconds and shows
-the largest of the last minute at the foot of its CPU/GPU view.
+the largest of the last minute in its TEXT view.
 
 The split is the one the next change depends on. A worker with an `OffscreenCanvas` could take the
 drawing off the frame and not the uploading, which stays with the thread that owns the GL context.
@@ -341,17 +341,19 @@ freed when no held step has a layer in it.
 A class that `P` filled is uploaded when it is complete, and not on the commit frame. "Complete"
 means every queued run of that size has been written. The prepare pump knows this once its queue is
 empty, so it uploads after its last raster, at most `UPLOAD_BYTES_PER_FRAME` (512 kB) a frame and at
-least one class, through `renderer.initTexture`. `P` is complete after its last class is uploaded.
+least one class, through `renderer.initTexture`. A class counts by what its build sends
+(`pendingBytes`): the layers written, or the whole array where the class grew or was never sent up.
+`P` is complete after its last class is uploaded.
 
 The batch has no renderer and should not get one. The portal passes it an `upload(texture)`
 callback, which is `renderer.initTexture` in a session and nothing in a test. The batch rebinds the
 buckets drawing from a class in the same call that builds the class's new array, so no bucket is
 left sampling the array the build disposed.
 
-A class is never committed for `P` while `P` is still writing into it (rule 12). With fresh storage
-on every change, committing a class on each frame of preparation would upload the growing array
-again each time. Growing a class's mirror for a staged write marks nothing; the layer is marked when
-it is written.
+A class is never committed for `P` while `P` is still writing into it (rule 12). Each commit
+regenerates the mips of the class's whole array, so committing a class on each frame of preparation
+would regenerate them every frame. Growing a class's mirror for a staged write marks nothing; the
+layer is marked when it is written.
 
 A prepared run the batch does not stage, one with its colours baked in or one the batch does not
 draw, has a texture of its own. The pump sends that up through the same `upload` as it draws it.

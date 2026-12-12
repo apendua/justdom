@@ -263,17 +263,20 @@ scene's lights as a matte surface standing where the box stands would be:
 </ul>
 ```
 
-The box keeps its CSS. It is the same distance field as an unlit box, so rounded corners, borders,
-gradients, pictures and clips draw as they would unlit, and the colour is multiplied by the light at
-the end. The element's text and children stay unlit, unless a child carries the attribute too. The
-attribute is read when the element is built, and a lit box draws itself rather than from the panel's
-batch, so it costs a draw call of its own. `LIT_ATTRIBUTE` is its name, for code that sets it.
+The box keeps most of its CSS. It is the same distance field as an unlit box, so rounded corners,
+borders, gradients, pictures and clips draw as they would unlit, and the colour is multiplied by the
+light at the end. Its `outline` and `box-shadow` are not drawn, since only the panel's batch draws
+those ([What a panel draws](./css)), so a lit list has no drop shadow and a lit field no focus ring.
+The element's text and children stay unlit, unless a child carries the attribute too. The attribute
+is read when the element is built, and a lit box draws itself rather than from the panel's batch, so
+it costs a draw call of its own. `LIT_ATTRIBUTE` is its name, for code that sets it.
 
 The light is three's Lambert diffuse term, which every light that has one contributes to, in any
 number: ambient, hemisphere, directional, point and spot lights, each spot and point light with its
 falloff. The quad faces the viewer from either side, as a sheet of paper would. Not read:
 
 - shadows, so a box in a shadow stays as bright as the lights make it;
+- a spot light's `map`, the texture it projects;
 - light probes, an environment map and `RectAreaLight`;
 - specular light. A box over a Phong or standard material matches its diffuse part only, which for a
   rough, matte surface is most of it.
@@ -300,6 +303,10 @@ its own colour at an intensity of 0.5 lights each box colour at half its strengt
 material as each draw starts, so a glow the app turns up at dusk is on the box in the same frame.
 `setLitMaterial("paper", null)` takes the name away. A name nothing is set for, and an empty
 `data-xr-lit`, glow not at all.
+
+A drag's ghost ([Dragging and dropping](#dragging-and-dropping)) is a picture of the panel taken as
+the drag starts. A panel with a lit box is taken in the scene's lights, as they stand at that
+moment.
 
 ### Mirroring DOM the page already has
 

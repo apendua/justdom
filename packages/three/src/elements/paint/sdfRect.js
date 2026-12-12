@@ -433,7 +433,9 @@ vec2 sdfCoverages(vec2 unit, vec2 size, vec4 radii, vec4 border, vec4 clip, vec4
 // on a plain matte surface facing the way the quad faces, as three's Lambert
 // material takes it, its diffuse term and nothing else, and the glow of the
 // material the box names (`uLitGlow`, `litBox.js`). The quad faces the
-// viewer whichever side of it is drawn, as a sheet of paper would. Shadows,
+// viewer whichever side of it is drawn, as a sheet of paper would; the
+// viewer is along view +z under an orthographic camera, and at the eye
+// under a perspective one. Shadows,
 // light probes and an environment map are not read, and no light is
 // specular, so a panel over a shiny surface matches its diffuse part only.
 const LIT_GLSL = /* glsl */ `
@@ -444,7 +446,8 @@ varying vec3 vLitNormal;
 uniform vec3 uLitGlow;
 vec3 litIrradiance() {
   vec3 normal = normalize(vLitNormal);
-  if (dot(normal, -vLitPosition) < 0.0) {
+  vec3 toViewer = isOrthographic ? vec3(0.0, 0.0, 1.0) : -vLitPosition;
+  if (dot(normal, toViewer) < 0.0) {
     normal = -normal;
   }
   vec3 irradiance = getAmbientLightIrradiance(ambientLightColor);

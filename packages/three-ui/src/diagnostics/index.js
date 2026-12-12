@@ -48,3 +48,11 @@ export {
 /**
  * @typedef {import('./frameMeter.js').FrameCosts} FrameCosts
  */
+
+/**
+ * @typedef {import('./frameMeter.js').TextAccount} TextAccount
+ */
+
+/**
+ * @typedef {import('./frameMeter.js').TextAverages} TextAverages
+ */

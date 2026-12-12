@@ -1118,6 +1118,16 @@ it is read from. From further away the mipmaps take care of it, and from nearer 
 magnified and goes soft. The memory is that step's the whole time. A floor under the cap, such as
 `{ minTextScale: 2 }`, leaves the panel measuring and takes the steps under 2 off its ladder.
 
+`textWork(ctx)` is what drawing and uploading text at a new step costs for the scene `ctx` is under,
+and is null outside a scene. It keeps nothing unless something holds it: `measure()` starts it and
+returns the function that stops it, and with more than one holder it stops with the last. While
+held, `drawMs` and `uploadMs` are the time spent drawing runs and uploading them in all, and
+`longestDrawMs` and `longestUploadMs` the longest single piece of each, all since they were last set
+to zero. The first holder starts them at zero, so nothing from a stretch nobody held is shown as
+recent. The pumps only raise them and the reader sets them back, so the account has one reader. The
+[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
+one, holds it while it is shown, and gives the figures in its TEXT view.
+
 ### Panel defaults
 
 Some of what a panel is told belongs to the scene rather than to any one panel. `render()` takes

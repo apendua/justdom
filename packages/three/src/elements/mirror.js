@@ -224,6 +224,41 @@ export class DomMirror {
   globalLayout = Signal.of(0);
 
   /**
+   * The elements whose cached scroll offset is not 0, for reading again
+   * after layout.
+   *
+   * A browser keeps a scroller's offset inside its range as part of layout.
+   * Take rows out of a list scrolled to its end, give the list more room,
+   * or let rows collapse by a transition, and the offset comes down by
+   * itself, to 0 once everything fits. The `scroll` event that says so is
+   * dispatched in the rendering step, like every other one, and an immersive
+   * session suspends that step (see `renderingUpdates.js`). A mirror that
+   * waited for the event kept the old offset and drew the content shifted
+   * up by it, cut at the top and blank at the bottom, until something
+   * scrolled the list again.
+   *
+   * So the rule: **after any layout the mirror announces, every element in
+   * this set has its offset read again**, and one that moved goes through
+   * `scrolled` as the event would have. That is the end of `#settleLayout`,
+   * `reflowed`, `#everythingChanged`, a portal-wide `contentLoaded` and an
+   * `attributeChanged` that re-measures without a climb, which between them
+   * are every layout this mirror hears of. A clamp only brings
+   * an offset towards 0, and nothing else moves one without a `scroll`
+   * event or a `scrollElementBy` announcement, so an element at 0 cannot
+   * have been clamped and is left out. On most panels the set is empty and
+   * the reread is a size check.
+   *
+   * The set follows the cached offset wherever that is written: in
+   * `scrolled`, and in a new record, which starts at the offset the element
+   * already has, as a list scrolled on the page before a session does. An
+   * element let go of stays in it, skipped while it is away, so that it is
+   * read again if it is taken back, and leaves it when it is forgotten.
+   *
+   * @type {Set<Element>}
+   */
+  #scrolledAway = new Set();
+
+  /**
    * Bring a node under this mirror's management. Idempotent; the portal
    * calls it for every node it projects, before the first cached read.
    *
@@ -259,7 +294,15 @@ export class DomMirror {
       forgetNode(node);
       record = undefined;
     }
-    records.set(node, record ?? new NodeRecord(this, node));
+    const held = record ?? new NodeRecord(this, node);
+    records.set(node, held);
+    // A new record starts at the offset the element already has, scrolled
+    // on the page before the portal took it, and that is a cached offset
+    // like any other (see `#scrolledAway`).
+    const { left, top } = held.scroll.peek();
+    if (left !== 0 || top !== 0) {
+      this.#scrolledAway.add(/** @type {Element} */ (node));
+    }
     const adoption = adoptions.get(node);
     if (adoption) {
       adoptions.delete(node);
@@ -353,6 +396,9 @@ export class DomMirror {
     // Held or let go of: one another panel has let go of since is still
     // that panel's, waiting for its own commit or to be taken back.
     const owner = (records.get(node) ?? departed.get(node))?.mirror;
+    if (node.nodeType === Node.ELEMENT_NODE) {
+      this.#scrolledAway.delete(/** @type {Element} */ (node));
+    }
     if (owner && owner !== this) {
       return;
     }
@@ -592,6 +638,9 @@ export class DomMirror {
         (!isSvgElement(element) || isSvgRoot(element))
       ) {
         this.#layoutChangedAt(parent, getFlowMode(parent) === "flex" ? null : element);
+      } else {
+        // Re-measured without a climb, so there is no settle to reread after.
+        this.#rereadScrolled();
       }
     });
   }
@@ -771,7 +820,32 @@ export class DomMirror {
     // on them for it — the raw-read memo must not serve pre-scroll numbers
     // to whoever measures next.
     invalidateGeometry();
-    record.scroll.set({ left: element.scrollLeft || 0, top: element.scrollTop || 0 });
+    const offset = { left: element.scrollLeft || 0, top: element.scrollTop || 0 };
+    record.scroll.set(offset);
+    if (offset.left === 0 && offset.top === 0) {
+      this.#scrolledAway.delete(element);
+    } else {
+      this.#scrolledAway.add(element);
+    }
+  }
+
+  /**
+   * Read the offset of every element in `#scrolledAway` again, after layout
+   * that could have clamped it. See there for the rule.
+   *
+   * @returns {void}
+   */
+  #rereadScrolled() {
+    for (const element of this.#scrolledAway) {
+      const record = recordOf(element);
+      if (record?.mirror !== this) {
+        continue;
+      }
+      const { left, top } = record.scroll.peek();
+      if (element.scrollLeft !== left || element.scrollTop !== top) {
+        this.scrolled(element);
+      }
+    }
   }
 
   /**
@@ -854,14 +928,15 @@ export class DomMirror {
     batch(() => {
       if (!targets) {
         bump(this.layout);
-        return;
-      }
-      for (const target of targets) {
-        const record = recordOf(target);
-        if (record) {
-          bumpReflow(target, record);
+      } else {
+        for (const target of targets) {
+          const record = recordOf(target);
+          if (record) {
+            bumpReflow(target, record);
+          }
         }
       }
+      this.#rereadScrolled();
     });
   }
 
@@ -970,6 +1045,7 @@ export class DomMirror {
       bump(this.restyle);
       bump(this.layout);
       bump(this.globalLayout);
+      this.#rereadScrolled();
     });
   }
 
@@ -990,6 +1066,7 @@ export class DomMirror {
       if (!elements) {
         bump(this.layout);
         bump(this.globalLayout);
+        this.#rereadScrolled();
         return;
       }
       for (const element of elements) {
@@ -1140,6 +1217,7 @@ export class DomMirror {
       // Boxes that hang off a containing block rather than off their parent
       // are not on any of those chains. See `outOfFlowLayout`.
       bump(this.outOfFlowLayout);
+      this.#rereadScrolled();
     });
   }
 

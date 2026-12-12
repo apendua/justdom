@@ -781,6 +781,9 @@ For a scrollbar's kind of control — visible, precise, resting — there is `sc
 [`justdom-three-ui`](../three-ui): arrows, a track and a thumb, over a viewport that hides its
 overflow. It scrolls through `scrollElementBy(element, dx, dy)`, which is exported here and is the
 write above plus the `scroll` event the browser will not dispatch while the session has the display.
+A scroll the browser makes by itself needs neither: when rows leave a list scrolled to its end,
+collapse by a transition, or the list is given more room, the offset comes down to fit, and the
+panel reads the offset of every scrolled list again after each layout change it hears of.
 
 ## SVG
 

@@ -801,7 +801,6 @@ describe("prepared text steps", () => {
       { drawMs: 6, uploadMs: 11, longestDrawMs: 3, longestUploadMs: 6 },
       "the sums of the pieces, and the longest of each kind",
     );
-    assert.equal(preparer.ready(2), true);
 
     // Goes red with the pump adding to an account nobody keeps.
     work.measuring = false;

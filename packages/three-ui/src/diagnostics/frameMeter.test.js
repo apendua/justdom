@@ -320,6 +320,8 @@ describe("createFrameMeter, with the frames' costs", () => {
     const prep = /** @type {import('./frameMeter.js').Spread} */ (result.prep);
     assert.ok(Math.abs(prep.mean - (200 * 1.5 + 3) / 400) < 1e-9, `${prep.mean}`);
     assert.equal(prep.worst, 3);
+    const upload = /** @type {import('./frameMeter.js').Spread} */ (result.upload);
+    assert.equal(upload.mean, 0.25, "half a millisecond every other frame");
     const longestDraw = /** @type {import('./frameMeter.js').Spread} */ (result.longestDraw);
     assert.equal(longestDraw.worst, 3, "the minute's longest piece");
     assert.equal(longestDraw.mean, 2, "one period's 3 and the next one's 1");

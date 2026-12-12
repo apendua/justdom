@@ -8,6 +8,7 @@ import {
   getTextRenderStyle,
   isTintableText,
   parseTextShadow,
+  renderStyleEqual,
   scaleTextRenderStyle,
 } from "./textHelpers.js";
 import { stubCanvas } from "../test/stubCanvas.js";
@@ -351,6 +352,16 @@ describe("getTextRenderStyle", () => {
     );
     assert.equal(style.font, "normal normal 600 32px sans-serif");
     assert.equal(style.fontSize, 32);
+  });
+
+  test("two builds of one style are equal, and a changed key is not", () => {
+    const declared = { fontSize: "32px", fontFamily: "sans-serif", color: "red" };
+    const a = getTextRenderStyle(styleOf(declared));
+    const b = getTextRenderStyle(styleOf(declared));
+    assert.notEqual(a, b);
+    assert.ok(renderStyleEqual(a, b));
+    assert.ok(!renderStyleEqual(a, { ...a, color: "#0000ff" }));
+    assert.ok(!renderStyleEqual(a, { ...a, fontSize: 33 }));
   });
 
   test("small caps are the one variant the shorthand admits", () => {

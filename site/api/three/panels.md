@@ -251,6 +251,65 @@ Changing the attribute renames the objects, and removing it gives each its old n
 `::before`'s quad is named `::before` again, for example. Two elements with one name are two
 matches, and `getObjectByName` returns the first in the scene's order, as it does for any objects.
 
+### Lit by the scene
+
+A panel draws unlit: a fill is as bright at night as at noon. That suits a panel floating in the
+air, and not one laid over lit geometry, such as a list over a sheet of paper that is a mesh in the
+scene, where the unlit fill stands out from the shaded paper around it. An element with a
+`data-xr-lit` attribute has its own box, its background, border and `url()` picture, shaded by the
+scene's lights as a matte surface standing where the box stands would be:
+
+```html
+<ul data-xr-lit style="background: #f4ecd8; border-radius: 6px">
+  …
+</ul>
+```
+
+The box keeps most of its CSS. It is the same distance field as an unlit box, so rounded corners,
+borders, gradients, pictures and clips draw as they would unlit, and the colour is multiplied by the
+light at the end. Its `outline` and `box-shadow` are not drawn, since only the panel's batch draws
+those ([What a panel draws](./css)), so a lit list has no drop shadow and a lit field no focus ring.
+The element's text and children stay unlit, unless a child carries the attribute too. The attribute
+is read when the element is built, and a lit box draws itself rather than from the panel's batch, so
+it costs a draw call of its own. `LIT_ATTRIBUTE` is its name, for code that sets it.
+
+The light is three's Lambert diffuse term, which every light that has one contributes to, in any
+number: ambient, hemisphere, directional, point and spot lights, each spot and point light with its
+falloff. The quad faces the viewer from either side, as a sheet of paper would. Not read:
+
+- shadows, so a box in a shadow stays as bright as the lights make it;
+- a spot light's `map`, the texture it projects;
+- light probes, an environment map and `RectAreaLight`;
+- specular light. A box over a Phong or standard material matches its diffuse part only, which for a
+  rough, matte surface is most of it.
+
+A surface can also glow: an emissive material, a page lit by a torch at night. A box over it would
+then be the one thing on it that does not glow. So the attribute's value can name a material, and
+the box glows as that material does, in its own colours:
+
+```js
+import { setLitMaterial } from "justdom-three";
+
+setLitMaterial("paper", paperMaterial);
+```
+
+```html
+<ul data-xr-lit="paper">
+  …
+</ul>
+```
+
+The glow is the material's `emissive` times its `emissiveIntensity`, over its `color`, channel by
+channel, and every colour of the box is lit by it on top of the lights. A material whose emissive is
+its own colour at an intensity of 0.5 lights each box colour at half its strength. The box reads the
+material as each draw starts, so a glow the app turns up at dusk is on the box in the same frame.
+`setLitMaterial("paper", null)` takes the name away. A name nothing is set for, and an empty
+`data-xr-lit`, glow not at all.
+
+A drag's ghost ([Dragging and dropping](#dragging-and-dropping)) is a picture of the panel taken as
+the drag starts. A panel with a lit box is taken in the scene's lights, as they stand at that
+moment.
+
 ### Mirroring DOM the page already has
 
 A mountable is for a panel that exists only in the scene. An app that delivers a flat interface
@@ -1049,16 +1108,6 @@ about a megabyte at the top step, and a line that changes draws its own band and
 block with a `text-shadow`, or one typed out by `reveal.text`, is not batched, and is a draw call a
 band.
 
-`textWork(ctx)` is what that work costs for the scene `ctx` is under, and is null outside a scene.
-It keeps nothing unless something holds it: `measure()` starts it and returns the function that
-stops it, and with more than one holder it stops with the last. While held, `drawMs` and `uploadMs`
-are the time spent drawing runs and uploading them in all, and `longestDrawMs` and `longestUploadMs`
-the longest single piece of each, all since they were last set to zero. The first holder starts them
-at zero, so nothing from a stretch nobody held is shown as recent. The pumps only raise them and the
-reader sets them back, so the account has one reader. The
-[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
-one, holds it while it is shown, and gives the figures in its TEXT view.
-
 ### A panel that never draws its text again
 
 ```js
@@ -1074,6 +1123,16 @@ matters more than the last step of sharpness. Pick the step the panel needs at t
 it is read from. From further away the mipmaps take care of it, and from nearer the text is
 magnified and goes soft. The memory is that step's the whole time. A floor under the cap, such as
 `{ minTextScale: 2 }`, leaves the panel measuring and takes the steps under 2 off its ladder.
+
+`textWork(ctx)` is what drawing and uploading text at a new step costs for the scene `ctx` is under,
+and is null outside a scene. It keeps nothing unless something holds it: `measure()` starts it and
+returns the function that stops it, and with more than one holder it stops with the last. While
+held, `drawMs` and `uploadMs` are the time spent drawing runs and uploading them in all, and
+`longestDrawMs` and `longestUploadMs` the longest single piece of each, all since they were last set
+to zero. The first holder starts them at zero, so nothing from a stretch nobody held is shown as
+recent. The pumps only raise them and the reader sets them back, so the account has one reader. The
+[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
+one, holds it while it is shown, and gives the figures in its TEXT view.
 
 ### Panel defaults
 

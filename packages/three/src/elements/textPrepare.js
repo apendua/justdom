@@ -83,7 +83,8 @@ function addUpload(work, ms) {
 /**
  * A panel's prepare pump: it draws every run at the step the panel is
  * preparing, a run at a time, in whatever time the panels' own pumps leave
- * in the frame, and then uploads the arrays those runs were staged into.
+ * in the frame, and then uploads what those runs wrote into their arrays:
+ * their layers, or a whole array where a class grew or was never sent up.
  * The panel shows the step once the pump says it is `ready`. The rules it
  * follows are section 5.1 of `docs/freedom-text-step-cache.md`.
  *

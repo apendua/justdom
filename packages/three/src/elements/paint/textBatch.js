@@ -83,8 +83,8 @@ const NO_LAYER = -1;
  * Layers are handed out and taken back rather than repacked: a label whose
  * text changes gives its layer back and takes one off the free list, most
  * often the same one, and disturbs nobody else's. What reaches the GPU is the
- * whole array, freshly allocated, once per rebuild that changed anything --
- * `commit` says why a layer at a time was not enough.
+ * layers written since the last build, into the array already there, and the
+ * whole array only when the mirror grew (`commit`).
  */
 class SizeClass {
   /** @type {THREE.DataArrayTexture | null} */
@@ -104,13 +104,27 @@ class SizeClass {
    * texture does not hold. Kept apart from `stale` because a rebuild commits
    * only for a shown run (rule 12 in `docs/freedom-text-step-cache.md`):
    * the prepare pump writes a class over many frames, and committing it at
-   * each rebuild between them would upload the growing array again every
+   * each rebuild between them would regenerate the whole array's mips every
    * time. Kept per layer so that a layer given back takes its claim on a
    * build with it, and so that a shown run drawing from one can be told.
    *
    * @type {Set<number>}
    */
   #staged = new Set();
+  /**
+   * The layers written since the texture was built, shown and staged alike:
+   * what `#build` sends up when the array it has still fits the mirror.
+   *
+   * @type {Set<number>}
+   */
+  #written = new Set();
+  /**
+   * Whether three has sent the texture up once, which `onUpdate` says at
+   * the end of its upload. Until then the texture is a first upload, which
+   * three also limits to the layers in `layerUpdates`, so a build names none
+   * and the whole mirror goes up.
+   */
+  #sent = false;
 
   /**
    * @param {number} width
@@ -134,6 +148,24 @@ class SizeClass {
    */
   isStaged(layer) {
     return this.#staged.has(layer);
+  }
+
+  /**
+   * What the next build would send: the layers written since the last one,
+   * or the whole mirror when it needs a new array.
+   *
+   * @returns {number}
+   */
+  get pendingBytes() {
+    return this.#layersFit ? this.#written.size * this.layerBytes : this.capacity * this.layerBytes;
+  }
+
+  /**
+   * Whether a build can send the layers written alone: the texture there is
+   * over this mirror and three has sent it up once.
+   */
+  get #layersFit() {
+    return this.#sent && this.texture !== null && this.texture.image.data === this.data;
   }
 
   /** @returns {number} */
@@ -169,35 +201,24 @@ class SizeClass {
   }
 
   /**
-   * The texture the one batch's draws sample, rebuilt from the mirror whenever
-   * any of it changed since the last rebuild -- a new `DataArrayTexture` over
-   * the same bytes, and the old one disposed -- rather than the old texture
-   * told which layer to re-upload.
+   * Send what changed in the mirror since the last build. While the mirror
+   * is the one the texture was made over and three has sent the texture up
+   * once, that is the layers written since, named with `addLayerUpdate`:
+   * three sends each with `texSubImage3D` and then regenerates the array's
+   * mips. Before that first upload nothing is named, since three honours the
+   * names on a first upload too and would leave out what earlier builds
+   * wrote; the array goes up whole. Once the mirror has grown, the array has
+   * the wrong depth, and a new `DataArrayTexture` goes up whole.
    *
-   * That was the first design, and three does the right thing with it: one
-   * `texSubImage3D` for the layer, then `generateMipmap` over the array. A
-   * headset's driver does not. On Quest the mip chain of an array whose
-   * storage already existed stayed as it was after a layer went up: the run
-   * read right at arm's length, where level 0 is sampled, and blended into
-   * whatever the layer held before -- the previous value of a readout, or
-   * nothing -- as the player stepped back and the smaller levels took over.
-   * A label written into a fresh array was never affected, which is the
-   * tell: the mips come out right when `texStorage3D` has just been called
-   * and not otherwise. So every change gets fresh storage.
-   *
-   * What that costs is the upload, and only the upload: three regenerates
-   * the mip chain in `uploadTexture`, after whichever branch it took, and
-   * for an array that call covers every layer -- so both ways regenerate the
-   * same mips just as often, and the old way said as much itself. What
-   * changed is that a flush now sends the array rather than the layers that
-   * moved. `bench/textBatch.bench.mjs` measures it: on a panel of eight
-   * readouts, 36 kB a change becomes 256 kB; on two hundred labels of one
-   * size, 60 kB becomes 3 MB, which is the worst of it and the reason
-   * `MAXIMUM_LAYERS` is worth an eye. The penalty is bounded by how much of
-   * the array a flush changes -- a list that re-renders at once pays 1.3x,
-   * since the old way was already uploading nearly all of it -- and a
-   * panel's labels change on a press or a tick of a clock, which is a
-   * handful a second and not a frame.
+   * Every change used to get a new array. On the Quest the mip chain of an
+   * array whose storage already existed once stayed as it was after a layer
+   * went up, so a label read right at arm's length and showed its old value
+   * as the player stepped back and the smaller levels took over. Tried again
+   * on a Quest on 2026-12-12 with layer uploads, it no longer shows. What the
+   * workaround cost was the upload: a change sent the whole array, 3 MB on a
+   * class of two hundred 128x24 labels where the layer that changed is
+   * 12 kB. `bench/textBatch.bench.mjs` prints both: the array going up whole
+   * when it is made, and the layers each flush sends.
    *
    * Called between the writes of a rebuild and the draws' rebind, which is
    * the one order that works: a draw reads the texture off its class when
@@ -226,8 +247,10 @@ class SizeClass {
   }
 
   /**
-   * A fresh texture over the whole mirror, which carries every layer in it,
-   * shown and staged alike.
+   * The layers written since the last build into the texture there is, the
+   * whole mirror into it when three has not sent it up yet, or a new texture
+   * over the whole mirror when there is none or the mirror grew past it.
+   * Each carries every layer, shown and staged alike.
    *
    * @returns {void}
    */
@@ -235,6 +258,23 @@ class SizeClass {
     this.stale = false;
     this.#staged.clear();
     if (!this.data) {
+      this.#written.clear();
+      return;
+    }
+    if (this.#layersFit && this.texture) {
+      for (const layer of this.#written) {
+        this.texture.addLayerUpdate(layer);
+      }
+      this.#written.clear();
+      this.texture.needsUpdate = true;
+      return;
+    }
+    this.#written.clear();
+    if (this.texture && this.texture.image.data === this.data) {
+      // Over this mirror but not sent yet: it goes up whole when it does,
+      // carrying what this build wrote.
+      this.texture.clearLayerUpdates();
+      this.texture.needsUpdate = true;
       return;
     }
     if (this.texture) {
@@ -253,8 +293,14 @@ class SizeClass {
     // a batched run is on a panel that is hardly ever square-on to the eye.
     texture.anisotropy = TEXT_ANISOTROPY;
     texture.generateMipmaps = true;
+    texture.onUpdate = () => {
+      if (this.texture === texture) {
+        this.#sent = true;
+      }
+    };
     texture.needsUpdate = true;
     this.texture = texture;
+    this.#sent = false;
     this.generation += 1;
   }
 
@@ -346,6 +392,7 @@ class SizeClass {
     }
     const pixels = context.getImageData(0, 0, this.width, this.height).data;
     this.data.set(pixels, layer * this.layerBytes);
+    this.#written.add(layer);
     if (staged) {
       this.#staged.add(layer);
     } else {
@@ -363,6 +410,8 @@ class SizeClass {
     this.capacity = 0;
     this.stale = false;
     this.#staged.clear();
+    this.#written.clear();
+    this.#sent = false;
   }
 }
 
@@ -618,11 +667,11 @@ export class TextBatch {
   }
 
   /**
-   * Build and upload the arrays of the classes `stage` wrote into: at most
-   * `bytes` of them, and at least one class whatever its size. The draws
-   * that sample a class are rebound to its new array here, in the same call
-   * that disposed the old one, so nothing samples a disposed texture until
-   * the next rebuild.
+   * Build and upload what `stage` wrote into each class: at most `bytes` of
+   * it, counted as `pendingBytes`, and at least one class whatever its size.
+   * The draws that sample a class are rebound here when the build gave it a
+   * new array, in the same call that disposed the old one, so nothing
+   * samples a disposed texture until the next rebuild.
    *
    * @param {number} bytes
    * @param {(texture: THREE.Texture) => void} upload Send a texture to the
@@ -637,15 +686,18 @@ export class TextBatch {
       if (!sizeClass.staged) {
         continue;
       }
-      const size = sizeClass.capacity * sizeClass.layerBytes;
+      const size = sizeClass.pendingBytes;
       if (spent > 0 && spent + size > bytes) {
         return true;
       }
+      const generation = sizeClass.generation;
       if (!sizeClass.commitStaged() || !sizeClass.texture) {
         continue;
       }
       upload(sizeClass.texture);
-      this.#draw.rebind(sizeClass);
+      if (sizeClass.generation !== generation) {
+        this.#draw.rebind(sizeClass);
+      }
       spent += size;
     }
     return false;

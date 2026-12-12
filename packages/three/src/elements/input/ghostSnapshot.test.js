@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { cameraFor, NO_SNAPSHOTS, snapshotsFor, takeSnapshot } from "./ghostSnapshot.js";
 import { stubGlRenderer } from "../../test/stubGl.js";
+import { createLitRectMaterial } from "../paint/sdfRect.js";
 
 /**
  * An element's object as a panel places one: in px, top-left origin, y
@@ -227,6 +228,78 @@ describe("snapshotsFor", () => {
     // At every press, for what the panel has come to draw since its last.
     snapshots.prepare(panel);
     assert.equal(calls.filter(([name]) => name === "compile").length, 2);
+  });
+
+  test("draws and compiles a panel with a lit box in the scene's lights", () => {
+    const { renderer, calls } = recordingRenderer();
+    const scene = new THREE.Scene();
+    const sun = new THREE.DirectionalLight(0xffffff, 2);
+    sun.position.set(1, 2, 3);
+    sun.target.position.set(0, -1, 0);
+    sun.castShadow = true;
+    scene.add(sun, sun.target, new THREE.AmbientLight(0x404040));
+    const hidden = new THREE.PointLight();
+    hidden.visible = false;
+    scene.add(hidden);
+    const element = frame();
+    const panel = /** @type {THREE.Object3D} */ (element.parent);
+    scene.add(/** @type {THREE.Object3D} */ (panel.parent));
+    scene.updateMatrixWorld(true);
+    /** @type {{ kind: string, castShadow: boolean, at: THREE.Vector3, aim?: THREE.Vector3 }[][]} */
+    const passes = [];
+    const record = () => {
+      panel.updateMatrixWorld(true);
+      passes.push(
+        panel.children
+          .filter((child) => /** @type {THREE.Light} */ (child).isLight)
+          .map((child) => {
+            const light = /** @type {THREE.DirectionalLight} */ (child);
+            return {
+              kind: light.type,
+              castShadow: light.castShadow,
+              at: new THREE.Vector3().setFromMatrixPosition(light.matrixWorld),
+              aim:
+                light.target && new THREE.Vector3().setFromMatrixPosition(light.target.matrixWorld),
+            };
+          }),
+      );
+    };
+    const { render, compile } = renderer;
+    renderer.render = (object, camera) => {
+      record();
+      render(object, camera);
+    };
+    renderer.compile = (object, camera) => {
+      record();
+      return compile(object, camera);
+    };
+
+    const box = { x: 0, y: 0, width: 10, height: 10 };
+    // A panel without a lit box is drawn as before, alone.
+    snapshotsFor(renderer).prepare(panel);
+    takeSnapshot(renderer, panel, element, box)?.dispose();
+    assert.deepEqual(passes.splice(0), [[], []]);
+
+    element.add(new THREE.Mesh(new THREE.BufferGeometry(), createLitRectMaterial()));
+    snapshotsFor(renderer).prepare(panel);
+    takeSnapshot(renderer, panel, element, box)?.dispose();
+    assert.equal(calls.filter(([name]) => name === "compile" || name === "render").length, 4);
+    for (const pass of passes) {
+      assert.deepEqual(
+        pass.map(({ kind }) => kind),
+        ["DirectionalLight", "AmbientLight"],
+        "the lights the scene shows",
+      );
+      const [standIn] = pass;
+      assert.equal(standIn.castShadow, false);
+      assert.ok(standIn.at.distanceTo(new THREE.Vector3(1, 2, 3)) < 1e-9, "where the sun is");
+      assert.ok(standIn.aim?.equals(new THREE.Vector3(0, -1, 0)), "aimed where it aims");
+    }
+    assert.equal(
+      panel.children.filter((child) => /** @type {THREE.Light} */ (child).isLight).length,
+      0,
+      "and gone after",
+    );
   });
 
   test("a material disposed while its programs link throws nothing", async () => {

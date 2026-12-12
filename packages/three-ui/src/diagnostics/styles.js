@@ -16,17 +16,17 @@ import { PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "justdom-three/page";
 /**
  * Authored at roughly twice the size it is read at, and scaled back down: text
  * is rasterized at the pixel size the stylesheet asks for, so the larger
- * source is what keeps a 9 mm-tall reading from being a blur. See `UI_SCALE`.
+ * source is what keeps a 13 mm-tall reading from being a blur. See `UI_SCALE`.
  */
 export const CARD_WIDTH = 300;
 
 /**
  * Panel px to metres, on top of the hundredth the portal already applies. The
- * card comes out 18 cm across, which at the metre it floats at is about the
- * size of a credit card held at arm's length — big enough to read a
- * two-digit number off, small enough to forget about.
+ * card comes out 27 cm across, about sixteen degrees at the metre it floats
+ * at: big enough that the averages' small print reads in a headset, which
+ * at 18 cm it did not once the card grew past a frame rate and a chart.
  */
-export const UI_SCALE = 0.06;
+export const UI_SCALE = 0.09;
 
 /**
  * Monospaced on purpose, and by generic family rather than by a font this
@@ -50,6 +50,37 @@ export const hudCard = stylesheet`
        from the showcase, whose four white cards fill the view. */
     background: rgba(6, 10, 18, 0.62);
     color: rgba(255, 255, 255, 0.88);
+  }
+`;
+
+/**
+ * How tall the stage is that the card stands in, in the scene: the tallest
+ * view's height, the averages', as measured in the emulator. Nothing derives
+ * it, so a view that grows past it has to bring it along: a taller card
+ * still hangs from the stage's foot, but past its top, and the placement is
+ * then no longer the tallest view's middle.
+ */
+const STAGE_HEIGHT = 404;
+
+/**
+ * What the card stands in, in the scene and not on the page. A portal is
+ * placed by its middle, so a card placed by its own would move its switch
+ * at every press, the views being of different heights. On a stage of fixed
+ * height with the card at its foot, the switch stays where it was pressed
+ * and a taller view grows upward; one taller than the stage still would,
+ * past its top. The scene's ground is darker than the page's: in the
+ * scene the card hangs over the apps' own panels, often light ones, and at
+ * the card's own alpha the small print on them is grey on grey.
+ */
+export const hudStage = stylesheet`
+  .${CLASS_NAME} {
+    height: ${STAGE_HEIGHT}px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+  .${CLASS_NAME} > div {
+    background: rgba(6, 10, 18, 0.85);
   }
 `;
 

@@ -405,7 +405,9 @@ export default class ReactiveNode {
   /**
    * `track` for a function of one argument: `fn(argument)` runs as this
    * node's evaluation. For a caller that would otherwise build a closure at
-   * every run only to carry the argument.
+   * every run only to carry the argument. `fn` is called with a second
+   * argument, `undefined`, and `track`'s function with two, which only
+   * `arguments.length` or a rest parameter can tell.
    *
    * @template A, T
    * @param {(argument: A) => T} fn

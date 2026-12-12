@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Add data-xr-lit: an element's own box is shaded by the scene's lights (Lambert diffuse from ambient, hemisphere, directional, point and spot lights), and with setLitMaterial(name, material) glows as a named emissive material does",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

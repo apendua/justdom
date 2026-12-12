@@ -4,7 +4,12 @@ import { Derived, effects, flatMap, just, on, set, observable, useEffects } from
 import { $, children, Nothing } from "../../operators.js";
 import { interactions } from "../../interactions.js";
 import VisualProperties from "../VisualProperties.js";
-import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
+import {
+  batchedBoxMaterial,
+  createLitRectMaterial,
+  createRectMaterial,
+  rectGeometry,
+} from "../paint/sdfRect.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
@@ -48,6 +53,19 @@ import {
 import { lazyPanel, pressInit } from "../input/dragAndDrop.js";
 import { setContentGroup } from "../contentGroup.js";
 
+/**
+ * `data-xr-lit`: an element whose own box — its background, its border, a
+ * `url()` picture — the scene's lights shade, as they shade a matte surface
+ * standing where the box stands (`createLitRectMaterial`). For a box laid
+ * over lit geometry, such as words on a sheet of paper that is a mesh in
+ * the scene: an unlit fill stays as bright at night as at noon, and stands
+ * out from the shaded surface around it. Its value names the material of
+ * that surface, if it glows, for the box to glow as (`setLitMaterial`);
+ * empty, the box takes the lights alone. Its text and its children are not
+ * lit, unless a child carries the attribute too. Read when the element is
+ * built.
+ */
+export const LIT_ATTRIBUTE = "data-xr-lit";
 /** Scratch for composing a scroll onto a content group's matrix. */
 const scrollTranslation = new THREE.Matrix4();
 
@@ -252,9 +270,12 @@ const committedPlacements = new WeakMap();
  * @param {BoxNumbers['uniforms']} uniforms
  * @param {() => import('../paint/boxBatch.js').BoxBatch | null} batch
  * @param {() => boolean} paints
+ * @param {string | null} [lit] For a box lit by the scene's lights, the
+ *   name of the material it glows as (`LIT_ATTRIBUTE`); null for one that
+ *   is not. Only a box that draws itself can be lit.
  * @returns {EntityEffect<THREE.Mesh>[]}
  */
-export function drawQuad(mesh, uniforms, batch, paints) {
+export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
   return [
     set("material", () => {
       const drawnBy = batch();
@@ -283,7 +304,8 @@ export function drawQuad(mesh, uniforms, batch, paints) {
       // No batch to draw this box: one with a picture, which is a texture
       // binding and so a draw of its own, or a panel built outside a
       // portal. Those still draw themselves, from a material of their own.
-      const material = createRectMaterial(uniforms);
+      const material =
+        lit === null ? createRectMaterial(uniforms) : createLitRectMaterial(uniforms, lit);
       // The panel's depth is one quad over its root's
       // (`createDepthQuad`), and no box writes any.
       material.depthWrite = false;
@@ -524,17 +546,27 @@ export function box(ctx, element, options = {}) {
   const watch = new AnimationWatch(ctx);
 
   /**
+   * For a box lit by the scene's lights (`LIT_ATTRIBUTE`), the name of the
+   * material it glows as; null for one that is not. Read once, as the tag
+   * is: a lit box draws itself from a program of its own, and the
+   * attribute is for a box that sits over lit geometry for its whole life,
+   * not one that turns lit and back.
+   */
+  const lit = element.getAttribute(LIT_ATTRIBUTE);
+
+  /**
    * The batch this box is drawn by, if there is one and this box can join it.
    *
    * An `<img>` or a `<video>` cannot: its picture is a texture binding, and
    * a binding is per draw. Those boxes go on drawing themselves — the same
    * carve-out `image` above already makes for every other cost a picture
    * brings, decided once here rather than watched, because a tag never
-   * changes.
+   * changes. Nor can a lit box, since the batch draws with one unlit
+   * program.
    *
    * @type {import('../paint/boxBatch.js').BoxBatch | null}
    */
-  const panelBatch = image ? null : boxBatch;
+  const panelBatch = image || lit !== null ? null : boxBatch;
 
   /**
    * The batch this box is drawn by now. A box with a `url()` background
@@ -876,7 +908,7 @@ export function box(ctx, element, options = {}) {
    */
   const quad = () =>
     $(boxMesh, [
-      ...drawQuad(boxMesh, numbers.uniforms, batch, () => properties.paints),
+      ...drawQuad(boxMesh, numbers.uniforms, batch, () => properties.paints, lit),
       // The quad is the element's own painting, so it goes when the element
       // is hidden — out of the draw, out of the batch's walk and out of the
       // raycast, all three of which follow this flag — while the content

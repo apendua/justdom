@@ -55,7 +55,8 @@ export { PREVIEW_ATTRIBUTE } from "./elements/input/keyboardPreview.js";
 export { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 export { withPanelOptions } from "./elements/panelOptions.js";
 export { HAPTIC_FLAVORS, playHaptic, playHapticAll } from "./elements/input/haptics.js";
-export { box } from "./elements/controls/div.js";
+export { box, LIT_ATTRIBUTE } from "./elements/controls/div.js";
+export { setLitMaterial } from "./elements/paint/litBox.js";
 export { getContentGroup } from "./elements/contentGroup.js";
 export { makeReveal, solveCut } from "./elements/reveal.js";
 export {

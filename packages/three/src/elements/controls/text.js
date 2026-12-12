@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { Derived, Signal, effects, just, onCleanup, selector } from "justdom-signal";
 import { children } from "../../operators.js";
-import { getRunRenderStyle, isTintableText } from "../textHelpers.js";
+import { getRunRenderStyle, isTintableText, renderStyleEqual } from "../textHelpers.js";
 import { getTextLayout } from "../mirror/textLayout.js";
 import { getScrollOffset } from "../mirror/geometryReads.js";
 import { getInteriorClipBox } from "../mirror/placementReads.js";
@@ -88,8 +88,10 @@ export function text(ctx, textNode) {
   });
 
   // What actually reaches the rasterizer. Tintable text, which is almost
-  // every label, is drawn white and colored by the material below.
-  const renderStyle = selector(() => getRunRenderStyle(style));
+  // every label, is drawn white and colored by the material below. One
+  // node, not a selector: the run reads every key at once, and a selector
+  // would build two nodes a key for every text node the page adds.
+  const renderStyle = new Derived(() => getRunRenderStyle(style), { isEqual: renderStyleEqual });
 
   // The color the material paints the mask with. Kept as the raw string so
   // that the per-frame samples of an animating neighbourhood gate on string
@@ -178,7 +180,7 @@ export function text(ctx, textNode) {
         ctx,
         {
           layout: () => layout,
-          renderStyle: () => renderStyle,
+          renderStyle: () => renderStyle.get(),
           tint: () => tint,
           // Faded by the opacity of every element it is in, as on a page,
           // where an element's `opacity` fades its text with the rest of it.

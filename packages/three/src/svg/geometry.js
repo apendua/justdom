@@ -490,22 +490,6 @@ export function toMatrix3(m, target) {
 }
 
 /**
- * Move a matrix written by `toMatrix3` so that it applies a translation by
- * `x` and `y` first, in place.
- *
- * @param {import('three').Matrix3} target
- * @param {number} x
- * @param {number} y
- * @returns {import('three').Matrix3}
- */
-export function translateMatrix3(target, x, y) {
-  const elements = target.elements;
-  elements[6] += elements[0] * x + elements[3] * y;
-  elements[7] += elements[1] * x + elements[4] * y;
-  return target;
-}
-
-/**
  * A scale, rounded up to the next rung of a ladder a half-octave apart —
  * one, √2, two, 2√2, … — for deciding how finely to sample curves. Sampled
  * geometry lives in user space and is drawn through a matrix, so a scale

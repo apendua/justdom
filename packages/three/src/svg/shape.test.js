@@ -166,20 +166,8 @@ function round(value) {
 }
 
 /**
- * A point of the shape's user space where the mesh's vertices are: measured
- * from where the mesh stands, the shape's origin, as homogeneous 2D.
- *
- * @param {Mesh} mesh
- * @param {number} x
- * @param {number} y
- */
-function meshPoint(mesh, x, y) {
-  return new THREE.Vector3(x - mesh.position.x, y - mesh.position.y, 1);
-}
-
-/**
  * The extent of the clip patch's box, taken back through the clip matrix
- * into the shape's user space, where a `clip-path` of the shape's own
+ * into the mesh's own user space, where a `clip-path` of the shape's own
  * stands still however the shape moves. All four corners are mapped, so a
  * rotation gives the extent of the rotated box.
  *
@@ -198,7 +186,6 @@ function localClipOf(mesh) {
     const at = new THREE.Vector3(x, y, 1).applyMatrix3(back);
     extent.expandByPoint(new THREE.Vector2(at.x, at.y));
   }
-  extent.translate(new THREE.Vector2(mesh.position.x, mesh.position.y));
   return {
     left: round(extent.min.x),
     top: round(extent.min.y),
@@ -208,17 +195,23 @@ function localClipOf(mesh) {
 }
 
 /**
- * The extent of a mesh's vertices in the root's frame: taken through its
- * clip matrix, which is where the clip patch compares them against the box.
+ * The extent of a mesh's vertices in the root's frame: moved by the origin
+ * they are measured from and taken through the clip matrix, as the clip
+ * patch does before it compares them against the box.
  *
  * @param {Mesh} mesh
  */
 function rootBounds(mesh) {
   const matrix = clipMatrixOf(mesh);
+  const origin = /** @type {THREE.Vector2} */ (clipUniformsOf(mesh).clipOrigin.value);
   const position = mesh.geometry.getAttribute("position");
   const box = new THREE.Box2();
   for (let i = 0; i < position.count; i++) {
-    const at = new THREE.Vector3(position.getX(i), position.getY(i), 1).applyMatrix3(matrix);
+    const at = new THREE.Vector3(
+      position.getX(i) + origin.x,
+      position.getY(i) + origin.y,
+      1,
+    ).applyMatrix3(matrix);
     box.expandByPoint(new THREE.Vector2(at.x, at.y));
   }
   return {
@@ -473,7 +466,7 @@ describe("svg shape", () => {
         right: at[0] + 5,
         bottom: at[1] + 5,
       });
-      assert.deepEqual(rootBounds(fill), bounds(fill), "the clip matrix measures from the move");
+      assert.deepEqual(rootBounds(fill), bounds(fill), "the clip measures from the move");
       assert.deepEqual(hitsAt(s.object, 20, 20), [], "a ray finds nothing where it stood");
       assert.deepEqual(hitsAt(s.object, at[0], at[1]), [fill]);
       assert.deepEqual(matrix2d(s.object), [1, 0, 0, 1, 0, 0], "the object stays in user space");
@@ -481,11 +474,13 @@ describe("svg shape", () => {
     });
   }
 
-  test("a move by cx reaches the meshes and the clip together, under a budget of one effect", () => {
-    // The meshes stand at the circle's centre, and the clip matrix measures
-    // their vertices from there. A clip-path of the shape's own stays put
-    // in user space, so a move by cx changes where the meshes stand and the
-    // clip matrix, and the two must not be drawn apart.
+  test("a move by cx is drawn whole under a budget of one effect: place, clip and paint", () => {
+    // The mesh stands at the circle's centre and the patches add that back
+    // to its vertices, so a move writes the position and the origin the
+    // patches read, and nothing else: the clip-path and the gradient stay
+    // in user space. A panel that is not atomic runs its effects under a
+    // budget, and a clock that moves a whole budget per effect stops every
+    // pass after one of them.
     let time = 0;
     const channel = new UpdateChannel({
       manual: true,
@@ -493,53 +488,84 @@ describe("svg shape", () => {
       maxStalePasses: Infinity,
     });
     const s = withChannel(channel, () =>
-      setup("circle", {
-        cx: "5",
-        cy: "5",
-        r: "5",
-        fill: "red",
-        stroke: "blue",
-        "clip-path": "url(#one-frame)",
-      }),
+      setup(
+        "circle",
+        { cx: "20", cy: "5", r: "5", fill: "url(#user)", "clip-path": "url(#strip)" },
+        {
+          defs:
+            `<linearGradient id="user" gradientUnits="userSpaceOnUse" x1="0" x2="100">` +
+            `<stop offset="0" stop-color="red"/><stop offset="1" stop-color="blue"/>` +
+            `</linearGradient>` +
+            `<clipPath id="strip"><rect width="100" height="8"/></clipPath>`,
+        },
+      ),
     );
-    const frame = document.createElementNS(SVG_NS, "rect");
-    frame.setAttribute("width", "10");
-    frame.setAttribute("height", "10");
-    const clipPath = document.createElementNS(SVG_NS, "clipPath");
-    clipPath.id = "one-frame";
-    clipPath.appendChild(frame);
-    s.root.appendChild(clipPath);
-    s.flush();
     channel.flush({ budget: Infinity });
-    const meshes = s.meshes;
-    assert.equal(meshes.length, 2);
+    const [fill] = s.meshes;
+    const paintMatrix = /** @type {THREE.Matrix3} */ (clipUniformsOf(fill).paintMatrix.value);
+    const origin = /** @type {THREE.Vector2} */ (clipUniformsOf(fill).clipOrigin.value);
+    /** The point of gradient space the circle's centre is painted at. */
+    const paintedCentre = () => {
+      const at = new THREE.Vector3(origin.x, origin.y, 1).applyMatrix3(paintMatrix);
+      return [round(at.x), round(at.y)];
+    };
+    assert.deepEqual(paintedCentre(), [20, 5]);
 
-    s.setAttribute("cx", "25");
+    s.setAttribute("cx", "70");
     let passes = 0;
     while (channel.hasPendingUpdates) {
       channel.flush({ budget: 1 });
       passes += 1;
-      for (const mesh of meshes) {
-        const m = clipMatrixOf(mesh).elements;
-        assert.deepEqual(
-          [m[6], m[7]].map(round),
-          [mesh.position.x, mesh.position.y],
-          `after pass ${passes}, the clip matrix measures from where the mesh stands`,
-        );
-        assert.deepEqual(
-          localClipOf(mesh),
-          { left: 0, top: 0, right: 10, bottom: 10 },
-          `after pass ${passes}, the clip is where the clip-path is`,
-        );
-      }
+      const drawn = [fill.position.x, fill.position.y];
+      assert.deepEqual(
+        rootBounds(fill),
+        bounds(fill),
+        `after pass ${passes}, the clip measures the vertices from where the mesh stands`,
+      );
+      assert.deepEqual(
+        paintedCentre(),
+        drawn,
+        `after pass ${passes}, the gradient is painted where the mesh stands`,
+      );
+      assert.deepEqual(
+        localClipOf(fill),
+        { left: 0, top: 0, right: 100, bottom: 8 },
+        `after pass ${passes}, the clip is where the clip-path is`,
+      );
     }
-    assert.deepEqual(
-      meshes.map((mesh) => [mesh.position.x, mesh.position.y]),
-      [
-        [25, 5],
-        [25, 5],
-      ],
+    assert.deepEqual([fill.position.x, fill.position.y], [70, 5]);
+    s.teardown();
+  });
+
+  test("a rect whose y and height change at once is never drawn half moved", () => {
+    // A bar growing upwards: its bottom edge stays at 30. The buffer and the
+    // point it is built about are written in one effect, so no pass draws
+    // the new place with the old buffer or the other way round.
+    let time = 0;
+    const channel = new UpdateChannel({
+      manual: true,
+      now: () => time++,
+      maxStalePasses: Infinity,
+    });
+    const s = withChannel(channel, () =>
+      setup("rect", { x: "0", y: "20", width: "10", height: "10", fill: "red" }),
     );
+    channel.flush({ budget: Infinity });
+    const [fill] = s.meshes;
+    s.element.setAttribute("y", "10");
+    s.element.setAttribute("height", "20");
+    s.flush();
+    let passes = 0;
+    while (channel.hasPendingUpdates) {
+      channel.flush({ budget: 1 });
+      passes += 1;
+      const { top, bottom } = bounds(fill);
+      assert.ok(
+        (top === 20 || top === 10) && bottom === 30,
+        `after pass ${passes}, the bar is drawn whole at 20..30 or 10..30, not ${top}..${bottom}`,
+      );
+    }
+    assert.deepEqual(bounds(fill), { left: 0, top: 10, right: 10, bottom: 30 });
     s.teardown();
   });
 
@@ -1316,7 +1342,7 @@ describe("svg shape painted by a gradient", () => {
    * @param {number} y
    */
   function toGradient(mesh, x, y) {
-    const at = meshPoint(mesh, x, y).applyMatrix3(paintOf(mesh).matrix);
+    const at = new THREE.Vector3(x, y, 1).applyMatrix3(paintOf(mesh).matrix);
     return [round(at.x), round(at.y)];
   }
 
@@ -1511,7 +1537,7 @@ describe("svg shape painted by a pattern", () => {
       assert.equal(uniforms.paintTile.value, texture);
       assert.equal(material(fill).color.getHexString(), "ffffff");
       // Half the box a tile: the box's far corner is two tiles along.
-      const at = meshPoint(fill, 50, 30).applyMatrix3(
+      const at = new THREE.Vector3(50, 30, 1).applyMatrix3(
         /** @type {THREE.Matrix3} */ (uniforms.paintMatrix.value),
       );
       assert.deepEqual([round(at.x), round(at.y)], [2, 2]);

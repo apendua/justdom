@@ -20,7 +20,6 @@ import {
   toMatrix3,
   toMatrix4,
   transformPositions,
-  translateMatrix3,
   transformRect,
   translation,
   viewportMatrix,
@@ -187,13 +186,6 @@ describe("svg geometry", () => {
     assertClose([four.x, four.y, four.z], [x, y, 4], "4×4, z passed through");
     const three = new THREE.Vector3(2, 5, 1).applyMatrix3(toMatrix3(m, new THREE.Matrix3()));
     assertClose([three.x, three.y, three.z], [x, y, 1], "3×3, homogeneous");
-  });
-
-  test("a 3×3 moved in place applies the move first", () => {
-    const m = multiply(translation(7, -3), [0, 2, -1, 0, 0, 0]);
-    const moved = translateMatrix3(toMatrix3(m, new THREE.Matrix3()), 4, -6);
-    const at = new THREE.Vector3(2, 5, 1).applyMatrix3(moved);
-    assertClose([at.x, at.y], apply(multiply(m, translation(4, -6)), 2, 5));
   });
 
   test("a transform list composes its items as SVG writes them", () => {

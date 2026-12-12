@@ -328,18 +328,12 @@ function scene(content, draw) {
 }
 
 /**
- * Where a point of the mesh's shape's user space lands in the root's
- * frame. The mesh's vertices are measured from where it stands, the
- * shape's origin, and its clip matrix takes them from there.
- *
  * @param {Mesh} mesh
  * @param {number} x
  * @param {number} y
  */
 function toRoot(mesh, x, y) {
-  const at = new THREE.Vector3(x - mesh.position.x, y - mesh.position.y, 1).applyMatrix3(
-    clipMatrixOf(mesh),
-  );
+  const at = new THREE.Vector3(x, y, 1).applyMatrix3(clipMatrixOf(mesh));
   return [round(at.x), round(at.y)];
 }
 

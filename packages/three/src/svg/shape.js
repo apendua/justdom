@@ -61,7 +61,6 @@ import {
   rectEqual,
   samplingScale,
   toMatrix3,
-  translateMatrix3,
   toMatrix4,
   transformRect,
   translation,
@@ -125,10 +124,9 @@ import {
  * nested `<svg>` carries its own transform, and the shape's object carries
  * the shape's. Three composes them, so a transform animated on a `<g>` is a
  * matrix write per frame and its descendants' buffers never change. A
- * circle, an ellipse or a rect is built about its own origin, its centre
- * or its corner (`shapeOrigin`), and its meshes stand there under its
- * object, so one moved by `cx`, `cy`, `x` or `y` alone is a matrix write
- * too. The one
+ * circle, an ellipse or a rect is built about its own origin, its centre or
+ * its corner (`shapeOrigin`), and its meshes are placed there, so one moved
+ * by `cx`, `cy`, `x` or `y` alone is a matrix write too. The one
  * exception is a picture under a clip the move does not carry with it: its
  * quad is cut to the clip (see `image.js`), and is cut again in place.
  *
@@ -1491,8 +1489,8 @@ function readStrokeSpec(read, viewport) {
 }
 
 /**
- * The fill's triangles, in the space the path is in — or null for a shape that encloses
- * no area.
+ * The fill's triangles, in the space the path is in — or null for a shape
+ * that encloses no area.
  *
  * @param {ShapePath} path
  * @param {"nonzero" | "evenodd"} fillRule
@@ -1522,8 +1520,9 @@ export function buildFillGeometry(path, fillRule, scale) {
 }
 
 /**
- * The stroke's triangles, in the space the path is in — each of the element's subpaths
- * sampled and given width, joins and caps by three's stroker, solid. A
+ * The stroke's triangles, in the space the path is in — each of the
+ * element's subpaths sampled and given width, joins and caps by three's
+ * stroker, solid. A
  * dashed stroke's vertices also say where they lie along their subpath and
  * across it, from which its shader cuts the dashes (`dash.js`). The
  * matrices above take the stroke where the shape goes, so a `viewBox` that
@@ -1633,6 +1632,9 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @property {() => THREE.BufferGeometry | null} geometry Builds the
  *   geometry, reading whatever decides it; re-run, and the previous geometry
  *   disposed, when any of that changes.
+ * @property {() => ShapeOrigin} [origin] The point of the element's user
+ *   space the geometry is built about (`shapeOrigin`); that space's origin
+ *   when left out.
  * @property {() => boolean} paints Whether the region paints anything: a
  *   fill or a stroke that is not `none`, a picture that has loaded.
  * @property {EntityEffect<THREE.Mesh>[]} paint The effects that write the
@@ -1671,24 +1673,45 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @param {(layer: 0 | 1 | 2) => PaintSlot} slot The element's paint slot,
  *   which `options.layer` picks the mesh's render order from.
  * @param {ReturnType<typeof clipUniforms>} uniforms
- * @param {MeshPlacement} placement Where the mesh stands, which the
- *   element's matrix effect moves it from while it is mounted.
  * @returns {Source<Component>}
  */
 function paintedMesh(
-  { geometry, paints, paint, patch, hidden, hit, covers, layer },
+  { geometry, origin = () => USER_ORIGIN, paints, paint, patch, hidden, hit, covers, layer },
   slot,
   uniforms,
-  placement,
 ) {
   const { clip, clipMatrix, clipRadii, clipBox } = uniforms;
   const mesh = new THREE.Mesh();
   registerDrawOrder(mesh);
+  /**
+   * Where the mesh stands, and its vertices are measured from: the clip
+   * patch and the paint patch add it back, so both work in user space.
+   * The mesh's own, since a move is written with the geometry it moves.
+   */
+  const clipOrigin = { value: new THREE.Vector2() };
   // Trimmed once, for the life of the mesh, to the part the clip patch
-  // leaves drawn, with the same box, frame and matrix the shader uses. A
-  // region no ray may hit skips the raycast entirely.
-  clipRaycast(mesh, clipBox, mesh, clipMatrix);
+  // leaves drawn, with the same box, frame, origin and matrix the shader
+  // uses. A region no ray may hit skips the raycast entirely.
+  clipRaycast(mesh, clipBox, mesh, clipMatrix, clipOrigin);
   const clipped = mesh.raycast;
+  /**
+   * The geometry as built, apart from the effect that shows it, so that a
+   * move alone does not build it again. A build the effect never showed is
+   * not disposed: nothing uploaded it.
+   */
+  const built = new Derived(geometry);
+  /**
+   * The geometry on the mesh, the mesh's to dispose.
+   *
+   * @type {THREE.BufferGeometry | null}
+   */
+  let shown = null;
+  /**
+   * Where the mesh was last placed.
+   *
+   * @type {ShapeOrigin | null}
+   */
+  let placed = null;
   let hittable = false;
   mesh.raycast = (raycaster, intersects) => {
     if (!hittable) {
@@ -1712,22 +1735,38 @@ function paintedMesh(
       // (`MARK_MATERIAL_SETTINGS`): no depth write, so the draw order and
       // not the depth buffer decides what covers what on one plane.
       const material = new THREE.MeshBasicMaterial(MARK_MATERIAL_SETTINGS);
-      applyClip(material, clip, clipMatrix, clipRadii);
+      applyClip(material, clip, clipMatrix, clipRadii, clipOrigin);
       patch?.(material);
       onCleanup(() => {
         material.dispose();
       });
       return material;
     }),
-    set("geometry", () => {
-      const built = geometry();
-      if (!built) {
-        return emptyGeometry;
+    // The geometry and the point it is built about are written together,
+    // in one effect, since the vertices mean nothing apart from it: a rect
+    // whose `y` and `height` change at once is a new buffer and a move, and
+    // a channel that runs effects under a budget could otherwise draw one
+    // without the other. A move alone writes the position and builds
+    // nothing.
+    effects((obj) => {
+      const next = built.get();
+      if (next !== shown) {
+        obj.geometry = next ?? emptyGeometry;
+        shown?.dispose();
+        shown = next;
       }
+      const at = origin();
+      if (at !== placed) {
+        place(obj, at.x, at.y, 0);
+        clipOrigin.value.set(at.x, at.y);
+        placed = at;
+      }
+    }),
+    effects(() => {
       onCleanup(() => {
-        built.dispose();
+        shown?.dispose();
+        shown = null;
       });
-      return built;
     }),
     ...paint,
     effects((obj) => {
@@ -1739,28 +1778,10 @@ function paintedMesh(
       obj.visible = drawn || hittable;
     }),
     effects((obj) => {
-      // Placed where the element's other meshes stand, and moved with them
-      // from then on (`svgNode`).
-      place(obj, placement.at.x, placement.at.y, 0);
-      placement.meshes.add(obj);
-      onCleanup(() => {
-        placement.meshes.delete(obj);
-      });
-    }),
-    effects((obj) => {
       obj.renderOrder = slot(layer).start;
     }),
   ]);
 }
-
-/**
- * Where an element's meshes stand under its object: the origin its vertices
- * are measured from (`shapeOrigin`), and the meshes mounted there.
- *
- * @typedef {object} MeshPlacement
- * @property {ShapeOrigin} at
- * @property {Set<THREE.Mesh>} meshes
- */
 
 /**
  * The clip patch's three uniforms for what one element draws, and the write
@@ -1769,10 +1790,9 @@ function paintedMesh(
  * `clip` is what the root's overflow, the scrollers above it and the
  * viewports in the chain leave, in the root's frame, and `clipRadii` its
  * corners, which a `border-radius` on the root rounds as it rounds a box's
- * overflow. `clipMatrix` goes from where the element's vertices are to
- * that frame: the composition of every matrix above the meshes, the
- * element's own included, and the move to the shape's origin
- * (`shapeOrigin`) its vertices are measured from.
+ * overflow. `clipMatrix` goes from the element's user space, where its
+ * vertices are, to that frame: the composition of every matrix above the
+ * meshes, the element's own included.
  *
  * `follow` writes all three, and is called from the effect that writes the
  * element's own matrix (see `svgNode`), not from effects of its own. The
@@ -1817,12 +1837,11 @@ function clipUniforms(chain, root) {
     clipMatrix,
     clipRadii,
     clipBox: () => current,
-    /** @param {ShapeOrigin} origin Where the vertices are measured from. */
-    follow(origin) {
+    follow() {
       const box = interior.get();
       writeClip(clip, clipRadii, box);
       current = box;
-      translateMatrix3(toMatrix3(chain().ctm, clipMatrix.value), origin.x, origin.y);
+      toMatrix3(chain().ctm, clipMatrix.value);
     },
   };
 }
@@ -1882,10 +1901,6 @@ function rayTarget(ctx, element, hittable) {
  *   decides whether a clickable element is a ray target.
  * @property {EntityEffect<THREE.Object3D>[]} content Its meshes, as
  *   children, and whatever else hangs off its object.
- * @property {() => ShapeOrigin} [origin] Where in its user space the
- *   vertices of its meshes are measured from (`shapeOrigin`). Each mesh is
- *   placed there, under the element's object, which stays in its user
- *   space. The user space's origin when absent.
  * @property {(box: ClipBox, matrix: THREE.Matrix3) => void} [followClip]
  *   Called with the clip box and the clip matrix each time they are
  *   written, in the same effect, so what it writes can never lag them. A
@@ -1936,8 +1951,6 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
     const root = new Derived(() => chain.get().root);
     const opacity = new Derived(() => drawnOpacity(chain.get()));
     const uniforms = clipUniforms(() => chain.get(), root);
-    /** @type {MeshPlacement} */
-    const placement = { at: USER_ORIGIN, meshes: new Set() };
     /** @param {0 | 1 | 2} layer */
     const slot = (layer) => paintSlot(element, root.get(), instance, layer);
     const drawn = draw({
@@ -1945,12 +1958,7 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
       opacity: () => opacity.get(),
       slot,
       mesh: (options) =>
-        paintedMesh(
-          { ...options, hit: () => instance === null && options.hit() },
-          slot,
-          uniforms,
-          placement,
-        ),
+        paintedMesh({ ...options, hit: () => instance === null && options.hit() }, slot, uniforms),
     });
     // Gated by value: the ray target's handlers are mounted while this is
     // true, and a region switching on beside one already hit must not
@@ -1958,22 +1966,13 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
     const hit = new Derived(drawn.hittable);
     hittable = () => hit.get();
     drawing = drawn.content;
-    const origin = drawn.origin ?? (() => USER_ORIGIN);
     const after = drawn.followClip;
-    followClip = () => {
-      // The meshes move with the clip matrix that measures them from the
-      // origin, in one effect, so neither is drawn through the other's
-      // last value.
-      const at = origin();
-      if (at !== placement.at) {
-        placement.at = at;
-        for (const mesh of placement.meshes) {
-          place(mesh, at.x, at.y, 0);
+    followClip = after
+      ? () => {
+          uniforms.follow();
+          after(uniforms.clipBox(), uniforms.clipMatrix.value);
         }
-      }
-      uniforms.follow(at);
-      after?.(uniforms.clipBox(), uniforms.clipMatrix.value);
-    };
+      : uniforms.follow;
   }
   /**
    * The matrix last committed. `own` keeps the value it holds while the
@@ -2015,7 +2014,9 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
  * @typedef {object} ShapeHost
  * @property {(name: string) => string} read The shape's value for a
  *   property, as `readDrawnProperty` gives it.
- * @property {() => ShapePath | null} path
+ * @property {() => ShapePath | null} path The outline, about the shape's
+ *   origin (`shapeOrigin`), which is the user space's own for every kind
+ *   that takes markers.
  * @property {() => number} strokeWidth
  * @property {() => Chain} chain
  * @property {() => PaintSlot} markerSlot
@@ -2059,9 +2060,8 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
 
   /**
    * Where the outline stands, and the outline moved to the user space's
-   * origin, apart: a circle whose `cx` moves moves its meshes and builds
-   * nothing. The meshes' vertices are measured from `origin`, which
-   * `svgNode` moves them to.
+   * origin, apart: a circle whose `cx` moves places its meshes again and
+   * builds nothing.
    */
   const origin = new Derived(() => shapeOrigin(geometry.get()), { isEqual: shapeOriginEqual });
   const outlineGeometry = new Derived(
@@ -2073,8 +2073,8 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
   );
 
   /**
-   * The outline, measured from `origin`. The user space's own for every
-   * kind that takes markers, whose origin is the user space's.
+   * The outline, about `origin`. In user space for every kind that takes
+   * markers, whose origin is the user space's.
    *
    * @type {Derived<ShapePath | null>}
    */
@@ -2095,8 +2095,8 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
 
   /**
    * The fill bounding box an `objectBoundingBox` gradient or pattern is
-   * laid over, for the fill and the stroke alike, in user space. Read only
-   * for a server in those units, or a pattern whose content is.
+   * laid over, for the fill and the stroke alike. Read only for a server in
+   * those units, or a pattern whose content is.
    */
   const box = new Derived(
     () => {
@@ -2235,15 +2235,11 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
         if (!at) {
           return null;
         }
-        // The layout is in user space, and the vertices it paints are
-        // measured from the shape's origin.
-        const { x, y } = origin.get();
-        const matrix = x === 0 && y === 0 ? at.matrix : multiply(at.matrix, translation(x, y));
         if (current.kind !== "pattern") {
-          return { kind: "gradient", gradient: current, matrix };
+          return { kind: "gradient", gradient: current, matrix: at.matrix };
         }
         if (texture) {
-          return { kind: "pattern", texture, matrix };
+          return { kind: "pattern", texture, matrix: at.matrix };
         }
         return current.fallback ? { kind: "color", paint: current.fallback } : null;
       });
@@ -2298,7 +2294,6 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
        * `isClickable` already says no under `pointer-events: none`.
        */
       hittable: () => fillHit.get() || strokeHit.get(),
-      origin: () => origin.get(),
       content: [
         children(
           // Fill before stroke: with equal render order and depth the sort
@@ -2311,6 +2306,7 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
                     const current = path.get();
                     return current ? buildFillGeometry(current, fillRule.get(), scale.get()) : null;
                   },
+                  origin: () => origin.get(),
                   ...(route === "server"
                     ? serverTint(fillPaint, "fill-opacity")
                     : colorTint(fillPaint, "fill-opacity")),
@@ -2335,6 +2331,7 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
                 const current = path.get();
                 return current ? buildStrokeGeometry(current, outline.get(), scale.get()) : null;
               },
+              origin: () => origin.get(),
               ...tint,
               patch: (material) => {
                 tint.patch?.(material);

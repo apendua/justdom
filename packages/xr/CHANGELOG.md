@@ -1,6 +1,18 @@
 # Change Log - justdom-xr
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sat, 12 Dec 2026 16:50:51 GMT and should not be manually modified.
+
+## 0.8.0
+Sat, 12 Dec 2026 16:50:51 GMT
+
+### Minor changes
+
+- An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene
+
+### Patches
+
+- The emulated session no longer reports a frame rate its frames do not run at
+- Backdrop clears the view to its colour, in a session once for both eyes, instead of drawing a sphere round the viewer, which shaded the whole view once more every frame; like scene.background, it is no longer fogged or tone-mapped
 
 ## 0.7.9
 Tue, 08 Dec 2026 22:07:01 GMT

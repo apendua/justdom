@@ -1,5 +1,6 @@
-import { XRDevice, metaQuest3 } from "iwer";
+import { XRDevice, XRSession, metaQuest3 } from "iwer";
 import { DevUI, useKeyMapStore } from "@iwer/devui";
+import { pageHud } from "justdom-three/page";
 import { shadowClearStateQueries } from "./clearState.js";
 
 /**
@@ -46,8 +47,10 @@ export function install({ devUI = true, keyMap } = {}) {
   // and IWER steps aside for it unless told not to; the whole point of asking
   // for the emulator is to have it stand in for that.
   xrDevice.installRuntime({ forceInstall: true });
+  hideFrameRate();
   if (devUI) {
     xrDevice.installDevUI(DevUI);
+    offerPageHud();
     const { bindKey } = useKeyMapStore.getState();
     for (const handedness of /** @type {const} */ (["left", "right"])) {
       for (const [action, code] of Object.entries(keyMap?.[handedness] ?? {})) {
@@ -59,6 +62,23 @@ export function install({ devUI = true, keyMap } = {}) {
   }
   /** @type {Window & { xrDevice?: XRDevice }} */ (window).xrDevice = xrDevice;
   return xrDevice;
+}
+
+/**
+ * Give a HUD a place on the page (`pageHud`), for the dev UI: the top left
+ * corner of the window, which is the one its own panels leave free (its
+ * toolbar is along the top in the middle and the controllers' panels are in
+ * the bottom corners). Over IWER's canvas, which it stands at 999. Without
+ * the dev UI there is none, so a script's screenshot of the page has the
+ * scene and nothing else.
+ */
+export function offerPageHud() {
+  const slot = document.createElement("div");
+  slot.style.cssText =
+    "position:fixed;top:16px;left:16px;z-index:1000;display:flex;flex-direction:column;" +
+    "align-items:flex-start;gap:8px;pointer-events:none";
+  document.body.append(slot);
+  pageHud.set(slot);
 }
 
 /**
@@ -75,4 +95,23 @@ function turnAway(xrDevice) {
   for (const controller of Object.values(xrDevice.controllers)) {
     controller.quaternion.set(0, 1, 0, 0);
   }
+}
+
+/**
+ * Keep the emulated session from saying what rate it runs at. IWER's
+ * `XRSession.frameRate` is the emulated device's nominal rate, 120 once
+ * `requestFrameRate` has asked for the fastest, but IWER draws its frames on
+ * the window's `requestAnimationFrame`, at the monitor's rate. A reader that
+ * takes the session at its word, as the diagnostics readout does, would chart
+ * a 60 Hz monitor keeping up as a session dropping half its frames. Without
+ * the property it measures the rate from the frames instead, as it does on any
+ * runtime that does not report one. `supportedFrameRates` and
+ * `updateTargetFrameRate` stay, so asking for a rate still works.
+ */
+export function hideFrameRate() {
+  Object.defineProperty(XRSession.prototype, "frameRate", {
+    get: () => undefined,
+    configurable: true,
+    enumerable: false,
+  });
 }

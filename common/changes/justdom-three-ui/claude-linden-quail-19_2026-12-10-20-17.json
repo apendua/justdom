@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The diagnostics readout updates its readings and averages once every two seconds, with the bars, instead of twice a second",
+      "type": "minor",
+      "packageName": "justdom-three-ui"
+    }
+  ],
+  "packageName": "justdom-three-ui",
+  "email": "noreply@anthropic.com"
+}

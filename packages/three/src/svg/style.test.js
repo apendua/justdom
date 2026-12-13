@@ -14,7 +14,10 @@ import {
   parsePoints,
   readShapeGeometry,
   readSize,
+  shapeAtOrigin,
   shapeGeometryEqual,
+  shapeOrigin,
+  USER_ORIGIN,
 } from "./style.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
@@ -325,5 +328,40 @@ describe("svg style reading", () => {
       const { el, style } = element("g", {});
       assert.equal(readShapeGeometry(style, el, noViewport), null);
     });
+  });
+});
+
+describe("a shape's origin", () => {
+  test("a circle, an ellipse and a rect stand at their centre or corner", () => {
+    const circle = /** @type {const} */ ({ kind: "circle", cx: 3, cy: 4, r: 5 });
+    assert.deepEqual(shapeOrigin(circle), { x: 3, y: 4 });
+    assert.deepEqual(shapeAtOrigin(circle), { kind: "circle", cx: 0, cy: 0, r: 5 });
+    const ellipse = /** @type {const} */ ({ kind: "ellipse", cx: 3, cy: 4, rx: 5, ry: 6 });
+    assert.deepEqual(shapeOrigin(ellipse), { x: 3, y: 4 });
+    assert.deepEqual(shapeAtOrigin(ellipse), { kind: "ellipse", cx: 0, cy: 0, rx: 5, ry: 6 });
+    const rect = /** @type {const} */ ({
+      kind: "rect",
+      x: 3,
+      y: 4,
+      width: 5,
+      height: 6,
+      rx: 1,
+      ry: 2,
+    });
+    assert.deepEqual(shapeOrigin(rect), { x: 3, y: 4 });
+    assert.deepEqual(shapeAtOrigin(rect), { ...rect, x: 0, y: 0 });
+  });
+
+  test("every kind that takes markers stands at the user space's origin, unchanged", () => {
+    for (const geometry of /** @type {import('./style.js').ShapeGeometry[]} */ ([
+      { kind: "line", x1: 1, y1: 2, x2: 3, y2: 4 },
+      { kind: "polyline", points: [1, 2, 3, 4] },
+      { kind: "polygon", points: [1, 2, 3, 4, 5, 6] },
+      { kind: "path", d: "M1 2L3 4" },
+    ])) {
+      assert.equal(shapeOrigin(geometry), USER_ORIGIN);
+      assert.equal(shapeAtOrigin(geometry), geometry);
+    }
+    assert.equal(shapeOrigin(null), USER_ORIGIN);
   });
 });

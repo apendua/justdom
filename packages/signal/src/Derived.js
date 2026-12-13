@@ -70,6 +70,14 @@ const REMOVED_OPTIONS = {
 };
 
 /**
+ * What a `Derived` holds when it holds no value. The value itself is held
+ * rather than a box around it: a box is garbage at every recompute, and it
+ * lives as long as the value it wraps, which for a value that changes every
+ * few seconds is long enough to die in the old generation.
+ */
+const NO_VALUE = Symbol("no value");
+
+/**
  * Complained about once per option for the life of the program: the mistake
  * is made at a call site, and a call site inside a list builds thousands of
  * nodes.
@@ -126,8 +134,8 @@ function warnAboutRemovedOptions(options) {
  * @template T
  */
 export class Derived extends ReactiveNode {
-  /** @type {{ value: T } | null} */
-  #current = null;
+  /** @type {T | typeof NO_VALUE} */
+  #current = NO_VALUE;
 
   /**
    * The error the last evaluation threw, kept so that a repeated read is
@@ -196,14 +204,14 @@ export class Derived extends ReactiveNode {
     // changing it.
     addDependency(this);
     const current = this.#current;
-    if (current !== null && this.state === CLEAN) {
+    if (current !== NO_VALUE && this.state === CLEAN) {
       // The hot path, and worth spelling out rather than reaching it through
       // `isConnected()` and `updateIfNecessary()`: a cached value only exists
       // on a node that is holding its dependencies open, and `CLEAN` only
       // holds while it is current, so these two fields answer the question
       // between them. A panel reads tens of thousands of already-computed
       // values a frame.
-      return current.value;
+      return current;
     }
     if (!this.isConnected()) {
       // Not connected: no subscriptions to its sources, nothing marking it
@@ -247,7 +255,7 @@ export class Derived extends ReactiveNode {
     // an effect the drain runs can let go of this node, which drops its value
     // on the way out of the graph.
     updateQueue.deferDrain();
-    /** @type {{ value: T } | null} */
+    /** @type {T | typeof NO_VALUE} */
     let computed;
     try {
       this.updateIfNecessary();
@@ -270,7 +278,7 @@ export class Derived extends ReactiveNode {
     } finally {
       updateQueue.resumeDrain();
     }
-    if (computed === null) {
+    if (computed === NO_VALUE) {
       // Connected, up to date as far as the state says, and holding nothing.
       // Of a node still connected after resolving, the only way to be all
       // three is to be *inside* this node's own evaluation:
@@ -289,7 +297,7 @@ export class Derived extends ReactiveNode {
       // still does.
       throw new CircularDependencyError();
     }
-    return computed.value;
+    return computed;
   }
 
   /**
@@ -306,10 +314,11 @@ export class Derived extends ReactiveNode {
     if (this.#error) {
       throw this.#error.error;
     }
-    if (!this.#current) {
+    const current = this.#current;
+    if (current === NO_VALUE) {
       throw new NoValueError("Derived has no cached value to peek at");
     }
-    return this.#current.value;
+    return current;
   }
 
   /**
@@ -406,7 +415,7 @@ export class Derived extends ReactiveNode {
    * @returns {void}
    */
   onDisconnect() {
-    this.#current = null;
+    this.#current = NO_VALUE;
     this.#error = null;
     this.state = DIRTY;
   }
@@ -420,14 +429,14 @@ export class Derived extends ReactiveNode {
     // which *value* ends up being the node's, and that is not known until the
     // new one has been built and compared — see below.
     const previousCleanups = this.detachCleanups();
-    /** @type {{ value: T } | null} */
-    let computed = null;
+    /** @type {T | typeof NO_VALUE} */
+    let computed = NO_VALUE;
     /** @type {{ error: unknown } | null} */
     let failure = null;
     this.#evaluating = true;
     this.#evaluations += 1;
     try {
-      const value = this.track(() => this.#evaluate(this.#getContext()), true);
+      const value = this.trackCall(this.#evaluate, this.#getContext(), true);
       if (this.#pendingFailure) {
         // The run reported a failure through `context.fail` while it was
         // still on the stack. Thrown here, after `track` has settled its
@@ -437,7 +446,7 @@ export class Derived extends ReactiveNode {
         // is discarded — it was computed from something already dead.
         throw this.#pendingFailure.value;
       }
-      computed = { value };
+      computed = value;
     } catch (err) {
       failure = { error: err };
     } finally {
@@ -451,7 +460,7 @@ export class Derived extends ReactiveNode {
       // register on its way down, and whatever the value it was replacing
       // was holding open.
       const abandoned = this.detachCleanups();
-      this.#current = null;
+      this.#current = NO_VALUE;
       // A value turning into an error is a change like any other, and so is
       // one error turning into a different one: whoever reads this node needs
       // to hear about it. Only failing again with the error already held is
@@ -459,7 +468,7 @@ export class Derived extends ReactiveNode {
       // node that keeps failing differently would leave its dependents
       // resolving a `CHECK` against an unmoved version and re-throwing the
       // first error for ever.
-      if (!this.#error || previous || !Object.is(this.#error.error, failure.error)) {
+      if (!this.#error || previous !== NO_VALUE || !Object.is(this.#error.error, failure.error)) {
         this.version += 1;
       }
       this.#error = failure;
@@ -473,8 +482,8 @@ export class Derived extends ReactiveNode {
     }
 
     this.#error = null;
-    const result = /** @type {{ value: T }} */ (computed);
-    if (previous && this.#isEqual(previous.value, result.value)) {
+    const result = /** @type {T} */ (computed);
+    if (previous !== NO_VALUE && this.#isEqual(previous, result)) {
       // The cutoff. Nothing downstream is told, and every `CHECK` below
       // resolves back to `CLEAN` without running.
       //
@@ -522,7 +531,7 @@ export class Derived extends ReactiveNode {
     // cycle.
     updateQueue.deferDrain();
     try {
-      const value = this.track(() => this.#evaluate(this.#getContext()));
+      const value = this.trackCall(this.#evaluate, this.#getContext());
       if (this.#pendingFailure) {
         // Same conversion as `#recompute`'s: a failure the run reported
         // while still on the stack is the run's own failure, thrown to the
@@ -544,12 +553,13 @@ export class Derived extends ReactiveNode {
     if (!this.#context) {
       this.#context = {
         getValue: () => {
-          if (!this.#current) {
+          const current = this.#current;
+          if (current === NO_VALUE) {
             throw new NoValueError("Derived has not been evaluated yet");
           }
-          return this.#current.value;
+          return current;
         },
-        hasValue: () => !!this.#current,
+        hasValue: () => this.#current !== NO_VALUE,
         fail: (err) => {
           if (this.#evaluating) {
             this.#pendingFailure = this.#pendingFailure ?? { value: err };

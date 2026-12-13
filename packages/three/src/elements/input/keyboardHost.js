@@ -64,8 +64,7 @@ const DEFAULT_TILT = (24 * Math.PI) / 180;
  *   `haptics`, which the board's keys follow, since the same hand presses
  *   both, with the hover on unless the panel turned it off by name.
  * @property {PanelLayer} layer The panel's layer (`PortalOptions.layer`),
- *   which is the board's too: a board the scene or an overlay could hide
- *   would leave a field in a menu or a HUD with nothing to type on.
+ *   which the board's is at least (`boardLayer`).
  * @property {THREE.Object3D} containerObject The panel's perimeter.
  * @property {() => THREE.Object3D | null} hangFrom Where a board below the
  *   panel hangs, so it is placed and scaled with the panel: what the panel
@@ -183,6 +182,29 @@ function headOf(camera) {
 }
 
 /**
+ * The layer a field's board draws in: the field's panel's, and never below
+ * the overlays.
+ *
+ * Not below its panel's, since a board the scene or an overlay could hide
+ * would leave a field in a menu or a HUD with nothing to type on. And not in
+ * the world either: the board opens a forearm from the eyes, at the height
+ * of whatever is on the desk or table in front of the player, and a board
+ * in the world that passes through another panel there has both panels cut
+ * by each other's planes (`sortPanels` in `layerOrder.js`) and every layer
+ * of both cut with them, each key of the board one of those layers. On the
+ * desk that was four times the draws, and the cut walked again each frame
+ * the head moved. In front of the world, nothing there cuts it, and its
+ * keys take the ray first, whatever in the room stands nearer. The hands
+ * and the beam that type on it stay in front of it (`inputDepth.js`).
+ *
+ * @param {PanelLayer} layer The field's panel's.
+ * @returns {PanelLayer}
+ */
+export function boardLayer(layer) {
+  return layer === "world" ? "overlay" : layer;
+}
+
+/**
  * @param {object} deps
  * @param {CreatePortal} deps.createPortal The portal factory, handed in
  *   rather than imported: the portal imports this.
@@ -294,7 +316,7 @@ export function createKeyboardHost({ createPortal, ctx: sceneCtx = null }) {
               putDown = { board: levelPose(anchor.matrixWorld), head: headOf(room.camera) };
             },
           },
-          binding.layer,
+          boardLayer(binding.layer),
         )
       : null;
     if (handles) {
@@ -360,7 +382,7 @@ export function createKeyboardHost({ createPortal, ctx: sceneCtx = null }) {
       preview ? InputFocusContext.set(binding.ctx, preview.focus) : binding.ctx,
       {
         opaqueToRays: true,
-        layer: binding.layer,
+        layer: boardLayer(binding.layer),
         // A board that has been asked for is wanted now; a frame standing in
         // for it would be one more thing to look at.
         loadingFrame: false,

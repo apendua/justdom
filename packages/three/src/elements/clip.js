@@ -200,6 +200,16 @@ export const IDENTITY_CLIP_MATRIX = Object.freeze({ value: new THREE.Matrix3() }
 export const SQUARE_CLIP_CORNERS = Object.freeze({ value: new THREE.Vector4(0, 0, 0, 0) });
 
 /**
+ * Where a mesh's vertices are measured from, for a mesh whose vertices are
+ * in the frame `matrix` takes them from (`applyClip`): shared by all of
+ * them and never written. A mesh built about some other point of that
+ * frame, and placed there, brings a uniform of its own.
+ *
+ * @type {{ readonly value: THREE.Vector2 }}
+ */
+export const UNMOVED_VERTICES = Object.freeze({ value: new THREE.Vector2(0, 0) });
+
+/**
  * A corner radii uniform for `applyClip`, square until written.
  *
  * @returns {{ value: THREE.Vector4 }}
@@ -242,6 +252,11 @@ export function writeClip(uniform, radii, box) {
  * stays axis-aligned in the box's frame whatever the matrix does — which is
  * what CSS does to content under a transform, too.
  *
+ * A mesh may be built about a point of that frame other than its origin, and
+ * placed there, so that a move is a write of its position and not a new
+ * buffer: `origin` is that point, added to each vertex before `matrix`. The
+ * paint patch (`svg/paintShader.js`) reads it too.
+ *
  * The corners are rounded by `radii`, in the box's frame, as the padding box
  * of an element that hides its overflow rounds them: the `<svg>` root under
  * a `border-radius` cuts its picture's corners off. A mesh that leaves them
@@ -254,6 +269,9 @@ export function writeClip(uniform, radii, box) {
  *   written by the caller; the identity when left out.
  * @param {{ value: THREE.Vector4 }} [radii] The box's corner radii, written
  *   with it (`writeClip`); square corners when left out.
+ * @param {{ value: THREE.Vector2 }} [origin] Where in the frame `matrix`
+ *   takes them from the vertices are measured from, written by the caller;
+ *   that frame's origin when left out.
  * @returns {void}
  */
 export function applyClip(
@@ -261,6 +279,7 @@ export function applyClip(
   uniform,
   matrix = IDENTITY_CLIP_MATRIX,
   radii = SQUARE_CLIP_CORNERS,
+  origin = UNMOVED_VERTICES,
 ) {
   carryHalfPlanes(material);
   // A function and not an arrow: three calls it on the material it compiles
@@ -270,7 +289,7 @@ export function applyClip(
    * @param {import('three').WebGLProgramParametersWithUniforms} shader
    */
   material.onBeforeCompile = function (shader) {
-    patchClip(shader, uniform, matrix, radii, this);
+    patchClip(shader, uniform, matrix, radii, origin, this);
   };
   // Programs are cached by material type and defines, neither of which the
   // patch above changes. Without a distinct key a clipped material can be
@@ -286,24 +305,27 @@ export function applyClip(
  * @param {{ value: THREE.Vector4 }} uniform
  * @param {{ value: THREE.Matrix3 }} matrix
  * @param {{ value: THREE.Vector4 }} radii
+ * @param {{ value: THREE.Vector2 }} origin
  * @param {THREE.Material} material The material compiled for, whose
  *   half-planes (`carryHalfPlanes`) the shader tests.
  * @returns {void}
  */
-function patchClip(shader, uniform, matrix, radii, material) {
+function patchClip(shader, uniform, matrix, radii, origin, material) {
   shader.uniforms.clipBox = uniform;
   shader.uniforms.clipMatrix = matrix;
   shader.uniforms.clipRadii = radii;
+  shader.uniforms.clipOrigin = origin;
   Object.assign(shader.uniforms, carryHalfPlanes(material));
   shader.vertexShader = shader.vertexShader
     .replace(
       "void main() {",
       `${HALF_PLANES_VERTEX_GLSL}\n` +
-        "uniform mat3 clipMatrix;\nvarying vec2 vClipPosition;\nvoid main() {",
+        "uniform mat3 clipMatrix;\nuniform vec2 clipOrigin;\nvarying vec2 vClipPosition;\n" +
+        "void main() {",
     )
     .replace(
       "#include <begin_vertex>",
-      "#include <begin_vertex>\n\tvClipPosition = (clipMatrix * vec3(position.xy, 1.0)).xy;",
+      "#include <begin_vertex>\n\tvClipPosition = (clipMatrix * vec3(position.xy + clipOrigin, 1.0)).xy;",
     )
     .replace(
       "#include <project_vertex>",
@@ -367,7 +389,7 @@ export function applyReveal(material, clip, cut) {
    * @param {import('three').WebGLProgramParametersWithUniforms} shader
    */
   material.onBeforeCompile = function (shader) {
-    patchClip(shader, clip, IDENTITY_CLIP_MATRIX, SQUARE_CLIP_CORNERS, this);
+    patchClip(shader, clip, IDENTITY_CLIP_MATRIX, SQUARE_CLIP_CORNERS, UNMOVED_VERTICES, this);
     shader.uniforms.revealCut = cut;
     shader.fragmentShader = shader.fragmentShader
       .replace("void main() {", "uniform vec4 revealCut;\nvoid main() {")
@@ -442,9 +464,18 @@ const localPoint = new THREE.Vector3();
  *   blocker covering an element, has to name the element instead.
  * @param {{ value: THREE.Matrix3 }} [matrix] From `frame`'s coordinates to
  *   the box's, read at every cast; the identity when left out.
+ * @param {{ value: THREE.Vector2 }} [origin] Added to the point in `frame`'s
+ *   coordinates before `matrix`, as the clip patch adds it (`applyClip`);
+ *   nothing when left out.
  * @returns {void}
  */
-export function clipRaycast(mesh, getClipBox, frame = mesh, matrix = IDENTITY_CLIP_MATRIX) {
+export function clipRaycast(
+  mesh,
+  getClipBox,
+  frame = mesh,
+  matrix = IDENTITY_CLIP_MATRIX,
+  origin = UNMOVED_VERTICES,
+) {
   const inherited = mesh.raycast.bind(mesh);
   /**
    * @param {Raycaster} raycaster
@@ -460,6 +491,8 @@ export function clipRaycast(mesh, getClipBox, frame = mesh, matrix = IDENTITY_CL
     for (let index = intersects.length - 1; index >= first; index--) {
       localPoint.copy(intersects[index].point);
       frame.worldToLocal(localPoint);
+      localPoint.x += origin.value.x;
+      localPoint.y += origin.value.y;
       localPoint.z = 1;
       localPoint.applyMatrix3(matrix.value);
       if (!clipBoxContains(box, localPoint.x, localPoint.y)) {

@@ -17,6 +17,7 @@ import {
   generateTextTexture,
   getTextRenderStyle,
   readFontSize,
+  renderStyleEqual,
   scaleTextRenderStyle,
 } from "../elements/textHelpers.js";
 import { preservesWhitespace } from "../elements/textLines.js";
@@ -406,16 +407,6 @@ function runStyle(read) {
   return /** @type {CSSStyleDeclaration} */ (/** @type {unknown} */ (style));
 }
 /**
- * @param {Record<string, unknown>} a
- * @param {Record<string, unknown>} b
- * @returns {boolean}
- */
-function shallowEqual(a, b) {
-  const keys = Object.keys(a);
-  return keys.length === Object.keys(b).length && keys.every((key) => a[key] === b[key]);
-}
-
-/**
  * Whether a ray can hit a run under the rule its parent's `pointer-events`
  * gives the fill, which is the region text has. Template content is never
  * hit whatever this says, which `svgNode` sees to.
@@ -554,11 +545,7 @@ export function drawText(ctx, element, instance = null) {
       /** @param {string} name */
       const read = (name) => readDrawnProperty(parent.get(), name, instance);
       const renderStyle = new Derived(() => getTextRenderStyle(runStyle(read)), {
-        isEqual: (a, b) =>
-          shallowEqual(
-            /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (a)),
-            /** @type {Record<string, unknown>} */ (/** @type {unknown} */ (b)),
-          ),
+        isEqual: renderStyleEqual,
       });
       // Drawn `factor` times its user space, for its own font, and brought
       // back to it by the quad.

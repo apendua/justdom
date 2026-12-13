@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Signal } from "justdom-signal";
-import { getBorderBoxSize, getBoxOffset, movesAgainstScroll } from "../mirror/geometryReads.js";
+import { getBorderBoxSize, movesAgainstScroll } from "../mirror/geometryReads.js";
+import { getBoxOffset } from "../mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -11,6 +12,7 @@ import {
   isTransformed,
 } from "../mirror/styleReads.js";
 import { nodeDerived } from "../mirror/records.js";
+import { bandBase, PIECE_BAND } from "../../drawOrder.js";
 import { nodeCache } from "../mirror/nodeCaches.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { composeTransform, getOwnTransform, hasDepthTransform } from "../css/cssTransform.js";
@@ -218,24 +220,9 @@ export function getContentRenderOrder(element) {
   return getBoxRenderOrder(element) + 1;
 }
 
-/**
- * How many draw levels a piece of a layer has to itself (`getLayerBase`):
- * more than the deepest pile of cards a layer climbs through, a level a
- * card. A box's content and a batched box's bias (`BOX_BUCKET_BIAS`) stay
- * within its level's place, so a piece's draws never reach the next's.
- */
-export const PIECE_BAND = 4096;
-
-/**
- * The first order of the band `order` is in: the base of the piece that
- * draws at it.
- *
- * @param {number} order
- * @returns {number}
- */
-export function bandBase(order) {
-  return Math.floor(order / PIECE_BAND) * PIECE_BAND;
-}
+// The band's size and its base live with the draw order, which the hit test
+// reads them in (`toHitOrder`).
+export { bandBase, PIECE_BAND };
 
 /** @type {WeakMap<PaintNode, Signal<number | null>>} */
 // Not a nodeCache: keyed by a layer and set by the panel's walk, which writes

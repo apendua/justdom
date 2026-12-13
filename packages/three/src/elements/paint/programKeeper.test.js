@@ -12,11 +12,13 @@ import { createPanelHandles } from "../panelHandles.js";
 import { place } from "../place.js";
 import {
   batchedBoxMaterial,
+  createLitRectMaterial,
   createRectMaterial,
   createRectUniforms,
   rectGeometry,
 } from "./sdfRect.js";
 import { createMarkMaterial } from "../textHelpers.js";
+import { setLitMaterial } from "./litBox.js";
 
 /**
  * A scene drawn by three's own renderer over a context that counts what it
@@ -171,6 +173,26 @@ describe("programKeeper", () => {
     first.material = createRectMaterial();
     draw();
     assert.deepEqual([counts.programs, counts.programsFreed], [1, 0]);
+  });
+
+  test("a lit box glowing as a material, after the last one went, links nothing", () => {
+    const { scene, counts, draw } = stage();
+    scene.add(new THREE.AmbientLight());
+    setLitMaterial("paper", new THREE.MeshLambertMaterial({ emissive: 0x808080 }));
+    try {
+      const first = new THREE.Mesh(rectGeometry, createLitRectMaterial(undefined, "paper"));
+      scene.add(first);
+      draw();
+      const glow = first.material.uniforms.uLitGlow.value;
+      assert.ok(glow.x > 0, "the glow is read as the draw starts");
+
+      first.material.dispose();
+      first.material = createLitRectMaterial(undefined, "paper");
+      draw();
+      assert.deepEqual([counts.programs, counts.programsFreed], [1, 0]);
+    } finally {
+      setLitMaterial("paper", null);
+    }
   });
 
   test("each of a mark's programs is kept, as it is drawn", () => {

@@ -493,6 +493,19 @@ function shownArrays(container) {
     .filter(Boolean);
 }
 
+/**
+ * Stand in for the renderer having sent every array the container's draws
+ * sample, which three reports through `onUpdate` at the end of an upload.
+ *
+ * @param {THREE.Object3D} container
+ */
+function sendShown(container) {
+  for (const array of shownArrays(container)) {
+    array.onUpdate?.(array);
+    array.clearLayerUpdates();
+  }
+}
+
 describe("text batch held steps", () => {
   test("a run gone back to a raster the batch has copies nothing and builds no array", () => {
     const container = new THREE.Group();
@@ -612,7 +625,9 @@ describe("text batch prepared steps", () => {
     /** @param {THREE.Texture} texture */
     const upload = (texture) => {
       uploaded.push(texture);
+      texture.onUpdate?.(texture);
     };
+    sendShown(container);
     return { container, batch, draws, mesh, uploaded, upload };
   }
 
@@ -668,17 +683,66 @@ describe("text batch prepared steps", () => {
     assert.equal(p.uploaded.length, 0, "the rebuild's array already carries the staged layer");
   });
 
-  test("a draw sampling a class is rebound when the pump builds it", () => {
+  test("a draw sampling a class is rebound when the pump builds it a new array", () => {
     const p = prepared();
     const [before] = shownArrays(p.container);
+    // Eight more at the shown size: nine layers outgrow the array's eight.
+    for (let i = 0; i < 8; i++) {
+      p.batch.stage(
+        p.mesh,
+        /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (countedCanvas(24, 12))),
+      );
+    }
+    p.batch.commitStaged(Infinity, p.upload);
+    const [after] = shownArrays(p.container);
+    assert.notEqual(after, before);
+    assert.equal(after, p.uploaded[0], "the draw samples the array that replaced the old one");
+  });
+
+  test("a staged layer goes up alone, into the array the draw already samples", () => {
+    const p = prepared();
+    const [before] = shownArrays(p.container);
+    let disposed = false;
+    before.addEventListener("dispose", () => {
+      disposed = true;
+    });
     p.batch.stage(
       p.mesh,
       /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (countedCanvas(24, 12))),
     );
     p.batch.commitStaged(Infinity, p.upload);
-    const [after] = shownArrays(p.container);
-    assert.notEqual(after, before);
-    assert.equal(after, p.uploaded[0], "the draw samples the array that replaced the old one");
+    assert.deepEqual(p.uploaded, [before], "the array there is the one sent up");
+    assert.deepEqual([...before.layerUpdates], [1], "and only the layer written");
+    assert.deepEqual(shownArrays(p.container), [before]);
+    assert.equal(disposed, false);
+  });
+
+  test("the pump counts a class by the layers it would send, not its whole array", () => {
+    const p = prepared();
+    const layerBytes = 24 * 12 * 4;
+    const other = run(34, 17);
+    p.container.add(other);
+    p.batch.add(other, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    show(other, countedCanvas(34, 17));
+    p.draws.flush();
+    sendShown(p.container);
+    // One layer into each of two classes whose arrays are already up.
+    for (const [mesh, width, height] of /** @type {const} */ ([
+      [p.mesh, 24, 12],
+      [other, 34, 17],
+    ])) {
+      p.batch.stage(
+        mesh,
+        /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (countedCanvas(width, height))),
+      );
+    }
+    assert.equal(
+      p.batch.commitStaged(layerBytes + 34 * 17 * 4, p.upload),
+      false,
+      "both layers fit the bytes, though either array would not",
+    );
+    assert.equal(p.uploaded.length, 2);
+    assert.ok(layerBytes + 34 * 17 * 4 < 8 * layerBytes);
   });
 
   test("a staged raster shown before the pump built its class is built by the rebuild", () => {
@@ -794,5 +858,116 @@ describe("text batch instance uploads", () => {
     const changed = Object.keys(after).filter((key) => after[key] !== before[key]);
     assert.equal(changed.length, 1, `expected the layers alone, got ${changed.join(", ")}`);
     assert.match(changed[0], /:aGradientGeometry$/);
+  });
+});
+
+describe("text batch layer uploads", () => {
+  test("a shown run's new raster goes into the array already there, by its layer", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const meshes = [run(24, 12), run(24, 12)];
+    for (const mesh of meshes) {
+      container.add(mesh);
+      batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+      show(mesh, countedCanvas(24, 12));
+    }
+    draws.flush();
+    sendShown(container);
+    const [before] = shownArrays(container);
+    const version = before.version;
+
+    show(meshes[1], countedCanvas(24, 12));
+    batch.invalidate();
+    draws.flush();
+    assert.deepEqual(shownArrays(container), [before], "the same array, not a new one");
+    assert.equal(before.layerUpdates.size, 1, "one layer to send");
+    assert.ok(before.version > version, "marked for upload");
+  });
+
+  test("a class that outgrows its array gets a new one, sent whole", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    /** @param {number} count */
+    const add = (count) => {
+      for (let i = 0; i < count; i++) {
+        const mesh = run(24, 12);
+        container.add(mesh);
+        batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+        show(mesh, countedCanvas(24, 12));
+      }
+    };
+    add(8);
+    draws.flush();
+    const [before] = shownArrays(container);
+
+    add(1);
+    batch.invalidate();
+    draws.flush();
+    const [after] = shownArrays(container);
+    assert.notEqual(after, before);
+    assert.equal(after.image.depth, 16);
+    assert.equal(after.layerUpdates.size, 0, "a new array goes up whole");
+  });
+
+  test("an array not sent up yet is sent whole, carrying every build since", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const meshes = [run(24, 12), run(24, 12)];
+    for (const mesh of meshes) {
+      container.add(mesh);
+      batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+      show(mesh, countedCanvas(24, 12));
+    }
+    draws.flush();
+    const [array] = shownArrays(container);
+
+    // A second build before any render: a panel the renderer is not
+    // drawing, or two rebuilds in a frame.
+    show(meshes[1], countedCanvas(24, 12));
+    batch.invalidate();
+    draws.flush();
+    assert.deepEqual(shownArrays(container), [array]);
+    assert.equal(array.layerUpdates.size, 0, "no layers named: the first upload is whole");
+
+    sendShown(container);
+    show(meshes[0], countedCanvas(24, 12));
+    batch.invalidate();
+    draws.flush();
+    assert.equal(array.layerUpdates.size, 1, "once sent, a change names its layer");
+  });
+
+  test("the pump sends a class built but not sent up yet whole", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const mesh = run(24, 12);
+    container.add(mesh);
+    batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    show(mesh, countedCanvas(24, 12));
+    draws.flush();
+    const [array] = shownArrays(container);
+    batch.stage(
+      mesh,
+      /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (countedCanvas(24, 12))),
+    );
+
+    /** @type {THREE.Texture[]} */
+    const uploaded = [];
+    const layerBytes = 24 * 12 * 4;
+    assert.equal(
+      batch.commitStaged(layerBytes, (texture) => {
+        uploaded.push(texture);
+      }),
+      false,
+    );
+    assert.deepEqual(uploaded, [array]);
+    assert.equal(array.layerUpdates.size, 0, "the whole array, not the staged layer alone");
   });
 });

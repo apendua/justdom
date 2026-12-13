@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Diagnostics: the CPU's time in four parts (mirror, draw, callbacks, other) with draw counts, taller timings charts scaled to 1.25 frame budgets, and frame timing measured only while something holds it (FrameTiming.panelsMs is now mirrorMs; charge takes an account name)",
+      "type": "minor",
+      "packageName": "justdom-three-ui"
+    }
+  ],
+  "packageName": "justdom-three-ui",
+  "email": "noreply@anthropic.com"
+}

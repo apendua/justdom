@@ -72,8 +72,19 @@ ships it as stable, with no flag, after an origin trial; before that it was behi
 `chrome://flags/#canvas-draw-element`. Mozilla
 ([standards-positions#1076](https://github.com/mozilla/standards-positions/issues/1076)) and WebKit
 ([standards-positions#630](https://github.com/WebKit/standards-positions/issues/630)) have not taken
-a position on it. The Quest Browser stops rendering the page during an immersive session, which is
-when the canvas would fire `paint`.
+a position on it.
+
+A headset browser such as the Quest's stops rendering the page during an immersive session, and with
+it the canvas's `paint` events. Both demos ask the session for the `html-in-canvas` feature, as an
+optional feature, through `createXRButton(renderer, { htmlInCanvas: true })`. The feature keeps the
+canvas's own subtree laid out and painted during the session, so every change to it fires `paint`
+again, while the rest of the page stays suspended.
+
+The Quest Browser grants the feature only with its "WebXR experiments" flag on, so on a Quest
+texture mode needs that flag as well. Without it the session starts anyway, since the feature is
+optional, and the panels keep the picture they had when it started
+([WICG/html-in-canvas#158](https://github.com/WICG/html-in-canvas/issues/158) reports that case).
+The desk's `?diag` puts a readout in the room that says whether the session was granted it.
 
 The API changed on its way to stable. The
 [origin trial's changes](https://developer.chrome.com/blog/html-in-canvas-ot-changes) renamed the
@@ -84,8 +95,8 @@ in a Chromium that has only the earlier ones.
 
 ## Which one to use
 
-Use the mirror for a headset app. It is the one of the two that runs on a Quest today, and its
-panels are part of the scene.
+Use the mirror for a headset app. It runs on a Quest with no flag to turn on, and its panels are
+part of the scene.
 
 Texture mode is useful on a desktop as a reference. It shows exactly what the browser would paint,
 so putting it beside the mirror shows where the mirror is off. Try the two Desk links above side by

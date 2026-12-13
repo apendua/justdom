@@ -4,16 +4,19 @@ import { Derived, effects, flatMap, just, on, set, observable, useEffects } from
 import { $, children, Nothing } from "../../operators.js";
 import { interactions } from "../../interactions.js";
 import VisualProperties from "../VisualProperties.js";
-import { batchedBoxMaterial, createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
+import {
+  batchedBoxMaterial,
+  createLitRectMaterial,
+  createRectMaterial,
+  rectGeometry,
+} from "../paint/sdfRect.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
+import { AnimationWatch } from "./animatedImage.js";
+import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
-import {
-  getBorderBoxSize,
-  getBoxOffset,
-  getLocalClipBox,
-  getScrollOffset,
-} from "../mirror/geometryReads.js";
+import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
 import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
 import { clipBoxShows, clipRaycast, UNCLIPPED } from "../clip.js";
@@ -50,6 +53,19 @@ import {
 import { lazyPanel, pressInit } from "../input/dragAndDrop.js";
 import { setContentGroup } from "../contentGroup.js";
 
+/**
+ * `data-xr-lit`: an element whose own box — its background, its border, a
+ * `url()` picture — the scene's lights shade, as they shade a matte surface
+ * standing where the box stands (`createLitRectMaterial`). For a box laid
+ * over lit geometry, such as words on a sheet of paper that is a mesh in
+ * the scene: an unlit fill stays as bright at night as at noon, and stands
+ * out from the shaded surface around it. Its value names the material of
+ * that surface, if it glows, for the box to glow as (`setLitMaterial`);
+ * empty, the box takes the lights alone. Its text and its children are not
+ * lit, unless a child carries the attribute too. Read when the element is
+ * built.
+ */
+export const LIT_ATTRIBUTE = "data-xr-lit";
 /** Scratch for composing a scroll onto a content group's matrix. */
 const scrollTranslation = new THREE.Matrix4();
 
@@ -191,6 +207,9 @@ const committedPlacements = new WeakMap();
  *   hides it, read reactively. Content drawn inside the box is the box's
  *   own painting and goes with it — unlike the element's child nodes, which
  *   answer for themselves.
+ * @property {() => boolean} shown Whether any of the element is left inside
+ *   its overflow-hiding ancestors, read reactively: false while it is
+ *   culled, a row scrolled out of its list.
  * @property {(size: () => { width: number, height: number }, hidden: () => boolean) => Source<Component>} overlayBlocker
  *   The blocker an overlay puts behind itself, covering `size` from the
  *   corner of the object it is mounted under, opaque to rays while not
@@ -251,9 +270,12 @@ const committedPlacements = new WeakMap();
  * @param {BoxNumbers['uniforms']} uniforms
  * @param {() => import('../paint/boxBatch.js').BoxBatch | null} batch
  * @param {() => boolean} paints
+ * @param {string | null} [lit] For a box lit by the scene's lights, the
+ *   name of the material it glows as (`LIT_ATTRIBUTE`); null for one that
+ *   is not. Only a box that draws itself can be lit.
  * @returns {EntityEffect<THREE.Mesh>[]}
  */
-export function drawQuad(mesh, uniforms, batch, paints) {
+export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
   return [
     set("material", () => {
       const drawnBy = batch();
@@ -282,7 +304,8 @@ export function drawQuad(mesh, uniforms, batch, paints) {
       // No batch to draw this box: one with a picture, which is a texture
       // binding and so a draw of its own, or a panel built outside a
       // portal. Those still draw themselves, from a material of their own.
-      const material = createRectMaterial(uniforms);
+      const material =
+        lit === null ? createRectMaterial(uniforms) : createLitRectMaterial(uniforms, lit);
       // The panel's depth is one quad over its root's
       // (`createDepthQuad`), and no box writes any.
       material.depthWrite = false;
@@ -424,15 +447,20 @@ export function box(ctx, element, options = {}) {
 
   /**
    * The picture this element paints inside its box, for the ones that have
-   * any. Built only for elements that can carry one, and a tag never changes,
-   * so this is decided once rather than watched. An ordinary div still pays
+   * any: an `<img>`'s, or a `<video>`'s frames (`video.js`). Built only for
+   * elements that can carry one, and a tag never changes, so this is decided
+   * once rather than watched. An ordinary div still pays
    * for the picture slot it shares with a `url()` background (below): one
    * read of a memoized string, in `hasQuad`, and, while it has a quad, an
    * effect that writes two uniforms.
    *
    * @type {Derived<import('./image.js').ContentImage | null> | null}
    */
-  const image = isImageElement(element) ? contentImage(element, properties) : null;
+  const image = isImageElement(element)
+    ? contentImage(element, properties)
+    : isVideoElement(element)
+      ? videoImage(element, properties)
+      : null;
 
   /**
    * The picture a `background-image: url()` paints, built the first time
@@ -514,17 +542,31 @@ export function box(ctx, element, options = {}) {
    */
   const rampSlot = new RampSlot();
 
+  /** The animated picture this box sees, if any (`AnimationWatch`). */
+  const watch = new AnimationWatch(ctx);
+
+  /**
+   * For a box lit by the scene's lights (`LIT_ATTRIBUTE`), the name of the
+   * material it glows as; null for one that is not. Read once, as the tag
+   * is: a lit box draws itself from a program of its own, and the
+   * attribute is for a box that sits over lit geometry for its whole life,
+   * not one that turns lit and back.
+   */
+  const lit = element.getAttribute(LIT_ATTRIBUTE);
+
   /**
    * The batch this box is drawn by, if there is one and this box can join it.
    *
-   * An `<img>` cannot: its picture is a texture binding, and a binding is per
-   * draw. Those boxes go on drawing themselves — the same carve-out `image`
-   * above already makes for every other cost a picture brings, decided once
-   * here rather than watched, because a tag never changes.
+   * An `<img>` or a `<video>` cannot: its picture is a texture binding, and
+   * a binding is per draw. Those boxes go on drawing themselves — the same
+   * carve-out `image` above already makes for every other cost a picture
+   * brings, decided once here rather than watched, because a tag never
+   * changes. Nor can a lit box, since the batch draws with one unlit
+   * program.
    *
    * @type {import('../paint/boxBatch.js').BoxBatch | null}
    */
-  const panelBatch = image ? null : boxBatch;
+  const panelBatch = image || lit !== null ? null : boxBatch;
 
   /**
    * The batch this box is drawn by now. A box with a `url()` background
@@ -866,7 +908,7 @@ export function box(ctx, element, options = {}) {
    */
   const quad = () =>
     $(boxMesh, [
-      ...drawQuad(boxMesh, numbers.uniforms, batch, () => properties.paints),
+      ...drawQuad(boxMesh, numbers.uniforms, batch, () => properties.paints, lit),
       // The quad is the element's own painting, so it goes when the element
       // is hidden — out of the draw, out of the batch's walk and out of the
       // raycast, all three of which follow this flag — while the content
@@ -874,10 +916,12 @@ export function box(ctx, element, options = {}) {
       effects(() => {
         numbers.show(!hidden());
       }),
-      // Lets go of the ramp row when the box goes, and not before.
+      // Lets go of the ramp row and the animation it watches when the box
+      // goes, and not before.
       effects(() => {
         onCleanup(() => {
           rampSlot.release();
+          watch.set(null);
         });
       }),
       // The scan orders the element by this mesh while it is mounted.
@@ -901,8 +945,14 @@ export function box(ctx, element, options = {}) {
       // Its own effect: a texture arriving late must not look like a reason
       // to rewrite the box, and the box moving must not look like a reason
       // to rebind a texture.
+      //
+      // An animated picture plays while the box shows it. Only a picture
+      // that may animate reads whether the box is hidden or culled, so a
+      // still one is not rebound for either.
       effects(() => {
-        numbers.image(shownPicture());
+        const picture = shownPicture();
+        numbers.image(picture);
+        watch.set(picture?.animation && !hidden() && shown.get() ? picture.animation : null);
       }),
     ]);
 
@@ -1057,6 +1107,7 @@ export function box(ctx, element, options = {}) {
         contentRenderOrder: () => getContentRenderOrder(element),
         clipBox: () => getLocalClipBox(element),
         hidden,
+        shown: () => shown.get(),
         // The snapshot rather than the signal, and this element's frame rather
         // than the mesh's — the same two reasons the box's own quad is trimmed
         // this way: the filter runs inside three's traversal, and content is

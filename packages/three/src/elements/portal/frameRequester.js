@@ -3,20 +3,22 @@ import { frames } from "../../scene.js";
 /**
  * Frames for the parts of a portal that have to sample something rather than
  * be told about it: the animation clock, which watches styles move under a
- * running animation, and a scroll drag, which watches a hand move.
+ * running animation, a scroll drag, which watches a hand move, and an
+ * animated picture, which keeps its own time by the frame's.
  *
  * The renderer's own frames when the portal lives inside a `render()` loop —
  * emitted at the top of each frame, so whatever they invalidate settles
  * before that frame draws — and the browser's otherwise, which is what tests
- * and plain pages get.
+ * and plain pages get. `tick` is handed the frame's time, the one the
+ * renderer's loop or `requestAnimationFrame` was given.
  *
  * @param {WeakKey} ctx
- * @returns {(tick: () => void) => () => void}
+ * @returns {(tick: (time: number) => void) => () => void}
  */
 export function createFrameRequester(ctx) {
   return (tick) => {
     try {
-      const subscription = frames(ctx).subscribe(() => tick());
+      const subscription = frames(ctx).subscribe(({ time }) => tick(time));
       return () => subscription.unsubscribe();
     } catch {
       if (typeof requestAnimationFrame !== "function") {
@@ -28,9 +30,10 @@ export function createFrameRequester(ctx) {
       }
       let active = true;
       let handle = 0;
-      const loop = () => {
+      /** @param {number} time */
+      const loop = (time) => {
         if (active) {
-          tick();
+          tick(time);
           handle = requestAnimationFrame(loop);
         }
       };

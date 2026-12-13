@@ -451,10 +451,10 @@ export function measureClientRect(target, frame) {
 }
 
 /**
- * A range's line boxes, as `getClientRects` reports them, divided as
- * `measureClientRect` divides.
+ * A range's line boxes, or an element's fragments, as `getClientRects`
+ * reports them, divided as `measureClientRect` divides.
  *
- * @param {Range} range
+ * @param {Range | Element} range
  * @param {PanelFrame} frame
  * @returns {FramedRect[]}
  */

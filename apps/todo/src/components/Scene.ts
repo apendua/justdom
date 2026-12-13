@@ -15,8 +15,10 @@ declare global {
 /**
  * What the session is set against: one colour, all the way round, rather
  * than the passthrough an AR session would otherwise show behind the panel
- * or the black a VR one clears to. Dark enough that the pale card reads as
- * the brightest thing in view, which is where the eye should go.
+ * or the black a VR one clears to. Dark enough that the card reads as the
+ * brightest thing in view, which is where the eye should go: the pale card
+ * by far, and the dark one, whose palette in `index.css` is kept a step
+ * above this colour.
  */
 const BACKDROP = "#1e2430";
 

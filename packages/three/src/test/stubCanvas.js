@@ -8,7 +8,8 @@
  * test of one needs a canvas to measure and draw with. This is that
  * canvas: every character is seven px wide and every font ten tall, which
  * is all a test asserting *what* was drawn needs to know, and what was
- * drawn is recorded: the text, and the arguments of every `drawImage`.
+ * drawn is recorded: the text, the fill each piece of it was drawn in, and
+ * the arguments of every `drawImage`.
  */
 
 const GLYPH_WIDTH = 7;
@@ -21,6 +22,7 @@ const DESCENT = 2;
  *
  * @returns {{
  *   drawn: string[],
+ *   fills: unknown[],
  *   images: unknown[][],
  *   restore: () => void,
  * }}
@@ -28,6 +30,8 @@ const DESCENT = 2;
 export function stubCanvas() {
   /** @type {string[]} */
   const drawn = [];
+  /** @type {unknown[]} */
+  const fills = [];
   /** @type {unknown[][]} */
   const images = [];
   const real = document.createElement;
@@ -62,6 +66,7 @@ export function stubCanvas() {
     /** @param {string} text */
     fillText(text) {
       drawn.push(text);
+      fills.push(this.fillStyle);
     },
     /** @param {string} text */
     measureText(text) {
@@ -105,6 +110,7 @@ export function stubCanvas() {
   };
   return {
     drawn,
+    fills,
     images,
     restore: () => {
       document.createElement = real;

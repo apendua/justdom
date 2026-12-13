@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text node builds its run's style as one node rather than a selector proxy that built two nodes for every key.",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

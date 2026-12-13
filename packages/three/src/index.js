@@ -7,6 +7,7 @@ export {
   useFrame,
   size,
   getCamera,
+  CameraContext,
   getScene,
   getXRSession,
   controllers,
@@ -54,7 +55,8 @@ export { PREVIEW_ATTRIBUTE } from "./elements/input/keyboardPreview.js";
 export { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 export { withPanelOptions } from "./elements/panelOptions.js";
 export { HAPTIC_FLAVORS, playHaptic, playHapticAll } from "./elements/input/haptics.js";
-export { box } from "./elements/controls/div.js";
+export { box, LIT_ATTRIBUTE } from "./elements/controls/div.js";
+export { setLitMaterial } from "./elements/paint/litBox.js";
 export { getContentGroup } from "./elements/contentGroup.js";
 export { makeReveal, solveCut } from "./elements/reveal.js";
 export {
@@ -62,6 +64,8 @@ export {
   PortalSchedulerContext,
 } from "./elements/portal/portalScheduler.js";
 export { createFrameShareBudget } from "./frameShare.js";
+export { frameTimingOf, GPU_QUERY_COUNT } from "./frameTiming.js";
+export { textWork } from "./elements/textWork.js";
 export {
   isRenderingSuspended,
   sampleRenderingUpdates,
@@ -71,6 +75,7 @@ export { createXRButton, requestFrameRate, suppressSessionOffers } from "./xr.js
 export { createSessionButton, createUnsupportedButton } from "./button.js";
 export { anchorToViewer } from "./anchor.js";
 export { installCrashPanel, CRASH_PANEL_ID } from "./crash.js";
+export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";
 export {
   canDrawHtmlInCanvas,
   createElementTexture,
@@ -119,6 +124,10 @@ export {
 
 /**
  * @typedef {import('./elements/panelOptions.js').PanelOptions} PanelOptions
+ */
+
+/**
+ * @typedef {import('./elements/textWork.js').TextWork} TextWork
  */
 
 /**
@@ -236,4 +245,8 @@ export {
 /**
  * @template T
  * @typedef {import('./interactions.js').Reactive<T>} Reactive
+ */
+
+/**
+ * @typedef {import('./frameTiming.js').FrameTiming} FrameTiming
  */

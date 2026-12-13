@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A Derived holds its value without a box and runs its evaluation without a closure per recompute, cutting garbage that died in the old generation; new ReactiveNode.trackCall",
+      "type": "minor",
+      "packageName": "justdom-signal"
+    }
+  ],
+  "packageName": "justdom-signal",
+  "email": "noreply@anthropic.com"
+}

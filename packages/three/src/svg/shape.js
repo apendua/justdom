@@ -26,7 +26,8 @@ import { getContentRenderOrder } from "../elements/paint/elevation.js";
 import { BOX_BUCKET_BIAS } from "../elements/paint/boxBatch.js";
 import { MARK_MATERIAL_SETTINGS } from "../elements/textHelpers.js";
 import { RampSlot } from "../elements/paint/gradient.js";
-import { getBorderBoxSize, getInteriorClipBox } from "../elements/mirror/geometryReads.js";
+import { getBorderBoxSize } from "../elements/mirror/geometryReads.js";
+import { getInteriorClipBox } from "../elements/mirror/placementReads.js";
 import {
   getAttributeCached,
   getChildNodes,
@@ -65,7 +66,15 @@ import {
   translation,
   viewportMatrix,
 } from "./geometry.js";
-import { dashRuns } from "./dash.js";
+import {
+  applyDash,
+  createDashUniforms,
+  DASH_ATTRIBUTE,
+  dashDistance,
+  strokeCoordinates,
+  strokerPoints,
+  writeDash,
+} from "./dash.js";
 import { paintServerEqual, readPaintServer } from "./paintServer.js";
 import { applyPaint, createPaintUniforms, toGradientSpace, writePaint } from "./paintShader.js";
 import { patternLayout, TileHold } from "./patternTile.js";
@@ -84,7 +93,11 @@ import {
   readProperty,
   readShapeGeometry,
   readSize,
+  shapeAtOrigin,
   shapeGeometryEqual,
+  shapeOrigin,
+  shapeOriginEqual,
+  USER_ORIGIN,
   viewportReferences,
 } from "./style.js";
 
@@ -94,7 +107,7 @@ import {
  * @import {Component, XREventMap} from '../core.js';
  * @import {ClipBox} from '../elements/clip.js';
  * @import {Matrix2D, Rect} from './geometry.js';
- * @import {HitRule, Paint, ShapeGeometry} from './style.js';
+ * @import {HitRule, Paint, ShapeGeometry, ShapeOrigin} from './style.js';
  * @import {PaintServer} from './paintServer.js';
  * @import {PaintDraw} from './paintShader.js';
  */
@@ -110,7 +123,10 @@ import {
  * `<svg>` root's content group carries the viewport matrix, each `<g>` and
  * nested `<svg>` carries its own transform, and the shape's object carries
  * the shape's. Three composes them, so a transform animated on a `<g>` is a
- * matrix write per frame and its descendants' buffers never change. The one
+ * matrix write per frame and its descendants' buffers never change. A
+ * circle, an ellipse or a rect is built about its own origin, its centre or
+ * its corner (`shapeOrigin`), and its meshes are placed there, so one moved
+ * by `cx`, `cy`, `x` or `y` alone is a matrix write too. The one
  * exception is a picture under a clip the move does not carry with it: its
  * quad is cut to the clip (see `image.js`), and is cut again in place.
  *
@@ -134,13 +150,6 @@ const ARC_DIVISIONS = 12;
  * shape is drawn — past this the polygon is finer than the antialiasing.
  */
 const MAX_SEGMENTS = 128;
-
-/**
- * How a zero-length dash is drawn under a cap that has some length of its
- * own: as a run this fraction of the stroke's width, so that the caps of
- * `stroke-dasharray: 0 8` with `stroke-linecap: round` meet in a circle.
- */
-const DOT_LENGTH = 0.05;
 
 /**
  * Parsed paths, by their `d`. A shape's `d` string is the same across a
@@ -1383,9 +1392,10 @@ function segmentsFor(scale) {
 
 /**
  * The stroke's whole description, gathered into one value with a structural
- * equality so that the geometry it decides is rebuilt when one of these
- * changes and not when the element is restyled in some way that touches
- * none of them.
+ * equality so that what it decides is written when one of these changes
+ * and not when the element is restyled in some way that touches none of
+ * them. The geometry follows the part of it `StrokeOutline` holds, and the
+ * dashes are uniforms (`dash.js`).
  *
  * @typedef {object} StrokeSpec
  * @property {number} width
@@ -1421,6 +1431,42 @@ function strokeSpecEqual(a, b) {
 }
 
 /**
+ * What a stroke's geometry is built from: its spec short of the dashes,
+ * which the shader cuts, and whether there are any, which decides whether
+ * the vertices carry where they lie along the line.
+ *
+ * @typedef {object} StrokeOutline
+ * @property {number} width
+ * @property {"butt" | "round" | "square"} cap
+ * @property {"miter" | "round" | "bevel"} join
+ * @property {number} miterLimit
+ * @property {boolean} dashed
+ */
+
+/**
+ * @param {StrokeSpec} spec
+ * @returns {StrokeOutline}
+ */
+function strokeOutline({ width, cap, join, miterLimit, dash }) {
+  return { width, cap, join, miterLimit, dashed: dash !== null };
+}
+
+/**
+ * @param {StrokeOutline} a
+ * @param {StrokeOutline} b
+ * @returns {boolean}
+ */
+function strokeOutlineEqual(a, b) {
+  return (
+    a.width === b.width &&
+    a.cap === b.cap &&
+    a.join === b.join &&
+    a.miterLimit === b.miterLimit &&
+    a.dashed === b.dashed
+  );
+}
+
+/**
  * The stroke as drawn. Its width, dashes and dash offset may be percentages,
  * each a share of the viewport's diagonal over root two.
  *
@@ -1443,8 +1489,8 @@ function readStrokeSpec(read, viewport) {
 }
 
 /**
- * The fill's triangles, in user space — or null for a shape that encloses
- * no area.
+ * The fill's triangles, in the space the path is in — or null for a shape
+ * that encloses no area.
  *
  * @param {ShapePath} path
  * @param {"nonzero" | "evenodd"} fillRule
@@ -1474,52 +1520,64 @@ export function buildFillGeometry(path, fillRule, scale) {
 }
 
 /**
- * The stroke's triangles, in user space — the element's subpaths sampled,
- * cut into dashes where there are any, and each run given width, joins and
- * caps by three's stroker. The matrices above take the stroke where the
- * shape goes, so a `viewBox` that stretches one axis stretches the stroke
- * with it, as the browser does. Null for nothing to draw.
+ * The stroke's triangles, in the space the path is in — each of the
+ * element's subpaths sampled and given width, joins and caps by three's
+ * stroker, solid. A dashed stroke's vertices also say where they lie along
+ * their subpath and across it, from which its shader cuts the dashes
+ * (`dash.js`). The matrices above take the stroke where the shape goes, so
+ * a `viewBox` that stretches one axis stretches the stroke with it, as the
+ * browser does.
+ * Null for nothing to draw.
  *
  * @param {ShapePath} path
- * @param {StrokeSpec} spec
+ * @param {StrokeOutline} outline
  * @param {number} scale How large the shape is drawn, per user unit.
  * @returns {THREE.BufferGeometry | null}
  */
-export function buildStrokeGeometry(path, spec, scale) {
-  if (!(spec.width > 0)) {
+export function buildStrokeGeometry(path, outline, scale) {
+  if (!(outline.width > 0)) {
     return null;
   }
   const segments = segmentsFor(scale);
-  const style = SVGLoader.getStrokeStyle(spec.width, "#000", spec.join, spec.cap, spec.miterLimit);
+  const style = SVGLoader.getStrokeStyle(
+    outline.width,
+    "#000",
+    outline.join,
+    outline.cap,
+    outline.miterLimit,
+  );
   // In user units: what the stroker merges as one point has to be small
   // against the shape, whatever size the `viewBox` measures it in.
   const minDistance = 1e-4 / Math.max(scale, 1e-6);
-  const dotLength = spec.cap === "butt" ? 0 : spec.width * DOT_LENGTH;
   /** @type {number[]} */
   const vertices = [];
+  /** @type {number[]} */
+  const coordinates = [];
   for (const subPath of path.subPaths) {
-    const points = subPath.getPoints(segments);
-    const runs = spec.dash ? dashRuns(points, spec.dash, spec.dashOffset, dotLength) : [points];
-    for (const run of runs) {
-      // Fresh buffers per run, and a uv buffer even though nothing reads
-      // it: the stroker's square caps rewrite the first and last vertices
-      // by absolute index and consult a uv on the way, so a run written at
-      // an offset into a shared buffer would cap the wrong run, and one
-      // written without uvs throws.
-      /** @type {number[]} */
-      const runVertices = [];
-      SVGLoader.pointsToStrokeWithBuffers(
-        run,
-        style,
-        ARC_DIVISIONS,
-        minDistance,
-        runVertices,
-        undefined,
-        [],
-      );
-      for (let i = 0; i < runVertices.length; i++) {
-        vertices.push(runVertices[i]);
-      }
+    const points = strokerPoints(subPath.getPoints(segments), minDistance);
+    // Fresh buffers per subpath, and a uv buffer even for a solid stroke:
+    // the stroker's square caps rewrite the first and last vertices by
+    // absolute index and consult a uv on the way, so a subpath written at
+    // an offset into a shared buffer would cap the wrong one, and one
+    // written without uvs throws.
+    /** @type {number[]} */
+    const subPathVertices = [];
+    /** @type {number[]} */
+    const uvs = [];
+    SVGLoader.pointsToStrokeWithBuffers(
+      points,
+      style,
+      ARC_DIVISIONS,
+      minDistance,
+      subPathVertices,
+      undefined,
+      uvs,
+    );
+    for (let i = 0; i < subPathVertices.length; i++) {
+      vertices.push(subPathVertices[i]);
+    }
+    if (outline.dashed) {
+      strokeCoordinates(points, subPathVertices, uvs, subPathVertices.length / 3, coordinates);
     }
   }
   if (!vertices.length) {
@@ -1527,7 +1585,35 @@ export function buildStrokeGeometry(path, spec, scale) {
   }
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertices), 3));
+  if (outline.dashed) {
+    geometry.setAttribute(
+      DASH_ATTRIBUTE,
+      new THREE.BufferAttribute(new Float32Array(coordinates), 3),
+    );
+  }
   return geometry;
+}
+
+/**
+ * Whether a dashed stroke draws where a ray meets its geometry, by the rule
+ * its shader draws with (`dashDistance`). A solid stroke draws all of it.
+ *
+ * @param {THREE.Intersection} hit
+ * @param {StrokeSpec} spec
+ * @returns {boolean}
+ */
+function coversDash(hit, spec) {
+  const coordinates = /** @type {THREE.Mesh} */ (hit.object).geometry.getAttribute(DASH_ATTRIBUTE);
+  if (!spec.dash || !coordinates || !hit.face || !hit.barycoord) {
+    return true;
+  }
+  const { a, b, c } = hit.face;
+  const { x, y, z } = hit.barycoord;
+  const s = coordinates.getX(a) * x + coordinates.getX(b) * y + coordinates.getX(c) * z;
+  const t = coordinates.getY(a) * x + coordinates.getY(b) * y + coordinates.getY(c) * z;
+  // The same at every vertex of a subpath.
+  const length = coordinates.getZ(a);
+  return dashDistance(s, t, spec.dash, spec.dashOffset, spec.cap, spec.width / 2, length) <= 0;
 }
 
 /**
@@ -1546,6 +1632,9 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @property {() => THREE.BufferGeometry | null} geometry Builds the
  *   geometry, reading whatever decides it; re-run, and the previous geometry
  *   disposed, when any of that changes.
+ * @property {() => ShapeOrigin} [origin] The point of the element's user
+ *   space the geometry is built about (`shapeOrigin`); that space's origin
+ *   when left out.
  * @property {() => boolean} paints Whether the region paints anything: a
  *   fill or a stroke that is not `none`, a picture that has loaded.
  * @property {EntityEffect<THREE.Mesh>[]} paint The effects that write the
@@ -1557,6 +1646,9 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @property {() => boolean} hidden Whether `visibility` hides the element
  *   this mesh paints.
  * @property {() => boolean} hit Whether a ray can hit this region.
+ * @property {(hit: THREE.Intersection) => boolean} [covers] Whether the
+ *   region draws where a ray meets its geometry: a dashed stroke's
+ *   geometry runs through its gaps. Everywhere when left out.
  * @property {0 | 1} layer Which of the element's layers in its paint slot
  *   the mesh draws in: 0 for a fill, a picture or a run of text, 1 for the
  *   stroke over a fill.
@@ -1583,19 +1675,59 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @param {ReturnType<typeof clipUniforms>} uniforms
  * @returns {Source<Component>}
  */
-function paintedMesh({ geometry, paints, paint, patch, hidden, hit, layer }, slot, uniforms) {
+function paintedMesh(
+  { geometry, origin = () => USER_ORIGIN, paints, paint, patch, hidden, hit, covers, layer },
+  slot,
+  uniforms,
+) {
   const { clip, clipMatrix, clipRadii, clipBox } = uniforms;
-  const mesh = new THREE.Mesh();
+  // Built holding the shared empty geometry rather than three's default for
+  // a new mesh: a mesh drawn before the effect below first shows a build
+  // would upload that default, and nothing would dispose it.
+  const mesh = new THREE.Mesh(emptyGeometry);
   registerDrawOrder(mesh);
+  /**
+   * Where the mesh stands, and its vertices are measured from: the clip
+   * patch and the paint patch add it back, so both work in user space.
+   * The mesh's own, since a move is written with the geometry it moves.
+   */
+  const clipOrigin = { value: new THREE.Vector2() };
   // Trimmed once, for the life of the mesh, to the part the clip patch
-  // leaves drawn, with the same box, frame and matrix the shader uses. A
-  // region no ray may hit skips the raycast entirely.
-  clipRaycast(mesh, clipBox, mesh, clipMatrix);
+  // leaves drawn, with the same box, frame, origin and matrix the shader
+  // uses. A region no ray may hit skips the raycast entirely.
+  clipRaycast(mesh, clipBox, mesh, clipMatrix, clipOrigin);
   const clipped = mesh.raycast;
+  /**
+   * The geometry as built, apart from the effect that shows it, so that a
+   * move alone does not build it again. A build the effect never showed is
+   * not disposed: nothing uploaded it.
+   */
+  const built = new Derived(geometry);
+  /**
+   * The geometry on the mesh, the mesh's to dispose.
+   *
+   * @type {THREE.BufferGeometry | null}
+   */
+  let shown = null;
+  /**
+   * Where the mesh was last placed.
+   *
+   * @type {ShapeOrigin | null}
+   */
+  let placed = null;
   let hittable = false;
   mesh.raycast = (raycaster, intersects) => {
-    if (hittable) {
-      clipped(raycaster, intersects);
+    if (!hittable) {
+      return;
+    }
+    const before = intersects.length;
+    clipped(raycaster, intersects);
+    if (covers) {
+      for (let index = intersects.length - 1; index >= before; index--) {
+        if (!covers(intersects[index])) {
+          intersects.splice(index, 1);
+        }
+      }
     }
   };
   return $(mesh, [
@@ -1606,22 +1738,41 @@ function paintedMesh({ geometry, paints, paint, patch, hidden, hit, layer }, slo
       // (`MARK_MATERIAL_SETTINGS`): no depth write, so the draw order and
       // not the depth buffer decides what covers what on one plane.
       const material = new THREE.MeshBasicMaterial(MARK_MATERIAL_SETTINGS);
-      applyClip(material, clip, clipMatrix, clipRadii);
+      applyClip(material, clip, clipMatrix, clipRadii, clipOrigin);
       patch?.(material);
       onCleanup(() => {
         material.dispose();
       });
       return material;
     }),
-    set("geometry", () => {
-      const built = geometry();
-      if (!built) {
-        return emptyGeometry;
+    // The geometry and the point it is built about are written together,
+    // in one effect, since the vertices mean nothing apart from it: a rect
+    // whose `y` and `height` change at once is a new buffer and a move, and
+    // a channel that runs effects under a budget could otherwise draw one
+    // without the other. A move alone writes the position and builds
+    // nothing.
+    effects((obj) => {
+      const next = built.get();
+      if (next !== shown) {
+        obj.geometry = next ?? emptyGeometry;
+        shown?.dispose();
+        shown = next;
       }
+      const at = origin();
+      if (at !== placed) {
+        place(obj, at.x, at.y, 0);
+        clipOrigin.value.set(at.x, at.y);
+        placed = at;
+      }
+    }),
+    effects((obj) => {
       onCleanup(() => {
-        built.dispose();
+        // Not left holding what it disposes: a mesh drawn again would
+        // upload it again, and nothing would dispose it a second time.
+        obj.geometry = emptyGeometry;
+        shown?.dispose();
+        shown = null;
       });
-      return built;
     }),
     ...paint,
     effects((obj) => {
@@ -1633,22 +1784,23 @@ function paintedMesh({ geometry, paints, paint, patch, hidden, hit, layer }, slo
       obj.visible = drawn || hittable;
     }),
     effects((obj) => {
-      place(obj, 0, 0, 0);
       obj.renderOrder = slot(layer).start;
     }),
   ]);
 }
 
 /**
- * The clip patch's three uniforms for what one element draws, and the write
- * that keeps them current. All are shared by every mesh the element has.
+ * Three of the clip patch's uniforms for what one element draws, and the
+ * write that keeps them current. All are shared by every mesh the element
+ * has; the fourth, `clipOrigin`, is each mesh's own (see `paintedMesh`).
  *
  * `clip` is what the root's overflow, the scrollers above it and the
  * viewports in the chain leave, in the root's frame, and `clipRadii` its
  * corners, which a `border-radius` on the root rounds as it rounds a box's
- * overflow. `clipMatrix` goes from the element's user space, where its
- * vertices are, to that frame: the composition of every matrix above the
- * meshes, the element's own included.
+ * overflow. `clipMatrix` goes from the element's user space to that frame:
+ * the composition of every matrix above the meshes, the element's own
+ * included. A mesh's vertices are about its `clipOrigin` in user space,
+ * which the shader adds before `clipMatrix`.
  *
  * `follow` writes all three, and is called from the effect that writes the
  * element's own matrix (see `svgNode`), not from effects of its own. The
@@ -1870,7 +2022,9 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
  * @typedef {object} ShapeHost
  * @property {(name: string) => string} read The shape's value for a
  *   property, as `readDrawnProperty` gives it.
- * @property {() => ShapePath | null} path
+ * @property {() => ShapePath | null} path The outline, about the shape's
+ *   origin (`shapeOrigin`), which is the user space's own for every kind
+ *   that takes markers.
  * @property {() => number} strokeWidth
  * @property {() => Chain} chain
  * @property {() => PaintSlot} markerSlot
@@ -1912,9 +2066,28 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
     isEqual: shapeGeometryEqual,
   });
 
-  /** @type {Derived<ShapePath | null>} */
+  /**
+   * Where the outline stands, and the outline moved to the user space's
+   * origin, apart: a circle whose `cx` moves places its meshes again and
+   * builds nothing.
+   */
+  const origin = new Derived(() => shapeOrigin(geometry.get()), { isEqual: shapeOriginEqual });
+  const outlineGeometry = new Derived(
+    () => {
+      const current = geometry.get();
+      return current ? shapeAtOrigin(current) : null;
+    },
+    { isEqual: shapeGeometryEqual },
+  );
+
+  /**
+   * The outline, about `origin`. In user space for every kind that takes
+   * markers, whose origin is the user space's.
+   *
+   * @type {Derived<ShapePath | null>}
+   */
   const path = new Derived(() => {
-    const current = geometry.get();
+    const current = outlineGeometry.get();
     return current ? buildShapePath(current) : null;
   });
 
@@ -1943,6 +2116,9 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
   const fillRule = new Derived(() => parseFillRule(read("fill-rule")));
   const strokeSpec = new Derived(() => readStrokeSpec(read, viewport), {
     isEqual: strokeSpecEqual,
+  });
+  const outline = new Derived(() => strokeOutline(strokeSpec.get()), {
+    isEqual: strokeOutlineEqual,
   });
 
   /**
@@ -2138,6 +2314,7 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
                     const current = path.get();
                     return current ? buildFillGeometry(current, fillRule.get(), scale.get()) : null;
                   },
+                  origin: () => origin.get(),
                   ...(route === "server"
                     ? serverTint(fillPaint, "fill-opacity")
                     : colorTint(fillPaint, "fill-opacity")),
@@ -2147,24 +2324,40 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
                 })
               : Nothing(),
           )(observable(() => paintRoute(fillPaint, () => fillHit.get()))),
-          flatMap((/** @type {"color" | "server" | null} */ route) =>
-            route
-              ? node.mesh({
-                  geometry: () => {
-                    const current = path.get();
-                    return current
-                      ? buildStrokeGeometry(current, strokeSpec.get(), scale.get())
-                      : null;
-                  },
-                  ...(route === "server"
-                    ? serverTint(strokePaint, "stroke-opacity")
-                    : colorTint(strokePaint, "stroke-opacity")),
-                  hidden: () => hidden.get(),
-                  hit: () => strokeHit.get(),
-                  layer: 1,
-                })
-              : Nothing(),
-          )(observable(() => paintRoute(strokePaint, () => strokeHit.get()))),
+          flatMap((/** @type {"color" | "server" | null} */ route) => {
+            if (!route) {
+              return Nothing();
+            }
+            /** @type {Pick<MeshOptions, "paints" | "paint" | "patch">} */
+            const tint =
+              route === "server"
+                ? serverTint(strokePaint, "stroke-opacity")
+                : colorTint(strokePaint, "stroke-opacity");
+            const dash = createDashUniforms();
+            return node.mesh({
+              geometry: () => {
+                const current = path.get();
+                return current ? buildStrokeGeometry(current, outline.get(), scale.get()) : null;
+              },
+              origin: () => origin.get(),
+              ...tint,
+              patch: (material) => {
+                tint.patch?.(material);
+                applyDash(material, dash);
+              },
+              paint: [
+                ...tint.paint,
+                effects(() => {
+                  const { dash: pattern, dashOffset, cap, width } = strokeSpec.get();
+                  writeDash(dash, pattern, dashOffset, cap, width);
+                }),
+              ],
+              hidden: () => hidden.get(),
+              hit: () => strokeHit.get(),
+              covers: (hit) => coversDash(hit, strokeSpec.get()),
+              layer: 1,
+            });
+          })(observable(() => paintRoute(strokePaint, () => strokeHit.get()))),
         ),
         ...(decorate?.({
           read,

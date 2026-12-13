@@ -41,6 +41,7 @@ import { createFrameShareBudget } from "./frameShare.js";
 /**
  * @import * as THREE from "three";
  * @import {RenderOptions} from './render.js';
+ * @import {FrameTiming} from './frameTiming.js';
  */
 
 /**
@@ -52,6 +53,8 @@ import { createFrameShareBudget } from "./frameShare.js";
  * @property {() => number} frameBudget The share of the frame its panels
  *   may spend, in milliseconds, from the frames the scene has drawn.
  * @property {(fn: () => void) => void} onDispose
+ * @property {FrameTiming | null} timing What the frames cost, once
+ *   something has asked (`frameTimingOf`); null until then.
  */
 
 /**
@@ -61,16 +64,59 @@ import { createFrameShareBudget } from "./frameShare.js";
 
 /**
  * @typedef {object} SceneHostDriver
- * @property {(time: number) => void} frame Called on every frame, with
- *   its time.
+ * @property {(time: number) => void} frame Called at the top of every
+ *   frame, with its time.
+ * @property {() => void} beginApp Called before the frame callbacks.
+ * @property {() => void} endApp Called after them.
+ * @property {() => void} beginDraw Called before `renderer.render()`.
+ * @property {() => void} endDraw Called after it.
+ * @property {() => void} endFrame Called once the frame has drawn.
  * @property {() => void} dispose Runs every service's disposal, once.
  */
+
+/**
+ * How many draws of the panels' own materials there have been, counted by
+ * the hook each of them has (`keepProgram`) whether or not anything reads
+ * it, since an increment is less than the check would be. A scene being
+ * measured reads it on each side of `renderer.render()` and keeps the
+ * difference as its `mirrorDraws`.
+ */
+export const panelDraws = { count: 0 };
 
 /** The host of the scene a context is under, or null outside one. */
 const SceneHostContext = createProperty(
   /** @returns {(SceneHost & { services: Map<SceneService<unknown>, unknown> }) | null} */
   () => null,
 );
+
+/**
+ * The hosts of the scenes being drawn, by their renderers.
+ *
+ * @type {WeakMap<THREE.WebGLRenderer, SceneHost>}
+ */
+const hostsByRenderer = new WeakMap();
+
+/**
+ * The host of the scene `renderer` draws, or null before `render()` has
+ * made it or after the scene has gone: for a context made before the host,
+ * as `render()`'s own controllers' is.
+ *
+ * @param {THREE.WebGLRenderer} renderer
+ * @returns {SceneHost | null}
+ */
+export function sceneHostOfRenderer(renderer) {
+  return hostsByRenderer.get(renderer) ?? null;
+}
+
+/**
+ * The host of the scene `ctx` is under, or null outside one.
+ *
+ * @param {WeakKey} ctx
+ * @returns {SceneHost | null}
+ */
+export function sceneHostOf(ctx) {
+  return SceneHostContext.get(ctx);
+}
 
 /**
  * The value `service` makes for the scene `ctx` is under, made on the first
@@ -114,6 +160,8 @@ export function createSceneHost(ctx, renderer, options) {
     /** @type {WeakKey} */
     ctx,
     frameBudget: share.budget,
+    /** @type {FrameTiming | null} */
+    timing: null,
     /** @param {() => void} fn */
     onDispose(fn) {
       if (disposed) {
@@ -126,20 +174,56 @@ export function createSceneHost(ctx, renderer, options) {
     services: new Map(),
   };
   host.ctx = SceneHostContext.set(ctx, host);
+  hostsByRenderer.set(renderer, host);
   return [
     host.ctx,
     {
       frame(time) {
+        if (host.timing?.measuring) {
+          host.timing.begin(performance.now());
+        }
         if (previous) {
           share.sample(time - previous);
         }
         previous = time;
+      },
+      beginApp() {
+        if (host.timing?.measuring) {
+          host.timing.beginApp(performance.now());
+        }
+      },
+      endApp() {
+        if (host.timing?.measuring) {
+          host.timing.endApp(performance.now());
+        }
+      },
+      beginDraw() {
+        if (host.timing?.measuring) {
+          host.timing.beginDraw(performance.now(), panelDraws.count);
+        }
+      },
+      endDraw() {
+        if (host.timing?.measuring) {
+          host.timing.endDraw(
+            performance.now(),
+            renderer.info?.render.calls ?? 0,
+            panelDraws.count,
+          );
+        }
+      },
+      endFrame() {
+        if (host.timing?.measuring) {
+          host.timing.end(performance.now());
+        }
       },
       dispose() {
         if (disposed) {
           return;
         }
         disposed = true;
+        if (hostsByRenderer.get(renderer) === host) {
+          hostsByRenderer.delete(renderer);
+        }
         for (const fn of disposals.splice(0)) {
           fn();
         }

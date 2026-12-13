@@ -39,6 +39,7 @@ The options, each with the section that says what it does:
 | `maxTextScale`     | `4`         | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).            |
 | `draggable`        | `false`     | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel). |
 | `plugins`          | none        | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                 |
+| `instrument`       | `false`     | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).              |
 
 `keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `atomic`, `opaqueToRays`,
 `priority` and `budget` can also be set for the whole scene; see [Panel defaults](#panel-defaults).
@@ -247,6 +248,65 @@ What stays unnamed:
 Changing the attribute renames the objects, and removing it gives each its old name back. A
 `::before`'s quad is named `::before` again, for example. Two elements with one name are two
 matches, and `getObjectByName` returns the first in the scene's order, as it does for any objects.
+
+### Lit by the scene
+
+A panel draws unlit: a fill is as bright at night as at noon. That suits a panel floating in the
+air, and not one laid over lit geometry, such as a list over a sheet of paper that is a mesh in the
+scene, where the unlit fill stands out from the shaded paper around it. An element with a
+`data-xr-lit` attribute has its own box, its background, border and `url()` picture, shaded by the
+scene's lights as a matte surface standing where the box stands would be:
+
+```html
+<ul data-xr-lit style="background: #f4ecd8; border-radius: 6px">
+  …
+</ul>
+```
+
+The box keeps most of its CSS. It is the same distance field as an unlit box, so rounded corners,
+borders, gradients, pictures and clips draw as they would unlit, and the colour is multiplied by the
+light at the end. Its `outline` and `box-shadow` are not drawn, since only the panel's batch draws
+those ([What a panel draws](./css)), so a lit list has no drop shadow and a lit field no focus ring.
+The element's text and children stay unlit, unless a child carries the attribute too. The attribute
+is read when the element is built, and a lit box draws itself rather than from the panel's batch, so
+it costs a draw call of its own. `LIT_ATTRIBUTE` is its name, for code that sets it.
+
+The light is three's Lambert diffuse term, which every light that has one contributes to, in any
+number: ambient, hemisphere, directional, point and spot lights, each spot and point light with its
+falloff. The quad faces the viewer from either side, as a sheet of paper would. Not read:
+
+- shadows, so a box in a shadow stays as bright as the lights make it;
+- a spot light's `map`, the texture it projects;
+- light probes, an environment map and `RectAreaLight`;
+- specular light. A box over a Phong or standard material matches its diffuse part only, which for a
+  rough, matte surface is most of it.
+
+A surface can also glow: an emissive material, a page lit by a torch at night. A box over it would
+then be the one thing on it that does not glow. So the attribute's value can name a material, and
+the box glows as that material does, in its own colours:
+
+```js
+import { setLitMaterial } from "justdom-three";
+
+setLitMaterial("paper", paperMaterial);
+```
+
+```html
+<ul data-xr-lit="paper">
+  …
+</ul>
+```
+
+The glow is the material's `emissive` times its `emissiveIntensity`, over its `color`, channel by
+channel, and every colour of the box is lit by it on top of the lights. A material whose emissive is
+its own colour at an intensity of 0.5 lights each box colour at half its strength. The box reads the
+material as each draw starts, so a glow the app turns up at dusk is on the box in the same frame.
+`setLitMaterial("paper", null)` takes the name away. A name nothing is set for, and an empty
+`data-xr-lit`, glow not at all.
+
+A drag's ghost ([Dragging and dropping](#dragging-and-dropping)) is a picture of the panel taken as
+the drag starts. A panel with a lit box is taken in the scene's lights, as they stand at that
+moment.
 
 ### Mirroring DOM the page already has
 
@@ -505,15 +565,23 @@ dom(ctx, readout, [effects((readout) => readout.position.copy(corner))], { layer
   `OVERLAY_PANEL_ORDER` (2e8, exported) or more draws after the overlays, and only one of
   `HUD_PANEL_ORDER` (4e8, exported) or more after the HUD. The cursor and a drag's ghost still draw
   over both.
+- **Behind the hands.** A controller, a tracked hand or a beam in front of an overlay panel stays in
+  front of it. The overlays' clear draws the hands again into the depth buffer alone, and the beam
+  draws after the overlays. A HUD panel draws over the hands and beams too.
 - **Hit first.** A ray is on the nearest hit in the highest layer it meets, whatever it met nearer
   in a lower one. With `opaqueToRays: false` only the panel's controls take the ray this way; a ray
   between them goes on to the layers below.
 - **Its strips and keyboard too.** A draggable panel's strips, and the board a field in it opens,
-  are in its layer.
+  are in its layer. A world panel's board is an overlay: it opens at the height of whatever stands
+  in front of the player, and a board in the world that passed through another panel there would
+  have every one of its keys cut by that panel's plane.
 
 Each layer past the world costs one more depth clear for each eye, on frames where one of its panels
-is up. `layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for
-itself.
+is up. The overlays cost one more draw for each eye for each opaque mesh of a controller or hand
+that is shown, written to depth alone. While an overlay is up the beam is no longer hidden by what
+stands in front of it in the world, since the overlays' clear has taken the world's depth by then.
+`layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for itself, and
+so does `instrument`.
 
 ### Loading, budget and updates
 
@@ -591,6 +659,12 @@ dom(ctx, menu, [effects((panel) => panel.position.copy(position))], {
   the two paints over the other: one of them is positioned or transformed with a `z-index` that is
   not negative. Its transform is drawn from that commit on. An SVG element's transform, and one
   animated beside any other property, still lands with the update.
+- **Its work is counted, once something asks.** Once the scene's
+  [frame timing](/api/three/rendering#what-a-frame-costs) has been asked for, every panel charges
+  the time it spends to it: its share of the budget, its mutation observer, the animation clock and
+  the end-of-frame flush of its draws. A panel with `instrument: true`, such as the
+  [diagnostics readout](/api/three-ui#diagnostics), charges its time to an account of its own, so
+  that a readout does not report its own cost as the panels'.
 - **`data-xr-busy`** is on the container while a panel has work it will do on a coming frame — an
   animation the clock is sampling, an update the pump has not yet brought into the scene — and comes
   off on the frame that draws the last of it. A harness pins the page's animations, then waits for
@@ -878,12 +952,14 @@ wants.
   `field()` says which. The board is only built again if that panel's keyboard has a different
   `create`.
 - **It opens in front of the player**, turned toward them and reclined by `tilt`, and stays where it
-  is in the room until it goes. The `placement` the board opens with is the opening panel's and
-  holds until the board goes: a field pressed in a panel that asks for another placement types into
-  the board where it already is. A board in the room keeps the opening panel's `scale` and `tilt`
-  too. A board below a panel moves to the panel of the field being typed into, and takes `gap`,
-  `tilt` and its scale from whichever panel it hangs below. On a plain page, or under a test runner,
-  it hangs below the panel.
+  is in the room until it goes. A world panel's board is an overlay (see [Layers](#layers)): it
+  draws over the room and takes the ray first, and while it is up the scene pays the overlays' depth
+  clear for each eye. A controller, a hand or a beam in front of it stays in front of it. The
+  `placement` the board opens with is the opening panel's and holds until the board goes: a field
+  pressed in a panel that asks for another placement types into the board where it already is. A
+  board in the room keeps the opening panel's `scale` and `tilt` too. A board below a panel moves to
+  the panel of the field being typed into, and takes `gap`, `tilt` and its scale from whichever
+  panel it hangs below. On a plain page, or under a test runner, it hangs below the panel.
 - **It can be moved.** A board in the room has the strips a draggable panel has (see **Letting the
   player move a panel**), without asking for them as a panel does. The carry takes the anchor the
   board hangs from, so the next board opens where the player put the last one down, unless they have
@@ -1030,6 +1106,16 @@ falls back under 0.85 for a second, the panel lets that step go. Any other step,
 above that is not being prepared, is let go of as the panel moves on. While a step is prepared, a
 panel keeps up to three and a half times what the shown step costs: the step below at half and the
 step above at twice.
+
+`textWork(ctx)` is what drawing and uploading text at a new step costs for the scene `ctx` is under,
+and is null outside a scene. It keeps nothing unless something holds it: `measure()` starts it and
+returns the function that stops it, and with more than one holder it stops with the last. While
+held, `drawMs` and `uploadMs` are the time spent drawing runs and uploading them in all, and
+`longestDrawMs` and `longestUploadMs` the longest single piece of each, all since they were last set
+to zero. The first holder starts them at zero, so nothing from a stretch nobody held is shown as
+recent. The pumps only raise them and the reader sets them back, so the account has one reader. The
+[diagnostics panel](/api/three-ui#diagnostics) of `justdom-three-ui` is that reader when a scene has
+one, holds it while it is shown, and gives the figures in its TEXT view.
 
 ### Panel defaults
 

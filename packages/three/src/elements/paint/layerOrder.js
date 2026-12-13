@@ -12,7 +12,15 @@ import {
 import { LayerTree } from "./layerTree.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
 import { isGenerated } from "../pseudoElements.js";
-import { HUD_PANEL_ORDER, LAYER_RANK, markLayer, OVERLAY_PANEL_ORDER } from "../../drawOrder.js";
+import {
+  clearHitShift,
+  HitShift,
+  HUD_PANEL_ORDER,
+  LAYER_RANK,
+  markLayer,
+  OVERLAY_PANEL_ORDER,
+  setHitShift,
+} from "../../drawOrder.js";
 import { createDepthClear } from "../blocker.js";
 
 /**
@@ -59,10 +67,13 @@ import { createDepthClear } from "../blocker.js";
  *   piece and one slot, drawn whole, back to front. Coplanar panels draw
  *   in the order they joined the renderer's, and a panel not in the tree,
  *   hidden or of no size, after the rest, far to near.
- * - A panel the tree cuts is cut as a layer is: every layer of it is cut,
- *   in each slot, by the panel piece's half-planes after its own
- *   (`#findCut`), the first slot's piece drawn by the layers' meshes and
- *   the rest by proxies. Only the root's meshes in its own band and not
+ * - A panel the tree cuts is cut as a layer is, a layer of it at a time,
+ *   in the slots its ink reaches (`#readOutcomes`): a layer whose ink one
+ *   slot's piece holds whole is drawn once, uncut, by its own meshes at
+ *   that slot's base, and any other is cut in each slot whose piece does
+ *   not skip it, by the panel piece's half-planes after its own
+ *   (`#findCut`), the first such slot's piece drawn by the layer's meshes
+ *   and the rest by proxies. Only the root's meshes in its own band and not
  *   the batch's are its own, since the depth quad, the blocker, the
  *   loading frame and the other layers' draws hang under the root's object
  *   too. The panel's depth quad draws last in its last slot, uncut: what
@@ -133,6 +144,38 @@ const NO_PLANES = /** @type {readonly THREE.Plane[]} */ ([]);
 const NO_SIDES = /** @type {readonly number[]} */ ([]);
 
 /**
+ * What a crossing panel's piece does to a layer of the panel it cuts, by
+ * the layer's ink (`PaintBatch.inkOf`) against the piece's half-planes,
+ * with the shader's sides (`halfPlanes.js`): every corner of the ink
+ * dropped by one of them, skipped in the piece's slot; every corner kept by
+ * all, drawn whole there; anything else, cut there.
+ */
+export const SKIP = 0;
+export const WHOLE = 1;
+export const CUT = 2;
+
+/** An outcome kept for a layer and a piece, and the stamps it was made at. */
+class Outcome {
+  value = CUT;
+  epoch = -1;
+  marks = -1;
+}
+
+/**
+ * A layer's outcomes, by the piece of the renderer's tree, and how many
+ * times a flush has marked its ink: an outcome made at another count is
+ * stale.
+ */
+class LayerOutcomes {
+  marks = 0;
+  /** @type {Map<Polygon, Outcome>} */
+  byPiece = new Map();
+}
+
+/** Scratch for the corners of a layer's ink, in world space. */
+const inkCorners = Array.from({ length: 8 }, () => new THREE.Vector3());
+
+/**
  * The base of `place` in the slot that starts at `start`, both in pieces.
  *
  * @param {number} start
@@ -141,6 +184,18 @@ const NO_SIDES = /** @type {readonly number[]} */ ([]);
  */
 function slotBase(start, place) {
   return (start + Math.min(place, OVERFLOW)) * PIECE_BAND;
+}
+
+/**
+ * The slot an order is drawn in, counted from 0, for the batch to break a
+ * draw where the slot changes: another panel's slot can come between two
+ * of a crossed panel's.
+ *
+ * @param {number} order
+ * @returns {number}
+ */
+export function slotOf(order) {
+  return Math.floor(order / (PANEL_PIECES * PIECE_BAND));
 }
 
 /**
@@ -216,6 +271,9 @@ export function getLayerOrder(root) {
  *   again, by rank: written by each sort.
  * @property {boolean} changed Whether a panel joined or left since the
  *   trees were last built.
+ * @property {number[]} builds How many times a sort has built each
+ *   layer's tree, by rank, which tells a panel of that layer its outcomes
+ *   are stale (`#freshenOutcomes`).
  * @property {number} slots How many slots its walk has given so far.
  * @property {(piece: Polygon) => void} visit Give a piece the next slot.
  */
@@ -261,6 +319,7 @@ function createScene() {
     ),
     build: FIRST_SLOTS.map(() => true),
     changed: true,
+    builds: FIRST_SLOTS.map(() => 0),
     slots: 0,
     visit: (piece) => {
       panelOf(piece).addSlot(scene.slots, piece);
@@ -286,6 +345,25 @@ const middle = new THREE.Vector3();
  * @property {THREE.Matrix4} matrix
  * @property {number} width
  * @property {number} height
+ */
+
+/**
+ * A layer's base, where its first piece is put, and the walk that gave it.
+ *
+ * @typedef {object} Based
+ * @property {PaintNode} layer
+ * @property {number} base
+ * @property {number} walk The walk that gave `base`.
+ * @property {number} was The base the walk before that one gave, or NaN
+ *   if that walk gave none.
+ * @property {number} place The layer's place in the walk that gave `base`.
+ * @property {number} hit The base the hit test reads the layer at: its
+ *   place's in the panel's first slot (`toHitOrder`).
+ * @property {number} first In a panel another crosses, the index in
+ *   `#slots` of the first slot the layer is drawn in, its meshes' own;
+ *   -1 when it is cut in every slot. 0 in a panel nothing crosses.
+ * @property {number} whole The index of the one slot the layer falls in
+ *   whole, or -1.
  */
 
 /**
@@ -364,13 +442,22 @@ export class LayerOrder {
 
   /** The pieces of the last walk, in order. @type {Polygon[]} */
   #order = [];
-  /** Where each layer's first piece was put. @type {Map<PaintNode, number>} */
-  #bases = new Map();
-  /** The last walk's, swapped with them. @type {Map<PaintNode, number>} */
-  #lastBases = new Map();
   /**
-   * Scratch for the layers' objects, each to its layer, which stop a
-   * search for a layer's meshes at a nested layer.
+   * Each layer's base, kept from walk to walk, so that a walk writes into
+   * records and a table it already has. @type {Map<PaintNode, Based>}
+   */
+  #based = new Map();
+  /** The records of the layers the last walk gave a base. @type {Based[]} */
+  #bases = [];
+  /** How many walks the panel has taken, which tells this one's bases. */
+  #walks = 0;
+  /** Whether a layer went since the last walk, for it to forget its base. */
+  #forget = false;
+  /**
+   * The layers' objects, each to its layer, which stop a search for a
+   * layer's meshes at a nested layer. Brought up to date before each
+   * search (`#mapLayers`) rather than emptied after it, so that a walk
+   * that cuts gives the map no new table.
    * @type {Map<THREE.Object3D, PaintNode>}
    */
   #layerOf = new Map();
@@ -426,10 +513,35 @@ export class LayerOrder {
    */
   #slotPieces = [null];
   /**
+   * In a panel another crosses, what each piece of the renderer's tree
+   * does to each layer (`SKIP`, `WHOLE` or `CUT`), by the piece: the walk
+   * hands the pieces out to slots again every frame, and a piece keeps its
+   * planes until its layer's tree builds again. An outcome holds while its
+   * stamps are the panel's `#epoch` and its layer's `marks`; a stale one is
+   * made again where it is kept when next read (`#readOutcomes`), so
+   * nothing is emptied or made a frame once every pair has its entry.
+   *
+   * @type {Map<PaintNode, LayerOutcomes>}
+   */
+  #outcomes = new Map();
+  /**
+   * Counts the builds of the panel's layer's tree in the renderer's, as far
+   * as the outcomes know them: one past the last, an outcome made before
+   * is stale.
+   */
+  #epoch = 0;
+  /** The builds of that tree `#epoch` last counted (`Scene.builds`). */
+  #sceneBuilds = -1;
+  /** The shifts this panel gave the hit test, the first `#shiftsUsed`. @type {HitShift[]} */
+  #shifts = [];
+  #shiftsUsed = 0;
+  /**
    * The renderer's panels this one is among, once it has walked.
    * @type {Scene | null}
    */
   #scene = null;
+  /** How many outcomes the walks have made (`#readOutcomes`). For tests. */
+  tested = 0;
   /** Its distance from the viewpoint, as the panels were last sorted. */
   distance = 0;
   /** Whether the renderer's tree, as last built, holds the panel's root. */
@@ -447,6 +559,14 @@ export class LayerOrder {
   #cutBases = new Set();
   /** And of the last walk's, swapped with them. @type {Set<number>} */
   #lastCutBases = new Set();
+  /**
+   * The base of every piece in `#cut`, first or further, in the map's order.
+   *
+   * @type {number[]}
+   */
+  #pieceBases = [];
+  /** And of the last walk's, swapped with them. @type {number[]} */
+  #lastPieceBases = [];
   /** Scratch for the layers with a piece past the slot. @type {Set<PaintNode>} */
   #overflowing = new Set();
   /** Scratch for the meshes drawn cut this walk. @type {Set<THREE.Mesh>} */
@@ -574,6 +694,9 @@ export class LayerOrder {
   removeLayer(layer) {
     if (layer !== this.#root && this.#layers.delete(layer)) {
       this.#placed.delete(layer);
+      // Its base stays until the next walk: the cut that ends this one
+      // still draws it.
+      this.#forget = true;
       this.#changed = true;
     }
   }
@@ -599,6 +722,7 @@ export class LayerOrder {
     if (this.#scene !== scene) {
       this.#leaveScene();
       this.#scene = scene;
+      this.#sceneBuilds = -1;
       scene.panels.add(this);
       scene.changed = true;
     }
@@ -687,6 +811,20 @@ export class LayerOrder {
    */
   isCut(order) {
     return this.#cutBases.has(bandBase(order));
+  }
+
+  /**
+   * The base of every band a cut layer's piece draws in, the first piece's
+   * and every further one's, as the last walk found them, in no promised
+   * order: the batch sorts its breaks itself. The
+   * batch breaks a draw at each (`paintBatch.js`): a further piece is a
+   * proxy the batch does not walk, and a draw that ran on across its band
+   * would take the order of its first instance and draw before it.
+   *
+   * @returns {readonly number[]}
+   */
+  cutPieceBases() {
+    return this.#pieceBases;
   }
 
   /**
@@ -809,6 +947,7 @@ export class LayerOrder {
     this.#leaveScene();
     this.#scene = null;
     this.#held.clear();
+    this.#clearShifts();
     this.#depthClear?.removeFromParent();
     this.#depthClear = null;
     this.#removeLayer?.();
@@ -879,20 +1018,59 @@ export class LayerOrder {
   }
 
   /**
+   * Make stale the outcomes a build of the panel's layer's tree in the
+   * renderer's moved, and those of the layers whose ink the last flush
+   * marked, before `#place` reads them. A build of the panel's own tree
+   * changes nothing an outcome is made from: a layer whose plane moved has
+   * moved its ink, which the flush marks, and a new layer has no ink yet.
+   * A layer is known to the batch by the band the last walk put it in,
+   * which is where the flush since drew it.
+   */
+  #freshenOutcomes() {
+    const builds = this.#scene?.builds[this.rank];
+    if (builds !== undefined && builds !== this.#sceneBuilds) {
+      this.#sceneBuilds = builds;
+      this.#epoch += 1;
+    }
+    const marks = this.#batch.inkMarks;
+    if (marks.length === 0) {
+      return;
+    }
+    const bases = this.#bases;
+    for (let index = 0; index < bases.length; index += 1) {
+      const { layer, base } = bases[index];
+      const outcomes = this.#outcomes.get(layer);
+      if (outcomes && marks.includes(base)) {
+        outcomes.marks += 1;
+      }
+    }
+    marks.length = 0;
+  }
+
+  /**
    * Write each layer's base from the walk, the layers it missed last, and
    * move what the panel draws to them (`#rebase`).
    */
   #place() {
-    const last = this.#bases;
-    const bases = this.#lastBases;
-    this.#bases = bases;
-    this.#lastBases = last;
-    bases.clear();
-    let place = 0;
-    for (const piece of this.#order) {
-      if (!bases.has(piece.layer)) {
-        bases.set(piece.layer, this.#baseAt(place));
+    // Ink is kept only while another panel crosses this one, the one case
+    // that reads it.
+    this.#batch.keepInk(this.#slots.length > 1);
+    this.#freshenOutcomes();
+    if (this.#forget) {
+      this.#forget = false;
+      for (const layer of this.#based.keys()) {
+        if (!this.#layers.has(layer)) {
+          this.#based.delete(layer);
+          this.#outcomes.delete(layer);
+        }
       }
+    }
+    this.#walks += 1;
+    this.#bases.length = 0;
+    const order = this.#order;
+    let place = 0;
+    for (let index = 0; index < order.length; index += 1) {
+      this.#giveBase(order[index].layer, place);
       place += 1;
     }
     // A layer with no plane to give, one with no area or past a perspective's
@@ -900,19 +1078,182 @@ export class LayerOrder {
     // the base it had, so that it does not draw over the rest until the
     // mirror takes it down.
     for (const layer of this.#layers) {
-      if (!bases.has(layer) && this.#root.contains(nodeOf(layer))) {
-        bases.set(layer, this.#baseAt(place));
+      if (!this.#hasBase(layer) && this.#root.contains(nodeOf(layer))) {
+        this.#giveBase(layer, place);
         place += 1;
       }
     }
+    const bases = this.#bases;
     let moved = false;
-    for (const [layer, base] of bases) {
+    for (let index = 0; index < bases.length; index += 1) {
+      const { layer, base, was } = bases[index];
       setLayerBase(layer, base);
-      moved ||= last.get(layer) !== base;
+      moved ||= was !== base;
     }
+    this.#shiftHits();
     if (moved) {
       this.#rebase();
     }
+  }
+
+  /**
+   * Tell the hit test the bands this walk put in another slot than the
+   * panel's first, and by how much (`toHitOrder`), and take back the ones
+   * the last walk told it, if they changed.
+   */
+  #shiftHits() {
+    const bases = this.#bases;
+    const shifts = this.#shifts;
+    let count = 0;
+    let changed = false;
+    for (let index = 0; index < bases.length; index += 1) {
+      const { base, hit } = bases[index];
+      if (base !== hit) {
+        const record = shifts[count];
+        changed ||=
+          count >= this.#shiftsUsed || record.band !== base || record.shift !== base - hit;
+        count += 1;
+      }
+    }
+    if (!changed && count === this.#shiftsUsed) {
+      return;
+    }
+    this.#clearShifts();
+    count = 0;
+    for (let index = 0; index < bases.length; index += 1) {
+      const { base, hit } = bases[index];
+      if (base !== hit) {
+        if (count === shifts.length) {
+          shifts.push(new HitShift());
+        }
+        const record = shifts[count];
+        record.band = base;
+        record.shift = base - hit;
+        setHitShift(record);
+        count += 1;
+      }
+    }
+    this.#shiftsUsed = count;
+  }
+
+  /** Take back every shift the panel gave the hit test. */
+  #clearShifts() {
+    for (let index = 0; index < this.#shiftsUsed; index += 1) {
+      clearHitShift(this.#shifts[index]);
+    }
+    this.#shiftsUsed = 0;
+  }
+
+  /**
+   * Whether this walk gave the layer a base.
+   *
+   * @param {PaintNode} layer
+   * @returns {boolean}
+   */
+  #hasBase(layer) {
+    return this.#based.get(layer)?.walk === this.#walks;
+  }
+
+  /**
+   * Give the layer the base of `place`, unless this walk gave it one.
+   *
+   * @param {PaintNode} layer
+   * @param {number} place
+   */
+  #giveBase(layer, place) {
+    const walk = this.#walks;
+    let based = this.#based.get(layer);
+    if (!based) {
+      based = {
+        layer,
+        base: Number.NaN,
+        walk: 0,
+        was: Number.NaN,
+        place: 0,
+        hit: 0,
+        first: 0,
+        whole: -1,
+      };
+      this.#based.set(layer, based);
+    } else if (based.walk === walk) {
+      return;
+    }
+    based.was = based.walk === walk - 1 ? based.base : Number.NaN;
+    based.place = place;
+    based.hit = this.#baseAt(place);
+    this.#readOutcomes(based);
+    based.base = based.first > 0 ? slotBase(this.#slots[based.first], place) : based.hit;
+    based.walk = walk;
+    this.#bases.push(based);
+  }
+
+  /**
+   * Find, for a layer `#giveBase` is placing, the slots it is drawn in:
+   * `first` and `whole` (`Based`). In a panel another crosses, from its
+   * outcome in each slot's piece, made now if no outcome is kept for it.
+   * A layer at a place past the slot's shares its band with others, so its
+   * ink is not its own: it is cut in every slot, as is one skipped in
+   * every slot, which only an ink the batch has not laid yet can be.
+   *
+   * @param {Based} based Its record, `was` and `place` written.
+   */
+  #readOutcomes(based) {
+    based.first = 0;
+    based.whole = -1;
+    const slots = this.#slots;
+    if (slots.length <= 1) {
+      return;
+    }
+    if (based.place >= OVERFLOW) {
+      based.first = -1;
+      return;
+    }
+    let outcomes = this.#outcomes.get(based.layer);
+    if (!outcomes) {
+      outcomes = new LayerOutcomes();
+      this.#outcomes.set(based.layer, outcomes);
+    }
+    let first = -1;
+    for (let slot = 0; slot < slots.length; slot += 1) {
+      const piece = this.#slotPieces[slot];
+      let outcome = CUT;
+      if (piece) {
+        let kept = outcomes.byPiece.get(piece);
+        if (!kept) {
+          kept = new Outcome();
+          outcomes.byPiece.set(piece, kept);
+        }
+        if (kept.epoch !== this.#epoch || kept.marks !== outcomes.marks) {
+          const ink = Number.isNaN(based.was) ? null : this.#batch.inkOf(based.was);
+          kept.value = ink ? inkOutcome(ink, this.#container.matrixWorld, piece) : CUT;
+          this.tested += 1;
+          kept.epoch = this.#epoch;
+          kept.marks = outcomes.marks;
+        }
+        outcome = kept.value;
+      }
+      if (outcome === WHOLE) {
+        // Every corner on the kept side of this piece's planes: so on the
+        // dropped side of the other pieces', which part space.
+        based.whole = slot;
+        first = slot;
+        break;
+      }
+      if (outcome !== SKIP && first < 0) {
+        first = slot;
+      }
+    }
+    based.first = first;
+  }
+
+  /**
+   * The base this walk gave a layer it gave one.
+   *
+   * @param {PaintNode} layer
+   * @returns {number}
+   */
+  #baseOf(layer) {
+    return /** @type {Based} */ (this.#based.get(layer)).base;
   }
 
   /**
@@ -958,24 +1299,31 @@ export class LayerOrder {
    */
   #rebase() {
     this.#mapLayers();
-    for (const [layer, base] of this.#bases) {
-      const was = this.#lastBases.get(layer);
+    const bases = this.#bases;
+    for (let index = 0; index < bases.length; index += 1) {
+      const { layer, base, was } = bases[index];
       const object = this.#objectOf(layer);
       if (was === base || !object) {
         continue;
       }
-      this.#from = was ?? FIRST_BASE;
+      this.#from = Number.isNaN(was) ? FIRST_BASE : was;
       this.#to = base;
       eachMesh(object, this.#layerOf, this.#rebaseMesh);
     }
-    this.#layerOf.clear();
     this.#batch.invalidate();
   }
 
-  /** Map each layer's object to its layer, into `#layerOf`. */
+  /**
+   * Map each layer's object to its layer, into `#layerOf`, and let go of
+   * an object that is no longer its layer's, or whose layer went.
+   */
   #mapLayers() {
     const layerOf = this.#layerOf;
-    layerOf.clear();
+    for (const [object, layer] of layerOf) {
+      if (!this.#layers.has(layer) || this.#objectOf(layer) !== object) {
+        layerOf.delete(object);
+      }
+    }
     for (const layer of this.#layers) {
       const object = this.#objectOf(layer);
       if (object) {
@@ -998,13 +1346,14 @@ export class LayerOrder {
    * Which layers the walk found cut, and their pieces in the walk's order,
    * into `#cut`, and their bases into `#cutBases`. A layer is cut by the
    * walk when it has a piece with half-planes, short of the slot's last
-   * place, and in every slot when the renderer's tree cut the panel.
+   * place, and, in a panel another crosses, in each slot it is not skipped
+   * in, unless one slot holds it whole (`#readOutcomes`).
    */
   #findCut() {
     const overflowing = this.#overflowing;
-    overflowing.clear();
+    clearIfAny(overflowing);
     const before = this.#wasCut;
-    before.clear();
+    clearIfAny(before);
     for (const [layer, pieces] of this.#cut) {
       before.add(layer);
       pieces.length = 0;
@@ -1014,7 +1363,9 @@ export class LayerOrder {
     for (const pieces of inner.values()) {
       pieces.length = 0;
     }
-    for (const piece of this.#order) {
+    const order = this.#order;
+    for (let index = 0; index < order.length; index += 1) {
+      const piece = order[index];
       if (piece.halfPlanes.length === 0) {
         continue;
       }
@@ -1036,19 +1387,34 @@ export class LayerOrder {
       }
     }
     if (this.#slots.length > 1) {
-      // Crossed by another panel: every layer, in every slot.
-      for (const [layer, base] of this.#bases) {
-        const pieces = this.#cutOf(layer, before);
+      // Crossed by another panel: each layer in the slots it is not skipped
+      // in, cut by their pieces' planes, or in the one it falls in whole.
+      const bases = this.#bases;
+      for (let index = 0; index < bases.length; index += 1) {
+        const { layer, place, first, whole } = bases[index];
         const own = inner.get(layer);
+        if (whole >= 0 && !own) {
+          // Drawn once, uncut, by its own meshes at its base.
+          continue;
+        }
+        const pieces = this.#cutOf(layer, before);
+        const outcomes = this.#outcomes.get(layer);
         for (let slot = 0; slot < this.#slots.length; slot += 1) {
           const start = this.#slots[slot];
           const panelPiece = this.#slotPieces[slot];
-          const worldPlanes = panelPiece?.halfPlanes ?? NO_PLANES;
-          const worldSides = panelPiece?.sides ?? NO_SIDES;
+          if (
+            whole >= 0
+              ? slot !== whole
+              : first >= 0 && panelPiece && outcomes?.byPiece.get(panelPiece)?.value === SKIP
+          ) {
+            continue;
+          }
+          const worldPlanes = (whole < 0 && panelPiece?.halfPlanes) || NO_PLANES;
+          const worldSides = (whole < 0 && panelPiece?.sides) || NO_SIDES;
           if (!own) {
-            // Whole in each slot, at its place in the first.
-            const inSlot = base + (start - this.#offset) * PIECE_BAND;
-            pieces.push(this.#cutPiece(NO_PLANES, NO_SIDES, worldPlanes, worldSides, inSlot));
+            pieces.push(
+              this.#cutPiece(NO_PLANES, NO_SIDES, worldPlanes, worldSides, slotBase(start, place)),
+            );
             continue;
           }
           for (const piece of own) {
@@ -1087,13 +1453,28 @@ export class LayerOrder {
     const cutBases = this.#lastCutBases;
     this.#cutBases = cutBases;
     this.#lastCutBases = last;
-    cutBases.clear();
+    clearIfAny(cutBases);
     let changed = false;
     for (const layer of this.#cut.keys()) {
-      const base = /** @type {number} */ (this.#bases.get(layer));
+      const base = this.#baseOf(layer);
       cutBases.add(base);
       changed ||= !last.has(base);
     }
+    const lastPieces = this.#pieceBases;
+    const pieceBases = this.#lastPieceBases;
+    this.#pieceBases = pieceBases;
+    this.#lastPieceBases = lastPieces;
+    pieceBases.length = 0;
+    for (const pieces of this.#cut.values()) {
+      for (let index = 0; index < pieces.length; index += 1) {
+        pieceBases.push(pieces[index].base);
+      }
+    }
+    // Unsorted: `#cut` and its pieces come out in the same order on a walk
+    // that changed nothing, and a sort would copy the list every frame. A
+    // layer that leaves `#cut` and comes back moves to the map's end, which
+    // costs one rebuild.
+    changed ||= !sameNumbers(pieceBases, lastPieces);
     // The batch keeps a cut layer's draws apart from the rest (`isCut`),
     // and a layer can be cut or not with nothing it draws changing: a
     // viewer who moves carries a piece past the slot or back. So the batch
@@ -1101,6 +1482,9 @@ export class LayerOrder {
     // stand in for them, since the batch knows a layer by its band: one
     // layer cut at a base another stopped being cut at has moved its first
     // piece there, which `#place` writes and `#rebase` asks a rebuild for.
+    // The batch also breaks its draws at every piece's band
+    // (`cutPieceBases`), so it lays them out again when any piece moves,
+    // as a viewer who moves round a crossed panel moves its further ones.
     if (changed || cutBases.size !== last.size) {
       this.#batch.invalidate();
     }
@@ -1155,7 +1539,7 @@ export class LayerOrder {
    */
   #cutPieces() {
     const seen = this.#seen;
-    seen.clear();
+    clearIfAny(seen);
     const wrote = this.#written;
     const written = this.#wrote;
     this.#written = written;
@@ -1171,7 +1555,6 @@ export class LayerOrder {
       for (const [layer, pieces] of this.#cut) {
         this.#cutLayer(layer, pieces, seen, written);
       }
-      this.#layerOf.clear();
       batched.length = 0;
       this.#meshes.length = 0;
     }
@@ -1193,7 +1576,7 @@ export class LayerOrder {
         clearHalfPlanes(uniforms);
       }
     }
-    wrote.clear();
+    clearIfAny(wrote);
   }
 
   /**
@@ -1295,7 +1678,7 @@ export class LayerOrder {
    * @param {Set<THREE.Material>} written Their materials.
    */
   #cutLayer(layer, pieces, seen, written) {
-    const base = /** @type {number} */ (this.#bases.get(layer));
+    const base = this.#baseOf(layer);
     const toWorld = this.#container.matrixWorld;
     for (const mesh of this.#meshesOf(layer, base)) {
       seen.add(mesh);
@@ -1417,6 +1800,7 @@ function sortPanels(scene, from) {
   for (let rank = 0; rank < FIRST_SLOTS.length; rank += 1) {
     if (build[rank]) {
       buildTree(scene, rank);
+      scene.builds[rank] += 1;
     }
   }
   // What no tree holds, by layer, and each layer far to near.
@@ -1479,6 +1863,45 @@ function isShown(object) {
 }
 
 /**
+ * What a crossing panel's piece does to a layer's ink, a box in the panel's
+ * frame (`PaintBatch.inkOf`): `SKIP`, `WHOLE` or `CUT`, by the sides the
+ * shader keeps, at or in front of a plane for a side of 1 and behind it for
+ * -1, with no tolerance. So an ink lying in the piece's plane is whole on
+ * the side that keeps it and skipped on the other.
+ *
+ * @param {THREE.Box3} ink
+ * @param {THREE.Matrix4} panelToWorld
+ * @param {Pick<Polygon, "halfPlanes" | "sides">} piece
+ * @returns {number}
+ */
+export function inkOutcome(ink, panelToWorld, piece) {
+  const { min, max } = ink;
+  for (let corner = 0; corner < 8; corner += 1) {
+    inkCorners[corner]
+      .set(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z)
+      .applyMatrix4(panelToWorld);
+  }
+  const { halfPlanes, sides } = piece;
+  let whole = true;
+  for (let index = 0; index < halfPlanes.length; index += 1) {
+    const plane = halfPlanes[index];
+    const front = sides[index] > 0;
+    let kept = 0;
+    for (let corner = 0; corner < 8; corner += 1) {
+      const distance = plane.distanceToPoint(inkCorners[corner]);
+      if (front ? distance >= 0 : distance < 0) {
+        kept += 1;
+      }
+    }
+    if (kept === 0) {
+      return SKIP;
+    }
+    whole &&= kept === 8;
+  }
+  return whole ? WHOLE : CUT;
+}
+
+/**
  * Where a layer's depth clear draws: half an order before the layer's
  * first slot.
  *
@@ -1509,6 +1932,38 @@ function fartherFirst(a, b) {
  */
 function lowerLayerFirst(a, b) {
   return a.rank - b.rank || fartherFirst(a, b);
+}
+
+/**
+ * Empty a map or set that holds anything. V8 gives a collection a new table
+ * on every `clear`, even an empty one's, and the walk's scratch is cleared
+ * every frame and empty in most.
+ *
+ * @param {{ size: number, clear(): void }} collection
+ */
+function clearIfAny(collection) {
+  if (collection.size > 0) {
+    collection.clear();
+  }
+}
+
+/**
+ * Whether two lists hold the same numbers in the same order.
+ *
+ * @param {readonly number[]} a
+ * @param {readonly number[]} b
+ * @returns {boolean}
+ */
+function sameNumbers(a, b) {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

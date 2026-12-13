@@ -230,56 +230,162 @@ const App = effectsOnly((ctx) => {
 itself to the camera, which is already in the scene. Call it from any effect, the way `useFrame` is
 called, and the surrounding computation owns the meter and the panel both.
 
-`createDiagnostics(options?)` returns the controls; `{ visible: false }` starts the panel hidden.
+`createDiagnostics(options?)` returns the controls; `{ visible: false }` starts the panel hidden,
+and `{ view: "timings" }` starts it on another view.
 
-| Control    | What it is                                                                                                                               |
-| ---------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
-| `visible`  | A `Signal<boolean>`: whether the panel is drawn. Readings are taken either way, so a panel switched back on has the last minute to show. |
-| `toggle()` | Shows the panel, or hides it. What a button in the app's own panel calls.                                                                |
-| `fps`      | A `Signal<number \| null>`: the reading, twice a second, or null before there is one.                                                    |
-| `history`  | A `Signal<readonly number[]>`: the chart, thirty two-second averages, oldest first.                                                      |
-| `ceiling`  | A `Signal<number>`: what full height on the chart means, in fps.                                                                         |
+| Control        | What it is                                                                                                                                                                                                  |
+| -------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `visible`      | A `Signal<boolean>`: whether the panel is drawn. Frames are counted either way, so a panel switched back on has the last minute of the frame rate to show; frame times are measured only while it is drawn. |
+| `toggle()`     | Shows the panel, or hides it. What a button in the app's own panel calls.                                                                                                                                   |
+| `view`         | A `Signal<"fps" \| "timings" \| "averages" \| "text">`: what the panel shows.                                                                                                                               |
+| `nextView()`   | Shows the next view, after the last the first. What the panel's own switch calls.                                                                                                                           |
+| `reading`      | A `Signal<Reading \| null>`: every two seconds, the frame rate, the mean frame times and the CPU's parts, and the last frame's draw calls, or null before there is one.                                     |
+| `history`      | A `Signal<readonly Sample[]>`: the charts, thirty two-second bars, oldest first.                                                                                                                            |
+| `averages`     | A `Signal<Averages \| null>`: mean, spread and worst frame of each measure over the last minute.                                                                                                            |
+| `gpuSupported` | A `Signal<boolean \| null>`: whether the browser can time the GPU, or null before it has been asked.                                                                                                        |
+| `ceiling`      | A `Signal<number>`: the display's rate, in fps, which full height on the frame rate chart means.                                                                                                            |
 
-`diagnosticsButton(controls, className)` is the switch, for an app's own panel to carry: only the
-wording and the wiring are shared, and it wears the class name the app supplies.
+`diagnosticsButton(controls, className)` is the switch that shows and hides the panel, for an app's
+own panel to carry: only the wording and the wiring are shared, and it wears the class name the app
+supplies.
 
 ### What it draws
 
-A card a metre out, fourteen degrees left of straight ahead and ten above it: off the middle of the
-view, where the game is, and inside the arc an eye covers without the neck helping. On it, a frame
-rate, and a minute of history as thirty two-second bars, coloured as fractions of the display's own
-rate, since 72 fps is perfect on one headset and a quarter of the frames dropped on another. The
-panel is faint, so the room can be read through it, and dark enough that the reading is legible.
+A card 27 cm across, a metre out, its tallest view's middle ten degrees left of straight ahead and
+fourteen below it: below and left of the middle, clear of the top, where a page's heading is, and
+below the eye line, where the eyes turn more easily than above it. A shorter view hangs from the
+same bottom edge, so the switch stays where it was pressed. On a Quest it does not get in the way of
+typing on a keyboard open under the panel it types into. Over a light panel the card's ground is
+darker in the scene than on the page. Along its bottom a switch names four views and marks the one
+shown; a press anywhere on the switch shows the next:
 
-- **It lets rays through.** It is projected through a portal with `{ opaqueToRays: false }`, the
-  option this widget is the reason for.
+- **FPS**: the frame rate, and a minute of history as thirty two-second bars, coloured as fractions
+  of the display's own rate, since 72 fps is perfect on one headset and a quarter of the frames
+  dropped on another. The display's rate is the one the session reports (`XRSession.frameRate`),
+  read again at every readout, since a runtime may change it after the session starts. Where the
+  session reports none, it is the highest rate the display has kept up, and it is measured again
+  from the start whenever a session starts or ends, so the page's own rate before a session does not
+  set the scale for the headset. The first readout after that counts frames from both sides and is
+  left out, so such a session's first bar is drawn against 60 and the scale moves at the second,
+  about four seconds in.
+- **CPU/GPU**: what a frame costs on each side, in milliseconds, side by side, and a minute of bars
+  for each, the CPU's chart over the GPU's. A bar is the two seconds' mean, and a tick above it is
+  their slowest frame, which the mean would average away. Full height is a frame budget and a
+  quarter, and the dashed line at four fifths of it is the budget; a bar or a tick past the top is
+  held there, and the tick turns red. A CPU bar is stacked from four parts in fixed colours, named
+  in a key under the chart: **mirror** (blue), the panels copying their DOM into the scene; **draw**
+  (purple), `renderer.render()`; **callbacks** (teal), the frame callbacks; and **other** (grey),
+  what is left. The CPU time is the scene's, less the readout's own, which the caption gives, and
+  the four add up to it, as a bar's tick, the slowest frame, leaves the readout out too. A GPU bar
+  is coloured by health, as the readings are. Where the browser cannot time the GPU, as in Safari,
+  its reading says `n/a`.
+- **AVG**: over the last minute, the mean, the standard deviation of single frames around it and the
+  worst frame, for the frame rate, the CPU time and its parts, and the GPU time. The callbacks are
+  split into **input**, rays from hands and pointers and the carries and drags they move, and
+  **app**, the app's own `useFrame` callbacks and the rest of the frame's. The mirror's and the
+  draw's labels carry the last frame's draw calls in brackets, the panels' own and all of them, as
+  `mirror (6)` and `draw (38)`; a count hardly changes, so it gets no mean of its own. For the frame
+  rate the mean is frames over time, the spread is of each frame's own rate and the worst is the
+  slowest frame's. The means and worst frames of the frame rate, the CPU and the GPU are coloured as
+  the charts are; the spread and the parts, which have no budget of their own, are not.
+
+- **TEXT**: what getting text ready cost over the last minute, as the AVG view gives it, mean,
+  spread and worst. A panel draws its text again, sharper, before the viewer is near enough to need
+  it, a run at a time in what the frame has left
+  ([text sharpness](/api/three/panels#how-sharp-the-text-comes-out)). **prep** is what that took in
+  a frame, split into **draw**, drawing runs on their canvases, and **upload**, handing them to the
+  GPU. Under **longest** are the longest single draw and the longest single upload of each two
+  seconds. That work stops between runs when the frame's time is up and cannot stop inside one, so a
+  run that takes several milliseconds is one that can drop a frame, whatever the budget. Drawing is
+  what a worker could take off the frame; uploading has to stay where the GL context is. Text drawn
+  in the update that shows it, such as a label whose content changed, is the mirror's and not
+  counted here, and neither is what the GPU does with an upload after the call returns. The figures
+  are what `textWork(ctx)` from `justdom-three` keeps.
+
+The parts are where the time went, not where to look first: CSS animations and a panel's text are
+the mirror's, since a panel samples and draws them, and drawing the panels, the readout's included,
+is the draw's.
+
+The times are [`frameTimingOf`](/api/three/rendering#what-a-frame-costs)'s, and need a scene
+`render()` made; outside one the timings stay `--`. The panel is faint, so the room can be read
+through it, and dark enough that the reading is legible.
+
+- **It lets rays through, but for its switch.** It is projected through a portal with
+  `{ opaqueToRays: false }`, the option this widget is the reason for, and the switch is a control
+  on it, so it alone takes a ray.
 - **It draws over the scene rather than in it.** Anything nearer in the same direction would hide
   it, which is the honest answer for a thing in the room and the wrong one for an instrument, so the
   panel is in the [HUD layer](/api/three/panels#layers): it draws after the rest of the scene, every
   world panel and every overlay, such as a game's menu, over a cleared depth buffer. Only another
   HUD panel nearer than it can hide it, as HUD panels hide one another the way panels do.
-- **It measures whether or not it is being drawn.** Counting frames is a `+= 1` in a callback the
-  renderer was making anyway; drawing the panel is what costs something, and that is what the switch
-  turns off.
+- **It counts frames whether or not it is being drawn, and times them only while it is.** Counting
+  frames is a few sums in a callback the renderer was making anyway. Timing them reads the clock at
+  each end of a frame, of each of its phases and of each piece of charged work, and the GPU one
+  query a frame, so the switch turns that off with the drawing: a hidden readout costs what a scene
+  without one does, but for the count. Shown means `visible`, whichever view is up and, on the page,
+  whether or not the chip's card is open. A panel switched back on has the frame rate's whole
+  minute; its timings keep what they had and miss the hidden stretch, so after a hide the CPU and
+  GPU rows on AVG cover fewer frames than the caption's seconds.
+
+### In an emulator
+
+A session the emulator draws into a browser tab shows the readout on the page instead, where the
+card in the scene would be a few pixels across, sit wherever the camera's corner lands and ignore a
+pinch. `justdom-xr`'s emulators offer a place for it (`pageHud` from `justdom-three`): the touch
+layer's top row, between **Exit** and **Tilt**, and the top left corner of the window with IWER's
+panels. `?emulator=bare` offers none, so a script's photograph stays as it was. While a session runs
+and a place is offered, `useDiagnostics` mounts the readout there as ordinary DOM, and in the scene
+otherwise, the page's own scene before a session included.
+
+On the page the readout is a chip, dressed as the emulator's buttons are, with the frame rate in its
+band's colour and the chart's newest twelve bars. A tap on it opens the card under it, and another
+closes it. The card is the one the HUD projects, built by the same function and reading the same
+controls, so its views, its switch and its colours are the HUD's. `visible` and `toggle()` show and
+hide the chip and the card together, as they do the HUD. Whether the card is open is the page's
+alone: the page keeps it in `localStorage` under `justdom-diagnostics-open`, and it starts closed.
+The page blurs and darkens what is behind the card, which is as see-through as in the room, and
+draws it at the scale the place asks for (`PAGE_HUD_SCALE`): four fifths in the touch layer on a
+screen shorter than 500 px. A press on the chip leaves the keyboard's focus where it was, since in
+the desktop emulator Space and Enter are the app's. In a top row too narrow for the whole chip, its
+bars give way first. With no portal there is no panel's work for the caption to count, only the
+meter's own.
 
 Anything comparing photographs of a scene should put the panel down first, through
 `visible.set(false)`: the reading is a live number, and freezing the clock is not enough, since the
 timestamps it counts come from the session's frame callbacks rather than from the page's.
 
-### Keeping it cheap
+### Keeping it out of its own numbers
 
-The panel's tree is built once and never changes shape. The chart's thirty bars are full height and
-squashed with a `transform` rather than given a height each, and coloured with an inline
-`backgroundColor`: a matrix write and a uniform, with no re-measuring of the panel. Only the reading
-re-rasterizes, twice a second, in a fixed width so that a two-digit number and a three-digit one put
-the unit in the same place.
+The panel measures the scene it is drawn in, so it keeps its own cost small and counts it apart:
+
+- **It changes little.** Its tree is built once per view and never changes shape. The frame rate
+  bars are full height and squashed with a `transform`, and coloured with an inline
+  `backgroundColor`: a matrix write and a uniform. The CPU/GPU bars are stacked by height instead,
+  in whole px: a panel reads the place of every transformed box again whenever its text changes, and
+  when the readings changed twice a second the hundred and twenty transformed bars and ticks of the
+  two charts cost the readout 0.9 ms a frame on the emulated headset, against 0.3 ms stacked by
+  height and about 0.1 ms for the FPS view.
+- **It changes at most once every two seconds.** The readings, the bars and the averages are all
+  re-read every `SAMPLE_MS`, in the same frame, so each view commits once per two seconds and
+  re-rasterizes its text once, in fixed widths so that a two-digit number and a three-digit one put
+  the unit in the same place.
+- **It waits its turn.** Its portal has the lowest `priority` in the scene's shared budget, so it
+  gets frame time only after every other panel has had its share.
+- **It does not count itself.** Its portal is an `instrument`, so its work goes to the frame
+  timing's `instrumentMs` rather than its `mirrorMs`, and so does the meter's own frame callback.
+  The CPU/GPU caption shows that figure. What three.js spends drawing the panel is inside
+  `renderer.render()`, which no account can split, so it is in the draw part, and its draw calls are
+  in the draw's count. The GPU time is the whole frame's, the panel's draws included.
 
 `createFrameMeter(options)` is the arithmetic on its own, with no three.js, no DOM and no signals.
 It counts against the timestamps the frame callbacks carry rather than a wall clock, so a session
-that stops being drawn reports the frames it got. `chartCeiling(peak)` snaps a reading to the rate
-the display is evidently running at (60, 72, 80, 90, 120, 144). `READOUT_MS` (500), `SAMPLE_MS`
-(2000) and `SAMPLE_COUNT` (30) are the readout's period, a bar's width in time and the chart's
-length.
+that stops being drawn reports the frames it got. `frame(time, costs?)` takes the frame's timestamp
+and, where the scene measures them, the frame timing's record. Every `sampleMs` it hands out a
+`Reading`, the `Sample` history with a new bar and the `Averages` over `averageMs`, all in the same
+frame, and it allocates nothing per frame. `chartCeiling(peak)` snaps a reading to the rate the
+display is evidently running at (60, 72, 80, 90, 120, 144). `SAMPLE_MS` (2000), `SAMPLE_COUNT` (30)
+and `AVERAGE_MS` (60000) are the meter's period, the chart's length in bars and the averages'
+window. `READOUT_MS` is `SAMPLE_MS` under the name it had when the reading had a period of its own.
 
 ## Real examples
 

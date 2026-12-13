@@ -8,10 +8,10 @@ import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirr
 import {
   getBorderBoxSize,
   getContentPosition,
-  getInteriorClipBox,
-  getLocalClipBox,
   getObjectPosition,
+  getScrollOffset,
 } from "./mirror/geometryReads.js";
+import { getBoxOffset, getInteriorClipBox, getLocalClipBox } from "./mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -1696,6 +1696,263 @@ describe("text layout under transforms", () => {
       assert.equal(copy.hasAttribute(PORTAL_ATTRIBUTE), false);
     } finally {
       page.remove();
+    }
+  });
+});
+
+describe("an inline box on a transformed chain", () => {
+  /**
+   * Where the page lays out each element named by its `data-box`: its
+   * border box (`rect`), its fragments, and its layout offsets, which are
+   * where its first fragment starts, as in a browser. A copy
+   * of the element reports the same, parked 99999px to the left, as a line
+   * box copy is; a `display: contents` element reports no box at all.
+   *
+   * @typedef {object} Laid
+   * @property {[number, number, number, number]} rect
+   * @property {Array<[number, number, number, number]>} [fragments] The
+   *   rect alone, unless given.
+   */
+
+  /**
+   * Lay out the elements of `markup`, inside a paragraph that keeps the
+   * identity transform an entrance animation with `fill: both` leaves on
+   * it, as `boxes` says, and adopt them all.
+   *
+   * @param {string} markup
+   * @param {Record<string, Laid | null>} boxes By `data-box`; null for no
+   *   box.
+   */
+  function laidOut(markup, boxes) {
+    const container = document.body.appendChild(document.createElement("div"));
+    container.innerHTML = markup;
+    const paragraph = /** @type {HTMLElement} */ (container.firstElementChild);
+    paragraph.style.transform = "matrix(1, 0, 0, 1, 0, 0)";
+    const mirror = createMirror();
+    for (const node of [paragraph, ...paragraph.querySelectorAll("*")]) {
+      mirror.adopt(node);
+    }
+    /**
+     * @param {Element} element
+     * @returns {{ laid: Laid | null, shift: number }}
+     */
+    const read = (element) => ({
+      laid: boxes[element.getAttribute("data-box") ?? ""] ?? null,
+      shift: element.closest("[inert]") ? -99999 : 0,
+    });
+    /**
+     * @param {[number, number, number, number]} rect
+     * @param {number} shift
+     */
+    const toRect = ([left, top, width, height], shift) =>
+      new window.DOMRect(left + shift, top, width, height);
+    // Rects on the HTML elements and an `<svg>` root, each prototype's own,
+    // since a test before may have left one there; offsets on the HTML
+    // elements, which alone have them.
+    const prototype = window.HTMLElement.prototype;
+    const svg = window.SVGElement.prototype;
+    /** @type {Array<[object, string]>} */
+    const patched = [
+      [prototype, "getBoundingClientRect"],
+      [prototype, "getClientRects"],
+      [svg, "getBoundingClientRect"],
+      [svg, "getClientRects"],
+      ...["offsetLeft", "offsetTop", "offsetWidth", "offsetHeight", "offsetParent"].map(
+        (name) => /** @type {[object, string]} */ ([prototype, name]),
+      ),
+    ];
+    const saved = patched.map(([target, name]) => Object.getOwnPropertyDescriptor(target, name));
+    /** @param {(element: HTMLElement) => unknown} get */
+    const getter = (get) => ({
+      configurable: true,
+      /** @this {HTMLElement} */
+      get() {
+        return get(this);
+      },
+    });
+    /** @this {Element} */
+    const boundingRect = function () {
+      const { laid, shift } = read(this);
+      return laid ? toRect(laid.rect, shift) : new window.DOMRect(0, 0, 0, 0);
+    };
+    /** @this {Element} */
+    const clientRects = function () {
+      const { laid, shift } = read(this);
+      const rects = laid ? (laid.fragments ?? [laid.rect]).map((rect) => toRect(rect, shift)) : [];
+      return /** @type {DOMRectList} */ (/** @type {unknown} */ (rects));
+    };
+    for (const target of [prototype, svg]) {
+      target.getBoundingClientRect = boundingRect;
+      target.getClientRects = clientRects;
+    }
+    Object.defineProperty(
+      prototype,
+      "offsetLeft",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][0] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetTop",
+      getter((element) => {
+        const { laid } = read(element);
+        return laid ? (laid.fragments ?? [laid.rect])[0][1] : 0;
+      }),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetWidth",
+      getter((element) => read(element).laid?.rect[2] ?? 0),
+    );
+    Object.defineProperty(
+      prototype,
+      "offsetHeight",
+      getter((element) => read(element).laid?.rect[3] ?? 0),
+    );
+    Object.defineProperty(prototype, "offsetParent", { configurable: true, get: () => null });
+    return {
+      /** @param {string} name */
+      find: (name) => /** @type {HTMLElement} */ (paragraph.querySelector(`[data-box="${name}"]`)),
+      restore() {
+        container.remove();
+        patched.forEach(([target, name], index) => {
+          const descriptor = saved[index];
+          if (descriptor) {
+            Object.defineProperty(target, name, descriptor);
+          } else {
+            Reflect.deleteProperty(target, name);
+          }
+        });
+      },
+    };
+  }
+
+  /**
+   * Read `read` from an effect, as the mirror does, and check that the copy
+   * it measured in is taken down with the effect.
+   *
+   * @template T
+   * @param {() => T} read
+   * @returns {T}
+   */
+  function heldRead(read) {
+    const childrenBefore = document.body.childElementCount;
+    /** @type {T | undefined} */
+    let value;
+    const effect = new Effect(() => {
+      value = read();
+    });
+    effect.dispose();
+    assert.equal(document.body.childElementCount, childrenBefore, "the copy is taken down");
+    return /** @type {T} */ (value);
+  }
+
+  /**
+   * The paragraph at (10, 0), 360 by 35, and a `<b>` in it that wraps: its
+   * first fragment ends the first line, 258px in, and its second starts the
+   * next. Its border box, the union of the two, is at (10, 0), 338 by 35.
+   */
+  const PARAGRAPH = /** @type {Laid} */ ({ rect: [10, 0, 360, 35] });
+  const WRAPPED = /** @type {Laid} */ ({
+    rect: [10, 0, 338, 35],
+    fragments: [
+      [268, 0, 80, 17],
+      [10, 18, 117, 17],
+    ],
+  });
+
+  test("a box that wraps is placed at its border box, where its texts are measured from", () => {
+    // Placed at its first fragment, the `<b>` carried its texts 258px to the
+    // right, and its second line was drawn over "in WebGL".
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style</b>
+        and draws it again in WebGL</p>`,
+      { p: PARAGRAPH, b: WRAPPED },
+    );
+    try {
+      assert.equal(isTransformed(find("b")), true);
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("b"))),
+        { x: 0, y: 0 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a child of a box that wraps is placed against the box's border box", () => {
+    // An inline-block on the `<b>`'s second line, at (60, 18) on the page:
+    // 50px into the `<b>`'s border box, and 208px before its first fragment.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <span data-box="chip" style="display: inline-block"></span> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, chip: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("chip"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("an svg in a box that wraps is placed against the box's border box", () => {
+    // An `<svg>` root has no layout offsets and is placed by its client rect
+    // against its parent's, which is the parent's border box already: on
+    // the `<b>`'s second line at (60, 18), 50px into it.
+    const { find, restore } = laidOut(
+      `<p data-box="p">reads each element's <b data-box="b">layout and computed style
+        <svg data-box="svg" width="30" height="14"></svg> words</b> after</p>`,
+      { p: PARAGRAPH, b: WRAPPED, svg: { rect: [60, 18, 30, 14] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("svg"))),
+        { x: 50, y: 18 },
+      );
+    } finally {
+      restore();
+    }
+  });
+
+  test("a clip anchored on a box that wraps is placed against the box's border box", () => {
+    // A badge positioned against a wrapped `position: relative` span, at
+    // (340, -4) on the page: 330px into the span's border box. The
+    // paragraph clips, so the badge's clip is the paragraph's window moved
+    // by where the badge is in it.
+    const { find, restore } = laidOut(
+      `<p data-box="p" style="overflow: hidden">reads each element's
+        <span data-box="span" style="position: relative">relative inline wrapping
+        <span data-box="badge" style="position: absolute"></span></span> after</p>`,
+      { p: PARAGRAPH, span: WRAPPED, badge: { rect: [340, -4, 8, 8] } },
+    );
+    try {
+      const clip = heldRead(() => getLocalClipBox(find("badge")));
+      assert.deepEqual([clip.left, clip.top, clip.right], [-330, 4, 30]);
+    } finally {
+      restore();
+    }
+  });
+
+  test("an inline box in a display: contents element keeps its layout offsets", () => {
+    // The `contents` element has no box, so its offsets stand for none, and
+    // the `<i>`'s place is what its own offsets say against them.
+    const { find, restore } = laidOut(
+      `<p data-box="p">plain words first <span data-box="contents" style="display: contents">
+        inside contents <i data-box="i">inline in contents</i> tail</span> and after it</p>`,
+      { p: PARAGRAPH, contents: null, i: { rect: [60, 0, 80, 17] } },
+    );
+    try {
+      assert.deepEqual(
+        heldRead(() => getBoxOffset(find("i"))),
+        { x: 60, y: 0 },
+      );
+    } finally {
+      restore();
     }
   });
 });
@@ -4522,5 +4779,215 @@ describe("a node two panels have let go of", () => {
     assert.deepEqual(seen, [0, 1], "the second panel's change still reaches the read");
     subscription.unsubscribe();
     node.remove();
+  });
+});
+
+describe("a scroller the browser clamped", () => {
+  // A browser clamps a scroller's offset to its range as part of layout:
+  // take rows out of a list scrolled to its end and the offset comes down
+  // with them, to 0 once everything fits. The `scroll` event that would say
+  // so is dispatched in the rendering step, which an immersive session
+  // suspends, so the mirror has to read the offset again itself whenever
+  // layout could have moved it.
+
+  /**
+   * A list in a panel, scrolled by `top()`: panel > scroller > row.
+   *
+   * @param {() => number} top
+   * @param {() => number} height The scroller's height.
+   */
+  function scrolledList(top, height) {
+    const panel = document.createElement("div");
+    const scroller = document.createElement("div");
+    const row = document.createElement("div");
+    scroller.appendChild(row);
+    panel.appendChild(scroller);
+    document.body.appendChild(panel);
+    layout(panel, () => [0, 0, 200, 400]);
+    layout(scroller, () => [0, 0, 200, height()]);
+    layout(row, () => [0, -top(), 200, 40 - top()]);
+    scrollable(scroller, top);
+    const mirror = createMirror();
+    for (const node of [panel, scroller, row]) {
+      mirror.adopt(node);
+    }
+    return { panel, scroller, row, mirror };
+  }
+
+  test("a row taken out of the list brings the offset down with it", () => {
+    let top = 50;
+    const { panel, scroller, row, mirror } = scrolledList(
+      () => top,
+      () => 100,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      // What fits now, the browser no longer scrolls, and no event says so.
+      row.remove();
+      top = 0;
+      mirror.childListChanged(scroller);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  test("a scroller two levels below the change brings the offset down", () => {
+    // panel > header + wrapper > scroller > row: the header leaves, and the
+    // wrapper and the scroller filling it both grow. The panel's settle
+    // tells the wrapper, and the scroller hears of its new size from its
+    // parent's box rather than from the settle.
+    let top = 50;
+    let height = 100;
+    const panel = document.createElement("div");
+    const header = panel.appendChild(document.createElement("div"));
+    const wrapper = panel.appendChild(document.createElement("div"));
+    const scroller = wrapper.appendChild(document.createElement("div"));
+    const row = scroller.appendChild(document.createElement("div"));
+    document.body.appendChild(panel);
+    layout(panel, () => [0, 0, 200, 400]);
+    layout(header, () => [0, 0, 200, 400 - height]);
+    layout(wrapper, () => [0, 400 - height, 200, 400]);
+    layout(scroller, () => [0, 400 - height, 200, 400]);
+    layout(row, () => [0, 400 - height - top, 200, 550 - height - top]);
+    scrollable(scroller, () => top);
+    const mirror = createMirror();
+    for (const node of [panel, header, wrapper, scroller, row]) {
+      mirror.adopt(node);
+    }
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      header.remove();
+      height = 400;
+      top = 0;
+      mirror.childListChanged(panel, wrapper);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  // Layout that names no element, each of which can shorten a list: rows
+  // collapsing by a height transition, which the clock reports a frame at a
+  // time with `reflowed(null)`, fonts, a stylesheet and pictures arriving.
+  /** @type {[string, (mirror: ReturnType<typeof createMirror>) => void][]} */
+  const announcements = [
+    ["an animated layout property", (mirror) => mirror.reflowed(null)],
+    ["fonts arriving", (mirror) => mirror.fontsLoaded()],
+    ["the stylesheets changing", (mirror) => mirror.documentStylesChanged()],
+    ["pictures arriving", (mirror) => mirror.contentLoaded()],
+  ];
+  for (const [event, announce] of announcements) {
+    test(`${event} brings the offset down with it`, () => {
+      let top = 50;
+      const { panel, scroller, mirror } = scrolledList(
+        () => top,
+        () => 100,
+      );
+      const offset = new Derived(() => getScrollOffset(scroller).top);
+      const holder = new Effect(() => offset.get());
+      try {
+        mirror.scrolled(scroller);
+        assert.equal(offset.get(), 50);
+        top = 0;
+        announce(mirror);
+        assert.equal(offset.get(), 0);
+      } finally {
+        holder.dispose();
+        panel.remove();
+      }
+    });
+  }
+
+  test("a list scrolled before the panel took it brings the offset down", () => {
+    // Scrolled on the page before the session: the record starts at that
+    // offset, and nothing has scrolled it since.
+    let top = 50;
+    const { panel, scroller, row, mirror } = scrolledList(
+      () => top,
+      () => 100,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      assert.equal(offset.get(), 50);
+      row.remove();
+      top = 0;
+      mirror.childListChanged(scroller);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
+  });
+
+  // An attribute change that re-measures without a climb: on the panel's
+  // root, say a class that makes the panel and the list filling it taller,
+  // and an inline style that moved no box but the scroller's own, a
+  // positioned list given a height by a script.
+  /** @type {[string, (panel: HTMLElement, scroller: HTMLElement) => [Element, object]][]} */
+  const unclimbed = [
+    [
+      "an attribute on the panel's root",
+      (panel) => {
+        panel.setAttribute(PORTAL_ATTRIBUTE, "");
+        return [panel, {}];
+      },
+    ],
+    ["a contained style on the scroller", (_, scroller) => [scroller, { contained: true }]],
+  ];
+  for (const [change, target] of unclimbed) {
+    test(`${change} brings the offset down with it`, () => {
+      let top = 50;
+      const { panel, scroller, mirror } = scrolledList(
+        () => top,
+        () => 100,
+      );
+      const [element, options] = target(panel, scroller);
+      const offset = new Derived(() => getScrollOffset(scroller).top);
+      const holder = new Effect(() => offset.get());
+      try {
+        assert.equal(offset.get(), 50);
+        top = 0;
+        mirror.attributeChanged(element, options);
+        assert.equal(offset.get(), 0);
+      } finally {
+        holder.dispose();
+        panel.remove();
+      }
+    });
+  }
+
+  test("a scroller made taller brings the offset down with it", () => {
+    let top = 50;
+    let height = 100;
+    const { panel, scroller, mirror } = scrolledList(
+      () => top,
+      () => height,
+    );
+    const offset = new Derived(() => getScrollOffset(scroller).top);
+    const holder = new Effect(() => offset.get());
+    try {
+      mirror.scrolled(scroller);
+      assert.equal(offset.get(), 50);
+      // Something beside the scroller left and gave it more room: its own
+      // content is untouched, and the change is its parent's.
+      height = 300;
+      top = 0;
+      panel.appendChild(document.createElement("div")).remove();
+      mirror.childListChanged(panel);
+      assert.equal(offset.get(), 0);
+    } finally {
+      holder.dispose();
+      panel.remove();
+    }
   });
 });

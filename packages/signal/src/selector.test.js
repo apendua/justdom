@@ -1,7 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Effect, Signal } from "./index.js";
-import { NoValueError } from "./index.js";
+import { NoValueError, Resource } from "./index.js";
+import ReactiveNode from "./Node.js";
 import selector, { arraySelector } from "./selector.js";
 
 test("only triggers on relevant changes", () => {
@@ -287,4 +288,54 @@ test("supports array length property", () => {
   source.set([2, 3]);
   source.set([3]);
   assert.deepStrictEqual(lengths, [0, 3, 2, 1]);
+});
+
+test("reports a key the source does not have as absent", () => {
+  const sourceS = selector(() => ({ x: 1 }));
+  new Effect(() => {
+    assert.equal(Object.getOwnPropertyDescriptor(sourceS, "y"), undefined);
+    assert.equal("y" in sourceS, false);
+    const { configurable, enumerable, writable } =
+      Object.getOwnPropertyDescriptor(sourceS, "x") ?? {};
+    assert.deepEqual(
+      { configurable, enumerable, writable },
+      {
+        configurable: true,
+        enumerable: true,
+        writable: true,
+      },
+    );
+  }).dispose();
+});
+
+test("spreads a selector with two nodes a key and no resources", () => {
+  // A text control spreads its style, a selector of every computed
+  // property, each time it is built. Every node and resource a key costs
+  // is paid again for each, and the desk builds several a second.
+  const sourceS = selector(() => ({ a: 1, b: 2, c: 3 }));
+  const connect = ReactiveNode.prototype.connect;
+  const subscribe = Resource.prototype.subscribe;
+  let nodes = 0;
+  let resources = 0;
+  ReactiveNode.prototype.connect = function () {
+    nodes += 1;
+    connect.call(this);
+  };
+  Resource.prototype.subscribe = function (observer) {
+    resources += 1;
+    return subscribe.call(this, observer);
+  };
+  try {
+    const effect = new Effect(() => {
+      assert.deepEqual({ ...sourceS }, { a: 1, b: 2, c: 3 });
+    });
+    effect.dispose();
+  } finally {
+    ReactiveNode.prototype.connect = connect;
+    Resource.prototype.subscribe = subscribe;
+  }
+  // The effect, the source and its keys, then two a key: what kind of key
+  // it is, and its value.
+  assert.equal(nodes, 3 + 2 * 3);
+  assert.equal(resources, 0);
 });

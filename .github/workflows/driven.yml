@@ -1,15 +1,16 @@
 name: Driven checks
 
-# Five apps played in an emulated headset by a script, the way a player would
+# Six apps played in an emulated headset by a script, the way a player would
 # play them. Minesweeper's check plays its board and menu, the desk's puts
 # each look up and leaves by its power control, Euclid's draws, drags and
 # pans with the drawing's own pointer handlers, Knights' sends a stack along
-# the route its ray previews, and the periodic table's points at a tile for
-# its popup and turns the table back to 1869. Each is a check of
-# justdom-three more than of its app, since a ray that misses or a panel that
-# never loads is the library's to fix, so a pull request that changes
-# justdom-three runs all five. Kept apart from ci.yml because it needs a
-# browser the other job has no use for, and gates nothing else.
+# the route its ray previews, the slides' enter by the cover and step by the
+# ray, and the periodic table's points at a tile for its popup and turns the
+# table back to 1869. Each is a check of justdom-three more than of its app,
+# since a ray that misses or a panel that never loads is the library's to fix,
+# so a pull request that changes justdom-three runs all six. Kept apart from
+# ci.yml because it needs a browser the other job has no use for, and gates
+# nothing else.
 on:
   workflow_dispatch:
   # Pull requests only, as in visual.yml: every change reaches develop
@@ -32,6 +33,7 @@ on:
       - "apps/euclid/**"
       - "apps/knights/**"
       - "apps/periodic/**"
+      - "apps/slides/**"
       - "packages/core/**"
       - "packages/euclid-core/**"
       - "packages/euclid-lang/**"
@@ -139,6 +141,12 @@ jobs:
         working-directory: apps/periodic
         env:
           SHOTS: ${{ runner.temp }}/shots/periodic
+        run: node tests/xr-check.mjs
+      - name: Step through the slides
+        if: ${{ !cancelled() }}
+        working-directory: apps/slides
+        env:
+          SHOTS: ${{ runner.temp }}/shots/slides
         run: node tests/xr-check.mjs
       - name: Upload what they saw
         if: ${{ !cancelled() }}

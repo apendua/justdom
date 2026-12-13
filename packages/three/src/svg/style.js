@@ -434,6 +434,68 @@ export function shapeGeometryEqual(a, b) {
 }
 
 /**
+ * A point in a shape's user space.
+ *
+ * @typedef {{ readonly x: number, readonly y: number }} ShapeOrigin
+ */
+
+/** @type {ShapeOrigin} */
+export const USER_ORIGIN = Object.freeze({ x: 0, y: 0 });
+
+/**
+ * Where a shape's outline stands in its user space, apart from the outline:
+ * the centre of a circle or an ellipse and the corner of a rect. A shape
+ * moved by `cx`, `cy`, `x` or `y` alone keeps its outline and is drawn
+ * moved, so a chart whose dots slide builds no geometry for them. Every
+ * other kind stands at the user space's origin: a line's or a path's
+ * numbers are its outline, and the markers on its vertices are drawn in
+ * the shape's user space.
+ *
+ * @param {ShapeGeometry | null} geometry
+ * @returns {ShapeOrigin}
+ */
+export function shapeOrigin(geometry) {
+  switch (geometry?.kind) {
+    case "circle":
+    case "ellipse":
+      return { x: geometry.cx, y: geometry.cy };
+    case "rect":
+      return { x: geometry.x, y: geometry.y };
+    default:
+      return USER_ORIGIN;
+  }
+}
+
+/**
+ * The shape's outline with its origin (`shapeOrigin`) taken out, so that it
+ * stands at the user space's origin. The same geometry for a kind whose
+ * origin is the user space's.
+ *
+ * @param {ShapeGeometry} geometry
+ * @returns {ShapeGeometry}
+ */
+export function shapeAtOrigin(geometry) {
+  switch (geometry.kind) {
+    case "circle":
+    case "ellipse":
+      return { ...geometry, cx: 0, cy: 0 };
+    case "rect":
+      return { ...geometry, x: 0, y: 0 };
+    default:
+      return geometry;
+  }
+}
+
+/**
+ * @param {ShapeOrigin} a
+ * @param {ShapeOrigin} b
+ * @returns {boolean}
+ */
+export function shapeOriginEqual(a, b) {
+  return a.x === b.x && a.y === b.y;
+}
+
+/**
  * A number in a `points` list, as SVG's grammar writes one, matched only
  * where the scan stands.
  */

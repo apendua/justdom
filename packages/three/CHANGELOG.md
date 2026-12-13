@@ -1,6 +1,45 @@
 # Change Log - justdom-three
 
-This log was last generated on Sat, 21 Nov 2026 12:50:12 GMT and should not be manually modified.
+This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+
+## 0.42.0
+Tue, 08 Dec 2026 22:07:01 GMT
+
+### Minor changes
+
+- SVG dashes are cut in the fragment shader from a solid stroke, so an animated stroke-dashoffset writes a uniform instead of building the stroke again every frame; zero-length dashes under round or square caps are exact dots, and a pattern keeps its first 64 entries
+- frameTimingOf(ctx) measures each frame's CPU time, the panels' and instruments' parts of it and, where the browser can, its GPU time; portals take an instrument option
+- createXRButton takes htmlInCanvas: ask both session kinds for the html-in-canvas feature, which keeps the canvas's own subtree painting during an immersive session (the Quest Browser grants it only with its WebXR experiments flag on)
+
+### Patches
+
+- The layer order's walk no longer allocates new tables or lists in a still frame: layer bases live in records kept from walk to walk, a cut layer keeps its list of pieces, and the walk's empty scratch is not cleared
+- A text node swapped for another in place, as setting textContent does, keeps its run instead of building a new one
+
+## 0.41.0
+Thu, 03 Dec 2026 21:54:43 GMT
+
+### Minor changes
+
+- Panels restyle when an @media condition in the page's rules flips, such as the colour scheme or a width breakpoint
+
+### Patches
+
+- A stylesheet change that restyles a panel has the animation clock look for transitions it started, so one started in an immersive session plays instead of staying at its first value
+- Lines after the first of a wrapped run with a coloured decoration are drawn in the text's colour, not the decoration's
+
+## 0.40.2
+Tue, 01 Dec 2026 23:48:04 GMT
+
+_Version update only_
+
+## 0.40.1
+Fri, 27 Nov 2026 17:43:14 GMT
+
+### Patches
+
+- A gradient or a picture left on background-repeat: repeat no longer draws a line of the next tile's colour along a box's edge under multisampling
+- The frame loop no longer stops for good when the WebGL context is lost: frames are skipped while it is lost, a frame cut short by the loss is let go, and drawing resumes once the browser restores it. The draw after a resize and a drag's snapshots are skipped while it is lost
 
 ## 0.40.0
 Sat, 21 Nov 2026 12:50:12 GMT

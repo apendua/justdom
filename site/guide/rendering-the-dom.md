@@ -200,4 +200,5 @@ subscription.unsubscribe();
 ```
 
 The render tree _is_ a subscription tree. Unsubscribing tears it down in dependency order, running
-every registered cleanup: listeners come off, stylesheets go, and the nodes are removed.
+every registered cleanup: listeners come off, stylesheets stop following their values, and the nodes
+are removed. A stylesheet's `<style>` stays in the head (see [Stylesheets](/api/core#stylesheets)).

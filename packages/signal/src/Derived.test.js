@@ -386,3 +386,105 @@ describe("a node let go of while it resolves", () => {
     holder.dispose();
   });
 });
+
+describe("a node's edges walked on every resolve", () => {
+  it("are walked by the map's values, not its entries", () => {
+    // A frame resolves every node a write reaches, and asks each one's
+    // dependencies whether they moved. Walked by entries, the map makes an
+    // array for each dependency every time, which on a headset is garbage
+    // a frame. Goes red with any walk of `track`, `hasStaleDependencies`,
+    // `settleDependencies`, `connect` or `disconnect` by entries.
+    const a = Signal.of(1);
+    const b = Signal.of(2);
+    const parity = new Derived(() => (a.get() + b.get()) % 2);
+    const sum = new Derived(() => parity.get() + b.get());
+    /** @type {number[]} */
+    const seen = [];
+    const holder = new Effect(() => seen.push(sum.get()));
+    const entries = Map.prototype.entries;
+    const iterate = Map.prototype[Symbol.iterator];
+    let walks = 0;
+    Map.prototype.entries = function () {
+      walks += 1;
+      return entries.call(this);
+    };
+    Map.prototype[Symbol.iterator] = function () {
+      walks += 1;
+      return iterate.call(this);
+    };
+    try {
+      // Moves `parity` and `sum`; then both, `sum` to the value it had;
+      // then `parity` to the value it had, which `sum` resolves its CHECK
+      // against without running again.
+      a.set(2);
+      b.set(1);
+      a.set(4);
+      // A second reader of a connected node connects `sum`'s edges again
+      // and lets go of them.
+      new Effect(() => sum.get()).dispose();
+    } finally {
+      Map.prototype.entries = entries;
+      Map.prototype[Symbol.iterator] = iterate;
+    }
+    assert.deepEqual(seen, [3, 2], "the graph still resolves");
+    assert.equal(walks, 0);
+    holder.dispose();
+  });
+});
+
+describe("a node's value", () => {
+  it("is held as it is, null and undefined among the values", () => {
+    // The value is held without a box around it, and "no value" is a
+    // marker of the node's own, so no value an evaluation can return is
+    // taken for an empty cache.
+    const source = Signal.of(0);
+    /** @type {unknown[]} */
+    const values = [null, undefined, 0, false, ""];
+    const node = new Derived(() => values[source.get()]);
+    /** @type {unknown[]} */
+    const seen = [];
+    const holder = new Effect(() => seen.push(node.get()));
+    for (let index = 1; index < values.length; index++) {
+      source.set(index);
+    }
+    assert.deepEqual(seen, values);
+    const before = node.getEvaluations();
+    assert.equal(node.get(), "");
+    assert.equal(node.peek(), "");
+    assert.equal(node.getEvaluations(), before, "read again from the cache");
+    holder.dispose();
+  });
+
+  it("keeps the value it holds through a cutoff, and lets go of it on disconnect", () => {
+    const source = Signal.of(1);
+    const node = new Derived(() => ({ parity: source.get() % 2 }), {
+      isEqual: (a, b) => a.parity === b.parity,
+    });
+    const holder = new Effect(() => node.get());
+    const held = node.peek();
+    source.set(3);
+    assert.equal(node.get(), held, "the held value survives an equal one");
+    source.set(2);
+    assert.notEqual(node.get(), held);
+    holder.dispose();
+    assert.throws(() => node.peek(), /no cached value/);
+  });
+
+  it("is computed by the function, handed the same context at every run", () => {
+    /** @type {unknown[]} */
+    const contexts = [];
+    const source = Signal.of(1);
+    const node = new Derived(
+      (/** @type {import('./Derived.js').EvaluationContext<number>} */ context) => {
+        contexts.push(context);
+        return source.get() + (context.hasValue() ? context.getValue() : 0);
+      },
+    );
+    const holder = new Effect(() => node.get());
+    source.set(2);
+    assert.equal(node.get(), 3, "the run after the first reads the value it replaces");
+    assert.equal(contexts.length, 2);
+    assert.equal(contexts[0], contexts[1]);
+    holder.dispose();
+  });
+});

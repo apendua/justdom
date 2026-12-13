@@ -20,6 +20,7 @@ import { TextBatchContext } from "../paint/textBatch.js";
 import { PaintBatch } from "../paint/paintBatch.js";
 import { TextScaleContext, createTextScale } from "../textScale.js";
 import { createTextPreparer, TextPrepareContext } from "../textPrepare.js";
+import { textWork } from "../textWork.js";
 import { keepSubtreeMatrices, markMoved } from "../place.js";
 import { createPanelScrollDrags, ScrollDragsContext } from "../input/scroll.js";
 import { createFrameRequester } from "./frameRequester.js";
@@ -35,6 +36,7 @@ import { CameraContext, frames, onLateFrame, RendererContext } from "../../scene
 import { InteractionContext } from "../../interactions.js";
 import { objectNodes } from "../../drawOrder.js";
 import { registerOutlineHost } from "../dev/outlines.js";
+import { frameWork } from "../../frameTiming.js";
 import { claimRoot, createContainerElement, disconnect } from "./portalContainer.js";
 import {
   attach,
@@ -148,12 +150,18 @@ export const OBSERVER_OPTIONS = {
  *   the player keeps in view. Nothing in a lower layer hides a panel,
  *   wherever it stands, and a ray that meets the panel is on it, whatever
  *   the ray met nearer in a lower layer. Within a layer panels hide one
- *   another as they do in the world. A draggable panel's strips and the
- *   keyboard of a field in it are in its layer too. A scene object draws
- *   over an overlay only with a `renderOrder` of `OVERLAY_PANEL_ORDER`
- *   (2e8) or more, and over a HUD panel only with `HUD_PANEL_ORDER` (4e8)
- *   or more. Not among the scene's `PanelOptions`, since each panel says
- *   for itself.
+ *   another as they do in the world. A draggable panel's strips are in its
+ *   layer too, and so is the keyboard of a field in it, except that a
+ *   world panel's keyboard is an overlay (`boardLayer`). A scene object
+ *   draws over an overlay only with a `renderOrder` of
+ *   `OVERLAY_PANEL_ORDER` (2e8) or more, and over a HUD panel only with
+ *   `HUD_PANEL_ORDER` (4e8) or more. Not among the scene's `PanelOptions`,
+ *   since each panel says for itself.
+ * @property {boolean} [instrument] Whether the panel is an instrument that
+ *   measures the scene, such as a frame rate readout. Its work is charged
+ *   to the frame timing's `instrument` account rather than to `mirror`
+ *   (`frameTiming.js`), so that it does not report its own cost as the
+ *   scene's. False by default. Not among the scene's `PanelOptions`.
  * @property {number | (() => number)} [budget] Milliseconds of each frame the
  *   portal may spend mounting and settling content, **when it paces
  *   itself** — a portal built outside a rendering context, with no shared
@@ -320,6 +328,7 @@ function buildPortal(ctx, ownOptions = {}) {
     thumbstickWheel = false,
     draggable = false,
     layer = "world",
+    instrument = false,
     plugins: ownPlugins = [],
   } = mergePanelOptions(PanelOptionsContext.get(ctx), ownOptions);
   const keyboard = resolveKeyboard(keyboardOption);
@@ -343,6 +352,7 @@ function buildPortal(ctx, ownOptions = {}) {
     atomic,
     onLoadingChanged,
     interactionManager,
+    work: frameWork(ctx, instrument ? "instrument" : "mirror"),
   });
 
   // The context this panel was built from, before it derives its own below:
@@ -474,7 +484,11 @@ function buildPortal(ctx, ownOptions = {}) {
 
   state.stopFlushing = () => {};
   try {
-    state.stopFlushing = onLateFrame(state.ctx, (time) => flushBatches(state, time));
+    state.stopFlushing = onLateFrame(state.ctx, (time) => {
+      const started = state.work.start();
+      flushBatches(state, time);
+      state.work.stop(started);
+    });
   } catch {
     // No renderer to take frames from — a portal on a plain page, or under a
     // test runner. Nothing invalidates a batch from inside a frame there,
@@ -594,7 +608,13 @@ function buildPortal(ctx, ownOptions = {}) {
   // told about something: the pump below, the animation clock, which samples
   // styles while they move, and the images further down, which have arrived
   // and want announcing once rather than each.
-  state.requestFrames = createFrameRequester(state.ctx);
+  const requestFrames = createFrameRequester(state.ctx);
+  state.requestFrames = (tick) =>
+    requestFrames((time) => {
+      const started = state.work.start();
+      tick(time);
+      state.work.stop(started);
+    });
 
   // Whether this environment can hand out frames at all. Slicing work across
   // frames only makes sense where frames exist; under a test runner with
@@ -836,6 +856,7 @@ function buildPortal(ctx, ownOptions = {}) {
       batch: state.textBatch,
       holds: state.textScale.holds,
       upload: uploadTexture,
+      work: textWork(state.ctx),
     });
     state.ctx = TextPrepareContext.set(state.ctx, state.textPreparer);
   }
@@ -954,6 +975,7 @@ function buildPortal(ctx, ownOptions = {}) {
           channel: state.channel,
           scheduler,
           priority,
+          work: state.work,
           // What the observer holds and has not delivered: a handler a ray's
           // press ran inside this frame, with no microtask since. Records of
           // the portal's own bookkeeping are skipped here as they are when
@@ -1008,6 +1030,7 @@ function buildPortal(ctx, ownOptions = {}) {
   );
 
   state.mutationObserver = new MutationObserver((records) => {
+    const started = state.work.start();
     // Every hand's hit is worked out only when that hand moves, so a menu
     // that opens under a ray resting on the button that opened it would go
     // on reporting the button as hovered until the player twitched. The
@@ -1016,6 +1039,7 @@ function buildPortal(ctx, ownOptions = {}) {
     if (mutationCallback(state, records)) {
       state.interactionManager.updateIntersections();
     }
+    state.work.stop(started);
   });
   state.mutationObserver.observe(state.containerElement, OBSERVER_OPTIONS);
 
@@ -1070,6 +1094,10 @@ function buildPortal(ctx, ownOptions = {}) {
   state.loaded = new Set();
 
   state.containerElement.addEventListener("load", state.onLoad, true);
+  // A video's size arrives with its metadata, and can change as it plays,
+  // and an unsized one takes it as an image takes its picture's.
+  state.containerElement.addEventListener("loadedmetadata", state.onLoad, true);
+  state.containerElement.addEventListener("resize", state.onLoad, true);
 
   if (document.fonts) {
     document.fonts.addEventListener("loadingdone", state.onFontsLoaded);
@@ -1081,14 +1109,24 @@ function buildPortal(ctx, ownOptions = {}) {
   // the class name it is behind mutates nothing this panel can see. When the
   // watcher can name the classes the changed rules start from, this panel
   // restyles only if they can reach it; otherwise it restyles regardless.
+  //
+  // A restyle can start a transition, a rule's value rewritten under a
+  // `transition` the rule declares, and in an immersive session no
+  // `transitionrun` says so. So a panel that restyled has the clock look,
+  // as it does after the panel's own mutations (see `contentChanged`), and
+  // one the classes do not reach looks for nothing.
   state.stopWatchingStyles = watchDocumentStyles((classes) => {
+    let restyled = true;
     projectChanges(state, () => {
       if (classes) {
-        state.mirror.classRulesChanged(state.containerElement, classes);
+        restyled = state.mirror.classRulesChanged(state.containerElement, classes);
       } else {
         state.mirror.documentStylesChanged();
       }
     });
+    if (restyled) {
+      state.animationClock.sweep();
+    }
   });
 
   // An element the page handed over may already have content in it, and no

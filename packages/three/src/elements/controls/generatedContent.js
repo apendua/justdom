@@ -2,13 +2,15 @@ import * as THREE from "three";
 import { Derived, effects, flatMap, observable, onCleanup } from "justdom-signal";
 import { $, children, Nothing } from "../../operators.js";
 import VisualProperties from "../VisualProperties.js";
-import { getInteriorClipBox, getScrollOffset } from "../mirror/geometryReads.js";
+import { getScrollOffset } from "../mirror/geometryReads.js";
+import { getInteriorClipBox } from "../mirror/placementReads.js";
 import { hidesVisibility } from "../mirror/styleReads.js";
 import { getGenerated, KIND_BITS, paintsBox } from "../pseudoElements.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { BoxNumbers } from "../boxNumbers.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImageEqual, placeContentImage } from "./image.js";
+import { AnimationWatch } from "./animatedImage.js";
 import { toLocalClipBox } from "../clip.js";
 import {
   getBoxRenderOrder,
@@ -256,6 +258,8 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
   // element's quad in a scene's tree.
   mesh.name = pseudo;
   const rampSlot = new RampSlot();
+  /** The animated picture this quad sees, if any (`AnimationWatch`). */
+  const watch = new AnimationWatch(ctx);
   surface.clipMesh(mesh);
   const background = backgroundImage(properties);
   const panelBatch = BoxBatchContext.get(ctx);
@@ -293,6 +297,7 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
         size,
         state.texture,
         properties.opacity,
+        state.animation,
       );
     },
     { isEqual: contentImageEqual },
@@ -302,6 +307,7 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
     effects(() => {
       onCleanup(() => {
         rampSlot.release();
+        watch.set(null);
         batchChanged();
       });
     }),
@@ -317,8 +323,14 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
       numbers.order(getBoxRenderOrder(generated) + (batch() ? 0 : UNBATCHED_BOX_BIAS));
       numbers.show(!surface.hidden());
     }),
+    // An animated picture plays while the pseudo-element shows it, by the
+    // rule its element's own picture follows (`div.js`).
     effects(() => {
-      numbers.image(shown.get());
+      const picture = shown.get();
+      numbers.image(picture);
+      watch.set(
+        picture?.animation && !surface.hidden() && surface.shown() ? picture.animation : null,
+      );
     }),
     // The scan orders the pseudo-element by this mesh while it is mounted.
     effects(() => {

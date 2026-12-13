@@ -10,10 +10,11 @@ import { matrixScratch, readMatrix, readNumber, scanned } from "./cssNumbers.js"
  * reports the transformed axis-aligned bounds, and a box that will get the
  * transform applied as its own object matrix has to be measured *without*
  * it. So transformed elements are measured off their layout offsets instead,
- * by `getBoxOffset`, which lives in `mirror/geometryReads.js` beside the
- * client-rect reader it stands in for. Text has no offsets, so it is
- * measured with the transforms briefly switched off, against a detached
- * clone, in `mirror/textLayout.js`. This module keeps the matrices.
+ * by `getBoxOffset` in `mirror/placementReads.js`, from the offsets
+ * `mirror/geometryReads.js` reads beside the client rects they stand in
+ * for. Text has no offsets, so it is measured with the transforms briefly
+ * switched off, against a detached clone, in `mirror/textLayout.js`. This
+ * module keeps the matrices.
  */
 
 /**

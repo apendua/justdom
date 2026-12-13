@@ -1,8 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { OVERLAY_PANEL_ORDER } from "./drawOrder.js";
-import { HANDLE_RENDER_ORDER } from "./elements/panelHandles.js";
+import { HUD_PANEL_ORDER } from "./drawOrder.js";
+import { OVERLAY_HANDLE_RENDER_ORDER } from "./elements/panelHandles.js";
 import {
   createRay,
   RAY_FADE_IN,
@@ -42,12 +42,12 @@ describe("createRay", () => {
     assert.match(material.fragmentShader, /reach/);
   });
 
-  test("draws after the world's panels and their strips, and before the overlays", () => {
+  test("draws after the overlays and their strips, and before the HUD", () => {
     const ray = createRay();
     // Three sorts the transparent pass by `renderOrder` first, and the beam
     // writes no depth, so a panel drawn after it would paint over it.
-    assert.ok(ray.renderOrder > HANDLE_RENDER_ORDER, "after a world panel's strips");
-    assert.ok(ray.renderOrder < OVERLAY_PANEL_ORDER, "before the overlays' depth clear");
+    assert.ok(ray.renderOrder > OVERLAY_HANDLE_RENDER_ORDER, "after an overlay's strips");
+    assert.ok(ray.renderOrder < HUD_PANEL_ORDER, "before the HUD's depth clear");
     // Still hidden by what stands in front of it.
     assert.equal(ray.material.depthTest, true);
   });

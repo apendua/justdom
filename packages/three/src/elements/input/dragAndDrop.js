@@ -1,16 +1,12 @@
 import * as THREE from "three";
 import { withComputation } from "justdom-signal";
-import { getBoxDrawOrder, OVERLAY_RENDER_ORDER } from "../../drawOrder.js";
+import { getBoxDrawOrder, OVERLAY_RENDER_ORDER, toHitOrder } from "../../drawOrder.js";
 import { InteractionContext, LEVEL } from "../../interactions.js";
 import { initialDropEffect, PanelDataTransfer, resolveOperation } from "./dataTransfer.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { RendererContext } from "../../scene.js";
-import {
-  getBorderBoxSize,
-  getInteriorClipBox,
-  getLocalClipBox,
-  getScrollOffset,
-} from "../mirror/geometryReads.js";
+import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import { getInteriorClipBox, getLocalClipBox } from "../mirror/placementReads.js";
 import {
   getComputedStyleCached,
   getParentElement,
@@ -218,15 +214,16 @@ const distances = [];
 const orders = [];
 
 /**
- * The order an element's box is drawn at, the number the cast compares for
- * its mesh (`getBoxDrawOrder`). An element whose box draws nothing and is
- * no ray target has no box mesh mounted; it reads as a batched box would.
+ * The order an element's box is drawn at, as the cast compares it for its
+ * mesh (`getBoxDrawOrder`, then `toHitOrder`). An element whose box draws
+ * nothing and is no ray target has no box mesh mounted; it reads as a
+ * batched box would.
  *
  * @param {HTMLElement} element
  * @returns {number}
  */
 function boxOrder(element) {
-  return getBoxDrawOrder(element) ?? getBoxRenderOrder(element) + BOX_BUCKET_BIAS;
+  return toHitOrder(getBoxDrawOrder(element) ?? getBoxRenderOrder(element) + BOX_BUCKET_BIAS);
 }
 
 /**
@@ -317,7 +314,9 @@ function gatherGenerated(generated, object, ray) {
   if (distance >= 0) {
     candidates.push(element);
     distances.push(distance);
-    orders.push(getBoxDrawOrder(generated) ?? getBoxRenderOrder(generated) + BOX_BUCKET_BIAS);
+    orders.push(
+      toHitOrder(getBoxDrawOrder(generated) ?? getBoxRenderOrder(generated) + BOX_BUCKET_BIAS),
+    );
   }
 }
 

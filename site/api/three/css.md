@@ -92,6 +92,9 @@ How much a change costs depends on what its rules start from:
   reach pays nothing. That is every sheet a `className` writes whose body nests no rule, and a
   `stylesheet` written from `.${CLASS_NAME}`, so a component that brings its own styles when it
   mounts, such as a keyboard opening, restyles its own panel and leaves the other panels alone.
+  `className` and `stylesheet` add a sheet the first time its class is worn and never take it out,
+  so a panel pays this once per class, not each time an element swaps one state's class for
+  another's.
 - Any other rule (one starting from a tag, an attribute, `:root` or a descendant, a nested rule, an
   `@keyframes` or an `@font-face`) and a `<link>` restyle and re-measure every panel on the page. So
   does a rule that starts from a class but has an attribute value in its selector, as
@@ -100,6 +103,14 @@ How much a change costs depends on what its rules start from:
 
 Either way, animate through an inline `style` instead of a rule, which restyles only the element it
 is on.
+
+A media condition that flips is followed the same way: `prefers-color-scheme` switched, or the
+window resized across an `@media (min-width: …)` breakpoint. The flip restyles what the rules under
+the condition reach, by the classes they start from as above, and a sheet's own `media` attribute
+restyles every panel. So does a switch of the colour scheme, with or without a rule that names it,
+since `light-dark()`, `color-scheme` and the system colours such as `Canvas` follow it too. The
+flips one resize brings are one restyle. Inside an immersive session the browser reports no flip
+until the page renders again, and `@container` conditions are not followed.
 
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in
@@ -187,12 +198,13 @@ touched.
   timeline's advance, the `transitionrun`, `animationstart` and `transitionend` events and `scroll`.
   An animation started in a session would never move off its first value. The portal watches a frame
   request of its own, which runs in the rendering step and nowhere else: one unanswered for longer
-  than any frame could take means the step has stopped. It then finds animations by looking,
-  advances each one by however much of the elapsed time the browser did not, and has every scroll it
-  performs itself — the drag gesture and the `scrollable` widget's arrows alike — announce that
-  scroll. Nothing here asks whether a session is presenting, which is why it behaves under an
-  emulator, where the page is presenting and rendering both. `sampleRenderingUpdates(now)` and
-  `isRenderingSuspended()` are that reading, exported for a scene that wants the same answer.
+  than any frame could take means the step has stopped. It then finds animations by looking, after
+  each mutation in a panel and each stylesheet change that restyles one, advances each one by
+  however much of the elapsed time the browser did not, and has every scroll it performs itself —
+  the drag gesture and the `scrollable` widget's arrows alike — announce that scroll. Nothing here
+  asks whether a session is presenting, which is why it behaves under an emulator, where the page is
+  presenting and rendering both. `sampleRenderingUpdates(now)` and `isRenderingSuspended()` are that
+  reading, exported for a scene that wants the same answer.
 
 ## Revealing text
 
@@ -374,8 +386,9 @@ Followed:
 Not followed:
 
 - `dashed`, `dotted`, `double`, `groove`, `ridge`, `inset` and `outset` outlines are drawn solid.
-- A box drawn on its own rather than in the batch, an `<img>` or a box with a `url()` picture, has
-  no outline, and nor has an SVG shape.
+- A box drawn on its own rather than in the batch, an `<img>`, a box with a `url()` picture or a
+  `data-xr-lit` box ([DOM panels](./panels#lit-by-the-scene)), has no outline, and nor has an SVG
+  shape.
 - A ring on the parent of an overlay draws under the overlay, which is a layer of its own in front.
   A page paints a stacking context's outline over its positive `z-index` children.
 - A ring is not a ray target.
@@ -416,8 +429,8 @@ Not followed:
   at it. Siblings a page orders against each other, a positioned one over a flow one say, are at
   different levels, and there the shadow falls as on a page.
 - Layers past the fourth are dropped.
-- A box drawn on its own rather than in the batch, an `<img>` or a box with a `url()` picture, has
-  no shadow.
+- A box drawn on its own rather than in the batch, an `<img>`, a box with a `url()` picture or a
+  `data-xr-lit` box ([DOM panels](./panels#lit-by-the-scene)), has no shadow.
 - A shadow is culled with its box: once the box's border box is wholly outside its clip, the shadow
   is not drawn either, though its blur could still reach inside.
 - The corners of a blurred shadow are an approximation, exact across and sampled down at four rows,
@@ -464,13 +477,72 @@ Followed:
   frame: about 3 ms for a 256 by 208 picture and 34 ms at 1024 by 832 in Chromium on SwiftShader. An
   SVG with only a `viewBox` has the browser's default size, 150 px tall in Chrome, so give it a
   `width` and a `height` for a sharp picture; one that reports no size is drawn at 300 by 150.
+- An animated GIF, WebP or APNG plays, in an `<img>`, a `url()` background and a `::before` or
+  `::after` `content: url()` alike. It is decoded with `ImageDecoder` and each frame uploaded into
+  the picture's shared texture, so every box naming the URL shows the same frame and the upload is
+  paid once per frame change. Each frame shows for the duration the file gives it (100 ms for one
+  that says 10 ms or less), and the loop count is followed: a file that plays once stops on its last
+  frame. Only a URL whose path ends in `.gif`, `.webp`, `.png`, `.apng` or `.avif`, or a data URL of
+  those types, is looked at, and a still one costs one more fetch of the URL, which the browser's
+  cache answers, and the parse of its header.
+- The animation runs on the renderer's frames, so it plays in a session as on the page. It plays
+  while a box shows it: mounted, not `visibility: hidden` and not scrolled out of its clip. When the
+  last such box stops showing it, it pauses on its frame and resumes from there. When the last
+  element lets go of the URL, its decoder is closed and the texture joins the idle pictures.
+- A frame bigger than 1024 by 1024 pixels is scaled down before it is uploaded, keeping its aspect.
 
 Not followed:
 
+- Without `ImageDecoder` (iOS Safari, and Safari before 27.3), an animated WebP or APNG shows one
+  frame, and the console says so once for each `.webp` or `.apng` URL. A GIF still plays there: a
+  small decoder in script, loaded the first time such a browser meets a `.gif` or a GIF data URL,
+  takes `ImageDecoder`'s place. It decodes on the page's thread, one frame at a time and in order,
+  so a large GIF costs more there, and one the page cannot keep up with plays slower rather than
+  skipping frames. Shown again after every element let go of it, such a GIF starts from its first
+  frame rather than the one it paused on.
+- When a picture fails to decode, it shows one frame, and the console says so once for each `.gif`,
+  `.webp` or `.apng` URL.
+- An animated picture's clock stops while nobody sees it, where a page keeps a GIF's clock running
+  off screen. Shown again, it goes on from the frame it paused on.
+- A late frame is not shown late: when a frame takes longer than a picture's frame, the frames the
+  clock passed are skipped. A GIF played by the script decoder is the exception, above.
 - A picture that fails to load draws nothing at all. The element's box, border and background stay,
   but there is no `alt` text and no broken-image frame.
 - An SVG behind a URL that names no such type, a blob URL or an endpoint with no extension, is
   uploaded as it came.
+
+## Video
+
+A `<video>` in a panel is drawn as an `<img>` is: its box, border and corners, with the frame the
+element shows as the picture, fitted by `object-fit` (`contain` unless a rule says otherwise) and
+`object-position`.
+
+Followed:
+
+- Play, pause, seek, `loop` and the rate are the page's. The panel has no controls of its own and
+  draws the frame the element has, and a ray's click reaches the element like any other click.
+- `autoplay`. A panel's elements are off screen, where Chrome pauses a muted `autoplay` video, so
+  when a box shows a video that has `autoplay` and has never played, the panel calls `play()`. A
+  page that pauses it after it played is not overruled, even by a box built for the element later. A
+  page that pauses it before it ever played looks the same as a video waiting to start, and each new
+  box starts it once.
+- One upload per new frame, while a box shows the video: mounted, not `visibility: hidden` and not
+  scrolled out of its clip. `requestVideoFrameCallback` says when a frame is new; where a browser
+  has none, a frame uploads when `currentTime` has moved. A paused video uploads nothing. Shown
+  again after it was hidden, the frame it has now is uploaded at once.
+- The video's size arrives with its metadata, and an unsized `<video>` takes it, as an `<img>` takes
+  its picture's.
+- Each `<video>` has a texture of its own, without mipmaps, disposed when its box goes. A frame is
+  uploaded at the video's own size: the 1024 by 1024 cap of animated pictures does not apply, and a
+  1080p video uploads about 8 MB a frame.
+
+Not followed:
+
+- Sound is the page's, so it plays through the page and not from the panel. The browser's controls,
+  captions and the `poster` are not drawn; until its first frame has loaded the box is empty.
+- A cross-origin video without `crossorigin` and CORS headers plays on the page, but WebGL may not
+  read its frames: its box stays empty and the video is named once on the console. A browser without
+  `VideoFrame` draws no video either.
 
 ## Gradients
 
@@ -709,6 +781,9 @@ For a scrollbar's kind of control — visible, precise, resting — there is `sc
 [`justdom-three-ui`](../three-ui): arrows, a track and a thumb, over a viewport that hides its
 overflow. It scrolls through `scrollElementBy(element, dx, dy)`, which is exported here and is the
 write above plus the `scroll` event the browser will not dispatch while the session has the display.
+A scroll the browser makes by itself needs neither: when rows leave a list scrolled to its end,
+collapse by a transition, or the list is given more room, the offset comes down to fit, and the
+panel reads the offset of every scrolled list again after each layout change it hears of.
 
 ## SVG
 
@@ -737,7 +812,7 @@ elements' _computed_ style, not their attributes, which is what makes a class on
   fill: none;
   stroke: rgb(40, 44, 58);
   stroke-width: 2;
-  stroke-dasharray: 6 4; /* dashes are cut as geometry */
+  stroke-dasharray: 6 4; /* dashes are cut in the shader */
   stroke-linecap: round; /* and `0 6` under round caps is a dotted line */
 }
 
@@ -982,9 +1057,9 @@ Not followed:
   for that child alone, so two shapes under one `clip-path` can be clipped to two boxes until the
   next attribute change on one of the `<g>`'s own children.
 
-Three costs to know. Dashes are geometry, not a shader, for the reason `svg/dash.js` gives, so a
-`stroke-dashoffset` animation rebuilds the stroke each frame — a few hundred vertices, which the
-marching ants in the showcase spend without noticing. SVG text runs draw themselves, one draw each,
-and are not batched with the panel's HTML text. And a shape's curves are sampled for the scale
-inside the `<svg>`, not for how sharply the panel is drawn, so an icon on a panel held close can
-show its polygons where the label beside it does not.
+Three things to know. Dashes are cut in the shader, so a `stroke-dashoffset` animation writes a
+uniform and builds nothing, but a pattern keeps only its first 64 entries after an odd list is
+doubled. SVG text runs draw themselves, one draw each, and are not batched with the panel's HTML
+text. And a shape's curves are sampled for the scale inside the `<svg>`, not for how sharply the
+panel is drawn, so an icon on a panel held close can show its polygons where the label beside it
+does not.

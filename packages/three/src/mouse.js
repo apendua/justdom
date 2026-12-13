@@ -5,6 +5,7 @@ import { InteractionContext } from "./interactions.js";
 import { getCamera, getXRSession, onLateFrame, RendererContext } from "./scene.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
 import { isRayOnKey } from "./flags.js";
+import { chargedFrame } from "./frameTiming.js";
 
 /**
  * @import { XREventMap } from './core.js';
@@ -797,7 +798,7 @@ export function mouse(ctx, options = {}) {
       const registration = manager
         .addController(
           /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (pointer)),
-          (fn) => onLateFrame(ctx, fn),
+          (fn) => onLateFrame(ctx, chargedFrame(ctx, "input", fn)),
         )
         .subscribe();
       const stop = followMouse(pointer, camera, renderer.domElement, window, {

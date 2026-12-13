@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene",
+      "type": "minor",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

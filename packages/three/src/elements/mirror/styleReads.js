@@ -386,9 +386,10 @@ export function isTransformed(element) {
 const positionCache = nodeCache();
 
 /**
- * The element's computed `position`, behind its own equality gate: the clip
- * and anchoring decisions in `geometryReads.js` read it constantly, and a
- * hover restyle that did not move it must not re-run them.
+ * The element's computed `position`, behind its own equality gate: the
+ * anchoring decisions in `geometryReads.js` and the clip decisions in
+ * `placementReads.js` read it constantly, and a hover restyle that did not
+ * move it must not re-run them.
  *
  * @param {Element} element
  * @returns {string}

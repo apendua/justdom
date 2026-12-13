@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { createMirror } from "../mirror.js";
-import { text } from "./text.js";
+import { handOverText, text } from "./text.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { holdsStep, stepBelow, TextScaleContext } from "../textScale.js";
 import { createTextPreparer, TextPrepareContext } from "../textPrepare.js";
@@ -258,6 +258,53 @@ function steppedRun(scale, { withBatch, channel, withPreparer, textShadow = "" }
     },
   };
 }
+
+describe("a run handed a new node", () => {
+  /**
+   * Put a new text node saying `words` where the run's node is, as
+   * `textContent` does, and hand it to the run.
+   *
+   * @param {ReturnType<typeof steppedRun>} run
+   * @param {Text} node The node the run draws now.
+   * @param {string} words
+   * @returns {Text}
+   */
+  function swap(run, node, words) {
+    const next = document.createTextNode(words);
+    node.replaceWith(next);
+    run.mirror.adopt(next);
+    const object = /** @type {THREE.Object3D} */ (run.mesh.parent);
+    assert.equal(handOverText(object, next), true);
+    return next;
+  }
+
+  test("draws what the new node says", () => {
+    const run = steppedRun(handScale());
+    try {
+      const before = run.shown();
+      const width = before.image.width;
+      swap(run, run.node, "another label");
+      const after = run.shown();
+      assert.notEqual(after, before);
+      assert.ok(after.image.width > width, "a longer line drawn");
+    } finally {
+      run.done();
+    }
+  });
+
+  test("draws nothing again for a node that says the same", () => {
+    // A dashboard writes the same number again as often as a new one.
+    const run = steppedRun(handScale());
+    try {
+      const before = run.shown();
+      swap(run, run.node, "label");
+      assert.equal(run.shown(), before);
+      assert.equal(run.disposed.size, 0);
+    } finally {
+      run.done();
+    }
+  });
+});
 
 describe("text steps", () => {
   test("a run shows again the raster it kept for the step below, without drawing it", () => {
@@ -603,5 +650,92 @@ describe("prepared text steps", () => {
     } finally {
       p.run.done();
     }
+  });
+
+  test("the pump keeps its draws and uploads in the scene's account while it is kept", () => {
+    // A clock that only the work moves: a run that draws for 3 ms and is
+    // staged, one that draws for 2 ms and hands back a texture that takes
+    // 6 ms to send up, one that draws for 1 ms and hands back one that
+    // takes 1 ms, and 4 ms of building the staged arrays. The longest of
+    // each kind is neither the last of its kind nor the sum.
+    let time = 0;
+    /** @type {(() => void) | null} */
+    let tick = null;
+    const scheduler = createPortalScheduler({
+      budget: Infinity,
+      now: () => time,
+      requestFrames: (callback) => {
+        tick = callback;
+        return () => {
+          tick = null;
+        };
+      },
+    });
+    const large = new THREE.Texture();
+    const small = new THREE.Texture();
+    const work = {
+      measuring: true,
+      measure: () => () => {},
+      drawMs: 0,
+      uploadMs: 0,
+      longestDrawMs: 0,
+      longestUploadMs: 0,
+    };
+    const preparer = createTextPreparer({
+      scheduler,
+      batch: /** @type {TextBatch} */ (
+        /** @type {unknown} */ ({
+          commitStaged: () => {
+            time += 4;
+            return false;
+          },
+        })
+      ),
+      holds: () => false,
+      upload: (texture) => {
+        time += texture === large ? 6 : 1;
+      },
+      work,
+      now: () => time,
+    });
+    const first = {
+      prepare: () => {
+        time += 3;
+        return null;
+      },
+      release: () => {},
+    };
+    preparer.register(first);
+    preparer.register({
+      prepare: () => {
+        time += 2;
+        return large;
+      },
+      release: () => {},
+    });
+    preparer.register({
+      prepare: () => {
+        time += 1;
+        return small;
+      },
+      release: () => {},
+    });
+    preparer.retarget(2);
+    /** @type {(() => void) | null} */ (tick)?.();
+
+    const { drawMs, uploadMs, longestDrawMs, longestUploadMs } = work;
+    assert.deepEqual(
+      { drawMs, uploadMs, longestDrawMs, longestUploadMs },
+      { drawMs: 6, uploadMs: 11, longestDrawMs: 3, longestUploadMs: 6 },
+      "the sums of the pieces, and the longest of each kind",
+    );
+
+    // Goes red with the pump adding to an account nobody keeps.
+    work.measuring = false;
+    work.drawMs = 0;
+    preparer.requeue(first);
+    /** @type {(() => void) | null} */ (tick)?.();
+    assert.equal(work.drawMs, 0, "nothing added once let go");
+    preparer.dispose();
   });
 });

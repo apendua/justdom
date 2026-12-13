@@ -15,8 +15,8 @@ const itemStyle = stylesheet`
     justify-content: space-between;
     align-items: center;
     padding: 0.5rem;
-    border-bottom: 2px solid #eee;
-    background: white;
+    border-bottom: 2px solid var(--todo-divider);
+    background: var(--todo-row);
     margin-bottom: 0.25rem;
     border-radius: 4px;
     box-shadow: 0 1px 2px rgba(0,0,0,0.1);
@@ -39,7 +39,7 @@ const handleStyle = stylesheet`
   .${CLASS_NAME} {
     flex-shrink: 0;
     padding: 0 0.25rem;
-    color: #9aa3b0;
+    color: var(--todo-handle);
     cursor: grab;
     user-select: none;
   }
@@ -55,7 +55,8 @@ const handleStyle = stylesheet`
  * of a gradient at every size, and a box that resizes would bake a new one
  * each time it did.
  */
-const completedBackground = "repeating-linear-gradient(-45deg, #ffffff 0 8px, #eef2f8 8px 16px)";
+const completedBackground =
+  "repeating-linear-gradient(-45deg, var(--todo-row) 0 8px, var(--todo-row-stripe) 8px 16px)";
 
 const textStyle = className`
   flex-grow: 1;
@@ -77,9 +78,9 @@ const checkboxStyle = stylesheet`
     height: 1.25rem;
     flex-shrink: 0;
     margin: 0;
-    border: 2px solid #ccc;
+    border: 2px solid var(--todo-edge);
     border-radius: 4px;
-    background: white;
+    background: var(--todo-row);
     color: white;
     cursor: pointer;
   }
@@ -172,7 +173,7 @@ const TodoItem = component((_: WeakKey, id: string, operators: Op<TodoProps, Tod
       $("span", [
         set("className", textStyle),
         style("textDecoration", () => (props.completed ? "line-through" : "none")),
-        style("color", () => (props.completed ? "#888" : "inherit")),
+        style("color", () => (props.completed ? "var(--todo-faint)" : "inherit")),
         children(text`${() => props.text}`),
         on("click", toggleCompleted),
       ]),

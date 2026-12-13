@@ -36,13 +36,28 @@ export function projects() {
 }
 
 /**
+ * Whether a demo is listed on the demos page and recorded by
+ * scripts/screenshots.mjs, from its package.json. A demo is, unless its
+ * manifest says `"justdom-site": { "listed": false }`: it is then served
+ * at its address and linked from nowhere on the site, as the talk's slides
+ * are.
+ *
+ * @param {{ "justdom-site"?: { listed?: boolean } }} manifest
+ * @returns {boolean}
+ */
+export function listedDemo(manifest) {
+  return manifest["justdom-site"]?.listed !== false;
+}
+
+/**
  * The demos, which are the site's "workspace:*" dependencies under `apps/`:
  * Rush builds them before the site for that reason, and the site serves each
  * one at `/demos/<slug>/`, where the slug is its folder's name. The site's
  * other "workspace:*" dependencies are the packages, which
- * scripts/snippets.mjs type-checks the docs' code blocks against.
+ * scripts/snippets.mjs type-checks the docs' code blocks against. `listed`
+ * says whether the demos page shows it (`listedDemo`).
  *
- * @returns {(Project & { slug: string })[]}
+ * @returns {(Project & { slug: string, listed: boolean })[]}
  */
 export function demos() {
   /** @type {Record<string, string>} */
@@ -55,5 +70,9 @@ export function demos() {
       if (!project) throw new Error(`${name} is not a project in rush.json`);
       return { ...project, slug: posix.basename(project.projectFolder) };
     })
-    .filter((project) => posix.dirname(project.projectFolder) === "apps");
+    .filter((project) => posix.dirname(project.projectFolder) === "apps")
+    .map((project) => ({
+      ...project,
+      listed: listedDemo(readJson(join(root, project.projectFolder, "package.json"))),
+    }));
 }

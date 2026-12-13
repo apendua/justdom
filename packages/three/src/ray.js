@@ -89,9 +89,10 @@ void main() {
  * uniform and allocates nothing. `clone()` shares the geometry and the
  * material, so every hand's beam is drawn from one of each.
  *
- * It draws at `RAY_RENDER_ORDER`, after the world's panels: transparent and
- * writing no depth, it would otherwise be painted over by any panel drawn
- * after it, which is the stretch just before the hit.
+ * It draws at `RAY_RENDER_ORDER`, after the world's and the overlays'
+ * panels: transparent and writing no depth, it would otherwise be painted
+ * over by any panel drawn after it, which is the stretch just before the
+ * hit.
  *
  * The bounding sphere is a sphere round the quad, x from -1 to 1, scaled by
  * the ray's length, so it holds the narrowed beam with room to spare, and it

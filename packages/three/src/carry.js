@@ -11,6 +11,7 @@ import { asReader, InteractionContext, interactions, setWorldMatrix } from "./in
 import { createHold } from "./hold.js";
 import { $ } from "./operators.js";
 import { useFrame } from "./scene.js";
+import { chargedFrame } from "./frameTiming.js";
 
 /**
  * @import { EntityEffect, Source } from "justdom-signal";
@@ -472,22 +473,25 @@ export function carry(ctx, options = {}) {
         if (!current) {
           return;
         }
-        useFrame(ctx, () => {
-          // three.js has written the hand's new pose by now, but only into
-          // its local matrix; the world one is still last frame's.
-          current.controller.updateWorldMatrix(true, false);
-          const hand = current.controller.matrixWorld;
-          if (current.offset) {
-            setWorldMatrix(entity, _matrix.multiplyMatrices(hand, current.offset));
-          } else {
-            const pose = carriedPose(current.grip, hand, _pose);
-            // The rotation it was taken with, turned as far about the
-            // vertical as the hand has turned since: whatever tilt it had,
-            // it keeps.
-            _quaternion.setFromAxisAngle(upAxis, pose.turned).multiply(current.rotation);
-            setWorldMatrix(entity, _matrix.compose(pose.position, _quaternion, current.scale));
-          }
-        });
+        useFrame(
+          ctx,
+          chargedFrame(ctx, "input", () => {
+            // three.js has written the hand's new pose by now, but only into
+            // its local matrix; the world one is still last frame's.
+            current.controller.updateWorldMatrix(true, false);
+            const hand = current.controller.matrixWorld;
+            if (current.offset) {
+              setWorldMatrix(entity, _matrix.multiplyMatrices(hand, current.offset));
+            } else {
+              const pose = carriedPose(current.grip, hand, _pose);
+              // The rotation it was taken with, turned as far about the
+              // vertical as the hand has turned since: whatever tilt it had,
+              // it keeps.
+              _quaternion.setFromAxisAngle(upAxis, pose.turned).multiply(current.rotation);
+              setWorldMatrix(entity, _matrix.compose(pose.position, _quaternion, current.scale));
+            }
+          }),
+        );
       },
       { name: "carry:follow" },
     );

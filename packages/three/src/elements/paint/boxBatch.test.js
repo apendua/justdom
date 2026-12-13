@@ -541,7 +541,9 @@ function decoratedPanel(specs, isCut = () => false) {
   place(container, 0, 0, 0);
   const draws = paintBatch(container);
   draws.orderBy(
-    /** @type {import('./layerOrder.js').LayerOrder} */ (/** @type {unknown} */ ({ isCut })),
+    /** @type {import('./layerOrder.js').LayerOrder} */ (
+      /** @type {unknown} */ ({ isCut, cutPieceBases: () => [] })
+    ),
   );
   for (const { order, x, outline, shadows } of specs) {
     const { mesh, uniforms } = makeBox();
@@ -648,6 +650,18 @@ describe("outline rings", () => {
     assert.match(
       material.fragmentShader,
       /ringCoverage\(vUnit, vSize, vRadii, vBorder\.x, vBorder\.y, vClip, vClipRadii\)/,
+    );
+  });
+});
+
+describe("batched gradients", () => {
+  test("a batched box samples its gradient inside its own size, as a box drawn alone does", () => {
+    const { meshes } = decoratedPanel([{ order: 7, x: 1 }]);
+    const material = /** @type {THREE.ShaderMaterial} */ (meshes[0].material);
+    assert.match(material.fragmentShader, /return clamp\(q, inset, box - inset\);/);
+    assert.match(
+      material.fragmentShader,
+      /withGradient\(\s*vFillColor, q, heldInBox\(q, vSize\), vGradient,/,
     );
   });
 });

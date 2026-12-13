@@ -69,5 +69,5 @@ the grip is a `contextmenu`, each carrying the point the ray met as `clientX` an
 handlers that already serve the mouse find the tile.
 
 Two controls are there only in a session: the × in the card's corner, which ends it, and
-Passthrough, which takes down the dark sphere the session is set against and shows the room. They
+Passthrough, which takes down the dark backdrop the session is set against and shows the room. They
 are mounted when a session starts and taken down when it ends.

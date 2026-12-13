@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text array sends only the layers that changed into the array already up, instead of a new array per change; the Quest mip workaround is gone.",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

@@ -14,6 +14,7 @@ import {
   toLocalClipBox,
   IDENTITY_CLIP_MATRIX,
   SQUARE_CLIP_CORNERS,
+  UNMOVED_VERTICES,
   UNCLIPPED,
   writeClip,
 } from "./clip.js";
@@ -294,15 +295,17 @@ describe("the clip patch", () => {
     return at.x >= box.x && at.y >= box.y && at.x <= box.z && at.y <= box.w;
   }
 
-  test("the position is taken through a matrix before it meets the box", () => {
+  test("the position is moved by its origin and taken through a matrix before it meets the box", () => {
     const material = new THREE.MeshBasicMaterial();
     applyClip(material, { value: new THREE.Vector4(0, 0, 10, 10) });
     const shader = compile(material);
     assert.match(shader.vertexShader, /uniform mat3 clipMatrix;/);
+    assert.match(shader.vertexShader, /uniform vec2 clipOrigin;/);
     assert.match(
       shader.vertexShader,
-      /vClipPosition = \(clipMatrix \* vec3\(position\.xy, 1\.0\)\)\.xy;/,
+      /vClipPosition = \(clipMatrix \* vec3\(position\.xy \+ clipOrigin, 1\.0\)\)\.xy;/,
     );
+    assert.equal(shader.uniforms.clipOrigin, UNMOVED_VERTICES, "left out, the shared origin");
     assert.match(shader.fragmentShader, /uniform vec4 clipBox;/);
     assert.equal(material.customProgramCacheKey(), "freedom-clip-matrix");
   });

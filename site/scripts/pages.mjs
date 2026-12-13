@@ -3,7 +3,7 @@
 //
 //   packages/<folder>.md  each published package's README
 //   packages/index.md     the published packages, from rush.json
-//   demos/index.md        the demos this site serves, from their READMEs
+//   demos/index.md        the demos this site lists, from their READMEs
 //
 // Both folders are generated whole and ignored by Git. Run it before
 // `vitepress build` or `vitepress dev`; package.json's scripts do.
@@ -231,6 +231,7 @@ function main() {
   const recorded = (/** @type {string} */ name) =>
     [".mp4", ".webp"].every((ending) => existsSync(join(screenshots, "demos", `${name}${ending}`)));
   const served = demos()
+    .filter((project) => project.listed)
     .map((project) => {
       const folder = project.projectFolder;
       const readme = join(root, folder, "README.md");

@@ -8,16 +8,35 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Derived, Effect, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
-import { $, attr, children, className, stylesheet } from "justdom-core";
+import { $, attr, children, className, stylesheet, text } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
 import { getComputedStyleCached, getTransformStyle } from "../mirror/styleReads.js";
 import { resetMeasuringRangeForTests } from "../mirror/textLayout.js";
 import { getPortalRoot } from "./portalRoot.js";
+import { objectNodes } from "../../drawOrder.js";
+import { installRange } from "../../test/textRange.js";
 import { syntheticEvent } from "../../test/events.js";
 
+/**
+ * @import {TextWork} from '../textWork.js';
+ */
+
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
-import { createPortal, drain, pump, settle } from "../../test/portalHarness.js";
+import { CameraContext, lateListeners, RendererContext } from "../../scene.js";
+import { placeAndScale } from "../place.js";
+import { createSceneHost } from "../../sceneServices.js";
+import { textWork } from "../textWork.js";
+import { stubCanvas } from "../../test/stubCanvas.js";
+import {
+  createPortal,
+  drain,
+  flushFrame,
+  nextMacrotask,
+  pump,
+  settle,
+} from "../../test/portalHarness.js";
+import { isRevealNode, makeReveal } from "../reveal.js";
 
 describe("createPortal", () => {
   test("mirroring a change asks for the rays to be cast again", async () => {
@@ -607,7 +626,9 @@ describe("createPortal", () => {
     // The other half of the same event, and the other tag: `stylesheet`
     // writes whole rules rather than the body of one, and a sheet of them
     // can be mounted and unmounted while the panel it dresses stands still.
-    // A component whose styles are subscribed alongside it is exactly that.
+    // A component whose styles are subscribed alongside it is exactly that
+    // on the way in. `justdom-core` keeps a sheet in the head once it is
+    // there, so the way out is the page taking the `<style>` out itself.
     const manager = new InteractionManager();
     const ctx = InteractionContext.set({}, manager);
     const portal = createPortal(ctx);
@@ -647,11 +668,317 @@ describe("createPortal", () => {
     assert.equal(dependent.get(), "rgb(7, 8, 9)", "the sheet landed on a panel already standing");
 
     sheetSubscription.unsubscribe();
+    const kept = Array.from(document.head.querySelectorAll("style")).find((style) =>
+      style.textContent?.includes(".late"),
+    );
+    assert.ok(kept, "the sheet stays in the head with nothing subscribed");
+    kept.remove();
     await pump();
     assert.equal(dependent.get(), "rgba(0, 0, 0, 0)", "and the rule left with it");
 
     dependentSubscription.unsubscribe();
     subscription.unsubscribe();
     portal.disconnect();
+  });
+
+  test("a sheet that restyles the panel has the clock look for the transition it starts", async () => {
+    // In a session no `transitionrun` arrives, so the clock learns of a
+    // transition only by looking. A rule rewritten behind a class the panel
+    // wears can start one, as a `className` whose value follows a signal
+    // does; a sheet for a class the panel does not wear cannot.
+    const root = document.createElement("div");
+    const card = document.createElement("div");
+    card.className = "kb_tinted";
+    root.append(card);
+    document.body.append(root);
+    let looks = 0;
+    Object.assign(root, {
+      getAnimations: () => {
+        looks += 1;
+        return [];
+      },
+    });
+    const style = document.createElement("style");
+    style.textContent = ".kb_tinted { color: rgb(1, 2, 3); transition: color 1s; }";
+    document.head.append(style);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), { root });
+    portal.addTo(new THREE.Group());
+    await settle(portal);
+    const elsewhere = document.createElement("style");
+    try {
+      looks = 0;
+      elsewhere.textContent = ".kb_elsewhere { color: rgb(4, 5, 6); }";
+      document.head.append(elsewhere);
+      await pump();
+      assert.equal(looks, 0, "a sheet the panel's classes do not meet");
+
+      style.textContent = ".kb_tinted { color: rgb(7, 8, 9); transition: color 1s; }";
+      await pump();
+      assert.ok(looks > 0, `the rewritten rule, looked ${looks} times`);
+
+      // A rule that starts from a tag names no class, and restyles every
+      // panel without asking `classRulesChanged`.
+      looks = 0;
+      elsewhere.textContent = "div { color: rgb(1, 1, 1); transition: color 1s; }";
+      await pump();
+      assert.ok(looks > 0, `a rule from a tag, looked ${looks} times`);
+    } finally {
+      portal.disconnect();
+      root.remove();
+      style.remove();
+      elsewhere.remove();
+    }
+  });
+});
+
+describe("a text node swapped for another", () => {
+  /**
+   * A panel over a page's own card holding a label, and the object the
+   * panel maps back to a node, if any.
+   */
+  /**
+   * @param {import("./portal.js").PortalOptions} [options]
+   */
+  async function labelPanel(options = {}) {
+    const restoreRange = installRange();
+    const root = document.createElement("div");
+    root.innerHTML = `<div><span class="label">12%</span></div>`;
+    document.body.appendChild(root);
+    const ctx = InteractionContext.set({}, new InteractionManager());
+    const portal = createPortal(ctx, { root, ...options });
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    await settle(portal);
+    const label = /** @type {HTMLElement} */ (root.querySelector(".label"));
+    return {
+      portal,
+      root,
+      label,
+      /** @param {Node} node */
+      objectOf(node) {
+        /** @type {THREE.Object3D | undefined} */
+        let found;
+        parent.traverse((object) => {
+          if (objectNodes.get(object) === node) {
+            found = object;
+          }
+        });
+        return found;
+      },
+      cleanup() {
+        portal.disconnect();
+        root.remove();
+        restoreRange();
+      },
+    };
+  }
+
+  test("hands the run to the new node rather than building one", async () => {
+    // `textContent` replaces the text node on every write, and a dashboard
+    // writes its numbers several times a second. Built again, each write
+    // was a mesh, a raster and every node of the run's selectors.
+    const panel = await labelPanel();
+    const first = /** @type {Text} */ (panel.label.firstChild);
+    const run = panel.objectOf(first);
+    assert.ok(run, "the label's text has a run");
+
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const second = /** @type {Text} */ (panel.label.firstChild);
+    assert.notEqual(second, first);
+    assert.equal(panel.objectOf(second), run, "the same run draws the new node");
+    assert.equal(panel.objectOf(first), undefined, "and nothing maps to the old one");
+
+    panel.label.textContent = "14%";
+    await settle(panel.portal);
+    assert.equal(panel.objectOf(/** @type {Text} */ (panel.label.firstChild)), run);
+    panel.cleanup();
+  });
+
+  test("takes the run down with the element as it would one built for the node", async () => {
+    const panel = await labelPanel();
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const text = /** @type {Text} */ (panel.label.firstChild);
+    const run = panel.objectOf(text);
+    assert.ok(run);
+    panel.label.remove();
+    await settle(panel.portal);
+    assert.equal(objectNodes.get(run), undefined, "let go of with the label");
+    assert.equal(panel.objectOf(text), undefined, "and out of the scene");
+    panel.cleanup();
+  });
+
+  test("builds a run for text that comes with an element", async () => {
+    // Only a swap in place is handed over: a text node arriving inside a
+    // new element is built with it.
+    const panel = await labelPanel();
+    const run = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    panel.label.innerHTML = "<b>13%</b>";
+    await settle(panel.portal);
+    const bold = /** @type {HTMLElement} */ (panel.label.firstChild);
+    const fresh = panel.objectOf(/** @type {Text} */ (bold.firstChild));
+    assert.ok(fresh);
+    assert.notEqual(fresh, run);
+    panel.cleanup();
+  });
+
+  /**
+   * Put a `reveal.text` node where the label's text is, as `reveal.js`
+   * replaces a mounting's one node.
+   *
+   * @param {HTMLElement} label
+   * @returns {{ node: Text, stop: () => void }}
+   */
+  function revealIn(label) {
+    const first = /** @type {Text} */ (label.firstChild);
+    /** @type {import("justdom-core").Mountable | undefined} */
+    let mountable;
+    const strings = /** @type {TemplateStringsArray} */ (
+      /** @type {unknown} */ (Object.assign(["Hello"], { raw: ["Hello"] }))
+    );
+    const subscription = makeReveal(() => 0)
+      .text(strings)
+      .subscribe((value) => {
+        mountable = value;
+      });
+    assert.ok(mountable);
+    const [node] = mountable.replace([first, first]);
+    return { node: /** @type {Text} */ (node), stop: () => subscription.unsubscribe() };
+  }
+
+  test("builds a run for a reveal node that takes a plain node's place", async () => {
+    // A cut run is built for the node it cuts; a plain run handed one would
+    // draw it whole and leave it out of its handle's order.
+    const panel = await labelPanel();
+    const run = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    const reveal = revealIn(panel.label);
+    assert.equal(isRevealNode(reveal.node), true);
+    await settle(panel.portal);
+    const built = panel.objectOf(reveal.node);
+    assert.ok(built);
+    assert.notEqual(built, run);
+    reveal.stop();
+    panel.cleanup();
+  });
+
+  test("builds a run for a plain node that takes a reveal node's place", async () => {
+    const panel = await labelPanel();
+    const reveal = revealIn(panel.label);
+    await settle(panel.portal);
+    const cut = panel.objectOf(reveal.node);
+    assert.ok(cut);
+    panel.label.textContent = "13%";
+    await settle(panel.portal);
+    const built = panel.objectOf(/** @type {Text} */ (panel.label.firstChild));
+    assert.ok(built);
+    assert.notEqual(built, cut);
+    reveal.stop();
+    panel.cleanup();
+  });
+
+  test("places a handed-over run whose old node was waiting for its commit", async () => {
+    // A row's text built and not yet placed waits in the panel's pending
+    // attachments under its node. Handed over, it waits under the new one,
+    // or it is never placed and the text is gone for good. Each `k` stops
+    // the mount at another frame, before, during and after the rows build.
+    for (let k = 0; k <= 20; k++) {
+      const panel = await labelPanel({ budget: 0 });
+      const rows = [];
+      for (let index = 0; index < 6; index++) {
+        const row = document.createElement("p");
+        row.textContent = `row ${index}`;
+        panel.root.appendChild(row);
+        rows.push(row);
+      }
+      await Promise.resolve();
+      for (let frame = 0; frame < k; frame++) {
+        flushFrame();
+        await Promise.resolve();
+      }
+      rows[0].textContent = "row zero";
+      await drain();
+      assert.ok(
+        panel.objectOf(/** @type {Text} */ (rows[0].firstChild)),
+        `the first row's text is drawn, stopped after ${k} frames`,
+      );
+      panel.cleanup();
+    }
+  });
+});
+
+describe("a panel's prepare pump and the scene's text account", () => {
+  test("a panel under a scene adds what its pump draws to the scene's account", async () => {
+    const canvas = stubCanvas();
+    const restoreRange = installRange();
+    try {
+      // A thousand device pixels across a unit held a unit away, so a
+      // panel at a centimetre a px measures ten over its distance.
+      const renderer = /** @type {any} */ ({
+        xr: { isPresenting: false },
+        getDrawingBufferSize: (/** @type {THREE.Vector2} */ target) => target.set(1000, 1000),
+        initTexture: () => {},
+      });
+      const camera = new THREE.PerspectiveCamera((2 * Math.atan(0.5) * 180) / Math.PI, 1, 0.1, 100);
+      camera.updateProjectionMatrix();
+      camera.updateMatrixWorld();
+      // Under a scene's host, as a panel `render()` mounts is, so the
+      // pump has the scene's account to add to.
+      const [ctx, driver] = createSceneHost(
+        CameraContext.set(
+          RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer),
+          camera,
+        ),
+        renderer,
+        {},
+      );
+      // Kept, as the readout keeps it while it is shown.
+      const work = /** @type {TextWork} */ (textWork(ctx));
+      const release = work.measure();
+      const portal = createPortal(ctx);
+      const parent = new THREE.Group();
+      // 0.8 device pixels to the px: step 1, under the share of it that
+      // prepares the step above.
+      placeAndScale(parent, 0, 0, -12.5, 1, 1, 1);
+      portal.addTo(parent);
+      /** @type {import("justdom-core").Mountable | undefined} */
+      let mountable;
+      const subscription = $("div", [children(text`a label`)]).subscribe((value) => {
+        mountable = value;
+      });
+      assert.ok(mountable);
+      portal.mount(mountable);
+      await settle(portal, renderer);
+      // A frame as `render()` runs one: the pumps, and then the late phase,
+      // which is where the panel measures.
+      const frame = async () => {
+        flushFrame(renderer);
+        for (const late of lateListeners.get(renderer) ?? []) {
+          late(0, /** @type {any} */ ({}));
+        }
+        await nextMacrotask();
+      };
+      await frame();
+      assert.equal(work.longestDrawMs, 0, "nothing prepared at rest");
+
+      // 11.1 units away, 0.9 device pixels to the px: still step 1, and
+      // past the share of it that has the pump draw the step above.
+      camera.position.z = -1.4;
+      camera.updateMatrixWorld();
+      for (let count = 0; count < 20 && work.longestDrawMs === 0; count += 1) {
+        await frame();
+      }
+      // Goes red with the panel's pump made without the scene's account.
+      assert.ok(work.longestDrawMs > 0, "the scene has how long the run took to draw");
+
+      release();
+      subscription.unsubscribe();
+      portal.disconnect();
+      await drain();
+      driver.dispose();
+    } finally {
+      restoreRange();
+      canvas.restore();
+    }
   });
 });

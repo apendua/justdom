@@ -4,9 +4,11 @@ export { isNumericField, keyboard, MOBILE_LAYOUT, NUMERIC_LAYOUT } from "./keybo
 export { KEY_REPEAT_DELAY, KEY_REPEAT_INTERVAL, keyRepeat } from "./keyRepeat.js";
 export { scrollable } from "./scrollable.js";
 export {
+  AVERAGE_MS,
   chartCeiling,
   createDiagnostics,
   createFrameMeter,
+  DIAGNOSTICS_VIEWS,
   diagnosticsButton,
   READOUT_MS,
   SAMPLE_COUNT,
@@ -82,4 +84,28 @@ export {
 
 /**
  * @typedef {import('./diagnostics/frameMeter.js').FrameMeterOptions} FrameMeterOptions
+ */
+
+/**
+ * @typedef {import('./diagnostics/diagnostics.js').DiagnosticsView} DiagnosticsView
+ */
+
+/**
+ * @typedef {import('./diagnostics/frameMeter.js').Reading} Reading
+ */
+
+/**
+ * @typedef {import('./diagnostics/frameMeter.js').Sample} Sample
+ */
+
+/**
+ * @typedef {import('./diagnostics/frameMeter.js').Averages} Averages
+ */
+
+/**
+ * @typedef {import('./diagnostics/frameMeter.js').Spread} Spread
+ */
+
+/**
+ * @typedef {import('./diagnostics/frameMeter.js').FrameCosts} FrameCosts
  */

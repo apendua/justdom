@@ -1,6 +1,11 @@
 # Change Log - justdom-vite-hmr
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+
+## 0.5.8
+Sun, 13 Dec 2026 22:46:19 GMT
+
+_Version update only_
 
 ## 0.5.7
 Tue, 08 Dec 2026 22:07:01 GMT

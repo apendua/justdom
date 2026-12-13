@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An overlay panel no longer draws over the player's controllers, hands and beam; a HUD panel still covers everything",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

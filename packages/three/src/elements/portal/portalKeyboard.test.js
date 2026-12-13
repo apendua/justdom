@@ -751,12 +751,17 @@ describe("the keyboard from the panel options", () => {
     panel.cleanup();
   });
 
-  test("the board of a field is in the field's panel's layer", async () => {
+  test("the board of a field is in the field's panel's layer, and never in the world", async () => {
     // A menu's field whose board the scene could hide, or whose keys a
-    // crate between them and the hand could take the ray from. Goes red
-    // with the board built in the world, or in another layer than the
-    // panel's.
-    for (const layer of /** @type {const} */ (["world", "overlay", "hud"])) {
+    // crate between them and the hand could take the ray from: goes red
+    // with the board in a lower layer than the panel's. And a world panel's
+    // board in the world, where another panel it passes through cuts it and
+    // every key with it: goes red with the board in the panel's layer.
+    for (const [layer, board] of /** @type {const} */ ([
+      ["world", "overlay"],
+      ["overlay", "overlay"],
+      ["hud", "hud"],
+    ])) {
       const panel = keyboardPanel((create) => ({
         options: { layer, keyboard: { gap: 20, create } },
       }));
@@ -766,7 +771,7 @@ describe("the keyboard from the panel options", () => {
         await settle();
         const key = panel.keyObject();
         assert.ok(key, "a key to point at");
-        assert.equal(getLayerRank(key), LAYER_RANK[layer], layer);
+        assert.equal(getLayerRank(key), LAYER_RANK[board], layer);
       } finally {
         panel.cleanup();
       }
@@ -1331,6 +1336,22 @@ describe("the keyboard's handles", () => {
    * @param {ReturnType<Awaited<ReturnType<typeof openBoard>>["bar"]>} bar
    */
   const opacity = (bar) => (bar?.visible ? bar.material.opacity : 0);
+
+  test("are in the overlays with the board of a world panel", async () => {
+    // Strips left in the world would draw before the overlays' clear, under
+    // the board they carry, and lose the ray to whatever in the room stood
+    // nearer. Goes red with the strips in the panel's layer.
+    const b = await openBoard();
+    try {
+      for (const side of SIDES) {
+        const bar = /** @type {THREE.Object3D} */ (b.bar(side));
+        assert.ok(bar, `a ${side} bar`);
+        assert.equal(getLayerRank(bar), LAYER_RANK.overlay, side);
+      }
+    } finally {
+      b.cleanup();
+    }
+  });
 
   test("are there, along the four edges, and invisible until a ray is on the board", async () => {
     const b = await openBoard();

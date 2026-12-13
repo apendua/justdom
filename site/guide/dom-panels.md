@@ -109,7 +109,8 @@ render(Scene, {
 The board opens in front of the player, types into whichever field was pressed last on any panel,
 goes when a press lands anywhere but a field, and puts each key into the field through the
 `keydown`, `input` and `keyup` events a page already listens for. A number field gets the number
-pad.
+pad. The board draws over the room and takes the ray first, so nothing on the desk in front of the
+player cuts into it or takes a key's press.
 
 ## Widgets that work in a room
 

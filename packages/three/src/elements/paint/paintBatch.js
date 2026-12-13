@@ -70,6 +70,11 @@ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
  * - A draw samples at most `ARRAYS_PER_DRAW` arrays of runs: the run that
  *   would need one more starts the next draw.
  *
+ * Each rebuild also keeps every band's ink, the box its instances draw in
+ * the container's frame, for the walk to tell which slots of a crossed
+ * panel a layer reaches (`inkOf`), and marks the bands whose ink changed
+ * (`inkMarks`). A patch grows the box, and never shrinks it.
+ *
  * The draws are kept from rebuild to rebuild, the first for the first
  * stretch and so on, each growing to the next power of two it needs
  * (`grownCapacity`); the ones a rebuild does not use go.
@@ -152,6 +157,11 @@ export const ARRAYS_PER_DRAW = 15;
  * order.
  */
 export const RING_PLACE = PIECE_BAND - BOX_BUCKET_BIAS / 2;
+
+/** Scratch for an instance's ink (`#growInk`). */
+const inkMatrix = new THREE.Matrix4();
+const inkCorner = new THREE.Vector3();
+const inkBefore = new THREE.Box3();
 
 /** How many instances a freshly grown draw has room for. */
 const MINIMUM_CAPACITY = 16;
@@ -661,6 +671,31 @@ export class PaintBatch {
   /** The orders of the meshes that draw themselves. @type {number[]} */
   #breaks = [];
   /**
+   * Each band's ink rectangle: what its instances draw, their shadows and
+   * rings with them, in the container's frame. Made afresh by each rebuild
+   * and grown by each patch (`inkOf`). Swapped with the last rebuild's,
+   * which a rebuild compares its own against.
+   *
+   * @type {Map<number, THREE.Box3>}
+   */
+  #ink = new Map();
+  /** @type {Map<number, THREE.Box3>} */
+  #lastInk = new Map();
+  /** The rectangles the maps above let go of, for the next. @type {THREE.Box3[]} */
+  #spareInk = [];
+  /** The bands a mesh that draws itself is in, as the last rebuild met them. */
+  #selfDrawn = new Set();
+  /** And the rebuild's before, swapped with them. @type {Set<number>} */
+  #lastSelfDrawn = new Set();
+  /**
+   * The bands whose ink a flush changed since the panel's order last read
+   * them, for it to test their layers against a crossing panel's planes
+   * again (`inkOf`). The order empties it as it reads it.
+   *
+   * @type {Set<number>}
+   */
+  inkMarks = new Set();
+  /**
    * Where each draw starts in `#sorted`, and one past the last.
    *
    * @type {number[]}
@@ -875,6 +910,7 @@ export class PaintBatch {
         const draw = this.#draws[this.#drawAt[first]];
         const sizeClass = /** @type {Slot} */ (run.shown).sizeClass;
         draw.writeRun(this.#indexAt[first], run, draw.classes.indexOf(sizeClass));
+        this.#growInk(first, draw, this.#indexAt[first], null, true);
         if (!touched.includes(draw)) {
           touched.push(draw);
         }
@@ -885,6 +921,7 @@ export class PaintBatch {
       for (let i = first; i < this.#boxes.length && this.#boxes[i] === box; i++) {
         const draw = this.#draws[this.#drawAt[i]];
         this.#writeBox(draw, this.#indexAt[i], i);
+        this.#growInk(i, draw, this.#indexAt[i], null, true);
         if (!touched.includes(draw)) {
           touched.push(draw);
         }
@@ -959,6 +996,7 @@ export class PaintBatch {
       for (let i = first; i < end && (i === first || this.#boxes[i] === box); i++) {
         const draw = this.#draws[this.#drawAt[i]];
         /** @type {THREE.InstancedMesh} */ (draw.mesh).setMatrixAt(this.#indexAt[i], matrix);
+        this.#growInk(i, draw, this.#indexAt[i], matrix, true);
         if (!this.#touched.includes(draw)) {
           this.#touched.push(draw);
         }
@@ -1025,6 +1063,132 @@ export class PaintBatch {
   }
 
   /**
+   * The ink rectangle of the band that starts at `band`, in the container's
+   * frame, as the last flush left it: what a rebuild met there, grown by
+   * every patch since. Null for a band nothing was drawn in, or one a mesh
+   * that draws itself is in, which can change with no flush to say so: a
+   * picture, a shape moved by its position, a caret. A rectangle can be
+   * larger than the ink, never smaller: clips are not read, and a patch only
+   * grows it.
+   *
+   * @param {number} band
+   * @returns {THREE.Box3 | null}
+   */
+  inkOf(band) {
+    return this.#selfDrawn.has(band) ? null : (this.#ink.get(band) ?? null);
+  }
+
+  /** Start a rebuild's rectangles, keeping the last rebuild's to compare. */
+  #beginInk() {
+    const ink = this.#lastInk;
+    this.#lastInk = this.#ink;
+    this.#ink = ink;
+    if (ink.size > 0) {
+      for (const box of ink.values()) {
+        this.#spareInk.push(box);
+      }
+      ink.clear();
+    }
+    const selfDrawn = this.#lastSelfDrawn;
+    this.#lastSelfDrawn = this.#selfDrawn;
+    this.#selfDrawn = selfDrawn;
+    if (selfDrawn.size > 0) {
+      selfDrawn.clear();
+    }
+  }
+
+  /**
+   * Mark every band whose rectangle the rebuild made new or different, or
+   * that gained or lost a mesh drawing itself.
+   */
+  #markInk() {
+    const marks = this.inkMarks;
+    const last = this.#lastInk;
+    for (const [band, box] of this.#ink) {
+      const was = last.get(band);
+      if (!was || !was.equals(box)) {
+        marks.add(band);
+      }
+    }
+    for (const band of this.#selfDrawn) {
+      if (!this.#lastSelfDrawn.has(band)) {
+        marks.add(band);
+      }
+    }
+    for (const band of this.#lastSelfDrawn) {
+      if (!this.#selfDrawn.has(band)) {
+        marks.add(band);
+      }
+    }
+  }
+
+  /**
+   * Grow the rectangle of the band the instance the walk took at `i` draws
+   * in by the quad the vertex shader draws for it, at `index` in `draw`:
+   * the unit quad for a box, whose matrix carries its size, the run's size
+   * for a run, and a decoration's quad grown by its reach.
+   *
+   * @param {number} i
+   * @param {Draw} draw
+   * @param {number} index
+   * @param {THREE.Matrix4 | null} matrix Its matrix in the container's
+   *   frame, or null to read the one the draw holds.
+   * @param {boolean} mark Whether to mark the band if its rectangle grew,
+   *   for a patch; a rebuild compares the whole rectangle once it is done.
+   */
+  #growInk(i, draw, index, matrix, mark) {
+    const band = bandBase(this.#orders[i]);
+    let box = this.#ink.get(band);
+    if (!box) {
+      box = this.#spareInk.pop() ?? new THREE.Box3();
+      box.makeEmpty();
+      this.#ink.set(band, box);
+    }
+    if (!matrix) {
+      /** @type {THREE.InstancedMesh} */ (draw.mesh).getMatrixAt(index, inkMatrix);
+    }
+    const at = index * 4;
+    const size = draw.data.aSize;
+    const border = draw.data.aBorder;
+    let x0 = 0;
+    let y0 = 0;
+    let x1 = 1;
+    let y1 = 1;
+    if (size[at + 3] < -0.5) {
+      // As the vertex shader reaches past a decoration's box.
+      const kind = Math.floor(-size[at + 3] + 0.5);
+      const reach =
+        kind < 1.5
+          ? Math.max(border[at] + border[at + 1], 0)
+          : kind < 2.5
+            ? Math.max(Math.abs(border[at]), Math.abs(border[at + 1])) +
+              Math.max(border[at + 3], 0) +
+              1.5 * border[at + 2]
+            : 0;
+      const rx = reach / Math.max(size[at], 1e-6);
+      const ry = reach / Math.max(size[at + 1], 1e-6);
+      x0 = -rx;
+      y0 = -ry;
+      x1 = 1 + rx;
+      y1 = 1 + ry;
+    } else if (size[at + 2] < -0.5) {
+      x1 = size[at];
+      y1 = size[at + 1];
+    }
+    if (mark) {
+      inkBefore.copy(box);
+    }
+    const into = matrix ?? inkMatrix;
+    box.expandByPoint(inkCorner.set(x0, y0, 0).applyMatrix4(into));
+    box.expandByPoint(inkCorner.set(x1, y0, 0).applyMatrix4(into));
+    box.expandByPoint(inkCorner.set(x0, y1, 0).applyMatrix4(into));
+    box.expandByPoint(inkCorner.set(x1, y1, 0).applyMatrix4(into));
+    if (mark && !inkBefore.equals(box)) {
+      this.inkMarks.add(band);
+    }
+  }
+
+  /**
    * A size class built its texture again outside a rebuild (`commitStaged`
    * in `textBatch.js`): the draws that sample it sample the new one.
    *
@@ -1064,6 +1228,7 @@ export class PaintBatch {
     this.#decorations.length = 0;
     this.#shadowLayers.length = 0;
     this.#breaks.length = 0;
+    this.#beginInk();
     this.boxes.beginWalk();
     this.runs.beginWalk();
     const root = stackAt(0).identity();
@@ -1102,6 +1267,7 @@ export class PaintBatch {
     for (let d = 0; d < count; d++) {
       this.#lay(d, starts[d], starts[d + 1]);
     }
+    this.#markInk();
     this.runs.releaseEmptyClasses();
   }
 
@@ -1130,6 +1296,7 @@ export class PaintBatch {
       }
     } else if (drawsItself(object)) {
       this.#breaks.push(object.renderOrder);
+      this.#selfDrawn.add(bandBase(object.renderOrder));
     }
     const children = object.children;
     for (let i = 0; i < children.length; i++) {
@@ -1217,6 +1384,7 @@ export class PaintBatch {
       } else {
         this.#writeBox(draw, index, i);
       }
+      this.#growInk(i, draw, index, this.#matrices[i], false);
     }
     this.written += end - start;
     draw.finish(end - start, this.#orders[sorted[start]]);

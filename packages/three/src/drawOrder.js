@@ -305,3 +305,83 @@ export function getBoxDrawOrder(element) {
   const mesh = boxes.get(element);
   return mesh ? getObjectDrawOrder(mesh) : undefined;
 }
+
+/**
+ * How many draw levels a piece of a layer has to itself (`getLayerBase`):
+ * more than the deepest pile of cards a layer climbs through, a level a
+ * card. A box's content and a batched box's bias (`BOX_BUCKET_BIAS`) stay
+ * within its level's place, so a piece's draws never reach the next's.
+ */
+export const PIECE_BAND = 4096;
+
+/**
+ * The first order of the band `order` is in: the base of the piece that
+ * draws at it.
+ *
+ * @param {number} order
+ * @returns {number}
+ */
+export function bandBase(order) {
+  return Math.floor(order / PIECE_BAND) * PIECE_BAND;
+}
+
+/**
+ * A band drawn at another base than the hit test reads it at, and by how
+ * much, written by the panel whose layer draws there (`setHitShift`).
+ */
+export class HitShift {
+  band = 0;
+  shift = 0;
+}
+
+/**
+ * The bands whose hits read at another order than they draw at, each to the
+ * record of its shift. A layer a crossing panel's plane leaves whole draws in
+ * the slot it falls in (`layerOrder.js`), while the hit test compares the
+ * base it would have in its panel's first slot, which is what it compared
+ * before the cut left layers whole: so no tie between two hits changes
+ * hands. Keyed by band alone, since a slot is the renderer's and two panels
+ * never draw in one band.
+ *
+ * @type {Map<number, HitShift>}
+ */
+const hitShifts = new Map();
+
+/**
+ * Say that the band of `record` draws `record.shift` past the order its hits
+ * read at, until `clearHitShift` takes it back.
+ *
+ * @param {HitShift} record
+ */
+export function setHitShift(record) {
+  hitShifts.set(record.band, record);
+}
+
+/**
+ * Take back a shift `setHitShift` gave, if no other panel has given its band
+ * one since: a panel's band in the last frame can be another's in this one,
+ * and the other can have walked first.
+ *
+ * @param {HitShift} record
+ */
+export function clearHitShift(record) {
+  if (hitShifts.get(record.band) === record) {
+    hitShifts.delete(record.band);
+  }
+}
+
+/**
+ * The order the hit test compares for something drawn at `order`: the
+ * order itself, less its band's shift for a layer drawn whole in a later
+ * slot than its panel's first (`HitShift`).
+ *
+ * @param {number} order
+ * @returns {number}
+ */
+export function toHitOrder(order) {
+  if (hitShifts.size === 0) {
+    return order;
+  }
+  const record = hitShifts.get(bandBase(order));
+  return record ? order - record.shift : order;
+}

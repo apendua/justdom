@@ -9,7 +9,13 @@ import {
   Stream,
   withComputation,
 } from "justdom-signal";
-import { getLayerRank, getObjectDrawOrder, hasLayers, isLaterInTree } from "./drawOrder.js";
+import {
+  getLayerRank,
+  getObjectDrawOrder,
+  hasLayers,
+  isLaterInTree,
+  toHitOrder,
+} from "./drawOrder.js";
 import { noteMatrixChange } from "./matrixEpoch.js";
 
 /**
@@ -739,7 +745,9 @@ export const LEVEL = 1e-6;
  * however much the ray met before it. A panel puts
  * its content level, and of level hits the later draw order
  * (`getObjectDrawOrder`) is drawn over the earlier, since nothing in a
- * panel writes depth but its depth quad. Of level hits drawn at one order,
+ * panel writes depth but its depth quad. The order compared is the one at
+ * the base the layer has in its panel's first slot (`toHitOrder`), which a
+ * layer a crossing panel leaves whole in a later slot draws past. Of level hits drawn at one order,
  * the one painted later in tree order, a `::before` and an `::after` in
  * their places (`isLaterInTree`), as on a page; hits no panel draws keep
  * the order the cast found them in.
@@ -765,10 +773,10 @@ function onTop(sorted) {
     return undefined;
   }
   const distance = hit.distance;
-  let order = getObjectDrawOrder(hit.object);
+  let order = toHitOrder(getObjectDrawOrder(hit.object));
   for (let i = first + 1; i < sorted.length && sorted[i].distance - distance <= LEVEL; i++) {
     const next = sorted[i];
-    const nextOrder = getObjectDrawOrder(next.object);
+    const nextOrder = toHitOrder(getObjectDrawOrder(next.object));
     if (
       nextOrder > order ||
       (nextOrder === order && order !== -Infinity && isLaterInTree(next.object, hit.object))

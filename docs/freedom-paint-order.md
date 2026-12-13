@@ -74,6 +74,10 @@ lays its draws again.
 Before any walk, a layer's base is the count of layers it is nested in (`getElevation`) times
 `PIECE_BAND`.
 
+In a panel another panel passes through, a layer's base is in the first slot it is drawn in (_Panels
+and their slots_): the slot it falls in whole, or the first one the walk reaches that it is not
+skipped in. A layer of any other panel has its place's base in the panel's one slot.
+
 ## The tree
 
 `layerTree.js` builds a binary space partition over the layers' planes, in the panel's frame, as
@@ -140,7 +144,15 @@ and keep what they know of them, and hand them to the paint batch, which draws t
 - **A cut layer draws apart.** The walk finds the cut layers before the flush (`LayerOrder.isCut`),
   and their content goes in draws of their own, which the cut copies for the further pieces. When
   the set of cut layers or the bands of their pieces change, the walk asks the batch to lay its
-  draws again.
+  draws again. In a panel another panel passes through, every layer draws apart, the ones drawn
+  whole too, so that no draw runs on from one slot into another.
+- **Ink.** Each rebuild keeps, for each band, the box its instances draw in the container's frame: a
+  box's unit quad through its matrix, a run's size, and a decoration's quad grown by its reach, as
+  the vertex shader draws them (`inkOf`). Clips are not read. A patch grows the box and never
+  shrinks it, so the box can be larger than the ink but not smaller. A band a mesh drawing itself is
+  in has no ink, since such a mesh can change with no flush. A flush marks the bands whose box is
+  new, came out different from the last rebuild, or grew, and the panel's order tests their layers
+  again (`inkMarks`).
 - **Attributes.** A run is packed into the box batch's nine instance attributes, so the count stays
   at sixteen. `aSize.z` is a box's gradient header, from 0 up, or `-1 - array` for a run, where
   `array` is the run's slot among the arrays its draw samples. Fifteen arrays and the gradient ramp
@@ -184,13 +196,26 @@ each of its slots. These are the rules:
   against that panel. So only panels whose rectangles meet are cut, and two panels that straddle
   each other's planes apart, like a tilted keyboard between two flat panels, are ordered by their
   middles.
-- **A cut panel's pieces** take a slot each, and the other panel's slot falls between them. In every
-  one of its slots every layer of the panel is cut, by its own half-planes first and then by its
-  slot's, which are written in world space as they are (`writeHalfPlanes`). The first slot is drawn
-  by the layers' meshes and the rest by proxies, as a layer's further pieces are. The root's meshes
-  are the ones in its own band that are not the batch's draws, since the depth quad, the blocker,
-  the loading frame and the other layers' draws hang under the root's object too. A layer drawn
-  whole inside the panel is drawn whole in each slot, cut only by the slot's half-planes.
+- **A cut panel's pieces** take a slot each, and the other panel's slot falls between them. Each
+  layer of the panel is drawn in the slots its ink reaches, and cut only by the half-planes that
+  pass through it. The ink is the box the batch keeps for the layer's band (`PaintBatch.inkOf`), and
+  each slot's piece of the panel does one of three things to it, by the shader's sides with no
+  tolerance (`inkOutcome`): every corner dropped by one of its half-planes skips the layer in that
+  slot, every corner kept by all of them draws it whole there, and anything else cuts it there. A
+  layer whole in one slot is drawn once, by its own meshes at that slot's base, with no proxy and no
+  half-plane. Every other layer is cut in each slot it is not skipped in, by its own half-planes
+  first and then by the slot's, which are written in world space as they are (`writeHalfPlanes`).
+  The first of those slots is drawn by the layer's meshes and the rest by proxies, as a layer's
+  further pieces are. A layer with no ink yet, one with a mesh that draws itself in its band, one at
+  a place past the slot's, which shares its band, and one skipped in every slot are cut in every
+  slot. The root's meshes are the ones in its own band that are not the batch's draws, since the
+  depth quad, the blocker, the loading frame and the other layers' draws hang under the root's
+  object too. A layer the panel's own tree cuts is tested by its whole ink, for each of its pieces.
+- **Outcomes** are kept for each layer by the piece of the renderer's tree, not by the slot, since
+  the walk hands the slots out again every frame. They are made again when first read after either
+  tree builds, and for a layer whose ink a flush changed (`PaintBatch.inkMarks`). The walk reads the
+  ink the last flush left, so a layer whose ink has just grown across another panel's plane draws
+  one frame on its old side. The viewer moving tests nothing.
 - **A panel no other panel passes through** is one piece and one slot, drawn whole, and a
   translucent root blends over what is behind it.
 - **The depth quad** draws last in the panel's last slot, uncut. Everything the tree puts after a
@@ -246,6 +271,12 @@ edge can leave the quad's footprint before it reaches the quad's plane.
 A split needs nothing on the ray side: a ray meets a plane at one point, and that point is on one
 side of every other plane. A piece behind the root's plane is farther along the ray than the root's
 box, so the root takes the press there.
+
+A layer drawn whole in a later slot of a crossed panel than the panel's first draws past every order
+of the first slot. The cast and the scan compare a hit at the base the layer would have in the
+panel's first slot instead (`toHitOrder` in `drawOrder.js`), which each walk writes for the bands it
+moved (`setHitShift`), so a tie between two level hits goes the way it would if every layer were cut
+in every slot.
 
 ### Two hit tests, one order
 

@@ -25,9 +25,18 @@ import {
   getLayerBase,
   PIECE_BAND,
 } from "./paint/elevation.js";
+import { toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
 import { halfPlanesOf } from "./paint/halfPlanes.js";
-import { getLayerOrder, isProxy, PANEL_PIECES } from "./paint/layerOrder.js";
+import {
+  CUT,
+  getLayerOrder,
+  inkOutcome,
+  isProxy,
+  PANEL_PIECES,
+  SKIP,
+  WHOLE,
+} from "./paint/layerOrder.js";
 import { ARRAYS_PER_DRAW, PaintBatch } from "./paint/paintBatch.js";
 import { LayerTree } from "./paint/layerTree.js";
 import { createPortal } from "./portal/portal.js";
@@ -3094,12 +3103,30 @@ describe("panels that cross", () => {
    * both in one scene, middles together for no shift: a letter carried
    * through a plant. Each holds a card, and the swung one, if `raised`, a
    * card swung out of its plane, a layer cut inside its panel. Both are
-   * in `layer` (`PortalOptions.layer`).
+   * in `layer` (`PortalOptions.layer`). With `sides`, each panel also
+   * holds three cards lifted out of its plane, layers of their own: one
+   * left of the line the panels cross along, its middle, one right of it,
+   * and one across it.
    *
-   * @param {{ shift?: number, raised?: boolean, layer?: import("../drawOrder.js").PanelLayer }} [options]
+   * @param {{ shift?: number, raised?: boolean, sides?: boolean, layer?: import("../drawOrder.js").PanelLayer }} [options]
    */
-  async function crossing({ shift = 0, raised = false, layer = "world" } = {}) {
-    const flat = await page([{ id: "card", style: CARD, at: [20, 20, 360, 60] }], {
+  async function crossing({ shift = 0, raised = false, sides = false, layer = "world" } = {}) {
+    const lift = `transform: ${matrix3d(["translateZ", 10])}; transform-origin: 50px 50px 0px`;
+    /** @returns {PageSpec[]} */
+    const lifted = () =>
+      sides
+        ? [
+            {
+              id: "left",
+              style: `${CARD}; ${lift}`,
+              at: [20, 160, 100, 100],
+              children: [{ id: "ink", style: CARD, at: [40, 180, 40, 40] }],
+            },
+            { id: "right", style: `${CARD}; ${lift}`, at: [280, 160, 100, 100] },
+            { id: "across", style: `${CARD}; ${lift}`, at: [150, 160, 100, 100] },
+          ]
+        : [];
+    const flat = await page([{ id: "card", style: CARD, at: [20, 20, 360, 60] }, ...lifted()], {
       rootStyle: "background: rgba(60, 160, 90, 0.5)",
       layer,
     });
@@ -3115,6 +3142,7 @@ describe("panels that cross", () => {
               }),
             ]
           : []),
+        ...lifted(),
       ],
       { rootStyle: "background: rgba(250, 250, 240, 0.5)", layer },
     );
@@ -3242,6 +3270,123 @@ describe("panels that cross", () => {
     g.teardown();
   });
 
+  /**
+   * Of two crossing panels, the one the other cuts, and its order.
+   *
+   * @param {Awaited<ReturnType<typeof crossing>>} g
+   */
+  function crossedOf(g) {
+    const cut = [g.flat, g.swung].filter((page) => proxiesOf(page.panel).length > 0);
+    assert.equal(cut.length, 1, "one panel is cut by the other's plane");
+    const [crossed] = cut;
+    const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
+      getLayerOrder(crossed.root)
+    );
+    return { crossed, order };
+  }
+
+  /** @param {number} order */
+  const slotOf = (order) => Math.floor(order / (PANEL_PIECES * PIECE_BAND));
+
+  /** @param {number} order Its place in its slot. */
+  const placeOf = (order) => order % (PANEL_PIECES * PIECE_BAND);
+
+  test("draws a layer of a crossed panel that falls on one side of the other whole, once, in that side's slot", async () => {
+    // Goes red with every layer of a crossed panel cut in every slot: the
+    // left and right cards each have a piece in both slots, and a proxy.
+    const g = await crossing({ sides: true });
+    await g.frame();
+    await g.frame();
+    await g.frame();
+    const { crossed, order } = crossedOf(g);
+    const pieces = order.cutPieceBases();
+    const base = (/** @type {string} */ id) => getLayerBase(crossed.get(id));
+    for (const id of ["left", "right"]) {
+      assert.equal(
+        pieces.filter((piece) => piece === base(id)).length,
+        0,
+        `${id} has no cut piece: ${pieces}`,
+      );
+      for (const mesh of drawn(crossed.panel)) {
+        if (bandBase(mesh.renderOrder) === base(id)) {
+          const uniforms = halfPlanesOf(/** @type {THREE.Material} */ (mesh.material));
+          assert.equal(uniforms?.uHalfPlaneCount.value ?? 0, 0, `${id} draws uncut`);
+          assert.ok(!isProxy(mesh), `${id} draws with its own meshes`);
+        }
+      }
+    }
+    assert.notEqual(slotOf(base("left")), slotOf(base("right")), "each in its side's slot");
+    // The card across the line is cut, a piece in each slot.
+    const across = pieces.filter((piece) => placeOf(piece) === placeOf(base("across")));
+    assert.equal(new Set(across.map(slotOf)).size, 2, `across is cut in both slots: ${pieces}`);
+    assert.ok(order.isCut(base("across")), "and drawn apart");
+    g.teardown();
+  });
+
+  test("compares a layer drawn whole in a later slot at its base in the panel's first, for a tie between hits", async () => {
+    // Goes red with the hit test comparing the base a layer draws at: the
+    // card in the later slot outranks every level hit in the first, the
+    // root that is drawn over it included, so a tie changes hands.
+    const g = await crossing({ sides: true });
+    await g.frame();
+    await g.frame();
+    await g.frame();
+    const { crossed } = crossedOf(g);
+    const hitSlot = slotOf(toHitOrder(getLayerBase(crossed.root)));
+    const slots = new Set();
+    for (const id of ["left", "right"]) {
+      const base = getLayerBase(crossed.get(id));
+      slots.add(slotOf(base));
+      assert.equal(slotOf(toHitOrder(base)), hitSlot, `${id} hits in the panel's first slot`);
+      assert.equal(placeOf(toHitOrder(base)), placeOf(base), "at its own place");
+    }
+    assert.equal(slots.size, 2, "while the two draw in two slots");
+    g.teardown();
+    assert.equal(
+      toHitOrder(getLayerBase(crossed.get("right")) + 1),
+      getLayerBase(crossed.get("right")) + 1,
+      "and a panel taken down takes its shifts with it",
+    );
+  });
+
+  test("cuts a whole layer once its ink grows across the other panel's plane", async () => {
+    // The left card's child moves right, past the line the panels cross
+    // along, with the card's own box where it was: no tree builds. Goes red
+    // with the outcome kept until a build: the card stays whole in the left
+    // slot, and the child's part past the line draws on the wrong side.
+    const g = await crossing({ sides: true });
+    await g.frame();
+    await g.frame();
+    await g.frame();
+    const { crossed, order } = crossedOf(g);
+    const left = () => getLayerBase(crossed.get("left"));
+    assert.ok(!order.cutPieceBases().includes(left()), "whole while its ink is to one side");
+    const ink = crossed.get("ink");
+    ink.getBoundingClientRect = () => clientRect(100, 180, 200, 40);
+    ink.style.width = "200px";
+    for (let frame = 0; frame < 3; frame += 1) {
+      await g.frame();
+    }
+    assert.ok(order.cutPieceBases().includes(left()), `cut: ${order.cutPieceBases()}`);
+    g.teardown();
+  });
+
+  test("tells a layer's ink in a crossing piece's plane whole on the side that keeps it and skipped on the other", () => {
+    // Goes red with a tolerance, or with the dropped side taken as `<= 0`:
+    // the ink is whole, or cut, in both slots.
+    const ink = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(100, 50, 0));
+    const toWorld = new THREE.Matrix4().makeTranslation(0, 0, -2);
+    const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), 2);
+    assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [plane], sides: [1] }), WHOLE);
+    assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [plane], sides: [-1] }), SKIP);
+    // Across a plane it is cut on either side, and past one it is skipped.
+    const across = new THREE.Plane(new THREE.Vector3(1, 0, 0), -50);
+    assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [across], sides: [1] }), CUT);
+    assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [across], sides: [-1] }), CUT);
+    const past = new THREE.Plane(new THREE.Vector3(1, 0, 0), -150);
+    assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [plane, past], sides: [1, 1] }), SKIP);
+  });
+
   test("draws two panels whole again once they part", async () => {
     const g = await crossing();
     await g.frame();
@@ -3256,7 +3401,6 @@ describe("panels that cross", () => {
       assert.equal(proxiesOf(page.panel).length, 0, "no proxies");
       assert.deepEqual(cutMeshes(page.panel), [], "nothing cut");
     }
-    const slotOf = (/** @type {number} */ order) => Math.floor(order / (PANEL_PIECES * PIECE_BAND));
     const slots = [g.flat, g.swung].map((page) => {
       const slot = slotOf(getLayerBase(page.root) ?? Number.NaN);
       assert.equal(slotOf(depthQuadOf(page.panel).renderOrder), slot, "its quad in its one slot");

@@ -541,7 +541,9 @@ function decoratedPanel(specs, isCut = () => false) {
   place(container, 0, 0, 0);
   const draws = paintBatch(container);
   draws.orderBy(
-    /** @type {import('./layerOrder.js').LayerOrder} */ (/** @type {unknown} */ ({ isCut })),
+    /** @type {import('./layerOrder.js').LayerOrder} */ (
+      /** @type {unknown} */ ({ isCut, cutPieceBases: () => [] })
+    ),
   );
   for (const { order, x, outline, shadows } of specs) {
     const { mesh, uniforms } = makeBox();

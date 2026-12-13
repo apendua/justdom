@@ -939,6 +939,39 @@ describe("a panel drawn in paint order", () => {
     g.teardown();
   });
 
+  test("starts a draw past a cut card's further piece, for a layer in front of it", async () => {
+    // The walk goes card's back piece, root, card's front piece, top. The
+    // front piece is a proxy the batch does not walk, so nothing broke the
+    // draw there: `top` shared one draw with the flat card before it, at
+    // the flat card's order, and the proxy painted the card over `top`.
+    const g = await page(
+      [
+        { id: "flat", style: CARD, at: [250, 200, 60, 60] },
+        {
+          id: "card",
+          style: `${CARD}; transform: ${matrix3d(["rotateY", 30])}; transform-origin: 50px 50px 0px`,
+          at: [100, 100, 100, 100],
+        },
+        {
+          id: "top",
+          style: `${CARD}; transform: ${matrix3d(["translateZ", 200])}`,
+          at: [80, 80, 140, 140],
+        },
+      ],
+      { rootStyle: "background: rgb(200, 200, 200)" },
+    );
+    await g.walk();
+    const top = getLayerBase(g.get("top"));
+    const proxy = drawn(g.panel).find((mesh) => isProxy(mesh));
+    assert.ok(proxy, "the card's front piece is a proxy");
+    assert.ok(proxy.renderOrder < top, "the front piece is placed before `top`");
+    assert.ok(
+      draws(g.panel).some((draw) => bandBase(draw.renderOrder) === top),
+      "a draw starts in `top`'s band, after the card's front piece",
+    );
+    g.teardown();
+  });
+
   test("cuts a swung card's draw the frame it grows", async () => {
     // A draw grows into a new mesh with the same material, so the old
     // mesh leaves the cut the frame the new one joins it. Goes red with the

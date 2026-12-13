@@ -134,10 +134,13 @@ and keep what they know of them, and hand them to the paint batch, which draws t
 - **A draw is a stretch of the panel's order.** It runs on across layers and nodes, since nothing
   writes depth to undo the order. It breaks before an instance that a mesh drawing itself comes
   before (a picture, a shape, a caret, a run the text batch declines), at the edge of a cut layer's
-  band, and at a run whose array would be the sixteenth.
+  band, at the band of each of its further pieces, and at a run whose array would be the sixteenth.
+  A further piece is a proxy the batch does not walk, so a draw that ran on across its band would
+  take the order of its first instance and draw a layer in front of the piece under it.
 - **A cut layer draws apart.** The walk finds the cut layers before the flush (`LayerOrder.isCut`),
   and their content goes in draws of their own, which the cut copies for the further pieces. When
-  the set of cut layers changes, the walk asks the batch to lay its draws again.
+  the set of cut layers or the bands of their pieces change, the walk asks the batch to lay its
+  draws again.
 - **Attributes.** A run is packed into the box batch's nine instance attributes, so the count stays
   at sixteen. `aSize.z` is a box's gradient header, from 0 up, or `-1 - array` for a run, where
   `array` is the run's slot among the arrays its draw samples. Fifteen arrays and the gradient ramp

@@ -60,9 +60,13 @@ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
  *   sorts the mesh between them.
  * - A layer the walk cuts in pieces (`LayerOrder.isCut`) is drawn by draws
  *   of its own. A further piece is a proxy of each of them, at the piece's
- *   place, and a proxy copies a whole draw. The walk asks for a rebuild
- *   when the layers it cuts change, since a layer can be cut or not with
- *   nothing it draws changing.
+ *   place, and a proxy copies a whole draw. A draw also breaks at the band
+ *   of every piece, first or further (`LayerOrder.cutPieceBases`), as at a
+ *   mesh that draws itself: a draw that ran on across a further piece's
+ *   band would take the order of its first instance and draw under the
+ *   piece what the panel paints over it. The walk asks for a rebuild when
+ *   the layers it cuts or their pieces change, since a layer can be cut or
+ *   not with nothing it draws changing.
  * - A draw samples at most `ARRAYS_PER_DRAW` arrays of runs: the run that
  *   would need one more starts the next draw.
  *
@@ -1070,6 +1074,12 @@ export class PaintBatch {
     // Every run is settled, so every class that changed builds its texture
     // now, before a draw binds it.
     this.runs.commitClasses();
+    // A cut layer's further pieces are proxies the walk steps over, so their
+    // bands break the draws here, as the first piece's does.
+    const pieceBases = /** @type {LayerOrder} */ (this.#order).cutPieceBases();
+    for (let i = 0; i < pieceBases.length; i++) {
+      this.#breaks.push(pieceBases[i]);
+    }
 
     const sorted = this.#sorted;
     sorted.length = this.#orders.length;
@@ -1234,9 +1244,9 @@ export class PaintBatch {
 
   /**
    * Where each draw starts in `#sorted`, into `#starts`: a draw ends before
-   * an instance that a mesh drawing itself comes before, one that crosses
-   * into or out of the band of a cut layer, and a run whose array would be
-   * one more than a draw samples.
+   * an instance that a mesh drawing itself or a cut layer's piece comes
+   * before, one that crosses into or out of the band of a cut layer, and a
+   * run whose array would be one more than a draw samples.
    *
    * @returns {void}
    */

@@ -467,6 +467,14 @@ export class LayerOrder {
   #cutBases = new Set();
   /** And of the last walk's, swapped with them. @type {Set<number>} */
   #lastCutBases = new Set();
+  /**
+   * The base of every piece in `#cut`, first or further, ascending.
+   *
+   * @type {number[]}
+   */
+  #pieceBases = [];
+  /** And of the last walk's, swapped with them. @type {number[]} */
+  #lastPieceBases = [];
   /** Scratch for the layers with a piece past the slot. @type {Set<PaintNode>} */
   #overflowing = new Set();
   /** Scratch for the meshes drawn cut this walk. @type {Set<THREE.Mesh>} */
@@ -710,6 +718,19 @@ export class LayerOrder {
    */
   isCut(order) {
     return this.#cutBases.has(bandBase(order));
+  }
+
+  /**
+   * The base of every band a cut layer's piece draws in, the first piece's
+   * and every further one's, ascending, as the last walk found them. The
+   * batch breaks a draw at each (`paintBatch.js`): a further piece is a
+   * proxy the batch does not walk, and a draw that ran on across its band
+   * would take the order of its first instance and draw before it.
+   *
+   * @returns {readonly number[]}
+   */
+  cutPieceBases() {
+    return this.#pieceBases;
   }
 
   /**
@@ -1175,6 +1196,18 @@ export class LayerOrder {
       cutBases.add(base);
       changed ||= !last.has(base);
     }
+    const lastPieces = this.#pieceBases;
+    const pieceBases = this.#lastPieceBases;
+    this.#pieceBases = pieceBases;
+    this.#lastPieceBases = lastPieces;
+    pieceBases.length = 0;
+    for (const pieces of this.#cut.values()) {
+      for (let index = 0; index < pieces.length; index += 1) {
+        pieceBases.push(pieces[index].base);
+      }
+    }
+    pieceBases.sort(ascending);
+    changed ||= !sameNumbers(pieceBases, lastPieces);
     // The batch keeps a cut layer's draws apart from the rest (`isCut`),
     // and a layer can be cut or not with nothing it draws changing: a
     // viewer who moves carries a piece past the slot or back. So the batch
@@ -1182,6 +1215,9 @@ export class LayerOrder {
     // stand in for them, since the batch knows a layer by its band: one
     // layer cut at a base another stopped being cut at has moved its first
     // piece there, which `#place` writes and `#rebase` asks a rebuild for.
+    // The batch also breaks its draws at every piece's band
+    // (`cutPieceBases`), so it lays them out again when any piece moves,
+    // as a viewer who moves round a crossed panel moves its further ones.
     if (changed || cutBases.size !== last.size) {
       this.#batch.invalidate();
     }
@@ -1602,6 +1638,34 @@ function clearIfAny(collection) {
   if (collection.size > 0) {
     collection.clear();
   }
+}
+
+/**
+ * @param {number} a
+ * @param {number} b
+ * @returns {number}
+ */
+function ascending(a, b) {
+  return a - b;
+}
+
+/**
+ * Whether two lists hold the same numbers in the same order.
+ *
+ * @param {readonly number[]} a
+ * @param {readonly number[]} b
+ * @returns {boolean}
+ */
+function sameNumbers(a, b) {
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index += 1) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
 }
 
 /**

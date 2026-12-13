@@ -1346,7 +1346,8 @@ export class LayerOrder {
    * Which layers the walk found cut, and their pieces in the walk's order,
    * into `#cut`, and their bases into `#cutBases`. A layer is cut by the
    * walk when it has a piece with half-planes, short of the slot's last
-   * place, and in every slot when the renderer's tree cut the panel.
+   * place, and, in a panel another crosses, in each slot it is not skipped
+   * in, unless one slot holds it whole (`#readOutcomes`).
    */
   #findCut() {
     const overflowing = this.#overflowing;

@@ -35,6 +35,7 @@ import {
   isProxy,
   PANEL_PIECES,
   SKIP,
+  slotOf,
   WHOLE,
 } from "./paint/layerOrder.js";
 import { ARRAYS_PER_DRAW, PaintBatch } from "./paint/paintBatch.js";
@@ -3107,7 +3108,8 @@ describe("panels that cross", () => {
    * holds three cards lifted out of its plane, layers of their own: one
    * left of the line the panels cross along, its middle, one right of it,
    * and one across it; and one pushed behind the panel, left of the line,
-   * and one lifted above every other, right of it.
+   * and one lifted above every other, right of it, with a card lifted as
+   * the rest are beside it, after the card across in the page.
    *
    * With `hud`, a HUD panel off to the side joins the renderer's too.
    *
@@ -3138,6 +3140,7 @@ describe("panels that cross", () => {
               style: `${CARD}; transform: ${matrix3d(["translateZ", -10])}; transform-origin: 50px 50px 0px`,
               at: [20, 100, 100, 40],
             },
+            { id: "beside", style: `${CARD}; ${lift}`, at: [300, 20, 80, 40] },
             {
               id: "front",
               style: `${CARD}; transform: ${matrix3d(["translateZ", 20])}; transform-origin: 50px 50px 0px`,
@@ -3313,9 +3316,6 @@ describe("panels that cross", () => {
     );
     return { crossed, order };
   }
-
-  /** @param {number} order */
-  const slotOf = (order) => Math.floor(order / (PANEL_PIECES * PIECE_BAND));
 
   /** @param {number} order Its place in its slot. */
   const placeOf = (order) => order % (PANEL_PIECES * PIECE_BAND);
@@ -3605,6 +3605,14 @@ describe("panels that cross", () => {
         `a draw starts in the ${id} card's slot by its band: ${starts}, ${id} at ${base(id)}`,
       );
     }
+    // The card beside the front one, whole and next to it in the order with
+    // nothing cut between, shares its draw: no draw starts in the front
+    // card's band.
+    assert.ok(!order.isCut(base("beside")), "the card beside is whole");
+    assert.ok(
+      !starts.some((start) => bandBase(start) === base("front")),
+      `the front card draws in the draw before it: ${starts}, front at ${base("front")}`,
+    );
     g.teardown();
   });
 

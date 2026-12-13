@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A layer in front of a cut layer's further piece is no longer drawn under it",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

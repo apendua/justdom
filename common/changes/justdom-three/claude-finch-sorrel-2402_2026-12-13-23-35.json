@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A script's scroll (scrollElementBy) no longer flushes the panel inside its own task: the offset lands at the panel's next commit. New scrollElementByHand for a hand's scroll, which settles at once, and isHandScroll(event).",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

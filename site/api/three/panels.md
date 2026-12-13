@@ -164,8 +164,9 @@ ray on a control or a list does. `deltaY` is in px (`deltaMode` 0) and negative 
 forward, following how far the stick is pushed: nothing inside a small dead zone, 1000 px a second
 at the stop. `clientX` and `clientY` are where the ray crosses the panel. Either hand turns it. The
 wheel scrolls nothing of itself, since a list is scrolled by pulling it (see **Clipping and
-scrolling**); a page that wants it to scroll one does that in its handler, with `scrollElementBy`.
-It is off unless a panel asks, because a scene may read the stick for something else.
+scrolling**); a page that wants it to scroll one does that in its handler, with
+`scrollElementByHand`. It is off unless a panel asks, because a scene may read the stick for
+something else.
 
 **In development**, a press that lands on an element of a panel's page with no ray target under it
 warns once per element, naming the element. A press on the panel's empty root, or on an object of

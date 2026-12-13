@@ -67,9 +67,11 @@ export { createFrameShareBudget } from "./frameShare.js";
 export { frameTimingOf, GPU_QUERY_COUNT } from "./frameTiming.js";
 export { textWork } from "./elements/textWork.js";
 export {
+  isHandScroll,
   isRenderingSuspended,
   sampleRenderingUpdates,
   scrollElementBy,
+  scrollElementByHand,
 } from "./elements/renderingUpdates.js";
 export { createXRButton, requestFrameRate, suppressSessionOffers } from "./xr.js";
 export { createSessionButton, createUnsupportedButton } from "./button.js";

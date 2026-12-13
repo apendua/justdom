@@ -244,9 +244,9 @@ export class DomMirror {
    * `attributeChanged` that re-measures without a climb, which between them
    * are every layout this mirror hears of. A clamp only brings
    * an offset towards 0, and nothing else moves one without a `scroll`
-   * event or a `scrollElementBy` announcement, so an element at 0 cannot
-   * have been clamped and is left out. On most panels the set is empty and
-   * the reread is a size check.
+   * event or a `scrollElementBy` or `scrollElementByHand` announcement, so
+   * an element at 0 cannot have been clamped and is left out. On most
+   * panels the set is empty and the reread is a size check.
    *
    * The set follows the cached offset wherever that is written: in
    * `scrolled`, and in a new record, which starts at the offset the element

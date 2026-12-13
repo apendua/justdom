@@ -315,10 +315,22 @@ queued (`hasPendingCommit`). A removal usually queues a restyle of a neighbour a
 "usually" is not a schedule, and an object waiting on a tick nobody asks for would stay in the scene
 for good.
 
-A scroll still flushes the channel synchronously and unbudgeted. That is a commit — an atomic flush
-with an infinite budget warms everything and sweeps — and it does not wait for the node queue, for
-the reason `scrollCallback` gives: a hand on the panel has to see the panel move under it this
-frame. During a mount that is a moment's incoherence, which the previous design also had.
+A hand's scroll still flushes the channel synchronously and unbudgeted. That is a commit — an atomic
+flush with an infinite budget warms everything and sweeps — and it does not wait for the node queue,
+for the reason `scrollCallback` gives: a hand on the panel has to see the panel move under it this
+frame. During a mount that is a moment's incoherence, which the previous design also had. A hand's
+scroll is one the browser dispatched or one `scrollElementByHand` announced (`isHandScroll`).
+
+A script's scroll, one `scrollElementBy` announced, flushes nothing. The offset goes into the
+channel as any content change does and lands at the pump's next commit, whose tick flushes the
+motion channel and recasts the rays. Before this rule the desk's log timer, which keeps its newest
+row in view, drained every label the other charts' timers had queued, unbudgeted and inside its own
+task. `packages/three/bench/scriptScroll.browser.mjs` times that scroll's dispatch with the head
+still for 40 s on the emulator, announcements forced as on a headset: before the rule, a median of
+1.8 ms and 6.1 to 8.9 ms in 4 of 18 fires, each drawing other charts' labels; after it, a median of
+0.2 ms, 0.3 ms at worst, and no text drawn inside the dispatch. The offset waits as any change in
+the channel does: behind a mount that is still building, and then at most `MAX_COMMIT_WAIT` (see
+below).
 
 ### 4.5 Transforms that move on their own
 
@@ -335,7 +347,7 @@ placement.
 
 The motion channel comes after this one (`order: 2`) and drains with the batch that marked it. A
 pass of this channel takes it along under its own clock, so the pump also flushes it with no budget
-at the end of every tick, and the scroll's flush does the same. Section 7.1 depends on it.
+at the end of every tick, and a hand's scroll's flush does the same. Section 7.1 depends on it.
 
 ## 5. What it costs, and where it bends
 
@@ -483,7 +495,7 @@ its place and its clip in the same effect:
   place effect commits the placement and the motion effect writes the matrix from it, in the
   portal's `motion` channel (section 4.5). That is two effects, and a budget can stop between them,
   so the rule holds by the end of the frame rather than by the effect: the pump drains the motion
-  channel with no budget at the end of every tick, and the scroll's flush does too. Outside a
+  channel with no budget at the end of every tick, and a hand's scroll's flush does too. Outside a
   portal, and in a portal with neither a renderer nor `requestAnimationFrame` (a test runner), there
   is no motion channel, and the place effect writes the matrix itself.
 - **Text.** The text node's effect already placed the run and wrote its clip together.

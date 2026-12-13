@@ -37,6 +37,12 @@ import {
   settle,
 } from "../../test/portalHarness.js";
 import { isRevealNode, makeReveal } from "../reveal.js";
+import {
+  announceScrollsForTests,
+  resetRenderingUpdatesForTests,
+  scrollElementBy,
+  scrollElementByHand,
+} from "../renderingUpdates.js";
 
 describe("createPortal", () => {
   test("mirroring a change asks for the rays to be cast again", async () => {
@@ -72,8 +78,13 @@ describe("createPortal", () => {
     portal.disconnect();
   });
 
-  test("a scroll is one translation of the content group, and measures nothing", async () => {
-    const manager = new InteractionManager();
+  /**
+   * A panel holding a list in a scroller, mounted and settled, with the
+   * scroller's offset in the test's hands: jsdom does not scroll.
+   *
+   * @param {InteractionManager} manager
+   */
+  async function mountScroller(manager) {
     const ctx = InteractionContext.set({}, manager);
     const portal = createPortal(ctx);
     const parent = new THREE.Group();
@@ -103,7 +114,13 @@ describe("createPortal", () => {
     const scroller = /** @type {HTMLElement} */ (container.querySelector(".list"));
     assert.ok(scroller);
     let scrollTop = 0;
-    Object.defineProperty(scroller, "scrollTop", { configurable: true, get: () => scrollTop });
+    Object.defineProperty(scroller, "scrollTop", {
+      configurable: true,
+      get: () => scrollTop,
+      set: (value) => {
+        scrollTop = Math.max(0, Math.min(value, 300));
+      },
+    });
 
     // containerObject carries the blocker mesh and the root element's
     // object; each element object carries its content group first, then its
@@ -115,6 +132,19 @@ describe("createPortal", () => {
     const contentGroup = scrollerObject.children[0];
     assert.equal(contentGroup.children.length, 3, "the rows ride in the content group");
     assert.deepEqual([contentGroup.position.x, contentGroup.position.y], [0, 0]);
+    return {
+      portal,
+      scroller,
+      contentGroup,
+      done() {
+        subscription.unsubscribe();
+        portal.disconnect();
+      },
+    };
+  }
+
+  test("a hand's scroll is one translation of the content group, and measures nothing", async () => {
+    const { scroller, contentGroup, done } = await mountScroller(new InteractionManager());
 
     // The regression this pins down: scrolling used to re-measure the
     // scroller's whole subtree, a cost linear in the length of the list.
@@ -142,15 +172,16 @@ describe("createPortal", () => {
       };
       return range;
     };
+    announceScrollsForTests(true);
     try {
-      scrollTop = 40;
-      scroller.dispatchEvent(new Event("scroll"));
-      // The scroll settles in the event that carried it: the content group
-      // has moved before the handler returns, and so has everything else the
-      // offset decides — clipping, culling — because a scroll flushes the
-      // panel's channel rather than waiting for the pump. Content that slid
-      // this frame with clipping catching up over the next several is the
-      // tear that makes a scroller unusable, and no budget is worth it.
+      scrollElementByHand(scroller, 0, 40);
+      // A hand's scroll settles in the event that carried it: the content
+      // group has moved before the handler returns, and so has everything
+      // else the offset decides — clipping, culling — because the scroll
+      // flushes the panel's channel rather than waiting for the pump.
+      // Content that slid this frame with clipping catching up over the
+      // next several is the tear that makes a scroller unusable, and no
+      // budget is worth it.
       assert.deepEqual(
         [contentGroup.position.x, contentGroup.position.y],
         [0, -40],
@@ -162,10 +193,48 @@ describe("createPortal", () => {
       window.Element.prototype.getBoundingClientRect = originalGetRect;
       document.createRange = originalCreateRange;
       resetMeasuringRangeForTests();
+      resetRenderingUpdatesForTests();
     }
 
-    subscription.unsubscribe();
-    portal.disconnect();
+    done();
+  });
+
+  test("a script's scroll lands at the panel's next commit, and the rays follow it", async () => {
+    const manager = new InteractionManager();
+    const { portal, scroller, contentGroup, done } = await mountScroller(manager);
+    let updates = 0;
+    const originalUpdate = manager.updateIntersections.bind(manager);
+    manager.updateIntersections = () => {
+      updates += 1;
+      originalUpdate();
+    };
+
+    announceScrollsForTests(true);
+    try {
+      // A log keeping its newest row in view, while a headset has the
+      // display. Settling it in the event would draw, inside the script's
+      // own task, everything the panel's channel holds: the labels other
+      // timers queued since the last commit.
+      scrollElementBy(scroller, 0, 40);
+      assert.deepEqual(
+        [contentGroup.position.x, contentGroup.position.y],
+        [0, 0],
+        "nothing is flushed inside the event",
+      );
+      assert.equal(updates, 0, "nor are the rays cast before the content moved");
+
+      await settle(portal);
+      assert.deepEqual(
+        [contentGroup.position.x, contentGroup.position.y],
+        [0, -40],
+        "the pump commits the offset",
+      );
+      assert.ok(updates > 0, "and casts the rays again over the moved content");
+    } finally {
+      resetRenderingUpdatesForTests();
+    }
+
+    done();
   });
 
   test("an animation of nothing inherited restyles the element, not what is on it", async () => {

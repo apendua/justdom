@@ -779,10 +779,17 @@ gaps and its padding.
 
 For a scrollbar's kind of control — visible, precise, resting — there is `scrollable(props)` in
 [`justdom-three-ui`](../three-ui): arrows, a track and a thumb, over a viewport that hides its
-overflow. It scrolls through `scrollElementBy(element, dx, dy)`, which is exported here and is the
-write above plus the `scroll` event the browser will not dispatch while the session has the display.
-A scroll the browser makes by itself needs neither: when rows leave a list scrolled to its end,
-collapse by a transition, or the list is given more room, the offset comes down to fit, and the
+overflow. It scrolls through `scrollElementByHand(element, dx, dy)`, which is exported here and is
+the write above plus the `scroll` event the browser will not dispatch while the session has the
+display. The panel settles a hand's scroll in the frame that carries it, so the content and its
+clipping move together under the ray. A script's scroll, such as a log keeping its newest row in
+view, goes through `scrollElementBy(element, dx, dy)` instead: the same write and event, which the
+panel takes in at its next commit with the rest of what it has waiting, so that a timer writing one
+row does not draw every other change the panel holds inside its own task. A `scroll` event the
+browser dispatches does not say what moved the list, and is settled at once, as a hand's.
+`isHandScroll(event)` is that rule, exported from `justdom-three` for a page's own listener. A
+scroll the browser makes by itself needs neither function: when rows leave a list scrolled to its
+end, collapse by a transition, or the list is given more room, the offset comes down to fit, and the
 panel reads the offset of every scrolled list again after each layout change it hears of.
 
 ## SVG

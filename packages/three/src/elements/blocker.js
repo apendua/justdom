@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { placeAndScale } from "./place.js";
 import { keepProgram } from "./paint/programKeeper.js";
+import { drawInputDepth } from "./inputDepth.js";
 
 /**
  * @import {XREventMap} from '../core.js';
@@ -215,6 +216,7 @@ const clearMaterial = new THREE.MeshBasicMaterial({
  * @param {WeakMap<THREE.WebGLRenderer, LastClear>} lastClears The layer's.
  * @param {THREE.WebGLRenderer} renderer
  * @param {THREE.Camera} camera
+ * @returns {boolean} Whether it cleared.
  */
 function clearDepth(lastClears, renderer, camera) {
   const frame = renderer.info.render.frame;
@@ -224,11 +226,12 @@ function clearDepth(lastClears, renderer, camera) {
     lastClears.set(renderer, last);
   }
   if (last.frame === frame && last.camera === camera) {
-    return;
+    return false;
   }
   last.frame = frame;
   last.camera = camera;
   renderer.clearDepth();
+  return true;
 }
 
 /**
@@ -250,7 +253,19 @@ function clearHook(layer) {
   if (!hook) {
     /** @type {WeakMap<THREE.WebGLRenderer, LastClear>} */
     const lastClears = new WeakMap();
-    hook = (renderer, _scene, camera) => clearDepth(lastClears, renderer, camera);
+    // The overlays' clear puts the hands back into the depth it took, so no
+    // overlay behind a hand draws over it (`inputDepth.js`). The HUD's does
+    // not: a HUD panel draws over everything.
+    hook =
+      layer === "overlay"
+        ? (renderer, scene, camera) => {
+            if (clearDepth(lastClears, renderer, camera)) {
+              drawInputDepth(renderer, /** @type {THREE.Scene} */ (scene), camera);
+            }
+          }
+        : (renderer, _scene, camera) => {
+            clearDepth(lastClears, renderer, camera);
+          };
     clearHooks.set(layer, hook);
   }
   return hook;

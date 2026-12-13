@@ -567,15 +567,23 @@ dom(ctx, readout, [effects((readout) => readout.position.copy(corner))], { layer
   `OVERLAY_PANEL_ORDER` (2e8, exported) or more draws after the overlays, and only one of
   `HUD_PANEL_ORDER` (4e8, exported) or more after the HUD. The cursor and a drag's ghost still draw
   over both.
+- **Behind the hands.** A controller, a tracked hand or a beam in front of an overlay panel stays in
+  front of it. The overlays' clear draws the hands again into the depth buffer alone, and the beam
+  draws after the overlays. A HUD panel draws over the hands and beams too.
 - **Hit first.** A ray is on the nearest hit in the highest layer it meets, whatever it met nearer
   in a lower one. With `opaqueToRays: false` only the panel's controls take the ray this way; a ray
   between them goes on to the layers below.
 - **Its strips and keyboard too.** A draggable panel's strips, and the board a field in it opens,
-  are in its layer.
+  are in its layer. A world panel's board is an overlay: it opens at the height of whatever stands
+  in front of the player, and a board in the world that passed through another panel there would
+  have every one of its keys cut by that panel's plane.
 
 Each layer past the world costs one more depth clear for each eye, on frames where one of its panels
-is up. `layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for
-itself, and so does `instrument`.
+is up. The overlays cost one more draw for each eye for each opaque mesh of a controller or hand
+that is shown, written to depth alone. While an overlay is up the beam is no longer hidden by what
+stands in front of it in the world, since the overlays' clear has taken the world's depth by then.
+`layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for itself, and
+so does `instrument`.
 
 ### Loading, budget and updates
 
@@ -946,12 +954,14 @@ wants.
   `field()` says which. The board is only built again if that panel's keyboard has a different
   `create`.
 - **It opens in front of the player**, turned toward them and reclined by `tilt`, and stays where it
-  is in the room until it goes. The `placement` the board opens with is the opening panel's and
-  holds until the board goes: a field pressed in a panel that asks for another placement types into
-  the board where it already is. A board in the room keeps the opening panel's `scale` and `tilt`
-  too. A board below a panel moves to the panel of the field being typed into, and takes `gap`,
-  `tilt` and its scale from whichever panel it hangs below. On a plain page, or under a test runner,
-  it hangs below the panel.
+  is in the room until it goes. A world panel's board is an overlay (see [Layers](#layers)): it
+  draws over the room and takes the ray first, and while it is up the scene pays the overlays' depth
+  clear for each eye. A controller, a hand or a beam in front of it stays in front of it. The
+  `placement` the board opens with is the opening panel's and holds until the board goes: a field
+  pressed in a panel that asks for another placement types into the board where it already is. A
+  board in the room keeps the opening panel's `scale` and `tilt` too. A board below a panel moves to
+  the panel of the field being typed into, and takes `gap`, `tilt` and its scale from whichever
+  panel it hangs below. On a plain page, or under a test runner, it hangs below the panel.
 - **It can be moved.** A board in the room has the strips a draggable panel has (see **Letting the
   player move a panel**), without asking for them as a panel does. The carry takes the anchor the
   board hangs from, so the next board opens where the player put the last one down, unless they have

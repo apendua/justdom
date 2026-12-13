@@ -1,6 +1,34 @@
 # Change Log - justdom-three
 
-This log was last generated on Tue, 08 Dec 2026 22:07:01 GMT and should not be manually modified.
+This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+
+## 0.43.0
+Sun, 13 Dec 2026 22:46:19 GMT
+
+### Minor changes
+
+- A text node whose lines cover more than 16 384 square px is drawn as several runs, each a band of whole lines, so no one drawing or upload of text is more than about a megabyte at the top step, and a line that changes draws its own band. A block with a shadow or a reveal is a draw call a band.
+- A text node builds its run's style as one node rather than a selector proxy that built two nodes for every key.
+- Animated GIFs play in panels in browsers without ImageDecoder, such as iOS Safari, through a small decoder in script loaded on first use
+- Diagnostics: the CPU's time in four parts (mirror, draw, callbacks, other) with draw counts, taller timings charts scaled to 1.25 frame budgets, and frame timing measured only while something holds it (FrameTiming.panelsMs is now mirrorMs; charge takes an account name)
+- An overlay panel no longer draws over the player's controllers, hands and beam; a HUD panel still covers everything
+- A circle, ellipse or rect moved by cx, cy, x or y alone moves its meshes instead of building its fill and stroke again
+- Animated GIF, WebP and APNG pictures play in panels, decoded with ImageDecoder and uploaded once per frame change
+- An emulated session shows the diagnostics readout on the page, next to the emulator's buttons, instead of in the scene
+- textWork(ctx): the scene's account of what its panels' prepare pumps spend drawing and uploading text, held only while measured; the diagnostics panel shows it in a TEXT view
+- Add data-xr-lit: an element's own box is shaded by the scene's lights (Lambert diffuse from ambient, hemisphere, directional, point and spot lights), and with setLitMaterial(name, material) glows as a named emissive material does
+- A panel shows a new text step only once it is drawn and uploaded, and gives a step's memory back after five seconds instead of at once, so moving the head among panels no longer redraws their text. minTextScale sets a floor; equal to maxTextScale, a panel's text is drawn once.
+- A video element in a panel draws its frames, uploading one per new frame while a box shows it
+- A panel another panel passes through now draws each of its layers only in the slots its ink reaches, and cuts only the layers the other panel's plane crosses.
+- A world panel's keyboard opens as an overlay, so a panel it passes through no longer cuts every key
+
+### Patches
+
+- A panel follows a list's scroll offset when the browser clamps it, such as rows deleted from a list scrolled to its end, inside an immersive session where no scroll event says so
+- A crossed panel's layers that no other panel's plane cuts share batch draws again, which brings a crossed panel's draw count close to an uncrossed one's.
+- A text array sends only the layers that changed into the array already up, instead of a new array per change; the Quest mip workaround is gone.
+- A layer in front of a cut layer's further piece is no longer drawn under it
+- A bold or other inline run that wraps across lines is drawn where it is laid out inside a transformed or animating element, not shifted to where its first line starts.
 
 ## 0.42.0
 Tue, 08 Dec 2026 22:07:01 GMT

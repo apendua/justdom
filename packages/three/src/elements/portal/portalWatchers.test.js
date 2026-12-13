@@ -83,10 +83,21 @@ describe("createPortal", () => {
    * scroller's offset in the test's hands: jsdom does not scroll.
    *
    * @param {InteractionManager} manager
+   * @param {{ frames?: boolean }} [options] `frames: false` builds the panel
+   *   with no `requestAnimationFrame`, so it has no channel and no pump.
    */
-  async function mountScroller(manager) {
+  async function mountScroller(manager, { frames = true } = {}) {
     const ctx = InteractionContext.set({}, manager);
-    const portal = createPortal(ctx);
+    const raf = globalThis.requestAnimationFrame;
+    if (!frames) {
+      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+    }
+    let portal;
+    try {
+      portal = createPortal(ctx);
+    } finally {
+      globalThis.requestAnimationFrame = raf;
+    }
     const parent = new THREE.Group();
     portal.addTo(parent);
 
@@ -107,7 +118,11 @@ describe("createPortal", () => {
     assert.ok(mountable);
     portal.mount(mountable);
 
-    await settle(portal);
+    if (frames) {
+      await settle(portal);
+    } else {
+      await nextMacrotask();
+    }
 
     const containers = document.querySelectorAll("[data-xr-portal]");
     const container = containers[containers.length - 1];
@@ -230,6 +245,30 @@ describe("createPortal", () => {
         "the pump commits the offset",
       );
       assert.ok(updates > 0, "and casts the rays again over the moved content");
+    } finally {
+      resetRenderingUpdatesForTests();
+    }
+
+    done();
+  });
+
+  test("a script's scroll on a panel with no frames lands at once, and the rays follow it", async () => {
+    const manager = new InteractionManager();
+    const { scroller, contentGroup, done } = await mountScroller(manager, { frames: false });
+    let updates = 0;
+    const originalUpdate = manager.updateIntersections.bind(manager);
+    manager.updateIntersections = () => {
+      updates += 1;
+      originalUpdate();
+    };
+
+    announceScrollsForTests(true);
+    try {
+      // No pump will commit it or recast the rays later, so the event does
+      // both, as it does for a hand's.
+      scrollElementBy(scroller, 0, 40);
+      assert.deepEqual([contentGroup.position.x, contentGroup.position.y], [0, -40]);
+      assert.equal(updates, 1, "the rays are cast again over the moved content");
     } finally {
       resetRenderingUpdatesForTests();
     }

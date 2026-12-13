@@ -382,8 +382,13 @@ export function applyAnimationBatches(state, batches) {
  *    keeps its newest row in view would pay for the whole panel's changes
  *    each time it wrote a row. The pump recasts the rays at the end of the
  *    tick that commits it, as it does for every change it takes in.
- * 3. Where there are no frames there is no channel to wait in, and the
- *    offset lands at once whoever moved it.
+ *    On a panel with `atomic: false` the pump runs the effects themselves
+ *    under its budget, so a long list's offset can land in instalments,
+ *    the content group first and the rows' clipping over the next frames,
+ *    as any other change on such a panel does.
+ * 3. Where there are no frames there is no channel to wait in and no pump
+ *    to recast the rays: the offset lands at once and the rays are cast
+ *    again here, whoever moved it.
  *
  * @param {PortalState} state
  * @param {Event} event
@@ -396,7 +401,7 @@ export function scrollCallback(state, event) {
   projectChanges(state, () => {
     state.mirror.scrolled(target);
   });
-  if (!isHandScroll(event)) {
+  if (state.pump && !isHandScroll(event)) {
     return;
   }
   state.channel?.flush({ budget: Infinity });

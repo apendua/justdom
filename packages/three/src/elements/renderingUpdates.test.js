@@ -262,8 +262,9 @@ describe("scrollElementBy", () => {
         seen.map((event) => isHandScroll(event)),
         [false, true],
       );
-      // An event nobody here dispatched is the browser's, and the browser
-      // does not say what moved the scroller.
+      // A page's own event, after its own write to `scrollTop`, is a
+      // script's: only the browser's trusted one stands for a hand it
+      // cannot see.
       assert.equal(isHandScroll(new Event("scroll")), false, "untrusted, untagged");
     } finally {
       frames.restore();

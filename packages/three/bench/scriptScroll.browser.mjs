@@ -23,6 +23,7 @@ import { APPS } from "./emulatorApps.mjs";
 
 const SECS = Number(process.env.SECS ?? 40);
 const LOOK = process.env.LOOK ?? "beige";
+/** The log timer's interval, `setInterval(logRow, 2200)` in the desk's `charts.ts`. */
 const LOG_MS = 2200;
 
 /**
@@ -143,6 +144,11 @@ await APPS.desk(
     /** @type {{ scrollMs: number, scrolls: number, texts: string[] }[]} */
     const fires = await page.evaluate(() => /** @type {any} */ (window).scriptScroll.fires);
     const announcedFires = fires.filter((fire) => fire.scrolls > 0);
+    if (announcedFires.length === 0) {
+      // The desk's interval moved, or its log stopped scrolling: no figure
+      // below would mean anything.
+      throw new Error(`no ${LOG_MS} ms timer announced a scroll; is LOG_MS still the desk's?`);
+    }
     const times = announcedFires.map((fire) => fire.scrollMs);
     const drew = announcedFires.filter((fire) => fire.texts.length > 0);
     console.log(`\n${label}, head still ${SECS} s`);

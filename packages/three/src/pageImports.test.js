@@ -38,7 +38,7 @@ test("a page that imports the page's side from the main entry bundles no three.j
   // three.js. A widget that imports the same names from the main entry
   // instead gets the same bundle only because the package says its modules
   // have no side effects: the renderer is then left out as unused.
-  const names = "FOCUS_ATTRIBUTE, getPortalRoot, scrollElementBy, scrollElementByHand";
+  const names = "FOCUS_ATTRIBUTE, getPortalRoot, scrollElementBy";
   const use = `console.log(${names});`;
   const main = await bundle(`import { ${names} } from "./src/index.js"; ${use}`);
   const page = await bundle(`import { ${names} } from "./src/page.js"; ${use}`);

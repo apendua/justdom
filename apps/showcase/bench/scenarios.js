@@ -314,10 +314,12 @@ export function scenarios(rounds = 20, burst = 100) {
       setup,
       step: `${PRELUDE} return (i) => {
         const el = globalThis.__scroller;
-        // Eight separate announcements the mirror must answer, where a
-        // batched design answers one. Deliberately the same scroller every
-        // time: coalescing is about repeated invalidation of one thing, not
-        // about breadth.
+        // Eight separate announcements. Each is a script's scroll, so the
+        // portal records the offset eight times and commits it once at the
+        // pump's next tick, where an unbatched design answers each one (the
+        // browser's own event, settled at once, follows in the rendering
+        // step). Deliberately the same scroller every time: coalescing is
+        // about repeated invalidation of one thing, not about breadth.
         for (let k = 0; k < 8; k++) {
           if (el.scrollTop + el.clientHeight >= el.scrollHeight) el.scrollTop = 0;
           el.scrollTop += 1;

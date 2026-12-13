@@ -51,8 +51,8 @@ Named here so that nothing public goes unmentioned; each has its JSDoc.
 - `getContentGroup(object)` is where a node's projected children hang, and where a plugin attaches
   its own. `isTextInput(node)` is the rule the portal draws a field by. `solveCut(layout, cursor)`
   is the arithmetic behind `makeReveal`.
-- From `justdom-three/page`: `getPortalRoot`, `scrollElementBy` and `scrollElementByHand` again, the
-  functions a widget on a page asks of a portal, and `FOCUS_ATTRIBUTE`, `HOVER_ATTRIBUTE` and
+- From `justdom-three/page`: `getPortalRoot` and `scrollElementBy` again, and `scrollElementByHand`,
+  the functions a widget on a page asks of a portal, and `FOCUS_ATTRIBUTE`, `HOVER_ATTRIBUTE` and
   `ACTIVE_ATTRIBUTE`, the names of `data-xr-focus`, `data-xr-hover` and `data-xr-active`, and
   `followUserActions` for a page that sets them with no panel ([What a panel draws](./css)), and
   `pageHud`, the element an emulator offers on the page for a HUD, with `PAGE_HUD_SCALE` and

@@ -212,8 +212,9 @@ export function scrollElementByHand(element, dx, dy, now = performance.now()) {
  * dispatched, or one the browser dispatched. The browser's own event does
  * not say what moved the scroller, a finger or a script writing
  * `scrollTop`, so it is taken for a hand's: a scroll the page's own
- * rendering announces settles at once, as every scroll did before. Only an
- * event `scrollElementBy` dispatched is a script's for certain.
+ * rendering announces settles at once, as every scroll did before. Every
+ * other event is a script's: one `scrollElementBy` dispatched, and one a
+ * page dispatched itself after writing `scrollTop`.
  *
  * @param {Event} event
  * @returns {boolean}

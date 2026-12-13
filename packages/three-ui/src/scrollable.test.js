@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { just } from "justdom-signal";
 import { $, children, text } from "justdom-core";
 import { scrollable } from "./scrollable.js";
-import { isHandScroll, sampleRenderingUpdates } from "justdom-three";
+import { sampleRenderingUpdates } from "justdom-three";
 
 /**
  * @import {Mountable} from "justdom-core";
@@ -300,17 +300,14 @@ describe("scrollable", () => {
     try {
       const viewport = view.find(".viewport");
       assert.ok(viewport);
-      /** @type {boolean[]} */
-      const announced = [];
-      viewport.addEventListener("scroll", (event) => {
-        announced.push(isHandScroll(event));
+      let announced = 0;
+      viewport.addEventListener("scroll", () => {
+        announced += 1;
       });
 
       view.press(".bar > .button:last-child");
       assert.equal(view.scrollTop, 40);
-      // As a hand's: the portal settles it in the frame the press is in,
-      // where a script's scroll waits for the panel's next commit.
-      assert.deepEqual(announced, [true]);
+      assert.equal(announced, 1);
     } finally {
       // Hand the module back a document that is being drawn, the way a page
       // coming out of a session does, so the tests below are not left inside

@@ -319,18 +319,23 @@ A hand's scroll still flushes the channel synchronously and unbudgeted. That is 
 flush with an infinite budget warms everything and sweeps — and it does not wait for the node queue,
 for the reason `scrollCallback` gives: a hand on the panel has to see the panel move under it this
 frame. During a mount that is a moment's incoherence, which the previous design also had. A hand's
-scroll is one the browser dispatched or one `scrollElementByHand` announced (`isHandScroll`).
+scroll is one the browser dispatched or one `scrollElementByHand` announced (`isHandScroll` in
+`renderingUpdates.js`).
 
-A script's scroll, one `scrollElementBy` announced, flushes nothing. The offset goes into the
-channel as any content change does and lands at the pump's next commit, whose tick flushes the
-motion channel and recasts the rays. Before this rule the desk's log timer, which keeps its newest
-row in view, drained every label the other charts' timers had queued, unbudgeted and inside its own
-task. `packages/three/bench/scriptScroll.browser.mjs` times that scroll's dispatch with the head
-still for 40 s on the emulator, announcements forced as on a headset: before the rule, a median of
-1.8 ms and 6.1 to 8.9 ms in 4 of 18 fires, each drawing other charts' labels; after it, a median of
-0.2 ms, 0.3 ms at worst, and no text drawn inside the dispatch. The offset waits as any change in
-the channel does: behind a mount that is still building, and then at most `MAX_COMMIT_WAIT` (see
-below).
+A script's scroll flushes nothing: one `scrollElementBy` announced, or one a page dispatched itself.
+The offset goes into the channel as any content change does and lands at the pump's next commit,
+whose tick flushes the motion channel and recasts the rays. Before this rule the desk's log timer,
+which keeps its newest row in view, drained every label the other charts' timers had queued,
+unbudgeted and inside its own task. `packages/three/bench/scriptScroll.browser.mjs` times that
+scroll's dispatch with the head still for 40 s on the emulator, announcements forced as on a
+headset: before the rule, a median of 1.8 ms and 6.1 to 8.9 ms in 4 of 18 fires, each drawing other
+charts' labels; after it, a median of 0.2 ms, 0.3 ms at worst, and no text drawn inside the
+dispatch. The offset waits as any change in the channel does: behind a mount that is still building,
+and then at most `MAX_COMMIT_WAIT` (see below). On a panel with `atomic: false` the pump runs the
+effects under its budget, so a long list's offset can land in instalments, the content group first
+and the rows' clipping over the next frames, as any change on such a panel can. Where there are no
+frames there is no pump, and the scroll lands and the rays are recast in the event, whoever moved
+the list.
 
 ### 4.5 Transforms that move on their own
 

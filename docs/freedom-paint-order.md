@@ -144,8 +144,11 @@ and keep what they know of them, and hand them to the paint batch, which draws t
 - **A cut layer draws apart.** The walk finds the cut layers before the flush (`LayerOrder.isCut`),
   and their content goes in draws of their own, which the cut copies for the further pieces. When
   the set of cut layers or the bands of their pieces change, the walk asks the batch to lay its
-  draws again. In a panel another panel passes through, every layer draws apart, the ones drawn
-  whole too, so that no draw runs on from one slot into another.
+  draws again. A layer a crossing panel leaves whole is not cut, and shares draws with its
+  neighbours.
+- **A draw ends where the slot changes.** Another panel's slot can come between two of a crossed
+  panel's, so a draw that ran on from one slot into the next would draw the second slot's layers at
+  the first's order, under the other panel.
 - **Ink.** While another panel crosses the panel (`keepInk`), each rebuild keeps, for each band, the
   box its instances draw in the container's frame: a box's unit quad through its matrix, a run's
   size, and a decoration's quad grown by its reach, as the vertex shader draws them (`inkOf`). Clips

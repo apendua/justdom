@@ -3106,7 +3106,8 @@ describe("panels that cross", () => {
    * in `layer` (`PortalOptions.layer`). With `sides`, each panel also
    * holds three cards lifted out of its plane, layers of their own: one
    * left of the line the panels cross along, its middle, one right of it,
-   * and one across it.
+   * and one across it; and one pushed behind the panel, left of the line,
+   * and one lifted above every other, right of it.
    *
    * With `hud`, a HUD panel off to the side joins the renderer's too.
    *
@@ -3132,6 +3133,16 @@ describe("panels that cross", () => {
             },
             { id: "right", style: `${CARD}; ${lift}`, at: [280, 160, 100, 100] },
             { id: "across", style: `${CARD}; ${lift}`, at: [150, 160, 100, 100] },
+            {
+              id: "back",
+              style: `${CARD}; transform: ${matrix3d(["translateZ", -10])}; transform-origin: 50px 50px 0px`,
+              at: [20, 100, 100, 40],
+            },
+            {
+              id: "front",
+              style: `${CARD}; transform: ${matrix3d(["translateZ", 20])}; transform-origin: 50px 50px 0px`,
+              at: [280, 100, 100, 40],
+            },
           ]
         : [];
     const flat = await page([{ id: "card", style: CARD, at: [20, 20, 360, 60] }, ...lifted()], {
@@ -3564,6 +3575,37 @@ describe("panels that cross", () => {
     for (const g of pages) {
       g.teardown();
     }
+  });
+
+  test("lays a layer a crossing panel leaves whole into shared draws, and starts a draw where the slot changes", async () => {
+    // The front card, right of the line, draws last in its side's slot,
+    // and the back card, left of it, first in its side's, before the
+    // root's piece there: whole, the two are next to each other in the
+    // order with another panel's slot between. Goes red with every layer
+    // of a crossed panel kept apart (the left card is cut to the batch),
+    // or with no break at a slot change: the later slot's card runs on in
+    // the earlier's draw, under the panel between.
+    const g = await crossing({ sides: true });
+    await g.frame();
+    await g.frame();
+    await g.frame();
+    const { crossed, order } = crossedOf(g);
+    const base = (/** @type {string} */ id) => getLayerBase(crossed.get(id));
+    assert.ok(!order.isCut(base("left")), "the left card is not kept apart");
+    assert.notEqual(slotOf(base("front")), slotOf(base("back")), "front and back in two slots");
+    const starts = drawn(crossed.panel)
+      .filter((mesh) => mesh instanceof THREE.InstancedMesh && !isProxy(mesh))
+      .map((mesh) => mesh.renderOrder);
+    for (const id of ["front", "back"]) {
+      assert.ok(!order.isCut(base(id)), `nor the ${id} card`);
+      assert.ok(
+        starts.some(
+          (start) => slotOf(start) === slotOf(base(id)) && start <= base(id) + PIECE_BAND,
+        ),
+        `a draw starts in the ${id} card's slot by its band: ${starts}, ${id} at ${base(id)}`,
+      );
+    }
+    g.teardown();
   });
 
   test("draws two panels whole again once they part", async () => {

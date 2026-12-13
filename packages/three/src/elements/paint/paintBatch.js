@@ -28,7 +28,7 @@ import {
   writeShadowInstance,
 } from "./boxBatch.js";
 import { TextBatch } from "./textBatch.js";
-import { isProxy } from "./layerOrder.js";
+import { isProxy, slotOf } from "./layerOrder.js";
 import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
 
 /**
@@ -67,6 +67,9 @@ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
  *   piece what the panel paints over it. The walk asks for a rebuild when
  *   the layers it cuts or their pieces change, since a layer can be cut or
  *   not with nothing it draws changing.
+ * - A draw ends where the slot changes (`slotOf`): another panel's slot can
+ *   come between two of a crossed panel's, and a draw that ran on across
+ *   would draw the later slot's layers at the earlier's order, under it.
  * - A draw samples at most `ARRAYS_PER_DRAW` arrays of runs: the run that
  *   would need one more starts the next draw.
  *
@@ -1459,8 +1462,9 @@ export class PaintBatch {
   /**
    * Where each draw starts in `#sorted`, into `#starts`: a draw ends before
    * an instance that a mesh drawing itself or a cut layer's piece comes
-   * before, one that crosses into or out of the band of a cut layer, and a
-   * run whose array would be one more than a draw samples.
+   * before, one that crosses into or out of the band of a cut layer or into
+   * another slot, and a run whose array would be one more than a draw
+   * samples.
    *
    * @returns {void}
    */
@@ -1487,6 +1491,7 @@ export class PaintBatch {
           (next < breaks.length && breaks[next] < order) ||
           (bandBase(order) !== bandBase(previous) &&
             (layers.isCut(order) || layers.isCut(previous))) ||
+          slotOf(order) !== slotOf(previous) ||
           (sizeClass !== undefined &&
             classes.length === ARRAYS_PER_DRAW &&
             !classes.includes(sizeClass));

@@ -187,6 +187,18 @@ function slotBase(start, place) {
 }
 
 /**
+ * The slot an order is drawn in, counted from 0, for the batch to break a
+ * draw where the slot changes: another panel's slot can come between two
+ * of a crossed panel's.
+ *
+ * @param {number} order
+ * @returns {number}
+ */
+export function slotOf(order) {
+  return Math.floor(order / (PANEL_PIECES * PIECE_BAND));
+}
+
+/**
  * Write a cut piece's half-planes into a material's uniforms.
  *
  * @param {HalfPlaneUniforms} uniforms
@@ -1373,8 +1385,7 @@ export class LayerOrder {
         inner.delete(layer);
       }
     }
-    const crossed = this.#slots.length > 1;
-    if (crossed) {
+    if (this.#slots.length > 1) {
       // Crossed by another panel: each layer in the slots it is not skipped
       // in, cut by their pieces' planes, or in the one it falls in whole.
       const bases = this.#bases;
@@ -1443,22 +1454,10 @@ export class LayerOrder {
     this.#lastCutBases = last;
     clearIfAny(cutBases);
     let changed = false;
-    if (crossed) {
-      // Kept apart in the batch, whole or cut: a draw that ran on from one
-      // slot's layers into another's would draw them all at the first's
-      // order, under the panels whose slots come between.
-      const bases = this.#bases;
-      for (let index = 0; index < bases.length; index += 1) {
-        const { base } = bases[index];
-        cutBases.add(base);
-        changed ||= !last.has(base);
-      }
-    } else {
-      for (const layer of this.#cut.keys()) {
-        const base = this.#baseOf(layer);
-        cutBases.add(base);
-        changed ||= !last.has(base);
-      }
+    for (const layer of this.#cut.keys()) {
+      const base = this.#baseOf(layer);
+      cutBases.add(base);
+      changed ||= !last.has(base);
     }
     const lastPieces = this.#pieceBases;
     const pieceBases = this.#lastPieceBases;

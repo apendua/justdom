@@ -3108,9 +3108,17 @@ describe("panels that cross", () => {
    * left of the line the panels cross along, its middle, one right of it,
    * and one across it.
    *
-   * @param {{ shift?: number, raised?: boolean, sides?: boolean, layer?: import("../drawOrder.js").PanelLayer }} [options]
+   * With `hud`, a HUD panel off to the side joins the renderer's too.
+   *
+   * @param {{ shift?: number, raised?: boolean, sides?: boolean, hud?: boolean, layer?: import("../drawOrder.js").PanelLayer }} [options]
    */
-  async function crossing({ shift = 0, raised = false, sides = false, layer = "world" } = {}) {
+  async function crossing({
+    shift = 0,
+    raised = false,
+    sides = false,
+    hud: withHud = false,
+    layer = "world",
+  } = {}) {
     const lift = `transform: ${matrix3d(["translateZ", 10])}; transform-origin: 50px 50px 0px`;
     /** @returns {PageSpec[]} */
     const lifted = () =>
@@ -3166,10 +3174,19 @@ describe("panels that cross", () => {
     camera.updateMatrixWorld();
     let time = 0;
     const pages = [flat, swung];
+    const hud = withHud
+      ? await page([{ id: "readout", style: CARD, at: [20, 20, 100, 40] }], { layer: "hud" })
+      : null;
+    if (hud) {
+      world.add(hud.scene);
+      hud.scene.position.set(-3000, 0, -3000);
+      pages.push(hud);
+    }
     return {
       world,
       flat,
       swung,
+      hud,
       /** One frame of both panels, as the portal's late frame runs it. */
       async frame() {
         time += 1;
@@ -3186,6 +3203,7 @@ describe("panels that cross", () => {
       teardown() {
         flat.teardown();
         swung.teardown();
+        hud?.teardown();
       },
     };
   }
@@ -3385,6 +3403,167 @@ describe("panels that cross", () => {
     assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [across], sides: [-1] }), CUT);
     const past = new THREE.Plane(new THREE.Vector3(1, 0, 0), -150);
     assert.equal(inkOutcome(ink, toWorld, { halfPlanes: [plane, past], sides: [1, 1] }), SKIP);
+  });
+
+  /**
+   * How many outcomes `order` makes in `run`.
+   *
+   * @param {import("./paint/layerOrder.js").LayerOrder} order
+   * @param {() => Promise<void>} run
+   */
+  async function outcomesMade(order, run) {
+    const before = order.tested;
+    await run();
+    return order.tested - before;
+  }
+
+  test("tests no layer of a crossed world panel again for a HUD panel that moves", async () => {
+    // Goes red with one count of builds for every layer's tree: a HUD that
+    // follows the head builds its tree every frame, and the crossed world
+    // panel tests every layer against every slot again each time.
+    const g = await crossing({ sides: true, hud: true });
+    for (let frame = 0; frame < 4; frame += 1) {
+      await g.frame();
+    }
+    const { order } = crossedOf(g);
+    const hud = /** @type {NonNullable<typeof g.hud>} */ (g.hud);
+    const made = await outcomesMade(order, async () => {
+      for (let frame = 0; frame < 3; frame += 1) {
+        hud.scene.position.x += 1;
+        await g.frame();
+      }
+    });
+    assert.equal(made, 0, "no outcome made again");
+    g.teardown();
+  });
+
+  test("tests only the layer that moved again when a crossed panel's own tree builds", async () => {
+    // The right card is lifted a little more: the panel's own tree builds,
+    // and the card's ink moves. Goes red with the build dropping every
+    // layer's outcomes, which tests all of them again for the same answers.
+    const g = await crossing({ sides: true });
+    for (let frame = 0; frame < 4; frame += 1) {
+      await g.frame();
+    }
+    const { crossed, order } = crossedOf(g);
+    // Every layer again: the other panel moves, which builds the renderer's
+    // tree.
+    const other = crossed === g.flat ? g.swung : g.flat;
+    const all = await outcomesMade(order, async () => {
+      other.scene.position.z += 1e-3;
+      await g.frame();
+      await g.frame();
+    });
+    // The right card's ink moves, and the across card's band with it, as
+    // the two swap places in the walk: those two again, not the rest.
+    const right = crossed.get("right");
+    const some = await outcomesMade(order, async () => {
+      right.style.transform = matrix3d(["translateZ", 12]);
+      await g.frame();
+      await g.frame();
+    });
+    assert.ok(some < all, `${some} outcomes made again, ${all} for every layer`);
+    g.teardown();
+  });
+
+  test("keeps no ink for a panel nothing crosses", async () => {
+    // Goes red with ink kept for every panel: each rebuild and each move
+    // grows a box for every instance, for nothing that reads it.
+    const expandByPoint = THREE.Box3.prototype.expandByPoint;
+    let grown = 0;
+    THREE.Box3.prototype.expandByPoint = function (point) {
+      grown += 1;
+      return expandByPoint.call(this, point);
+    };
+    try {
+      const g = await page([
+        { id: "card", style: CARD, at: [20, 20, 100, 100] },
+        {
+          id: "lifted",
+          style: `${CARD}; transform: ${matrix3d(["translateZ", 10])}`,
+          at: [160, 20, 100, 100],
+        },
+      ]);
+      const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
+        getLayerOrder(g.root)
+      );
+      order.walk(new THREE.Vector3(0, 0, 1000));
+      await g.settle();
+      order.walk(new THREE.Vector3(0, 0, 1000));
+      assert.equal(grown, 0, "no ink grown");
+      g.teardown();
+    } finally {
+      THREE.Box3.prototype.expandByPoint = expandByPoint;
+    }
+  });
+
+  test("draws a cut layer's own meshes in the first slot that does not skip it, and compares its hits in the panel's first", async () => {
+    // A panel crossed by two others is cut in three. Its card across the
+    // second crossing is skipped in the piece past the first, so when that
+    // piece draws first, the card's own meshes draw in a later slot. Goes
+    // red with the card's base left in the panel's first slot: its own
+    // meshes draw there, where the card has no ink, and the proxy of the
+    // first slot that reaches it is missing.
+    const lift = `transform: ${matrix3d(["translateZ", 10])}; transform-origin: 50px 50px 0px`;
+    const flat = await page([{ id: "card", style: `${CARD}; ${lift}`, at: [250, 160, 100, 100] }], {
+      rootStyle: "background: rgba(60, 160, 90, 0.5)",
+    });
+    const crossers = [
+      await page([], { rootStyle: "background: rgba(250, 250, 240, 0.5)" }),
+      await page([], { rootStyle: "background: rgba(250, 250, 240, 0.5)" }),
+    ];
+    const world = new THREE.Scene();
+    world.add(flat.scene, ...crossers.map((g) => g.scene));
+    flat.scene.position.set(-200, 0, -3000);
+    world.updateMatrixWorld(true);
+    const along = [100, 300];
+    crossers.forEach((g, index) => {
+      g.scene.rotation.y = Math.PI / 3;
+      g.scene.position.set(0, 0, -3000);
+      world.updateMatrixWorld(true);
+      const at = flat.panel.localToWorld(new THREE.Vector3(along[index], 150, 0));
+      g.scene.position.add(at.sub(g.panel.localToWorld(new THREE.Vector3(200, 150, 0))));
+    });
+    const renderer = /** @type {THREE.WebGLRenderer} */ (
+      /** @type {unknown} */ ({ xr: { isPresenting: false } })
+    );
+    const pages = [...crossers, flat];
+    /** @param {THREE.Vector3} eye */
+    const frames = async (eye) => {
+      const camera = new THREE.PerspectiveCamera();
+      camera.position.copy(eye);
+      camera.updateMatrixWorld();
+      for (let time = 0; time < 4; time += 1) {
+        world.updateMatrixWorld(true);
+        for (const g of pages) {
+          const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
+            getLayerOrder(g.root)
+          );
+          order.frame(frameTime++, renderer, camera);
+          await g.settle();
+          order.cut();
+        }
+      }
+    };
+    let frameTime = 1;
+    const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
+      getLayerOrder(flat.root)
+    );
+    const card = flat.get("card");
+    // Seen from the side past the second crossing, the piece the card
+    // misses draws first.
+    await frames(new THREE.Vector3(4000, 0, 0));
+    const base = getLayerBase(card);
+    const rootSlot = slotOf(getLayerBase(flat.root));
+    const pieces = order.cutPieceBases().filter((piece) => placeOf(piece) === placeOf(base));
+    assert.equal(new Set(order.cutPieceBases().map(slotOf)).size, 3, "the panel is cut in three");
+    assert.equal(new Set(pieces.map(slotOf)).size, 2, `the card is cut in two slots: ${pieces}`);
+    assert.ok(pieces.includes(base), `its own meshes draw one of its pieces: ${base}, ${pieces}`);
+    assert.notEqual(slotOf(base), rootSlot, "in a later slot than the panel's first");
+    assert.equal(slotOf(toHitOrder(base)), rootSlot, "and hits there");
+    for (const g of pages) {
+      g.teardown();
+    }
   });
 
   test("draws two panels whole again once they part", async () => {

@@ -70,10 +70,11 @@ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
  * - A draw samples at most `ARRAYS_PER_DRAW` arrays of runs: the run that
  *   would need one more starts the next draw.
  *
- * Each rebuild also keeps every band's ink, the box its instances draw in
- * the container's frame, for the walk to tell which slots of a crossed
- * panel a layer reaches (`inkOf`), and marks the bands whose ink changed
- * (`inkMarks`). A patch grows the box, and never shrinks it.
+ * While another panel crosses the panel (`keepInk`), each rebuild also
+ * keeps every band's ink, the box its instances draw in the container's
+ * frame, for the walk to tell which slots of a crossed panel a layer
+ * reaches (`inkOf`), and marks the bands whose ink changed (`inkMarks`).
+ * A patch grows the box, and never shrinks it.
  *
  * The draws are kept from rebuild to rebuild, the first for the first
  * stretch and so on, each growing to the next power of two it needs
@@ -689,12 +690,15 @@ export class PaintBatch {
   #lastSelfDrawn = new Set();
   /**
    * The bands whose ink a flush changed since the panel's order last read
-   * them, for it to test their layers against a crossing panel's planes
-   * again (`inkOf`). The order empties it as it reads it.
+   * them, each once, for it to test their layers against a crossing
+   * panel's planes again (`inkOf`). The order empties it as it reads it. A
+   * list, which empties without a new table.
    *
-   * @type {Set<number>}
+   * @type {number[]}
    */
-  inkMarks = new Set();
+  inkMarks = [];
+  /** Whether ink is kept at all (`keepInk`). */
+  #keepsInk = false;
   /**
    * Where each draw starts in `#sorted`, and one past the last.
    *
@@ -1075,6 +1079,9 @@ export class PaintBatch {
    * @returns {THREE.Box3 | null}
    */
   inkOf(band) {
+    if (!this.#keepsInk) {
+      return null;
+    }
     return this.#selfDrawn.has(band) ? null : (this.#ink.get(band) ?? null);
   }
 
@@ -1107,18 +1114,48 @@ export class PaintBatch {
     for (const [band, box] of this.#ink) {
       const was = last.get(band);
       if (!was || !was.equals(box)) {
-        marks.add(band);
+        this.#mark(band);
       }
     }
     for (const band of this.#selfDrawn) {
       if (!this.#lastSelfDrawn.has(band)) {
-        marks.add(band);
+        this.#mark(band);
       }
     }
     for (const band of this.#lastSelfDrawn) {
       if (!this.#selfDrawn.has(band)) {
-        marks.add(band);
+        this.#mark(band);
       }
+    }
+  }
+
+  /** @param {number} band */
+  #mark(band) {
+    if (!this.inkMarks.includes(band)) {
+      this.inkMarks.push(band);
+    }
+  }
+
+  /**
+   * Keep each band's ink, or stop: the panel's order keeps it while another
+   * panel crosses its panel, which is all that reads it, so a panel nothing
+   * crosses pays nothing for it. Ink starts afresh with a rebuild, asked for
+   * here, so no ink kept before a stop is read after a start.
+   *
+   * @param {boolean} keep
+   */
+  keepInk(keep) {
+    if (keep === this.#keepsInk) {
+      return;
+    }
+    this.#keepsInk = keep;
+    this.inkMarks.length = 0;
+    if (keep) {
+      // Twice, which empties the last rebuild's ink too, so the rebuild
+      // marks every band it lays as new.
+      this.#beginInk();
+      this.#beginInk();
+      this.invalidate();
     }
   }
 
@@ -1137,6 +1174,9 @@ export class PaintBatch {
    *   for a patch; a rebuild compares the whole rectangle once it is done.
    */
   #growInk(i, draw, index, matrix, mark) {
+    if (!this.#keepsInk) {
+      return;
+    }
     const band = bandBase(this.#orders[i]);
     let box = this.#ink.get(band);
     if (!box) {
@@ -1184,7 +1224,7 @@ export class PaintBatch {
     box.expandByPoint(inkCorner.set(x0, y1, 0).applyMatrix4(into));
     box.expandByPoint(inkCorner.set(x1, y1, 0).applyMatrix4(into));
     if (mark && !inkBefore.equals(box)) {
-      this.inkMarks.add(band);
+      this.#mark(band);
     }
   }
 
@@ -1228,7 +1268,9 @@ export class PaintBatch {
     this.#decorations.length = 0;
     this.#shadowLayers.length = 0;
     this.#breaks.length = 0;
-    this.#beginInk();
+    if (this.#keepsInk) {
+      this.#beginInk();
+    }
     this.boxes.beginWalk();
     this.runs.beginWalk();
     const root = stackAt(0).identity();
@@ -1267,7 +1309,9 @@ export class PaintBatch {
     for (let d = 0; d < count; d++) {
       this.#lay(d, starts[d], starts[d + 1]);
     }
-    this.#markInk();
+    if (this.#keepsInk) {
+      this.#markInk();
+    }
     this.runs.releaseEmptyClasses();
   }
 
@@ -1296,7 +1340,9 @@ export class PaintBatch {
       }
     } else if (drawsItself(object)) {
       this.#breaks.push(object.renderOrder);
-      this.#selfDrawn.add(bandBase(object.renderOrder));
+      if (this.#keepsInk) {
+        this.#selfDrawn.add(bandBase(object.renderOrder));
+      }
     }
     const children = object.children;
     for (let i = 0; i < children.length; i++) {

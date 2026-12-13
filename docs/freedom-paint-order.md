@@ -146,13 +146,15 @@ and keep what they know of them, and hand them to the paint batch, which draws t
   the set of cut layers or the bands of their pieces change, the walk asks the batch to lay its
   draws again. In a panel another panel passes through, every layer draws apart, the ones drawn
   whole too, so that no draw runs on from one slot into another.
-- **Ink.** Each rebuild keeps, for each band, the box its instances draw in the container's frame: a
-  box's unit quad through its matrix, a run's size, and a decoration's quad grown by its reach, as
-  the vertex shader draws them (`inkOf`). Clips are not read. A patch grows the box and never
-  shrinks it, so the box can be larger than the ink but not smaller. A band a mesh drawing itself is
-  in has no ink, since such a mesh can change with no flush. A flush marks the bands whose box is
-  new, came out different from the last rebuild, or grew, and the panel's order tests their layers
-  again (`inkMarks`).
+- **Ink.** While another panel crosses the panel (`keepInk`), each rebuild keeps, for each band, the
+  box its instances draw in the container's frame: a box's unit quad through its matrix, a run's
+  size, and a decoration's quad grown by its reach, as the vertex shader draws them (`inkOf`). Clips
+  are not read. A patch grows the box and never shrinks it, so the box can be larger than the ink
+  but not smaller. A band a mesh drawing itself is in has no ink, since such a mesh can change with
+  no flush. A flush marks the bands whose box is new, came out different from the last rebuild, or
+  grew, and the panel's order tests their layers again (`inkMarks`). A panel nothing crosses keeps
+  no ink, and its rebuilds and patches pay nothing for it. Ink starts afresh, every band marked,
+  with the rebuild that follows the first crossing.
 - **Attributes.** A run is packed into the box batch's nine instance attributes, so the count stays
   at sixteen. `aSize.z` is a box's gradient header, from 0 up, or `-1 - array` for a run, where
   `array` is the run's slot among the arrays its draw samples. Fifteen arrays and the gradient ramp
@@ -212,10 +214,13 @@ each of its slots. These are the rules:
   depth quad, the blocker, the loading frame and the other layers' draws hang under the root's
   object too. A layer the panel's own tree cuts is tested by its whole ink, for each of its pieces.
 - **Outcomes** are kept for each layer by the piece of the renderer's tree, not by the slot, since
-  the walk hands the slots out again every frame. They are made again when first read after either
-  tree builds, and for a layer whose ink a flush changed (`PaintBatch.inkMarks`). The walk reads the
-  ink the last flush left, so a layer whose ink has just grown across another panel's plane draws
-  one frame on its old side. The viewer moving tests nothing.
+  the walk hands the slots out again every frame. They are made again when first read after the tree
+  of the panel's own layer (world, overlay or HUD) in the renderer's builds, and for a layer whose
+  ink a flush changed (`PaintBatch.inkMarks`). A build of the panel's own tree changes nothing they
+  are made from: a layer whose plane moved moved its ink, which the flush marks, and a new layer has
+  no ink yet. A stale outcome is made again where it is kept, so nothing is emptied or made a frame.
+  The walk reads the ink the last flush left, so a layer whose ink has just grown across another
+  panel's plane draws one frame on its old side. The viewer moving tests nothing.
 - **A panel no other panel passes through** is one piece and one slot, drawn whole, and a
   translucent root blends over what is behind it.
 - **The depth quad** draws last in the panel's last slot, uncut. Everything the tree puts after a
@@ -272,11 +277,11 @@ A split needs nothing on the ray side: a ray meets a plane at one point, and tha
 side of every other plane. A piece behind the root's plane is farther along the ray than the root's
 box, so the root takes the press there.
 
-A layer drawn whole in a later slot of a crossed panel than the panel's first draws past every order
-of the first slot. The cast and the scan compare a hit at the base the layer would have in the
-panel's first slot instead (`toHitOrder` in `drawOrder.js`), which each walk writes for the bands it
-moved (`setHitShift`), so a tie between two level hits goes the way it would if every layer were cut
-in every slot.
+A layer of a crossed panel whose own meshes draw in a later slot than the panel's first, whole or
+cut, draws past every order of the first slot. The cast and the scan compare a hit at the base the
+layer would have in the panel's first slot instead (`toHitOrder` in `drawOrder.js`), which each walk
+writes for the bands it moved (`setHitShift`), so a tie between two level hits goes the way it would
+if every layer were cut in every slot.
 
 ### Two hit tests, one order
 

@@ -154,6 +154,24 @@ export const SKIP = 0;
 export const WHOLE = 1;
 export const CUT = 2;
 
+/** An outcome kept for a layer and a piece, and the stamps it was made at. */
+class Outcome {
+  value = CUT;
+  epoch = -1;
+  marks = -1;
+}
+
+/**
+ * A layer's outcomes, by the piece of the renderer's tree, and how many
+ * times a flush has marked its ink: an outcome made at another count is
+ * stale.
+ */
+class LayerOutcomes {
+  marks = 0;
+  /** @type {Map<Polygon, Outcome>} */
+  byPiece = new Map();
+}
+
 /** Scratch for the corners of a layer's ink, in world space. */
 const inkCorners = Array.from({ length: 8 }, () => new THREE.Vector3());
 
@@ -241,8 +259,9 @@ export function getLayerOrder(root) {
  *   again, by rank: written by each sort.
  * @property {boolean} changed Whether a panel joined or left since the
  *   trees were last built.
- * @property {number} builds How many times a sort has built any of the
- *   trees, which tells a panel its outcomes are stale (`#readOutcomes`).
+ * @property {number[]} builds How many times a sort has built each
+ *   layer's tree, by rank, which tells a panel of that layer its outcomes
+ *   are stale (`#freshenOutcomes`).
  * @property {number} slots How many slots its walk has given so far.
  * @property {(piece: Polygon) => void} visit Give a piece the next slot.
  */
@@ -288,7 +307,7 @@ function createScene() {
     ),
     build: FIRST_SLOTS.map(() => true),
     changed: true,
-    builds: 0,
+    builds: FIRST_SLOTS.map(() => 0),
     slots: 0,
     visit: (piece) => {
       panelOf(piece).addSlot(scene.slots, piece);
@@ -482,17 +501,24 @@ export class LayerOrder {
    */
   #slotPieces = [null];
   /**
-   * In a panel another crosses, what each piece of the crossing panel's
-   * tree does to each layer (`SKIP`, `WHOLE` or `CUT`), by the piece: the
-   * walk hands the pieces out to slots again every frame, and the piece
-   * keeps its planes until the renderer's tree builds again. Made when
-   * first read after a build of either tree, and for a layer whose ink a
-   * flush marked (`#readOutcomes`).
+   * In a panel another crosses, what each piece of the renderer's tree
+   * does to each layer (`SKIP`, `WHOLE` or `CUT`), by the piece: the walk
+   * hands the pieces out to slots again every frame, and a piece keeps its
+   * planes until its layer's tree builds again. An outcome holds while its
+   * stamps are the panel's `#epoch` and its layer's `marks`; a stale one is
+   * made again where it is kept when next read (`#readOutcomes`), so
+   * nothing is emptied or made a frame once every pair has its entry.
    *
-   * @type {Map<PaintNode, Map<Polygon, number>>}
+   * @type {Map<PaintNode, LayerOutcomes>}
    */
   #outcomes = new Map();
-  /** The renderer's builds the outcomes were made after (`Scene.builds`). */
+  /**
+   * Counts the builds of the panel's layer's tree in the renderer's, as far
+   * as the outcomes know them: one past the last, an outcome made before
+   * is stale.
+   */
+  #epoch = 0;
+  /** The builds of that tree `#epoch` last counted (`Scene.builds`). */
   #sceneBuilds = -1;
   /** The shifts this panel gave the hit test, the first `#shiftsUsed`. @type {HitShift[]} */
   #shifts = [];
@@ -502,6 +528,8 @@ export class LayerOrder {
    * @type {Scene | null}
    */
   #scene = null;
+  /** How many outcomes the walks have made (`#readOutcomes`). For tests. */
+  tested = 0;
   /** Its distance from the viewpoint, as the panels were last sorted. */
   distance = 0;
   /** Whether the renderer's tree, as last built, holds the panel's root. */
@@ -682,6 +710,7 @@ export class LayerOrder {
     if (this.#scene !== scene) {
       this.#leaveScene();
       this.#scene = scene;
+      this.#sceneBuilds = -1;
       scene.panels.add(this);
       scene.changed = true;
     }
@@ -974,41 +1003,36 @@ export class LayerOrder {
       }
     }
     tree.build();
-    this.#forgetOutcomes();
-  }
-
-  /** Drop every outcome, for the next read to make them again. */
-  #forgetOutcomes() {
-    for (const outcomes of this.#outcomes.values()) {
-      clearIfAny(outcomes);
-    }
   }
 
   /**
-   * Drop the outcomes a build of the renderer's tree made stale, and those
-   * of the layers whose ink the last flush marked, before `#place` reads
-   * them. A layer is known to the batch by the band the last walk put it
-   * in, which is where the flush since drew it.
+   * Make stale the outcomes a build of the panel's layer's tree in the
+   * renderer's moved, and those of the layers whose ink the last flush
+   * marked, before `#place` reads them. A build of the panel's own tree
+   * changes nothing an outcome is made from: a layer whose plane moved has
+   * moved its ink, which the flush marks, and a new layer has no ink yet.
+   * A layer is known to the batch by the band the last walk put it in,
+   * which is where the flush since drew it.
    */
   #freshenOutcomes() {
-    const scene = this.#scene;
-    if (scene && scene.builds !== this.#sceneBuilds) {
-      this.#sceneBuilds = scene.builds;
-      this.#forgetOutcomes();
+    const builds = this.#scene?.builds[this.rank];
+    if (builds !== undefined && builds !== this.#sceneBuilds) {
+      this.#sceneBuilds = builds;
+      this.#epoch += 1;
     }
     const marks = this.#batch.inkMarks;
-    if (marks.size === 0) {
+    if (marks.length === 0) {
       return;
     }
     const bases = this.#bases;
     for (let index = 0; index < bases.length; index += 1) {
       const { layer, base } = bases[index];
       const outcomes = this.#outcomes.get(layer);
-      if (outcomes && marks.has(base)) {
-        clearIfAny(outcomes);
+      if (outcomes && marks.includes(base)) {
+        outcomes.marks += 1;
       }
     }
-    marks.clear();
+    marks.length = 0;
   }
 
   /**
@@ -1016,6 +1040,9 @@ export class LayerOrder {
    * move what the panel draws to them (`#rebase`).
    */
   #place() {
+    // Ink is kept only while another panel crosses this one, the one case
+    // that reads it.
+    this.#batch.keepInk(this.#slots.length > 1);
     this.#freshenOutcomes();
     if (this.#forget) {
       this.#forget = false;
@@ -1171,19 +1198,27 @@ export class LayerOrder {
     }
     let outcomes = this.#outcomes.get(based.layer);
     if (!outcomes) {
-      outcomes = new Map();
+      outcomes = new LayerOutcomes();
       this.#outcomes.set(based.layer, outcomes);
     }
     let first = -1;
     for (let slot = 0; slot < slots.length; slot += 1) {
       const piece = this.#slotPieces[slot];
-      let outcome = piece ? outcomes.get(piece) : CUT;
-      if (outcome === undefined) {
-        const ink = Number.isNaN(based.was) ? null : this.#batch.inkOf(based.was);
-        outcome = ink
-          ? inkOutcome(ink, this.#container.matrixWorld, /** @type {Polygon} */ (piece))
-          : CUT;
-        outcomes.set(/** @type {Polygon} */ (piece), outcome);
+      let outcome = CUT;
+      if (piece) {
+        let kept = outcomes.byPiece.get(piece);
+        if (!kept) {
+          kept = new Outcome();
+          outcomes.byPiece.set(piece, kept);
+        }
+        if (kept.epoch !== this.#epoch || kept.marks !== outcomes.marks) {
+          const ink = Number.isNaN(based.was) ? null : this.#batch.inkOf(based.was);
+          kept.value = ink ? inkOutcome(ink, this.#container.matrixWorld, piece) : CUT;
+          this.tested += 1;
+          kept.epoch = this.#epoch;
+          kept.marks = outcomes.marks;
+        }
+        outcome = kept.value;
       }
       if (outcome === WHOLE) {
         // Every corner on the kept side of this piece's planes: so on the
@@ -1358,7 +1393,7 @@ export class LayerOrder {
           if (
             whole >= 0
               ? slot !== whole
-              : first >= 0 && panelPiece && outcomes?.get(panelPiece) === SKIP
+              : first >= 0 && panelPiece && outcomes?.byPiece.get(panelPiece)?.value === SKIP
           ) {
             continue;
           }
@@ -1765,7 +1800,7 @@ function sortPanels(scene, from) {
   for (let rank = 0; rank < FIRST_SLOTS.length; rank += 1) {
     if (build[rank]) {
       buildTree(scene, rank);
-      scene.builds += 1;
+      scene.builds[rank] += 1;
     }
   }
   // What no tree holds, by layer, and each layer far to near.

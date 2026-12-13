@@ -747,8 +747,8 @@ export const LEVEL = 1e-6;
  * (`getObjectDrawOrder`) is drawn over the earlier, since nothing in a
  * panel writes depth but its depth quad. The order compared is the one at
  * the base the layer has in its panel's first slot (`toHitOrder`), which a
- * layer a crossing panel leaves whole in a later slot draws past. Of level hits drawn at one order,
- * the one painted later in tree order, a `::before` and an `::after` in
+ * layer of a crossed panel whose own meshes draw in a later slot draws
+ * past. Of level hits drawn at one order, the one painted later in tree order, a `::before` and an `::after` in
  * their places (`isLaterInTree`), as on a page; hits no panel draws keep
  * the order the cast found them in.
  *

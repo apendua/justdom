@@ -336,11 +336,12 @@ export class HitShift {
 
 /**
  * The bands whose hits read at another order than they draw at, each to the
- * record of its shift. A layer a crossing panel's plane leaves whole draws in
- * the slot it falls in (`layerOrder.js`), while the hit test compares the
- * base it would have in its panel's first slot, which is what it compared
- * before the cut left layers whole: so no tie between two hits changes
- * hands. Keyed by band alone, since a slot is the renderer's and two panels
+ * record of its shift. A layer of a crossed panel draws its own meshes in
+ * the first slot it is drawn in (`layerOrder.js`): the one it falls in
+ * whole, or the first that does not skip it, which can be a later slot than
+ * its panel's first. The hit test compares the base it would have in its
+ * panel's first slot, which is what it compared while every layer was cut
+ * in every slot: so no tie between two hits changes hands. Keyed by band alone, since a slot is the renderer's and two panels
  * never draw in one band.
  *
  * @type {Map<number, HitShift>}
@@ -372,8 +373,8 @@ export function clearHitShift(record) {
 
 /**
  * The order the hit test compares for something drawn at `order`: the
- * order itself, less its band's shift for a layer drawn whole in a later
- * slot than its panel's first (`HitShift`).
+ * order itself, less its band's shift for a layer whose own meshes draw in
+ * a later slot than its panel's first, whole or cut (`HitShift`).
  *
  * @param {number} order
  * @returns {number}

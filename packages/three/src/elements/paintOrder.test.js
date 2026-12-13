@@ -941,9 +941,10 @@ describe("a panel drawn in paint order", () => {
 
   test("starts a draw past a cut card's further piece, for a layer in front of it", async () => {
     // The walk goes card's back piece, root, card's front piece, top. The
-    // front piece is a proxy the batch does not walk, so nothing broke the
-    // draw there: `top` shared one draw with the flat card before it, at
-    // the flat card's order, and the proxy painted the card over `top`.
+    // front piece is a proxy the batch does not walk. Goes red without the
+    // batch's breaks at `cutPieceBases`: `top` shares one draw with the
+    // flat card before it, at the flat card's order, and the proxy paints
+    // the card over `top`.
     const g = await page(
       [
         { id: "flat", style: CARD, at: [250, 200, 60, 60] },

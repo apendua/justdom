@@ -468,7 +468,7 @@ export class LayerOrder {
   /** And of the last walk's, swapped with them. @type {Set<number>} */
   #lastCutBases = new Set();
   /**
-   * The base of every piece in `#cut`, first or further, ascending.
+   * The base of every piece in `#cut`, first or further, in the map's order.
    *
    * @type {number[]}
    */
@@ -722,7 +722,8 @@ export class LayerOrder {
 
   /**
    * The base of every band a cut layer's piece draws in, the first piece's
-   * and every further one's, ascending, as the last walk found them. The
+   * and every further one's, as the last walk found them, in no promised
+   * order: the batch sorts its breaks itself. The
    * batch breaks a draw at each (`paintBatch.js`): a further piece is a
    * proxy the batch does not walk, and a draw that ran on across its band
    * would take the order of its first instance and draw before it.
@@ -1206,7 +1207,10 @@ export class LayerOrder {
         pieceBases.push(pieces[index].base);
       }
     }
-    pieceBases.sort(ascending);
+    // Unsorted: `#cut` and its pieces come out in the same order on a walk
+    // that changed nothing, and a sort would copy the list every frame. A
+    // layer that leaves `#cut` and comes back moves to the map's end, which
+    // costs one rebuild.
     changed ||= !sameNumbers(pieceBases, lastPieces);
     // The batch keeps a cut layer's draws apart from the rest (`isCut`),
     // and a layer can be cut or not with nothing it draws changing: a
@@ -1638,15 +1642,6 @@ function clearIfAny(collection) {
   if (collection.size > 0) {
     collection.clear();
   }
-}
-
-/**
- * @param {number} a
- * @param {number} b
- * @returns {number}
- */
-function ascending(a, b) {
-  return a - b;
 }
 
 /**

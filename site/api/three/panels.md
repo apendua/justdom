@@ -946,12 +946,14 @@ wants.
   `field()` says which. The board is only built again if that panel's keyboard has a different
   `create`.
 - **It opens in front of the player**, turned toward them and reclined by `tilt`, and stays where it
-  is in the room until it goes. The `placement` the board opens with is the opening panel's and
-  holds until the board goes: a field pressed in a panel that asks for another placement types into
-  the board where it already is. A board in the room keeps the opening panel's `scale` and `tilt`
-  too. A board below a panel moves to the panel of the field being typed into, and takes `gap`,
-  `tilt` and its scale from whichever panel it hangs below. On a plain page, or under a test runner,
-  it hangs below the panel.
+  is in the room until it goes. A world panel's board is an overlay (see [Layers](#layers)): it
+  draws over the room and takes the ray first, and while it is up the scene pays the overlays' depth
+  clear for each eye. It also draws over a controller, a hand and a beam wherever they cross it. The
+  `placement` the board opens with is the opening panel's and holds until the board goes: a field
+  pressed in a panel that asks for another placement types into the board where it already is. A
+  board in the room keeps the opening panel's `scale` and `tilt` too. A board below a panel moves to
+  the panel of the field being typed into, and takes `gap`, `tilt` and its scale from whichever
+  panel it hangs below. On a plain page, or under a test runner, it hangs below the panel.
 - **It can be moved.** A board in the room has the strips a draggable panel has (see **Letting the
   player move a panel**), without asking for them as a panel does. The carry takes the anchor the
   board hangs from, so the next board opens where the player put the last one down, unless they have

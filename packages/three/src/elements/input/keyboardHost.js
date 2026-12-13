@@ -194,7 +194,9 @@ function headOf(camera) {
  * of both cut with them, each key of the board one of those layers. On the
  * desk that was four times the draws, and the cut walked again each frame
  * the head moved. In front of the world, nothing there cuts it, and its
- * keys take the ray first, whatever in the room stands nearer.
+ * keys take the ray first, whatever in the room stands nearer. The cost is
+ * that it draws over a controller, a hand and a beam too, wherever they
+ * cross it, since they draw with the room.
  *
  * @param {PanelLayer} layer The field's panel's.
  * @returns {PanelLayer}

@@ -1337,6 +1337,22 @@ describe("the keyboard's handles", () => {
    */
   const opacity = (bar) => (bar?.visible ? bar.material.opacity : 0);
 
+  test("are in the overlays with the board of a world panel", async () => {
+    // Strips left in the world would draw before the overlays' clear, under
+    // the board they carry, and lose the ray to whatever in the room stood
+    // nearer. Goes red with the strips in the panel's layer.
+    const b = await openBoard();
+    try {
+      for (const side of SIDES) {
+        const bar = /** @type {THREE.Object3D} */ (b.bar(side));
+        assert.ok(bar, `a ${side} bar`);
+        assert.equal(getLayerRank(bar), LAYER_RANK.overlay, side);
+      }
+    } finally {
+      b.cleanup();
+    }
+  });
+
   test("are there, along the four edges, and invisible until a ray is on the board", async () => {
     const b = await openBoard();
     for (const side of SIDES) {

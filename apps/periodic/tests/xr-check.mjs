@@ -175,7 +175,13 @@ async function main() {
 
     const tableText = () => page.$eval("#table", (table) => table.textContent ?? "");
 
-    /** Press, by the ray, the button with this text. */
+    /**
+     * Press, by the ray, the button with this text, and wait for the scene to
+     * draw what the press changed. Discovery's chips are in the DOM at once,
+     * but the panel brings them into the scene over a few frames, more than
+     * ten on a slow runner, and a ray aimed before that meets the old picture.
+     * `data-xr-busy` is off the panel once it has caught up.
+     */
     const pressButton = async (/** @type {string} */ label) => {
       const id = await page.evaluate((text) => {
         const button = [...document.querySelectorAll("#table button")].find(
@@ -188,6 +194,9 @@ async function main() {
       await aimAt(page, head, await onTable(`#${id}`));
       check(await has(`#${id}`, "data-xr-hover"), `the ray is on ${label}`);
       await press(page, "trigger");
+      await page.waitForFunction(() => !document.querySelector("[data-xr-busy]"), undefined, {
+        timeout: 60_000,
+      });
       await frames(page, 10);
     };
 

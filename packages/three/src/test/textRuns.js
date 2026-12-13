@@ -44,7 +44,11 @@ export function run(width, height) {
  */
 export function paintBatch(container) {
   const batch = new PaintBatch(container);
-  batch.orderBy(/** @type {LayerOrder} */ (/** @type {unknown} */ ({ isCut: () => false })));
+  batch.orderBy(
+    /** @type {LayerOrder} */ (
+      /** @type {unknown} */ ({ isCut: () => false, cutPieceBases: () => [] })
+    ),
+  );
   return batch;
 }
 

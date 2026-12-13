@@ -341,8 +341,9 @@ export class HitShift {
  * whole, or the first that does not skip it, which can be a later slot than
  * its panel's first. The hit test compares the base it would have in its
  * panel's first slot, which is what it compared while every layer was cut
- * in every slot: so no tie between two hits changes hands. Keyed by band alone, since a slot is the renderer's and two panels
- * never draw in one band.
+ * in every slot: so no tie between two hits changes hands. Keyed by band
+ * alone, since a slot is the renderer's and two panels never draw in one
+ * band.
  *
  * @type {Map<number, HitShift>}
  */

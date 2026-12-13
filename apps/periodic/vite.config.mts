@@ -47,7 +47,10 @@ export default defineConfig({
         // them when it first asks. `touch` imports three.js too, which
         // splits three's core into a chunk the two share, and the limits
         // it shares with `justdom-three`'s pointer into another, and the
-        // hover and key flags it shares with the panels into a third.
+        // hover and key flags it shares with the panels into a third, and the
+        // `pageHud` place it offers the diagnostics readout into a fourth.
+        // `gifFrames` decodes a GIF where the browser has no `ImageDecoder`,
+        // imported only when a panel shows one.
         globIgnores: [
           "**/xr-*.js",
           "**/three.module-*.js",
@@ -56,6 +59,8 @@ export default defineConfig({
           "**/touch-*.js",
           "**/limits-*.js",
           "**/flags-*.js",
+          "**/pageHud-*.js",
+          "**/gifFrames-*.js",
         ],
       },
     }),

@@ -569,7 +569,9 @@ dom(ctx, readout, [effects((readout) => readout.position.copy(corner))], { layer
   in a lower one. With `opaqueToRays: false` only the panel's controls take the ray this way; a ray
   between them goes on to the layers below.
 - **Its strips and keyboard too.** A draggable panel's strips, and the board a field in it opens,
-  are in its layer.
+  are in its layer. A world panel's board is an overlay: it opens at the height of whatever stands
+  in front of the player, and a board in the world that passed through another panel there would
+  have every one of its keys cut by that panel's plane.
 
 Each layer past the world costs one more depth clear for each eye, on frames where one of its panels
 is up. `layer` is not one of the scene's [panel defaults](#panel-defaults): each panel says for

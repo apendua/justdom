@@ -150,12 +150,13 @@ export const OBSERVER_OPTIONS = {
  *   the player keeps in view. Nothing in a lower layer hides a panel,
  *   wherever it stands, and a ray that meets the panel is on it, whatever
  *   the ray met nearer in a lower layer. Within a layer panels hide one
- *   another as they do in the world. A draggable panel's strips and the
- *   keyboard of a field in it are in its layer too. A scene object draws
- *   over an overlay only with a `renderOrder` of `OVERLAY_PANEL_ORDER`
- *   (2e8) or more, and over a HUD panel only with `HUD_PANEL_ORDER` (4e8)
- *   or more. Not among the scene's `PanelOptions`, since each panel says
- *   for itself.
+ *   another as they do in the world. A draggable panel's strips are in its
+ *   layer too, and so is the keyboard of a field in it, except that a
+ *   world panel's keyboard is an overlay (`boardLayer`). A scene object
+ *   draws over an overlay only with a `renderOrder` of
+ *   `OVERLAY_PANEL_ORDER` (2e8) or more, and over a HUD panel only with
+ *   `HUD_PANEL_ORDER` (4e8) or more. Not among the scene's `PanelOptions`,
+ *   since each panel says for itself.
  * @property {boolean} [instrument] Whether the panel is an instrument that
  *   measures the scene, such as a frame rate readout. Its work is charged
  *   to the frame timing's `instrument` account rather than to `mirror`

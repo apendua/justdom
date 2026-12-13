@@ -16,8 +16,14 @@ import * as THREE from "three";
  * overlay panels after it are depth-tested against that, and where a panel
  * is behind a hand it is not drawn, which leaves the hand the world drew
  * there. Where a panel is in front of the hand, the panel wins, as it
- * would in the world. The HUD's clear does not do it: a HUD panel draws
- * over everything, hands included.
+ * would in the world. Where a world object is nearer than the hand, the
+ * overlay is still not drawn in the hand's outline, so that object shows
+ * through the overlay there. The HUD's clear does not do it: a HUD panel
+ * draws over everything, hands included.
+ *
+ * The hands belong to the scene they hang in (`render.js` adds the grips
+ * and hands to it). A clear drawn in another scene, such as a drag's ghost
+ * that `takeSnapshot` renders from a panel's container alone, draws no hand.
  *
  * Only the clear of a frame with an overlay up runs, so a scene with none
  * draws nothing more. With one up, each opaque mesh under a controller's
@@ -30,9 +36,11 @@ import * as THREE from "three";
 /**
  * Writes depth and nothing else. Three works out the program for each mesh
  * from the object as well as the material, so one material serves a
- * skinned hand mesh and a controller's rigid parts alike.
+ * skinned hand mesh and a controller's rigid parts alike. Both sides, as
+ * the controller models draw: a part whose back face shows is in the
+ * world's picture, so it has to be in the depth too.
  */
-const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false });
+const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
 
 /** @type {THREE.WebGLRenderer | null} */
 let currentRenderer = null;
@@ -72,6 +80,16 @@ function drawShown(object) {
 }
 
 /**
+ * @param {THREE.Scene} scene
+ * @param {THREE.Object3D} space A grip or a hand.
+ */
+function drawIn(scene, space) {
+  if (space.parent === scene) {
+    drawShown(space);
+  }
+}
+
+/**
  * Whether the mesh's own draw writes depth: what drawing it again into the
  * depth buffer stands for. A mesh with several materials counts when its
  * first does.
@@ -86,7 +104,8 @@ function writesDepth(material) {
 
 /**
  * Draw both hands, controller or tracked, into the depth buffer for
- * `camera`. Called by the overlays' clear right after it clears.
+ * `camera`, those of them that hang in `scene`. Called by the overlays'
+ * clear right after it clears.
  *
  * @param {THREE.WebGLRenderer} renderer
  * @param {THREE.Scene} scene
@@ -98,8 +117,8 @@ export function drawInputDepth(renderer, scene, camera) {
   currentCamera = camera;
   try {
     for (let index = 0; index < 2; index += 1) {
-      drawShown(renderer.xr.getControllerGrip(index));
-      drawShown(renderer.xr.getHand(index));
+      drawIn(scene, renderer.xr.getControllerGrip(index));
+      drawIn(scene, renderer.xr.getHand(index));
     }
   } finally {
     currentRenderer = null;

@@ -11,6 +11,9 @@ import { createDepthClear } from "./blocker.js";
 function stubRenderer() {
   const grips = [new THREE.Group(), new THREE.Group()];
   const hands = [new THREE.Group(), new THREE.Group()];
+  // The scene they hang in, as `render.js` adds them.
+  const scene = new THREE.Scene();
+  scene.add(...grips, ...hands);
   /** @type {{ object: THREE.Object3D, material: THREE.Material, camera: THREE.Camera }[]} */
   const draws = [];
   let clears = 0;
@@ -33,7 +36,7 @@ function stubRenderer() {
       draws.push({ object, material, camera });
     },
   };
-  return { renderer, grips, hands, draws, clears: () => clears };
+  return { renderer, scene, grips, hands, draws, clears: () => clears };
 }
 
 /**
@@ -42,12 +45,14 @@ function stubRenderer() {
  * @param {ReturnType<typeof stubRenderer>} stub
  * @param {"overlay" | "hud"} layer
  * @param {THREE.Camera} camera
+ * @param {THREE.Scene} [scene] The scene being drawn, the hands' own unless
+ *   given.
  */
-function runClear(stub, layer, camera) {
+function runClear(stub, layer, camera, scene = stub.scene) {
   const clear = createDepthClear(layer);
   clear.onBeforeRender(
     /** @type {any} */ (stub.renderer),
-    new THREE.Scene(),
+    scene,
     camera,
     clear.geometry,
     /** @type {THREE.Material} */ (clear.material),
@@ -114,6 +119,15 @@ describe("the hands in front of the overlays", () => {
       stub.draws.map((draw) => draw.camera),
       [left, right],
     );
+  });
+
+  test("a clear drawn in another scene, such as a drag's ghost, draws no hand", () => {
+    const stub = stubRenderer();
+    stub.grips[0].add(opaque());
+    stub.hands[1].add(opaque());
+    runClear(stub, "overlay", new THREE.OrthographicCamera(), new THREE.Scene());
+    assert.equal(stub.clears(), 1, "cleared");
+    assert.equal(stub.draws.length, 0);
   });
 
   test("the HUD's clear draws no hand: a HUD panel draws over everything", () => {

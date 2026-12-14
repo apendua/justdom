@@ -33,12 +33,14 @@
  * For each case it prints, as the median with the lowest and highest over
  * the rows:
  *
- * - the commit frame: the first animation frame after the row in which a
- *   panel's paint batch was told its tree changed (`PaintBatch.invalidate`,
- *   which the commit calls when it puts new objects in or takes old ones
- *   out). Its time, and its extra over the run's median frame;
+ * - the commit frame: the animation frame in which the portal's commit put
+ *   the row into the scene (it empties the set it had queued the row in,
+ *   `pendingAttachments`). Its time, and its extra over the run's median
+ *   frame;
  * - the warming frames: how many frames ran between the row and its commit,
- *   and the longest of them;
+ *   and the longest of them. The count follows the warm budget, which
+ *   follows the frame interval, about 95 ms under SwiftShader, so it does
+ *   not compare with a headset's;
  * - the time of the portal's `MutationObserver` callbacks inside the log
  *   timer's task, and inside each other chart timer's.
  *
@@ -47,10 +49,13 @@
  *
  * With `SPLIT=1`, each case is recorded a second time under a trace with
  * V8's sampler on, and the bench prints how the commit frames' samples split
- * between the warm phase (`#warmLane`), the effects (`#runTask`), mounting
- * the new row (`mount`) and restyling boxes (`setFromElement`), each counted
- * when it is anywhere on a sample's stack. The frame times above always come
- * from the recording with the sampler off.
+ * between the warm phase (`#warmLane`), the effects (`#runTask`), restyling
+ * boxes (`setFromElement`) and the boxes writing their paint again
+ * (`writeRectUniforms`, `writeGradientUniforms`), each counted when it is
+ * anywhere on a sample's stack, so the effects hold the other two. None of
+ * them stands for the new row: its build is spread over functions that
+ * every box runs. The frame times above always come from the recording with
+ * the sampler off.
  */
 import { APPS } from "./emulatorApps.mjs";
 
@@ -74,8 +79,8 @@ const COMMIT_WINDOW_MS = 1500;
 const SPLIT_PARTS = {
   warm: ["#warmLane"],
   effects: ["#runTask"],
-  mounting: ["mount"],
   restyling: ["setFromElement"],
+  repainting: ["writeRectUniforms", "writeGradientUniforms"],
 };
 
 /**
@@ -91,7 +96,7 @@ function instrument({ kase, intervals, minFrameMs: MIN_FRAME_MS }) {
     /** @type {{ start: number, ms: number }[]} */
     frames: [],
     /** @type {number[]} */
-    invalidations: [],
+    commits: [],
     /** @type {number[]} */
     rows: [],
     /** @type {{ timer: string, ms: number }[]} */
@@ -100,6 +105,12 @@ function instrument({ kase, intervals, minFrameMs: MIN_FRAME_MS }) {
     timer: null,
     log: /** @type {Element | null} */ (null),
     hidden: /** @type {Element | null} */ (null),
+    /** Whether the last row's commit has yet to come. */
+    awaiting: false,
+    /** The row the log timer appended last. @type {Element | null} */
+    row: /** @type {Element | null} */ (null),
+    /** The set the row was queued in for its commit. @type {Set<unknown> | null} */
+    queue: /** @type {Set<unknown> | null} */ (null),
   };
   /** @type {any} */ (window).deskCharts = stats;
 
@@ -155,6 +166,27 @@ function instrument({ kase, intervals, minFrameMs: MIN_FRAME_MS }) {
     remove.call(this);
   };
 
+  // The commit: a portal queues each node it builds in a set
+  // (`pendingAttachments`), and its commit puts them into the scene and
+  // empties the set. So the set the row went into is found as it goes in,
+  // and the row's commit is when that set is next emptied. Each hook costs
+  // a comparison a call, and allocates nothing.
+  const add = Set.prototype.add;
+  Set.prototype.add = function (value) {
+    if (stats.awaiting && value === stats.row) {
+      stats.queue = this;
+    }
+    return add.call(this, value);
+  };
+  const clear = Set.prototype.clear;
+  Set.prototype.clear = function () {
+    if (stats.awaiting && this === stats.queue && this.has(stats.row)) {
+      stats.awaiting = false;
+      stats.commits.push(performance.now());
+    }
+    return clear.call(this);
+  };
+
   const setInterval = window.setInterval;
   window.setInterval = /** @type {any} */ (
     (/** @type {Function} */ callback, /** @type {number} */ ms, /** @type {any[]} */ ...rest) =>
@@ -180,6 +212,9 @@ function instrument({ kase, intervals, minFrameMs: MIN_FRAME_MS }) {
             }
             if (stats.recording) {
               stats.rows.push(performance.now());
+              stats.row = stats.log.lastElementChild;
+              stats.queue = null;
+              stats.awaiting = true;
             }
           }
           // The observer's callback is a microtask queued by the first
@@ -227,21 +262,11 @@ async function prepare(page) {
   const ready = await page.evaluate(async (rows) => {
     const stats = /** @type {any} */ (window).deskCharts;
     const resources = performance.getEntriesByType("resource").map((entry) => entry.name);
-    const batchUrl = resources.find((name) => name.includes("/elements/paint/paintBatch.js"));
     const updatesUrl = resources.find((name) => name.includes("/elements/renderingUpdates.js"));
-    if (!batchUrl || !updatesUrl) {
-      return "the page loaded no paintBatch.js or renderingUpdates.js";
+    if (!updatesUrl) {
+      return "the page loaded no renderingUpdates.js";
     }
-    const { PaintBatch } = await import(/* @vite-ignore */ batchUrl);
-    const invalidate = PaintBatch.prototype.invalidate;
-    PaintBatch.prototype.invalidate = function () {
-      // Only the commit's own call: boxes and runs call it as well, as
-      // they are built and torn down.
-      if (stats.recording && /at commit \(.*portalNodes\.js/.test(String(new Error().stack))) {
-        stats.invalidations.push(performance.now());
-      }
-      return invalidate.call(this);
-    };
+
     const updates = await import(/* @vite-ignore */ updatesUrl);
     updates.announceScrollsForTests(true);
     const log = document.querySelector("[data-log]");
@@ -270,7 +295,7 @@ async function record(page) {
   await page.evaluate(() => {
     const stats = /** @type {any} */ (window).deskCharts;
     stats.frames = [];
-    stats.invalidations = [];
+    stats.commits = [];
     stats.rows = [];
     stats.callbacks = [];
     stats.recording = true;
@@ -285,12 +310,12 @@ async function record(page) {
   );
   // The last row's commit comes after it.
   await page.waitForTimeout(COMMIT_WINDOW_MS);
-  return /** @type {{ frames: { start: number, ms: number }[], invalidations: number[], rows: number[], callbacks: { timer: string, ms: number }[] }} */ (
+  return /** @type {{ frames: { start: number, ms: number }[], commits: number[], rows: number[], callbacks: { timer: string, ms: number }[], logLength: number }} */ (
     await page.evaluate(() => {
       const stats = /** @type {any} */ (window).deskCharts;
       stats.recording = false;
-      const { frames, invalidations, rows, callbacks } = stats;
-      return { frames, invalidations, rows, callbacks };
+      const { frames, commits, rows, callbacks } = stats;
+      return { frames, commits, rows, callbacks, logLength: stats.log.children.length };
     })
   );
 }
@@ -302,7 +327,7 @@ async function record(page) {
  */
 function commits(run) {
   return run.rows.flatMap((row) => {
-    const at = run.invalidations.find((time) => time >= row && time < row + COMMIT_WINDOW_MS);
+    const at = run.commits.find((time) => time >= row && time < row + COMMIT_WINDOW_MS);
     if (at === undefined) {
       return [];
     }
@@ -433,14 +458,21 @@ for (const kase of CASES) {
       await prepare(page);
       const run = await record(page);
       const found = commits(run);
+      if (kase === "published" && run.logLength !== LOG_ROWS) {
+        // The desk's cap moved: no row removed the first, and the figures
+        // below would be append-only ones under this case's name.
+        throw new Error(`the log ended with ${run.logLength} rows; is LOG_ROWS still the desk's?`);
+      }
       if (found.length < run.rows.length / 2) {
-        // The commit no longer calls `invalidate`, or the rows stopped
+        // The commit no longer empties the set the row was queued in, or
+        // the rows stopped
         // reaching the scene: no figure below would mean anything.
         throw new Error(`found a commit for only ${found.length} of ${run.rows.length} rows`);
       }
       const ordinary = spread(run.frames.map((frame) => frame.ms)).median;
       console.log(
-        `\n${label}, ${kase}, ${run.rows.length} rows, log filled to ${LOG_ROWS} rows first`,
+        `\n${label}, ${kase}, ${found.length} of ${run.rows.length} rows with their commit found, ` +
+          `log filled to ${LOG_ROWS} rows first`,
       );
       console.log(`  ordinary frame (median of all): ${ordinary.toFixed(1)} ms`);
       console.log(

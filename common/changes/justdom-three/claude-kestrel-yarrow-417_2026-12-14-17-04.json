@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Bench for the desk Charts log's row cost (bench only, nothing published changes)",
+      "type": "none",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

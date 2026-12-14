@@ -1,10 +1,14 @@
 import { defineConfig } from "vite";
 import { fileURLToPath } from "node:url";
+import CommitMetaPlugin, { readCommit } from "./vite/commitMeta.js";
 import ProbeResultsPlugin from "./vite/probeResults.js";
 
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
+    // `<meta name="justdom-commit">`, so that a headset run of the published
+    // desk can say which build it measured. See `vite/commitMeta.js`.
+    CommitMetaPlugin({ commit: readCommit(fileURLToPath(new URL(".", import.meta.url))) }),
     // Where the paint-order probe saves its runs, so that one taken on the
     // headset lands as a file under the dev server. Development only; see
     // `vite/probeResults.js`.

@@ -74,6 +74,14 @@ elsewhere. A pull request that changes this app or a package it imports, other t
 tests or benchmarks, runs it, with minesweeper's, Euclid's and Knights', from
 `.github/workflows/driven.yml`.
 
+The page's head carries `<meta name="justdom-commit">`, the commit it was built from
+(`vite/commitMeta.js`), or `unknown` where git could not say. A headset run of quest-harness reads
+it, so a run of the published desk says which build it measured.
+
+`packages/three/bench/deskCharts.browser.mjs` times what a row of the Charts log costs once the log
+is full, which is where the desk hitches on a headset: the commit frame after each row, the frames
+that warm it, and the portal's observer callback in each chart timer. Its own comment says how.
+
 ## The paint-order probe
 
 `paint-order-probe.html` is the page the Quest's half of phase 4 in

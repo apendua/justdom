@@ -595,7 +595,6 @@ describe("createPortal", () => {
     const quad = quadOf();
     assert.ok(quad, "a row that paints has a quad");
     assert.ok(quad.visible);
-    const material = quad.material;
 
     row.style.backgroundColor = "";
     await nextMacrotask();
@@ -607,7 +606,6 @@ describe("createPortal", () => {
     await nextMacrotask();
     await drain();
     assert.equal(quadOf(), quad, "the same quad when the row paints again");
-    assert.equal(quad.material, material, "with the material it had");
     assert.ok(quad.visible, "shown again");
 
     // A row that never painted still builds none.

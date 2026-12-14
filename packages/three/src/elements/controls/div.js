@@ -924,11 +924,17 @@ export function box(ctx, element, options = {}) {
    *
    * Latched in the closure, not read from a signal: once it holds, the
    * observable that mounts the quad reads nothing, so nothing re-runs it.
+   * That observable's function writes the latch, where `observable` asks
+   * for a pure one. The write is safe because it only goes from false to
+   * true and the function returns the latch itself, so the `Derived` never
+   * disagrees with it. A look that latches with no commit after it leaves a
+   * box with a hidden quad it may never show, which costs that box only.
    */
   let quadUsed = false;
 
   /**
-   * The quad, with everything that writes it. Built each time it mounts.
+   * The quad, with everything that writes it. Built when it first mounts,
+   * once in the box's life (`quadUsed`).
    *
    * @returns {Source<Component>}
    */

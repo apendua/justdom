@@ -36,6 +36,39 @@ node common/scripts/install-run-rush.js build
 - `build` type-checks and tests every package and demo. It also type-checks the code blocks in the
   docs against the packages; [`site/README.md`](site/README.md#checking-the-code-blocks) says how.
 
+## The patch on three
+
+`rush install` installs `three` with
+[`common/pnpm-patches/three@0.185.1.patch`](common/pnpm-patches/three@0.185.1.patch), listed under
+`globalPatchedDependencies` in
+[`common/config/rush/pnpm-config.json`](common/config/rush/pnpm-config.json). It gives the cache of
+every float uniform in three's `WebGLUniforms` an array literal of its own, so that storing a
+changed matrix into it allocates nothing. Without it, every frame of the desk demo allocates about
+38 kB in `setValueM4` alone. The same change is meant for three.js itself; drop the patch once a
+three release has it.
+
+The patch is for the demos and the tests here. Apps that install `justdom-three` from npm get their
+`three` without it.
+
+The patch names one exact version of three, so a bump of three cannot drop it silently: with the old
+entry still listed, `rush update` stops with `ERR_PNPM_UNUSED_PATCH`. To bump three, carry the patch
+over in this order:
+
+1. Remove the `three@<old version>` entry from `globalPatchedDependencies`, and keep the old patch
+   file to copy from.
+2. Raise the `three` ranges in the `package.json` files and the `three` line in `globalOverrides` in
+   the same `pnpm-config.json`, which keeps the whole tree on one copy of three.
+3. Run `node common/scripts/install-run-rush.js update`, which installs the new three.
+4. Run `node common/scripts/install-run-rush-pnpm.js patch three@<new version>`. `pnpm patch` takes
+   only a version that is installed, which is why the steps above come first.
+5. In the folder it prints, apply the old patch's change to `build/three.module.js`,
+   `build/three.cjs` and `src/renderers/webgl/WebGLUniforms.js`.
+6. Run the `patch-commit` command it printed, through `install-run-rush-pnpm.js`. It writes the new
+   patch file and its entry.
+7. Delete the old patch file.
+
+`packages/three/src/threeUniformCache.test.js` fails when the installed three is not patched.
+
 ## The count gate
 
 [`packages/three/src/elements/mirrorCounts.test.js`](packages/three/src/elements/mirrorCounts.test.js)

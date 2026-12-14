@@ -232,7 +232,7 @@ called, and the surrounding computation owns the meter and the panel both.
 
 `createDiagnostics(options?)` returns the controls; `{ visible: false }` starts the panel hidden,
 `{ view: "timings" }` starts it on another view, and `{ place: "above" }` hangs it above the eye
-line in a headset instead of below it (_What it draws_). The place is fixed for the controls' life,
+line in the scene instead of below it (_What it draws_). The place is fixed for the controls' life,
 and the controls carry it as `place`.
 
 | Control        | What it is                                                                                                                                                                                                  |

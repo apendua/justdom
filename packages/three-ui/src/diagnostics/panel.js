@@ -55,18 +55,18 @@ import {
  */
 
 /**
- * Where the panel hangs below the eye line (`place: "below"`), in the
- * camera's own coordinates: down and to the left, a metre out. This is the middle of the stage the card stands in
- * (`hudStage`), ten degrees across and fourteen down, so the tallest view
- * spans from a few degrees under the eye line to about twenty-five below
- * it, and a shorter one hangs from the same bottom edge. Down because the
- * eyes rest a little below the horizon and turn down more easily than up:
- * a card this size above the eye line, where it started, had the reader
- * rolling their eyes up to its top rows. Below it also leaves clear the top
- * of the view, where a page's heading is. Ten across because that reads
- * without turning the eyes far, and on a Quest the card there does not get
- * in the way of typing on a keyboard open under the panel it types into;
- * twenty, tried first, was further out than it needed to be.
+ * Where the panel hangs below the eye line (`place: "below"`), in the camera's
+ * own coordinates: down and to the left, a metre out. This is the middle of the
+ * stage the card stands in (`hudStage`), ten degrees across and fourteen down,
+ * so the tallest view spans from a few degrees under the eye line to about
+ * twenty-five below it, and a shorter one hangs from the same bottom edge. Down
+ * because the eyes rest a little below the horizon and turn down more easily
+ * than up: a card this size above the eye line, where it started, had the
+ * reader rolling their eyes up to its top rows. Below it also leaves clear the
+ * top of the view, where a page's heading is. Ten across because that reads
+ * without turning the eyes far, and on a Quest the card there does not get in
+ * the way of typing on a keyboard open under the panel it types into; twenty,
+ * tried first, was further out than it needed to be.
  *
  * A metre because a head-locked panel is read with both eyes and they have to
  * agree on where it is: much closer and it is a panel the player is going
@@ -98,7 +98,7 @@ const FACING_ABOVE = new THREE.Euler(-FACING_BELOW.x, FACING_BELOW.y, FACING_BEL
  *
  * @type {Record<DiagnosticsPlace, { position: THREE.Vector3, rotation: THREE.Euler }>}
  */
-export const PLACES = {
+const PLACES = {
   below: { position: BELOW, rotation: FACING_BELOW },
   above: { position: ABOVE, rotation: FACING_ABOVE },
 };

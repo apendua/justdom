@@ -50,16 +50,23 @@ three release has it.
 The patch is for the demos and the tests here. Apps that install `justdom-three` from npm get their
 `three` without it.
 
-The patch names one exact version of three, and `rush install` stops with `ERR_PNPM_UNUSED_PATCH`
-when that version is no longer the one installed. To bump three, carry the patch over. Run
+The patch names one exact version of three, so a bump of three cannot drop it silently: with the old
+entry still listed, `rush update` stops with `ERR_PNPM_UNUSED_PATCH`. To bump three, carry the patch
+over in this order:
 
-```
-node common/scripts/install-run-rush-pnpm.js patch three@<new version>
-```
+1. Remove the `three@<old version>` entry from `globalPatchedDependencies`, and keep the old patch
+   file to copy from.
+2. Raise the `three` ranges in the `package.json` files and the `three` line in `globalOverrides` in
+   the same `pnpm-config.json`, which keeps the whole tree on one copy of three.
+3. Run `node common/scripts/install-run-rush.js update`, which installs the new three.
+4. Run `node common/scripts/install-run-rush-pnpm.js patch three@<new version>`. `pnpm patch` takes
+   only a version that is installed, which is why the steps above come first.
+5. In the folder it prints, apply the old patch's change to `build/three.module.js`,
+   `build/three.cjs` and `src/renderers/webgl/WebGLUniforms.js`.
+6. Run the `patch-commit` command it printed, through `install-run-rush-pnpm.js`. It writes the new
+   patch file and its entry.
+7. Delete the old patch file.
 
-apply the change to `build/three.module.js`, `build/three.cjs` and
-`src/renderers/webgl/WebGLUniforms.js` in the folder it prints, run the `patch-commit` command it
-prints through `install-run-rush-pnpm.js` again, and remove the old entry and patch file.
 `packages/three/src/threeUniformCache.test.js` fails when the installed three is not patched.
 
 ## The count gate

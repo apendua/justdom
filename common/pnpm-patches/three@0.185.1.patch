@@ -1,10 +1,10 @@
 diff --git a/build/three.cjs b/build/three.cjs
-index 8939a67dd76325ccd25ee8806fc4d22b1caea88a..49ebcb6881d7a7646092243e1728f5671ce593a8 100644
+index 8939a67dd76325ccd25ee8806fc4d22b1caea88a..eb8f2b9e4ada3806229515967f5e5f1c9e0581c1 100644
 --- a/build/three.cjs
 +++ b/build/three.cjs
-@@ -65643,6 +65643,31 @@ function setValueT2DArray1( gl, v, textures ) {
+@@ -65694,6 +65694,31 @@ function getSingularSetter( type ) {
  
- // Helper to pick the right setter for the singular case
+ }
  
 +// Caches of float uniforms come from an array literal of their own, though
 +// both branches below look alike. V8 tracks the elements kind of arrays per
@@ -31,9 +31,9 @@ index 8939a67dd76325ccd25ee8806fc4d22b1caea88a..49ebcb6881d7a7646092243e1728f567
 +
 +}
 +
- function getSingularSetter( type ) {
  
- 	switch ( type ) {
+ // Array of scalars
+ 
 @@ -65984,7 +66009,7 @@ class SingleUniform {
  
  		this.id = id;
@@ -44,12 +44,12 @@ index 8939a67dd76325ccd25ee8806fc4d22b1caea88a..49ebcb6881d7a7646092243e1728f567
  		this.setValue = getSingularSetter( activeInfo.type );
  
 diff --git a/build/three.module.js b/build/three.module.js
-index ad13abf7d128bee607a7672646ca543327e258d3..0c532ea6d75ab0ee7b256c9c708686f799cf7f1a 100644
+index ad13abf7d128bee607a7672646ca543327e258d3..47a46f1dbfead9c932611a3aa84fabdbd8c892cb 100644
 --- a/build/three.module.js
 +++ b/build/three.module.js
-@@ -5665,6 +5665,31 @@ function setValueT2DArray1( gl, v, textures ) {
+@@ -5716,6 +5716,31 @@ function getSingularSetter( type ) {
  
- // Helper to pick the right setter for the singular case
+ }
  
 +// Caches of float uniforms come from an array literal of their own, though
 +// both branches below look alike. V8 tracks the elements kind of arrays per
@@ -76,9 +76,9 @@ index ad13abf7d128bee607a7672646ca543327e258d3..0c532ea6d75ab0ee7b256c9c708686f7
 +
 +}
 +
- function getSingularSetter( type ) {
  
- 	switch ( type ) {
+ // Array of scalars
+ 
 @@ -6006,7 +6031,7 @@ class SingleUniform {
  
  		this.id = id;
@@ -89,12 +89,12 @@ index ad13abf7d128bee607a7672646ca543327e258d3..0c532ea6d75ab0ee7b256c9c708686f7
  		this.setValue = getSingularSetter( activeInfo.type );
  
 diff --git a/src/renderers/webgl/WebGLUniforms.js b/src/renderers/webgl/WebGLUniforms.js
-index ee3191d009d18675f4d13a2dcd3e6bb3ea2b03cd..5678f3a8c0820b61aafe5dacb1fa45c83f433eec 100644
+index ee3191d009d18675f4d13a2dcd3e6bb3ea2b03cd..428bed518f9edd2f3386d4bf422eede154fdea43 100644
 --- a/src/renderers/webgl/WebGLUniforms.js
 +++ b/src/renderers/webgl/WebGLUniforms.js
-@@ -635,6 +635,31 @@ function setValueT2DArray1( gl, v, textures ) {
+@@ -686,6 +686,31 @@ function getSingularSetter( type ) {
  
- // Helper to pick the right setter for the singular case
+ }
  
 +// Caches of float uniforms come from an array literal of their own, though
 +// both branches below look alike. V8 tracks the elements kind of arrays per
@@ -121,9 +121,9 @@ index ee3191d009d18675f4d13a2dcd3e6bb3ea2b03cd..5678f3a8c0820b61aafe5dacb1fa45c8
 +
 +}
 +
- function getSingularSetter( type ) {
  
- 	switch ( type ) {
+ // Array of scalars
+ 
 @@ -976,7 +1001,7 @@ class SingleUniform {
  
  		this.id = id;

@@ -7,8 +7,8 @@
 // elements, and each float stored in one is a new heap number: 16 for a mat4
 // that changes, per program, per frame. These tests fail when the patch is
 // not applied, such as after three is bumped and the patch is not carried
-// over to the new version (`rush install` stops first, with
-// ERR_PNPM_UNUSED_PATCH, when the patch names a version no longer installed).
+// over to the new version (`rush update` stops first, with
+// ERR_PNPM_UNUSED_PATCH, while the patch names a version no longer installed).
 //
 // The three-range job in CI builds against other versions of three, which
 // common/scripts/swap-three.mjs installs outside Rush and links in. Those

@@ -91,6 +91,10 @@ export {
  */
 
 /**
+ * @typedef {import('./diagnostics/diagnostics.js').DiagnosticsPlace} DiagnosticsPlace
+ */
+
+/**
  * @typedef {import('./diagnostics/frameMeter.js').Reading} Reading
  */
 

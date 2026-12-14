@@ -50,13 +50,13 @@ import {
  * @import {Mountable} from 'justdom-core';
  * @import {Source} from 'justdom-signal';
  * @import {Component} from 'justdom-three';
- * @import {DiagnosticsControls, DiagnosticsView} from './diagnostics.js';
+ * @import {DiagnosticsControls, DiagnosticsPlace, DiagnosticsView} from './diagnostics.js';
  * @import {Sample, Spread} from './frameMeter.js';
  */
 
 /**
- * Where the panel hangs, in the camera's own coordinates: down and to the
- * left, a metre out. This is the middle of the stage the card stands in
+ * Where the panel hangs below the eye line (`place: "below"`), in the
+ * camera's own coordinates: down and to the left, a metre out. This is the middle of the stage the card stands in
  * (`hudStage`), ten degrees across and fourteen down, so the tallest view
  * spans from a few degrees under the eye line to about twenty-five below
  * it, and a shorter one hangs from the same bottom edge. Down because the
@@ -72,13 +72,36 @@ import {
  * agree on where it is: much closer and it is a panel the player is going
  * cross-eyed at, much further and it is a panel behind the game.
  */
-const PLACEMENT = new THREE.Vector3(-0.17, -0.24, -0.95);
+const BELOW = new THREE.Vector3(-0.17, -0.24, -0.95);
+
+/**
+ * Where it hangs above the eye line (`place: "above"`): `BELOW` turned over
+ * the horizon, ten degrees left and fourteen up, for a scene whose own
+ * business is below the eye line, such as a board on a table, that the card
+ * hung below would cover. The stage still lines its views up on its bottom
+ * edge, so a short view sits nearest the eye line and the switch stays where
+ * it is from view to view.
+ */
+const ABOVE = new THREE.Vector3(BELOW.x, -BELOW.y, BELOW.z);
 
 /**
  * Turned to face the eye rather than left facing straight ahead, which even at
  * this angle would show the player more of the panel's edge than of its face.
  */
-const FACING = new THREE.Euler(-0.24, 0.18, 0);
+const FACING_BELOW = new THREE.Euler(-0.24, 0.18, 0);
+
+/** The same, for a card hung above: tilted down to the eye instead of up. */
+const FACING_ABOVE = new THREE.Euler(-FACING_BELOW.x, FACING_BELOW.y, FACING_BELOW.z);
+
+/**
+ * Where a panel hangs, and how it is turned, for each place it can be given.
+ *
+ * @type {Record<DiagnosticsPlace, { position: THREE.Vector3, rotation: THREE.Euler }>}
+ */
+export const PLACES = {
+  below: { position: BELOW, rotation: FACING_BELOW },
+  above: { position: ABOVE, rotation: FACING_ABOVE },
+};
 
 /** How much of the last minute one bar stands for, in seconds. */
 const WINDOW_SECONDS = Math.round((SAMPLE_MS * SAMPLE_COUNT) / 1000);
@@ -738,8 +761,9 @@ export const Panel = component(
       $("div", [set("className", hudStage), children(card(controls))]),
       [
         effects((obj) => {
-          obj.position.copy(PLACEMENT);
-          obj.rotation.copy(FACING);
+          const { position, rotation } = PLACES[controls.place];
+          obj.position.copy(position);
+          obj.rotation.copy(rotation);
           obj.scale.setScalar(UI_SCALE);
         }),
       ],

@@ -553,6 +553,74 @@ describe("createPortal", () => {
     portal.disconnect();
   });
 
+  test("a row that stops painting keeps its quad, hidden, until it paints again", async () => {
+    // A striped list: a row arriving or leaving at the top flips the parity
+    // of every row after it, and with `:nth-child(even)` half of them gain a
+    // background and half lose one. A row with no background, no cursor and
+    // no ray target around it has no use for a quad. Taking the quad down at
+    // each loss and building it again at the gain was a mount and a teardown
+    // per row per change, which is most of what the flip cost the frame it
+    // committed in. The quad stays mounted, hidden, and comes back as it was.
+    const manager = new InteractionManager();
+    const ctx = InteractionContext.set({}, manager);
+    const portal = createPortal(ctx, { budget: 0 });
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    const containerObject = parent.children[0];
+
+    /** @type {import("justdom-core").Mountable | undefined} */
+    let mountable;
+    const subscription = $("div").subscribe((value) => {
+      mountable = value;
+    });
+    assert.ok(mountable);
+    portal.mount(mountable);
+    await settle(portal);
+
+    const containers = document.querySelectorAll("[data-xr-portal]");
+    const list = /** @type {HTMLElement} */ (containers[containers.length - 1].firstElementChild);
+    const row = document.createElement("div");
+    row.style.backgroundColor = "rgb(255, 0, 0)";
+    list.appendChild(row);
+    await pump();
+
+    const rootObject = /** @type {THREE.Object3D} */ (
+      containerObject.children.find((child) => !(child instanceof THREE.Mesh))
+    );
+    const rowObject = rootObject.children[0].children[0];
+    const quadOf = () =>
+      /** @type {THREE.Mesh | undefined} */ (
+        rowObject.children.find((child) => child instanceof THREE.Mesh)
+      );
+    const quad = quadOf();
+    assert.ok(quad, "a row that paints has a quad");
+    assert.ok(quad.visible);
+
+    row.style.backgroundColor = "";
+    await nextMacrotask();
+    await drain();
+    assert.equal(quadOf(), quad, "kept after the row stops painting");
+    assert.equal(quad.visible, false, "and hidden, out of the draw and the raycast");
+
+    row.style.backgroundColor = "rgb(0, 0, 255)";
+    await nextMacrotask();
+    await drain();
+    assert.equal(quadOf(), quad, "the same quad when the row paints again");
+    assert.ok(quad.visible, "shown again");
+
+    // A row that never painted still builds none.
+    const blank = document.createElement("div");
+    list.appendChild(blank);
+    await nextMacrotask();
+    await drain();
+    const blankObject = rootObject.children[0].children[1];
+    assert.ok(blankObject);
+    assert.ok(!blankObject.children.some((child) => child instanceof THREE.Mesh));
+
+    subscription.unsubscribe();
+    portal.disconnect();
+  });
+
   test("the batches draw what the commit attached, in the frame it was attached", async () => {
     // A box tells its batch about itself when it is built, and the batch
     // rebuilds by walking the panel — which, with attachment held for the

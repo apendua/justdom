@@ -215,9 +215,10 @@ const orders = [];
 
 /**
  * The order an element's box is drawn at, as the cast compares it for its
- * mesh (`getBoxDrawOrder`, then `toHitOrder`). An element whose box draws
- * nothing and is no ray target has no box mesh mounted; it reads as a
- * batched box would.
+ * mesh (`getBoxDrawOrder`, then `toHitOrder`). An element whose box has
+ * never drawn anything or been a ray target has no box mesh mounted; it
+ * reads as a batched box would. One that has been keeps its mesh, hidden,
+ * and is read from it.
  *
  * @param {HTMLElement} element
  * @returns {number}

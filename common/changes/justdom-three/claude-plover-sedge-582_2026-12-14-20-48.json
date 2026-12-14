@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A box keeps its quad, hidden, once it has had one, so a striped list whose rows change parity no longer takes down and rebuilds half its quads",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

@@ -263,8 +263,9 @@ const committedPlacements = new WeakMap();
  * instance: it wears the batch's invisible material and stays out of the
  * batch until a style gives it a colour, through the same effect a picture
  * background takes it out by. Its mesh stays while the box is a ray target
- * or inside one; an element's box mounts none at all while it is none of
- * these (`hasQuad` in `box`).
+ * or inside one; an element's box mounts none at all until it is one of
+ * these or paints, and hides the one it has while it is none of them
+ * (`hasQuad` and `quadUsed` in `box`).
  *
  * @param {THREE.Mesh} mesh
  * @param {BoxNumbers['uniforms']} uniforms
@@ -890,6 +891,9 @@ export function box(ctx, element, options = {}) {
    * An `<img>` and a `url()` background are drawn by the quad whether or not
    * the box `paints` a colour of its own. A list that scrolls is grabbed by
    * its quad, between its rows.
+   *
+   * This says whether the quad is in use now. Whether it is mounted is
+   * `quadUsed`, below.
    */
   const hasQuad = new Derived(
     () =>
@@ -902,6 +906,28 @@ export function box(ctx, element, options = {}) {
   );
 
   /**
+   * Whether the quad is mounted. It mounts the first time the box has a use
+   * for it (`hasQuad`) and stays mounted until the box itself goes. A box
+   * that loses its use in between keeps the quad hidden instead (see `show`
+   * in `quad`), so it is out of the draw, the batch's walk and the raycast
+   * as a box with no quad is, and getting the use back is a flag and a
+   * uniform write.
+   *
+   * Taking the quad down at each loss would cost a mount and a teardown per
+   * change: the material, the batch's entry, the draw order, the
+   * registrations and every effect below. A striped list pays that for half
+   * its rows whenever a row arrives or leaves at its top, since every row
+   * after it changes parity (`:nth-child(even)`), and a hover that colours a
+   * row pays it at every enter and leave. What a kept quad costs is a hidden
+   * mesh in the scene and its effects, which run only when what they read
+   * changes.
+   *
+   * Latched in the closure, not read from a signal: once it holds, the
+   * observable that mounts the quad reads nothing, so nothing re-runs it.
+   */
+  let quadUsed = false;
+
+  /**
    * The quad, with everything that writes it. Built each time it mounts.
    *
    * @returns {Source<Component>}
@@ -912,9 +938,10 @@ export function box(ctx, element, options = {}) {
       // The quad is the element's own painting, so it goes when the element
       // is hidden — out of the draw, out of the batch's walk and out of the
       // raycast, all three of which follow this flag — while the content
-      // group beside it stays for any child that says `visible`.
+      // group beside it stays for any child that says `visible`. A quad
+      // kept mounted with no use goes the same way (`quadUsed`).
       effects(() => {
-        numbers.show(!hidden());
+        numbers.show(!hidden() && hasQuad.get());
       }),
       // Lets go of the ramp row and the animation it watches when the box
       // goes, and not before.
@@ -1098,9 +1125,9 @@ export function box(ctx, element, options = {}) {
       // distance field. Geometry is shared and never rebuilt: a resize is a
       // scale write, everything else a uniform write, which is what makes a
       // layout animation affordable and a style change nearly free. Mounted
-      // only while the box has a use for it (`hasQuad`).
+      // from the box's first use for it on (`quadUsed`).
       flatMap((/** @type {boolean} */ mounted) => (mounted ? quad() : Nothing()))(
-        observable(() => hasQuad.get()),
+        observable(() => (quadUsed ||= hasQuad.get())),
       ),
       ...content({
         properties,

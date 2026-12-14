@@ -2753,28 +2753,32 @@ describe("a panel drawn in paint order", () => {
     g.teardown();
   });
 
-  test("a box mounts its quad when it gains a colour and lets it go when it loses it", async () => {
+  test("a box mounts its quad when it gains a colour and hides it when it loses it", async () => {
     const g = await page([{ id: "blank", style: "position: absolute", at: [0, 0, 100, 100] }]);
-    const quads = () => {
+    /** @param {boolean} visible */
+    const quads = (visible) => {
       let count = 0;
       g.panel.traverse((object) => {
         if (
           object instanceof THREE.Mesh &&
           !(object instanceof THREE.InstancedMesh) &&
-          object.geometry === rectGeometry
+          object.geometry === rectGeometry &&
+          object.visible === visible
         ) {
           count += 1;
         }
       });
       return count;
     };
-    const before = quads();
+    const shown = quads(true);
+    const hidden = quads(false);
     g.get("blank").style.background = "rgb(0, 0, 255)";
     await g.settle();
-    assert.equal(quads(), before + 1, "a colour mounts it");
+    assert.equal(quads(true), shown + 1, "a colour mounts it");
     g.get("blank").style.background = "";
     await g.settle();
-    assert.equal(quads(), before, "and taking the colour away lets it go");
+    assert.equal(quads(true), shown, "taking the colour away hides it");
+    assert.equal(quads(false), hidden + 1, "and keeps it mounted");
     g.teardown();
   });
 

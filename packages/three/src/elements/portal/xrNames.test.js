@@ -122,7 +122,7 @@ describe("data-xr-name", () => {
     panel.cleanup();
   });
 
-  test("names a part mounted after the name, and not one mounted after it went", async () => {
+  test("names a part mounted after the name, and keeps naming it while it is hidden", async () => {
     // A plain box paints nothing and takes no ray, so it mounts no quad
     // until a style gives it a colour.
     const panel = await namedPanel();
@@ -138,17 +138,19 @@ describe("data-xr-name", () => {
     assert.ok(quad, "the colour mounts the quad");
     assert.equal(quad.name, "plain");
 
-    // Taken off while named, it gets its own name back, so that the name
-    // taken off while it is down does not stay on it.
+    // The colour taken off, the quad stays mounted, hidden, and still
+    // follows the name: one taken off now does not stay on it.
     panel.plain.style.backgroundColor = "";
     await pump();
-    assert.equal(panel.quadOf(object), undefined);
-    assert.equal(quad.name, "");
+    assert.equal(panel.quadOf(object), quad);
+    assert.equal(quad.visible, false);
     panel.plain.removeAttribute("data-xr-name");
     await pump();
+    assert.equal(quad.name, "");
     panel.plain.style.backgroundColor = "rgb(255, 0, 0)";
     await pump();
-    assert.equal(panel.quadOf(object), quad, "the same quad mounts again");
+    assert.equal(panel.quadOf(object), quad, "the same quad, shown again");
+    assert.equal(quad.visible, true);
     assert.equal(quad.name, "");
 
     // And named again while it is up, the name reaches it.

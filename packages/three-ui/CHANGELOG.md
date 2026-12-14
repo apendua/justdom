@@ -1,6 +1,17 @@
 # Change Log - justdom-three-ui
 
-This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+This log was last generated on Mon, 14 Dec 2026 21:51:51 GMT and should not be manually modified.
+
+## 0.10.0
+Mon, 14 Dec 2026 21:51:51 GMT
+
+### Minor changes
+
+- The diagnostics readout takes a place in a headset: createDiagnostics({ place: "above" }) hangs it above the eye line, for a scene whose business is below it
+
+### Patches
+
+- The scrollable widget's arrows and track scroll with scrollElementByHand, so the panel still settles a press's scroll in the frame the press is in.
 
 ## 0.9.0
 Sun, 13 Dec 2026 22:46:19 GMT

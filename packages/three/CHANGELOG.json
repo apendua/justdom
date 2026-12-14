@@ -2,6 +2,29 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.44.0",
+      "tag": "justdom-three_v0.44.0",
+      "date": "Mon, 14 Dec 2026 21:51:51 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "A script's scroll (scrollElementBy) no longer flushes the panel inside its own task: the offset lands at the panel's next commit. New scrollElementByHand (from justdom-three/page) for a hand's scroll, which settles at once."
+          },
+          {
+            "comment": "A box keeps its quad, hidden, once it has had one, so a striped list whose rows change parity no longer takes down and rebuilds half its quads"
+          }
+        ],
+        "none": [
+          {
+            "comment": "Bench for the desk Charts log's row cost (bench only, nothing published changes)"
+          },
+          {
+            "comment": "Test that the repository's three carries the uniform cache patch"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.43.0",
       "tag": "justdom-three_v0.43.0",
       "date": "Sun, 13 Dec 2026 22:46:19 GMT",

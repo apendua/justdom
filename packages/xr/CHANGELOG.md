@@ -1,6 +1,11 @@
 # Change Log - justdom-xr
 
-This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+This log was last generated on Mon, 14 Dec 2026 21:51:51 GMT and should not be manually modified.
+
+## 0.8.1
+Mon, 14 Dec 2026 21:51:51 GMT
+
+_Version update only_
 
 ## 0.8.0
 Sun, 13 Dec 2026 22:46:19 GMT

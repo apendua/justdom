@@ -34,6 +34,44 @@ describe("the diagnostics panel", () => {
     }
   });
 
+  test("hangs left of the middle, below the eye line or above it as it is placed", () => {
+    // Goes red where the panel ignores `place` and hangs below whatever the
+    // controls say.
+    const ctx = InteractionContext.set({}, new InteractionManager());
+    /** @type {Record<string, THREE.Object3D>} */
+    const hung = {};
+    for (const place of /** @type {const} */ (["below", "above"])) {
+      const camera = new THREE.Group();
+      /** @type {(() => void) | undefined} */
+      let unmount;
+      const subscription = Panel(ctx, createDiagnostics({ place })).subscribe((component) => {
+        unmount = component.addTo(camera);
+      });
+      try {
+        assert.equal(camera.children.length, 1, `the ${place} panel`);
+        hung[place] = camera.children[0].clone(false);
+      } finally {
+        unmount?.();
+        subscription.unsubscribe();
+      }
+    }
+    assert.ok(hung.below.position.y < 0, `below at y ${hung.below.position.y}`);
+    assert.ok(hung.above.position.y > 0, `above at y ${hung.above.position.y}`);
+    for (const place of ["below", "above"]) {
+      assert.ok(hung[place].position.x < 0, `${place} at x ${hung[place].position.x}`);
+      assert.ok(hung[place].position.z < 0, `${place} at z ${hung[place].position.z}`);
+    }
+    // Each is tilted to face the eye: a card under the eye line leans back
+    // up towards it, one over it leans down.
+    assert.ok(hung.below.rotation.x < 0, `below tilted ${hung.below.rotation.x}`);
+    assert.ok(hung.above.rotation.x > 0, `above tilted ${hung.above.rotation.x}`);
+  });
+
+  test("takes only a place it knows", () => {
+    // @ts-expect-error A place is below or above, and nothing else.
+    createDiagnostics({ place: "right" });
+  });
+
   /**
    * The panel's page, mounted under a made-up camera, for as long as `fn`
    * runs.

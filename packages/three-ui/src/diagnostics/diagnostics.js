@@ -64,6 +64,19 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages", "text"];
  *   (`XRSession.frameRate`), that rate; otherwise the highest the display
  *   has managed since the session started or ended.
  * @property {() => void} toggle Shows the panel, or hides it.
+ * @property {DiagnosticsPlace} place Where the panel hangs in the scene:
+ *   below the eye line or above it, to the left either way.
+ */
+
+/**
+ * Where the readout hangs in the scene, to the left of the middle of the
+ * view: `"below"` the eye line, where the eyes turn most easily and a page's
+ * heading stays clear, or `"above"` it, for a scene whose own business is
+ * below the eye line, such as a board on a table, that the card would
+ * otherwise cover. On the page an emulator draws into, it is in the place
+ * the emulator offers either way.
+ *
+ * @typedef {"below" | "above"} DiagnosticsPlace
  */
 
 /**
@@ -71,13 +84,19 @@ export const DIAGNOSTICS_VIEWS = ["fps", "timings", "averages", "text"];
  * @property {boolean} [visible] Whether the panel starts out shown. It does.
  * @property {DiagnosticsView} [view] What it shows first: `"fps"` unless
  *   this says otherwise.
+ * @property {DiagnosticsPlace} [place] Where it hangs in the scene:
+ *   `"below"` the eye line unless this says otherwise.
  */
 
 /**
  * @param {DiagnosticsOptions} [options]
  * @returns {DiagnosticsControls}
  */
-export function createDiagnostics({ visible: initial = true, view: firstView = "fps" } = {}) {
+export function createDiagnostics({
+  visible: initial = true,
+  view: firstView = "fps",
+  place = "below",
+} = {}) {
   const visible = Signal.of(initial);
   const view = Signal.of(firstView);
   return {
@@ -101,6 +120,7 @@ export function createDiagnostics({ visible: initial = true, view: firstView = "
     toggle: () => {
       visible.setFn((shown) => !shown);
     },
+    place,
   };
 }
 

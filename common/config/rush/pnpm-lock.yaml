@@ -10,6 +10,11 @@ overrides:
 
 pnpmfileChecksum: sha256-E1T7OJ3DLTjpDqf4RdJzK9VDtAxgm4gDEQCLYdHD8nI=
 
+patchedDependencies:
+  three@0.185.1:
+    hash: 25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02
+    path: patches/three@0.185.1.patch
+
 importers:
 
   .: {}
@@ -66,7 +71,7 @@ importers:
         version: 0.17.0
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -105,7 +110,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -159,7 +164,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -207,7 +212,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -255,7 +260,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -309,7 +314,7 @@ importers:
         version: 7.0.0
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -345,7 +350,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -390,7 +395,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -568,7 +573,7 @@ importers:
         version: link:../vite-hmr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -610,7 +615,7 @@ importers:
         version: 7.8.2
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -646,7 +651,7 @@ importers:
         version: link:../vite-hmr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -705,7 +710,7 @@ importers:
         version: 1.64.1
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2
@@ -780,7 +785,7 @@ importers:
         version: link:../apps/slides
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       todo:
         specifier: workspace:*
         version: link:../apps/todo
@@ -5868,7 +5873,7 @@ snapshots:
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
       styled-components: 6.6.0(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      three: 0.185.1
+      three: 0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02)
       zustand: 5.0.16(react@19.3.1)(use-sync-external-store@1.7.0(react@19.3.1))
     transitivePeerDependencies:
       - '@types/react'
@@ -8301,7 +8306,7 @@ snapshots:
       commander: 2.20.3
       source-map-support: 0.5.21
 
-  three@0.185.1: {}
+  three@0.185.1(patch_hash=25097844771e8141f4b936ae90f0f96a5de4fdcb02e276a4b549f96c84f52b02): {}
 
   tinybench@2.9.0: {}
 

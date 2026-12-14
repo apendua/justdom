@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Test that the repository's three carries the uniform cache patch",
+      "type": "none",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

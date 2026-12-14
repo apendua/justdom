@@ -1,0 +1,135 @@
+diff --git a/build/three.cjs b/build/three.cjs
+index 8939a67dd76325ccd25ee8806fc4d22b1caea88a..49ebcb6881d7a7646092243e1728f5671ce593a8 100644
+--- a/build/three.cjs
++++ b/build/three.cjs
+@@ -65643,6 +65643,31 @@ function setValueT2DArray1( gl, v, textures ) {
+ 
+ // Helper to pick the right setter for the singular case
+ 
++// Caches of float uniforms come from an array literal of their own, though
++// both branches below look alike. V8 tracks the elements kind of arrays per
++// literal. Caches of bool uniforms (isOrthographic is in every program) hold
++// booleans, and once they do, every array the shared literal creates holds
++// generic elements, so each float stored in such a cache is a new heap number.
++
++function getSingularCache( type ) {
++
++	switch ( type ) {
++
++		case 0x1406: // FLOAT
++		case 0x8b50: // _VEC2
++		case 0x8b51: // _VEC3
++		case 0x8b52: // _VEC4
++		case 0x8b5a: // _MAT2
++		case 0x8b5b: // _MAT3
++		case 0x8b5c: // _MAT4
++			return [];
++
++	}
++
++	return [];
++
++}
++
+ function getSingularSetter( type ) {
+ 
+ 	switch ( type ) {
+@@ -65984,7 +66009,7 @@ class SingleUniform {
+ 
+ 		this.id = id;
+ 		this.addr = addr;
+-		this.cache = [];
++		this.cache = getSingularCache( activeInfo.type );
+ 		this.type = activeInfo.type;
+ 		this.setValue = getSingularSetter( activeInfo.type );
+ 
+diff --git a/build/three.module.js b/build/three.module.js
+index ad13abf7d128bee607a7672646ca543327e258d3..0c532ea6d75ab0ee7b256c9c708686f799cf7f1a 100644
+--- a/build/three.module.js
++++ b/build/three.module.js
+@@ -5665,6 +5665,31 @@ function setValueT2DArray1( gl, v, textures ) {
+ 
+ // Helper to pick the right setter for the singular case
+ 
++// Caches of float uniforms come from an array literal of their own, though
++// both branches below look alike. V8 tracks the elements kind of arrays per
++// literal. Caches of bool uniforms (isOrthographic is in every program) hold
++// booleans, and once they do, every array the shared literal creates holds
++// generic elements, so each float stored in such a cache is a new heap number.
++
++function getSingularCache( type ) {
++
++	switch ( type ) {
++
++		case 0x1406: // FLOAT
++		case 0x8b50: // _VEC2
++		case 0x8b51: // _VEC3
++		case 0x8b52: // _VEC4
++		case 0x8b5a: // _MAT2
++		case 0x8b5b: // _MAT3
++		case 0x8b5c: // _MAT4
++			return [];
++
++	}
++
++	return [];
++
++}
++
+ function getSingularSetter( type ) {
+ 
+ 	switch ( type ) {
+@@ -6006,7 +6031,7 @@ class SingleUniform {
+ 
+ 		this.id = id;
+ 		this.addr = addr;
+-		this.cache = [];
++		this.cache = getSingularCache( activeInfo.type );
+ 		this.type = activeInfo.type;
+ 		this.setValue = getSingularSetter( activeInfo.type );
+ 
+diff --git a/src/renderers/webgl/WebGLUniforms.js b/src/renderers/webgl/WebGLUniforms.js
+index ee3191d009d18675f4d13a2dcd3e6bb3ea2b03cd..5678f3a8c0820b61aafe5dacb1fa45c83f433eec 100644
+--- a/src/renderers/webgl/WebGLUniforms.js
++++ b/src/renderers/webgl/WebGLUniforms.js
+@@ -635,6 +635,31 @@ function setValueT2DArray1( gl, v, textures ) {
+ 
+ // Helper to pick the right setter for the singular case
+ 
++// Caches of float uniforms come from an array literal of their own, though
++// both branches below look alike. V8 tracks the elements kind of arrays per
++// literal. Caches of bool uniforms (isOrthographic is in every program) hold
++// booleans, and once they do, every array the shared literal creates holds
++// generic elements, so each float stored in such a cache is a new heap number.
++
++function getSingularCache( type ) {
++
++	switch ( type ) {
++
++		case 0x1406: // FLOAT
++		case 0x8b50: // _VEC2
++		case 0x8b51: // _VEC3
++		case 0x8b52: // _VEC4
++		case 0x8b5a: // _MAT2
++		case 0x8b5b: // _MAT3
++		case 0x8b5c: // _MAT4
++			return [];
++
++	}
++
++	return [];
++
++}
++
+ function getSingularSetter( type ) {
+ 
+ 	switch ( type ) {
+@@ -976,7 +1001,7 @@ class SingleUniform {
+ 
+ 		this.id = id;
+ 		this.addr = addr;
+-		this.cache = [];
++		this.cache = getSingularCache( activeInfo.type );
+ 		this.type = activeInfo.type;
+ 		this.setValue = getSingularSetter( activeInfo.type );
+ 

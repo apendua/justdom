@@ -821,10 +821,10 @@ function buildPortal(ctx, ownOptions = {}) {
    * its own reaches the scene in the frame the clock samples it, whatever
    * the panel's channel still holds (`docs/freedom-transform-motion-plan.md`).
    * A pass of the panel's channel takes it along under its own clock, so
-   * the end of every tick, and a scroll, flush it with no budget: what the
-   * panel's channel committed and the matrices composed from it agree by the
-   * time the frame is drawn. Null with no frames, where every effect is in
-   * the default channel and runs at once.
+   * the end of every tick, and a hand's scroll, flush it with no budget:
+   * what the panel's channel committed and the matrices composed from it
+   * agree by the time the frame is drawn. Null with no frames, where every
+   * effect is in the default channel and runs at once.
    */
   state.motionChannel = state.hasFrames ? new UpdateChannel({ name: "motion", order: 2 }) : null;
   state.ctx = MotionChannelContext.set(state.ctx, state.motionChannel);

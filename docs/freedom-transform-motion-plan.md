@@ -171,8 +171,8 @@ of rebuilding is left out of this plan (see the last section), so PR 4 measures 
   writes the matrix itself), after the portal's channel since the place effect's write marks the
   motion effect. It drains with the batch that marked it, like the default channel. The atomic doc's
   section 4.2 keeps the clock on a channel that comes along with an atomic pass, so the pump also
-  flushes the motion channel with no budget at the end of its tick, and the scroll's synchronous
-  flush does the same. That flush is a rule, not an optimisation. Section 7.1 of
+  flushes the motion channel with no budget at the end of its tick, and a hand's scroll's
+  synchronous flush does the same. That flush is a rule, not an optimisation. Section 7.1 of
   `docs/freedom-atomic-panel-updates.md` has one effect write a box's place and its clip so they
   never disagree. After the split, the offset the place effect publishes and the clip it writes
   agree with the matrix only once the motion channel has drained, and on a non-atomic panel a

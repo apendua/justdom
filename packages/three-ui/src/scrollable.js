@@ -1,6 +1,6 @@
 import { $, children, set, style, text, when } from "justdom-core";
 import { Derived, effects, onCleanup, Signal } from "justdom-signal";
-import { getPortalRoot, scrollElementBy } from "justdom-three/page";
+import { getPortalRoot, scrollElementByHand } from "justdom-three/page";
 
 /**
  * @import {Mountable} from "justdom-core";
@@ -149,18 +149,20 @@ export function scrollable(props) {
 
   /**
    * Every press here scrolls through this, and it goes through
-   * `scrollElementBy` rather than writing `scrollTop` itself because a
+   * `scrollElementByHand` rather than writing `scrollTop` itself because a
    * portal only learns that a scroller moved from the `scroll` event — and
    * inside an immersive session the browser never dispatches one. The
    * widget's own parts would keep up regardless, since the thumb moves by
    * writing a style and a style is a mutation; the content would not, and an
    * arrow that slides the thumb down a list that stays put is the whole bug.
+   * A hand's scroll and not a script's, since a hand pressed the arrow: the
+   * portal settles it in the frame the press is in.
    *
    * @param {number} delta
    */
   const scrollBy = (delta) => {
     if (viewport) {
-      scrollElementBy(viewport, 0, delta);
+      scrollElementByHand(viewport, 0, delta);
       // The scroll event that follows is asynchronous, and the thumb has no
       // reason to spend a frame disagreeing with the content.
       sample();

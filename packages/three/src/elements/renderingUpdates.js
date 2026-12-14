@@ -144,6 +144,22 @@ function scrollNeedsAnnouncing(now) {
 }
 
 /**
+ * The scroll events `scrollElementByHand` dispatched. A WeakSet rather than
+ * a property on the event, so nothing else listening sees a field of ours.
+ *
+ * @type {WeakSet<Event>}
+ */
+const handScrolls = new WeakSet();
+
+/**
+ * Whether every scroll has to announce itself, whatever the browser is
+ * doing: set by a bench that measures what a headset's announcements cost
+ * while the page it runs in is still drawn. See
+ * `announceScrollsForTests`.
+ */
+let alwaysAnnounce = false;
+
+/**
  * Scroll an element, and make sure the mirror hears about it.
  *
  * The scroll itself goes through whether or not the document is being
@@ -155,8 +171,11 @@ function scrollNeedsAnnouncing(now) {
  * while every mirrored row stays where it was.
  *
  * So while the browser is not going to say it, the scroll says it itself.
- * The portal's listener cannot tell the difference, and neither can anything
- * else listening: this is a real scroll that really happened.
+ * This is a script's scroll, such as a log keeping its newest row in view:
+ * the portal records the new offset and the panel shows it at its next
+ * commit, with whatever else the panel has waiting (see `scrollCallback` in
+ * `portal/portalWatchers.js`). A scroll a hand is driving goes through
+ * `scrollElementByHand` instead.
  *
  * @param {HTMLElement} element
  * @param {number} dx
@@ -165,6 +184,54 @@ function scrollNeedsAnnouncing(now) {
  * @returns {void}
  */
 export function scrollElementBy(element, dx, dy, now = performance.now()) {
+  scrollAndAnnounce(element, dx, dy, now, false);
+}
+
+/**
+ * Scroll an element for a hand, and make sure the mirror hears about it in
+ * this frame: a drag, a glide after one, an arrow pressed. As
+ * `scrollElementBy`, except that the event it dispatches tells the portal
+ * that a hand is on the panel, and the portal settles the scroll before the
+ * event returns rather than at its next commit. Content sliding in this
+ * frame while its clipping catches up over the next is the tear that makes
+ * a scroller unusable under a hand; a script's scroll has no hand to tear
+ * under.
+ *
+ * @param {HTMLElement} element
+ * @param {number} dx
+ * @param {number} dy
+ * @param {number} [now] Real time, for tests.
+ * @returns {void}
+ */
+export function scrollElementByHand(element, dx, dy, now = performance.now()) {
+  scrollAndAnnounce(element, dx, dy, now, true);
+}
+
+/**
+ * Whether a `scroll` event is a hand's: one `scrollElementByHand`
+ * dispatched, or one the browser dispatched. The browser's own event does
+ * not say what moved the scroller, a finger or a script writing
+ * `scrollTop`, so it is taken for a hand's: a scroll the page's own
+ * rendering announces settles at once, as every scroll did before. Every
+ * other event is a script's: one `scrollElementBy` dispatched, and one a
+ * page dispatched itself after writing `scrollTop`.
+ *
+ * @param {Event} event
+ * @returns {boolean}
+ */
+export function isHandScroll(event) {
+  return event.isTrusted || handScrolls.has(event);
+}
+
+/**
+ * @param {HTMLElement} element
+ * @param {number} dx
+ * @param {number} dy
+ * @param {number} now
+ * @param {boolean} hand
+ * @returns {void}
+ */
+function scrollAndAnnounce(element, dx, dy, now, hand) {
   const top = element.scrollTop;
   const left = element.scrollLeft;
   if (dy) {
@@ -177,9 +244,25 @@ export function scrollElementBy(element, dx, dy, now = performance.now()) {
     // Clamped at an end. Nothing moved, so there is nothing to announce.
     return;
   }
-  if (typeof Event === "function" && scrollNeedsAnnouncing(now)) {
-    element.dispatchEvent(new Event("scroll"));
+  if (typeof Event === "function" && (alwaysAnnounce || scrollNeedsAnnouncing(now))) {
+    const event = new Event("scroll");
+    if (hand) {
+      handScrolls.add(event);
+    }
+    element.dispatchEvent(event);
   }
+}
+
+/**
+ * Make every scroll announce itself, as it does while a headset has the
+ * display, though the page is still drawn. For benches that measure that
+ * cost in an emulated session; `resetRenderingUpdatesForTests` turns it off.
+ *
+ * @param {boolean} on
+ * @returns {void}
+ */
+export function announceScrollsForTests(on) {
+  alwaysAnnounce = on;
 }
 
 /**
@@ -191,4 +274,5 @@ export function resetRenderingUpdatesForTests() {
   requestedAt = 0;
   lastSampledAt = null;
   suspended = false;
+  alwaysAnnounce = false;
 }

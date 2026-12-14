@@ -1,10 +1,13 @@
 import { describe, test, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import {
+  announceScrollsForTests,
+  isHandScroll,
   isRenderingSuspended,
   resetRenderingUpdatesForTests,
   sampleRenderingUpdates,
   scrollElementBy,
+  scrollElementByHand,
 } from "./renderingUpdates.js";
 
 /**
@@ -235,6 +238,56 @@ describe("scrollElementBy", () => {
       scrollElementBy(view.element, 0, -40, 400);
       assert.equal(view.top, 0, "already at the top");
       assert.deepEqual(view.events, []);
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test("a script's scroll says it is not a hand's, and a hand's that it is", () => {
+    const frames = renderingStep();
+    try {
+      sampleRenderingUpdates(0);
+      assert.equal(sampleRenderingUpdates(400), true);
+
+      const view = scroller(300);
+      /** @type {Event[]} */
+      const seen = [];
+      view.element.addEventListener("scroll", (event) => seen.push(event));
+      scrollElementBy(view.element, 0, 40, 400);
+      scrollElementByHand(view.element, 0, 40, 400);
+      assert.equal(view.top, 80, "both scrolls went through");
+      // The portal settles a hand's scroll in the event and leaves a
+      // script's to its next commit (`scrollCallback`).
+      assert.deepEqual(
+        seen.map((event) => isHandScroll(event)),
+        [false, true],
+      );
+      // A page's own event, after its own write to `scrollTop`, is a
+      // script's: only the browser's trusted one stands for a hand it
+      // cannot see.
+      assert.equal(isHandScroll(new Event("scroll")), false, "untrusted, untagged");
+    } finally {
+      frames.restore();
+    }
+  });
+
+  test("a bench can make every scroll announce itself", () => {
+    const frames = renderingStep();
+    try {
+      sampleRenderingUpdates(0);
+      frames.run();
+      assert.equal(sampleRenderingUpdates(16), false);
+
+      const view = scroller(300);
+      announceScrollsForTests(true);
+      scrollElementBy(view.element, 0, 40, 16);
+      assert.deepEqual(view.events, ["scroll"], "announced though the page is drawn");
+      resetRenderingUpdatesForTests();
+      sampleRenderingUpdates(0);
+      frames.run();
+      sampleRenderingUpdates(16);
+      scrollElementBy(view.element, 0, 40, 16);
+      assert.deepEqual(view.events, ["scroll"], "the reset turns it off");
     } finally {
       frames.restore();
     }

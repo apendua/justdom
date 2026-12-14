@@ -12,6 +12,7 @@ import { placeAndScale } from "../place.js";
 import { markLoaded } from "./portalLoading.js";
 import { attach, detach, getOrCreateObjectForNode, projectChanges } from "./portalNodes.js";
 import { handOverText } from "../controls/text.js";
+import { isHandScroll } from "../renderingUpdates.js";
 import { isRevealNode } from "../reveal.js";
 import { NAME_ATTRIBUTE, nameNodeObjects } from "./xrNames.js";
 
@@ -361,6 +362,34 @@ export function applyAnimationBatches(state, batches) {
  * on cached values; nothing is re-measured, however long the list is. The
  * listener is capturing because scroll events do not bubble.
  *
+ * When the panel shows the new offset depends on who moved it
+ * (`isHandScroll` in `renderingUpdates.js`):
+ *
+ * 1. A hand's scroll settles before the event returns. Everything the
+ *    offset moves is cheap by the mirror's own design; what a budget would
+ *    buy here is not a smoother frame but a torn one, the content sliding
+ *    in this frame and its clipping catching up over the next several,
+ *    because the translation is one shallow task and the clipping is one
+ *    per row. An interaction has to land whole in the frame that carries
+ *    it. The flush drains whatever else the channel holds along with it,
+ *    since the queue cannot take one signal's consequences and leave
+ *    another's, which is the accepted cost of a hand on the panel.
+ * 2. A script's scroll, one `scrollElementBy` announced, is a content
+ *    change like any other: the offset is recorded here and the panel's
+ *    pump commits it with the rest of what the panel has waiting, at its
+ *    next commit. Flushing here would draw, unbudgeted and inside the
+ *    script's own task, every label other timers had queued: a log that
+ *    keeps its newest row in view would pay for the whole panel's changes
+ *    each time it wrote a row. The pump recasts the rays at the end of the
+ *    tick that commits it, as it does for every change it takes in.
+ *    On a panel with `atomic: false` the pump runs the effects themselves
+ *    under its budget, so a long list's offset can land in instalments,
+ *    the content group first and the rows' clipping over the next frames,
+ *    as any other change on such a panel does.
+ * 3. Where there are no frames there is no channel to wait in and no pump
+ *    to recast the rays: the offset lands at once and the rays are cast
+ *    again here, whoever moved it.
+ *
  * @param {PortalState} state
  * @param {Event} event
  */
@@ -372,18 +401,9 @@ export function scrollCallback(state, event) {
   projectChanges(state, () => {
     state.mirror.scrolled(target);
   });
-  // A scroll settles synchronously, budget or no budget. Everything the
-  // offset moves is arithmetic on cached values, cheap by the mirror's own
-  // design; what a budget would buy here is not a smoother frame but a
-  // torn one, the content sliding in this frame and its clipping catching
-  // up over the next several, because the translation is one shallow task
-  // and the clipping is one per row. An interaction has to land whole in
-  // the frame that carries it; deferral is for content changes, which
-  // nobody's hand is resting on. The flush drains whatever else the
-  // channel holds along with it — the queue cannot take one signal's
-  // consequences and leave another's — which is the accepted cost of a
-  // hand on the panel, and no more than every scroll cost before the panel
-  // learned to defer at all.
+  if (state.pump && !isHandScroll(event)) {
+    return;
+  }
   state.channel?.flush({ budget: Infinity });
   state.motionChannel?.flush({ budget: Infinity });
   // Content has moved out from under a ray that did not move with it. The

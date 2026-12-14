@@ -12,6 +12,11 @@ import {
   movesList,
   ScrollDragsContext,
 } from "./scroll.js";
+import {
+  announceScrollsForTests,
+  isHandScroll,
+  resetRenderingUpdatesForTests,
+} from "../renderingUpdates.js";
 import { describeScroller } from "../../test/scroller.js";
 import { flushFrame } from "../../test/portalHarness.js";
 
@@ -229,6 +234,33 @@ describe("dragging a list", () => {
     assert.equal(list.scrollTop, 10);
 
     drags.end(controller);
+  });
+
+  test("a drag and its glide are a hand's scrolls, which the panel settles at once", () => {
+    const { list, row, rowObject, controller, drags, aimAt, frame } = setup();
+    /** @type {boolean[]} */
+    const hands = [];
+    list.addEventListener("scroll", (event) => hands.push(isHandScroll(event)));
+    // As while a headset has the display: the browser announces no scroll,
+    // so each one the drag makes announces itself.
+    announceScrollsForTests(true);
+    try {
+      drags.begin(controller, row, rowObject);
+      frame();
+      aimAt(0, -40);
+      frame();
+      drags.end(controller);
+      frame();
+      assert.ok(hands.length >= 2, "the drag and the glide each announced a scroll");
+      // A script's scroll waits for the panel's next commit; a hand's
+      // lands in the frame that carries it (`scrollCallback`).
+      assert.deepEqual(
+        hands,
+        hands.map(() => true),
+      );
+    } finally {
+      resetRenderingUpdatesForTests();
+    }
   });
 
   test("a small wobble is a press, not a drag", () => {

@@ -196,11 +196,12 @@ scrollable({
 | `thumb`    | Positioned absolutely; `top` and `height` are written onto it as percentages of the track.                                                 |
 | `page`     | Optional. The free track above and below the thumb, which jumps a window at a time. Positioned absolutely, and `cursor: pointer`.          |
 
-The arrows scroll through `scrollElementBy` rather than by writing `scrollTop`, which matters only
-inside an immersive session: the page stops being rendered there, and the `scroll` event goes with
-the rendering, so the write would go through, the portal would never hear about it, and the thumb
-would slide down a list that stays where it was. Make the controls chunky: a ray is a blunter
-instrument than a mouse.
+The arrows scroll through `scrollElementByHand` rather than by writing `scrollTop`, which matters
+only inside an immersive session: the page stops being rendered there, and the `scroll` event goes
+with the rendering, so the write would go through, the portal would never hear about it, and the
+thumb would slide down a list that stays where it was. A press is a hand's, so the panel shows the
+new offset in the frame the press is in. Make the controls chunky: a ray is a blunter instrument
+than a mouse.
 
 ## Diagnostics
 

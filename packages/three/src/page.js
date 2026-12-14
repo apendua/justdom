@@ -19,5 +19,5 @@ export {
   isRayOnKey,
 } from "./elements/portal/portalRoot.js";
 export { followUserActions } from "./elements/css/documentStyles.js";
-export { scrollElementBy } from "./elements/renderingUpdates.js";
+export { scrollElementBy, scrollElementByHand } from "./elements/renderingUpdates.js";
 export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";

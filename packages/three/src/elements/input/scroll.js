@@ -5,7 +5,7 @@ import { clipsOverflow } from "../mirror/geometryReads.js";
 import { getComputedStyleCached, getParentElement, isPortalRoot } from "../mirror/styleReads.js";
 import { getParentObject } from "../contentGroup.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
-import { sampleRenderingUpdates, scrollElementBy } from "../renderingUpdates.js";
+import { sampleRenderingUpdates, scrollElementByHand } from "../renderingUpdates.js";
 
 /**
  * Dragging a scrolling list with the controller ray.
@@ -256,7 +256,7 @@ export function createScrollDrags(requestFrames, scene) {
           drop(controller);
           continue;
         }
-        scrollElementBy(drag.scroller, drag.velocity.x, drag.velocity.y);
+        scrollElementByHand(drag.scroller, drag.velocity.x, drag.velocity.y);
         continue;
       }
       if (!sampleRay(controller, drag.space, hit, now)) {
@@ -282,7 +282,7 @@ export function createScrollDrags(requestFrames, scene) {
       }
       // The content follows the hand, so the viewport goes the other way.
       drag.velocity.set(-dx, -dy);
-      scrollElementBy(drag.scroller, -dx, -dy);
+      scrollElementByHand(drag.scroller, -dx, -dy);
     }
     if (drags.size === 0 && stopFrames) {
       stopFrames();

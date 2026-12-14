@@ -296,7 +296,8 @@ Four things to know about it.
   the page's animation frames, and timers keep going.
 - An app's own scroll goes through justdom-three's `scrollElementBy`, which dispatches the `scroll`
   event the browser does not send while a session has the display. Without it the screen and the log
-  would scroll on the page while their panels stayed put.
+  would scroll on the page while their panels stayed put. The panel shows such a scroll at its next
+  commit, with the rest of what it has waiting, rather than inside the timer that scrolled.
 - The panels load slowly under the emulator in a browser without a GPU. justdom-three gives the
   panels a share of each frame to mount in, and at a few frames a second the whole desk takes about
   a minute to come up. The charts come last, because their live updates keep arriving while they

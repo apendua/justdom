@@ -3,11 +3,24 @@ import assert from "node:assert/strict";
 import { just } from "justdom-signal";
 import { $, children, text } from "justdom-core";
 import { scrollable } from "./scrollable.js";
-import { sampleRenderingUpdates } from "justdom-three";
+import * as THREE from "three";
+import {
+  createPortal,
+  InteractionContext,
+  InteractionManager,
+  sampleRenderingUpdates,
+} from "justdom-three";
 
 /**
  * @import {Mountable} from "justdom-core";
  */
+
+/** @returns {Promise<void>} */
+function nextMacrotask() {
+  return new Promise((resolve) => {
+    setTimeout(resolve, 0);
+  });
+}
 
 const classes = {
   root: just("root"),
@@ -324,6 +337,96 @@ describe("scrollable", () => {
       Reflect.deleteProperty(globalThis, "requestAnimationFrame");
       view.subscription.unsubscribe();
       view.host.remove();
+    }
+  });
+
+  test("an arrow's scroll lands on its panel in the press, not at the panel's next commit", async () => {
+    // A hand pressed the arrow, so the widget scrolls as a hand: the portal
+    // settles the scroll inside the event and casts the rays again over
+    // the moved content. A script's scroll would wait for the pump's next
+    // frame, which this test never delivers.
+    /** @type {FrameRequestCallback[]} */
+    let queue = [];
+    const drain = () => {
+      const due = queue;
+      queue = [];
+      for (const callback of due) callback(performance.now());
+    };
+    Object.defineProperty(globalThis, "requestAnimationFrame", {
+      configurable: true,
+      value: (/** @type {FrameRequestCallback} */ callback) => queue.push(callback),
+    });
+    Object.defineProperty(globalThis, "cancelAnimationFrame", {
+      configurable: true,
+      value: () => {},
+    });
+    const manager = new InteractionManager();
+    const portal = createPortal(InteractionContext.set({}, manager));
+    portal.addTo(new THREE.Group());
+    /** @type {Mountable | undefined} */
+    let mountable;
+    const subscription = scrollable({
+      classes,
+      content: [$("div", [children(text`content`)])],
+      step: 40,
+    }).subscribe((value) => {
+      mountable = value;
+    });
+    try {
+      assert.ok(mountable);
+      portal.mount(mountable);
+      const containers = document.querySelectorAll("[data-xr-portal]");
+      const container = containers[containers.length - 1];
+      const viewport = /** @type {HTMLElement | null} */ (container.querySelector(".viewport"));
+      assert.ok(viewport);
+      let scrollTop = 0;
+      Object.defineProperty(viewport, "clientHeight", { get: () => 100 });
+      Object.defineProperty(viewport, "scrollHeight", { get: () => 400 });
+      Object.defineProperty(viewport, "scrollTop", {
+        get: () => scrollTop,
+        set: (value) => {
+          scrollTop = Math.max(0, Math.min(value, 300));
+        },
+      });
+      viewport.dispatchEvent(new Event("scroll"));
+      for (let i = 0; i < 20; i++) {
+        await nextMacrotask();
+        drain();
+      }
+      const down = /** @type {HTMLElement | null} */ (
+        container.querySelector(".bar > .button:last-child")
+      );
+      assert.ok(down, "the bar is up");
+
+      // The page stops being drawn: a frame asked for and never answered.
+      const now = performance.now();
+      sampleRenderingUpdates(now - 1000);
+      assert.equal(sampleRenderingUpdates(now), true);
+
+      let recast = 0;
+      const update = manager.updateIntersections.bind(manager);
+      manager.updateIntersections = () => {
+        recast += 1;
+        update();
+      };
+      down.dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      down.dispatchEvent(new MouseEvent("mouseup", { bubbles: true }));
+      assert.equal(scrollTop, 40);
+      assert.ok(recast > 0, "the panel settled the scroll before the press returned");
+    } finally {
+      // As the arrow test above: a page that is drawn again.
+      Object.defineProperty(globalThis, "requestAnimationFrame", {
+        configurable: true,
+        value: (/** @type {FrameRequestCallback} */ callback) => {
+          callback(0);
+          return 1;
+        },
+      });
+      sampleRenderingUpdates(performance.now() + 16);
+      subscription.unsubscribe();
+      portal.disconnect();
+      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
+      Reflect.deleteProperty(globalThis, "cancelAnimationFrame");
     }
   });
 

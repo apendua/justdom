@@ -1,6 +1,14 @@
 # Change Log - justdom-three
 
-This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+This log was last generated on Mon, 14 Dec 2026 21:51:51 GMT and should not be manually modified.
+
+## 0.44.0
+Mon, 14 Dec 2026 21:51:51 GMT
+
+### Minor changes
+
+- A script's scroll (scrollElementBy) no longer flushes the panel inside its own task: the offset lands at the panel's next commit. New scrollElementByHand (from justdom-three/page) for a hand's scroll, which settles at once.
+- A box keeps its quad, hidden, once it has had one, so a striped list whose rows change parity no longer takes down and rebuilds half its quads
 
 ## 0.43.0
 Sun, 13 Dec 2026 22:46:19 GMT

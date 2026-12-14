@@ -167,13 +167,20 @@ function instrument({ kase, intervals, minFrameMs: MIN_FRAME_MS }) {
   };
 
   // The commit: a portal queues each node it builds in a set
-  // (`pendingAttachments`), and its commit puts them into the scene and
-  // empties the set. So the set the row went into is found as it goes in,
-  // and the row's commit is when that set is next emptied. Each hook costs
-  // a comparison a call, and allocates nothing.
+  // (`pendingAttachments`, by `attach` in `portalNodes.js`), and its commit
+  // puts them into the scene and empties the set. So that set is found as
+  // the row goes into it, and the row's commit is when it is next emptied.
+  // The row goes into a few other sets on its way, so an add of the row is
+  // checked against its caller: a stack is looked at only then, a few times
+  // a row and never in a commit frame. Otherwise each hook costs a
+  // comparison a call and allocates nothing.
   const add = Set.prototype.add;
   Set.prototype.add = function (value) {
-    if (stats.awaiting && value === stats.row) {
+    if (
+      stats.awaiting &&
+      value === stats.row &&
+      /at attach \(.*portalNodes\.js/.test(String(new Error().stack))
+    ) {
       stats.queue = this;
     }
     return add.call(this, value);

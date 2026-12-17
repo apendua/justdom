@@ -26,6 +26,7 @@ import { getPaintLayer } from "./paint/elevation.js";
 import { UNCLIPPED } from "./clip.js";
 import { SVG_NAMESPACE } from "./plugins.js";
 import { stagedRoot } from "../test/stagedRoot.js";
+import { countMarking } from "../test/evaluations.js";
 import { watchDocumentStyles } from "./css/documentStyles.js";
 
 /**
@@ -3405,6 +3406,66 @@ describe("layout boundaries", () => {
       }
     });
   }
+
+  test("a text edit under a transformed card marks as little as one under a plain card", () => {
+    // A transformed chain measures a box's size off its layout offsets
+    // (`getBorderBoxSize`), and the climb's leak check has to measure the
+    // parent the same way: compared with a client rect, the list under a
+    // rotated card read as resized on every settle, and every edit climbed
+    // to the card and marked the whole list.
+    /** @param {string} transform @returns {number} */
+    const marksFor = (transform) => {
+      const container = document.createElement("div");
+      container.setAttribute(PORTAL_ATTRIBUTE, "");
+      const card = document.createElement("div");
+      card.style.transform = transform;
+      const list = document.createElement("div");
+      /** @type {Text[]} */
+      const texts = [];
+      for (let i = 0; i < 20; i++) {
+        const row = document.createElement("div");
+        const text = document.createTextNode(`row ${i}`);
+        row.appendChild(text);
+        list.appendChild(row);
+        texts.push(text);
+      }
+      card.appendChild(list);
+      container.appendChild(card);
+      document.body.appendChild(container);
+      const mirror = createMirror();
+      for (const node of [container, card, list, ...list.childNodes, ...texts]) {
+        mirror.adopt(node);
+      }
+      layout(container, () => [0, 0, 300.5, 500]);
+      layout(card, () => [0, 0, 300.5, 400]);
+      layout(list, () => [0, 0, 300.5, 400]);
+      list.childNodes.forEach((row, i) =>
+        layout(/** @type {HTMLElement} */ (row), () => [0, i * 20, 300.5, i * 20 + 20]),
+      );
+      const reads = new Derived(() => [
+        getBorderBoxSize(list),
+        ...[...list.children].map((row) => getContentPosition(row)),
+      ]);
+      const holder = new Effect(() => reads.get());
+      const counter = countMarking();
+      try {
+        // Twice, so the ledger has seen the row before anything is counted.
+        for (const data of ["edited", "edited again"]) {
+          counter.marked = 0;
+          texts[10].data = data;
+          mirror.characterDataChanged(texts[10]);
+          reads.get();
+        }
+        return counter.marked;
+      } finally {
+        counter.restore();
+        holder.dispose();
+        container.remove();
+      }
+    };
+    // A computed transform reads back as a matrix, as a browser gives it.
+    assert.equal(marksFor("matrix(0.996, 0.087, -0.087, 0.996, 0, 0)"), marksFor("none"));
+  });
 
   test("a container that leaves the panel in the flush it changed in settles quietly", () => {
     // A list measured at 0 x 0, as a closed menu is, gets a row and leaves

@@ -17,7 +17,15 @@ import { createPortal } from "../elements/portal/portal.js";
 import { LOADING_ATTRIBUTE } from "../elements/mirror/mutationRules.js";
 import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
 import { countEvaluations, countMarking } from "./evaluations.js";
-import { forgetStyle, makeCard, makeRow, pxOf, reads, relayout } from "./benchLayout.js";
+import {
+  addStyleStandIn,
+  forgetStyle,
+  makeCard,
+  makeRow,
+  pxOf,
+  reads,
+  relayout,
+} from "./benchLayout.js";
 
 // Every reactive evaluation in the process, counted. The wall-clock below is
 // jsdom's; this number is the library's own and is what scales.
@@ -335,6 +343,12 @@ export async function measureFullLog({ rows }) {
   const next = await sample(() => {
     log.appendChild(makeLogRow(logged++));
     /** @type {Element} */ (log.firstElementChild).remove();
+    // A browser's computed style is live, and the rows after the removed
+    // one have changed parity: their cached declarations go, as for any
+    // element whose style moves.
+    for (const row of log.children) {
+      forgetStyle(row);
+    }
     relayout(containerElement);
   });
 
@@ -362,16 +376,45 @@ function makeLogRow(index) {
   return row;
 }
 
+/** The full log's stripe colour, as the rule below writes it and as computed. */
+const STRIPE = "rgb(34, 42, 36)";
+
 /** The full log's stripes, added once. */
 let stripeRule = false;
 
-/** @returns {void} */
+/**
+ * Add the full log's stripe rule, and a stand-in that computes it.
+ *
+ * The rule is in the document so that the mirror reads it as it reads a
+ * page's, to decide how far a change to the list restyles
+ * (`getSiblingReach` in `documentStyles.js`). But jsdom does not compute it
+ * once a row is removed: its selector engine (nwsapi) keeps a parent's
+ * children in the order it first matched them for `:nth-child`, and its
+ * computed style never empties that, so every row keeps the parity it had.
+ * The stand-in gives each row the background the rule gives it at its
+ * place now. Without it no stripe flips, and the case costs about a fifth
+ * fewer evaluations than a browser's would.
+ *
+ * @returns {void}
+ */
 function addStripeRule() {
   if (stripeRule) {
     return;
   }
   stripeRule = true;
   const rule = document.createElement("style");
-  rule.textContent = ".full-log > .log-row:nth-child(even) { background-color: #222a24; }";
+  rule.textContent = `.full-log > .log-row:nth-child(even) { background-color: ${STRIPE}; }`;
   document.head.appendChild(rule);
+  addStyleStandIn((element, style) => {
+    const parent = element.parentElement;
+    if (!parent?.classList.contains("full-log") || !element.classList.contains("log-row")) {
+      return;
+    }
+    let place = 1;
+    for (let sibling = element.previousElementSibling; sibling;) {
+      place += 1;
+      sibling = sibling.previousElementSibling;
+    }
+    style.backgroundColor = place % 2 === 0 ? STRIPE : "rgba(0, 0, 0, 0)";
+  });
 }

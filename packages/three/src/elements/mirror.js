@@ -1159,12 +1159,12 @@ export class DomMirror {
    * what keeps the evaluations and layout reads of appending to a list the
    * same whether the list has ten rows or a thousand: the arriving row is the
    * last child, and there is nothing after it to tell. Marking is not kept
-   * flat. The list grew, so the climb tells its parent that the list itself
-   * may have moved, and every node under the list that reads where the list
-   * is gets marked, asks, and finds itself current: about 66 nodes for each
-   * row already there, which the marked column of `mirror.bench.js` counts.
-   * Prepending still costs the whole list, which is right — everything in it
-   * moved. A flex row does not keep the claim: an
+   * flat. Two writes each reach every node under the list: the list grew,
+   * so the climb tells its parent that the list itself may have moved, and
+   * the `outOfFlowLayout` bump at the end reaches the same nodes through the
+   * portal root. Each node is marked, asks, and finds itself current; the
+   * marked column of `mirror.bench.js` counts it. Prepending still costs the
+   * whole list, which is right — everything in it moved. A flex row does not keep the claim: an
    * item that grows can shrink and move the items before it. So an attribute
    * change there names no child and the whole row hears it; a child-list or
    * text change in one does not yet (see `FlowMode`).

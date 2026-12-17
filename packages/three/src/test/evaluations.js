@@ -1,8 +1,4 @@
-import { Computation, Derived, Effect } from "justdom-signal";
-
-// A node's state while it is clean: `CLEAN` in justdom-signal's `core.js`,
-// which the package does not export.
-const CLEAN = 0;
+import { Computation, Derived, Effect, Signal } from "justdom-signal";
 
 /**
  * Count every reactive evaluation in the process from now on. `trackCall`
@@ -48,9 +44,10 @@ export function countEvaluations() {
  * current costs a check and no evaluation, so `countEvaluations` misses it.
  *
  * `marked` counts a node each time it goes from clean to stale. `markStale`
- * is patched on every class that defines its own (`Effect` and `Computation`
- * do not call the base one), and a node already inside a patched
- * `markStale` is not counted again, should a subclass ever call up.
+ * is patched on every class that defines its own: the base node, `Effect`
+ * and `Computation`, none of which calls another's, so a node is counted
+ * once a mark. A subclass whose `markStale` called up to the base one would
+ * be counted twice, and would need a guard here.
  * `checks` counts calls of `hasStaleDependencies`, the question a node marked
  * `CHECK` asks of its dependencies before it decides whether to evaluate.
  * Set both to 0 to start over, and give the methods back with `restore`.
@@ -78,8 +75,9 @@ export function countMarking() {
       node.hasStaleDependencies = hasStaleDependencies;
     },
   };
-  /** @type {unknown} */
-  let marking;
+  // A signal is never stale, so a new one reads the state a clean node has
+  // (`CLEAN`, which justdom-signal does not export).
+  const clean = /** @type {any} */ (Signal.of(0)).state;
   for (const owner of [node, Effect.prototype, Computation.prototype]) {
     if (!Object.hasOwn(owner, "markStale")) {
       continue;
@@ -92,17 +90,11 @@ export function countMarking() {
      * @returns {unknown}
      */
     owner.markStale = function countingMarkStale(...args) {
-      if (marking === this) {
-        return markStale.apply(this, args);
-      }
-      const outer = marking;
-      marking = this;
-      const wasClean = this.state === CLEAN;
+      const wasClean = this.state === clean;
       try {
         return markStale.apply(this, args);
       } finally {
-        marking = outer;
-        if (wasClean && this.state !== CLEAN) {
+        if (wasClean && this.state !== clean) {
           counter.marked += 1;
         }
       }

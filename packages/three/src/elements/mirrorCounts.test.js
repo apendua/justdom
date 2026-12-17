@@ -70,11 +70,11 @@ const CEILINGS = {
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
-    "slide off": { evaluations: 77, rectReads: 3, marked: 973, checks: 967 },
-    "slide on": { evaluations: 77, rectReads: 3, marked: 973, checks: 967 },
+    "slide off": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
+    "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 2705, rectReads: 47, marked: 12458, checks: 11917 },
+    "next row": { evaluations: 3475, rectReads: 47, marked: 12637, checks: 12017 },
   },
 };
 

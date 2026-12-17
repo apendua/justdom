@@ -27,7 +27,9 @@
  * it re-measure where they are. The "transform" column is an inline
  * `style.transform` written on the first row, the motion a gauge writes
  * every frame, which moves no box and so measures the row and not the list,
- * in evals as in rects. The "loading" column is the portal's own flag
+ * in evals as in rects. The "text edit" column adds a character to the last
+ * row's label, which moves no box either, as a clock ticking does. The
+ * "loading" column is the portal's own flag
  * toggled on its container, above every element in the panel, and should
  * cost nothing: the mirror drops it.
  *
@@ -92,13 +94,14 @@ for (const clipped of [false, true]) {
     "rows\t| mount: evals\trects\tmarked\tchecks\tms\t| +1 row: evals\trects\tmarked\tchecks\tms" +
       "\t| insert top: evals\trects\tmarked\tchecks\tms\t| hover: evals\trects\tmarked\tchecks" +
       "\t| app attr: evals\trects\tmarked\tchecks\t| transform: evals\trects\tmarked\tchecks" +
-      "\t| loading: evals\trects\tmarked\tchecks",
+      "\t| text edit: evals\trects\tmarked\tchecks\t| loading: evals\trects\tmarked\tchecks",
   );
   for (const rows of SIZES) {
-    const { mount, one, insert, hover, appAttribute, transform, loadingFlag } = await measureList({
-      rows,
-      clipped,
-    });
+    const { mount, one, insert, hover, appAttribute, transform, textEdit, loadingFlag } =
+      await measureList({
+        rows,
+        clipped,
+      });
     console.log(
       `${rows}\t| ${counts(mount)}\t${mount.ms.toFixed(0)}\t| ` +
         `${counts(one)}\t${one.ms.toFixed(1)}\t| ` +
@@ -106,6 +109,7 @@ for (const clipped of [false, true]) {
         `${counts(hover)}\t| ` +
         `${counts(appAttribute)}\t| ` +
         `${counts(transform)}\t| ` +
+        `${counts(textEdit)}\t| ` +
         `${counts(loadingFlag)}`,
     );
   }

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A change inside a panel no longer marks every node in it through the portal root's out-of-flow signal",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

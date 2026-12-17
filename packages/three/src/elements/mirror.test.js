@@ -3086,6 +3086,59 @@ describe("layout boundaries", () => {
     }
   });
 
+  test("a positioned root still follows its contents' size", () => {
+    // The portal's own container is `position: absolute`, and the root is
+    // left out of the panel-wide out-of-flow signal (`getReflowContext`):
+    // its containing block is outside the panel. What resizes it from
+    // inside has to reach it by the climb, through its `moved`, and does.
+    let rowAHeight = 40;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const rowA = document.createElement("div");
+    const rowB = document.createElement("div");
+    container.appendChild(rowA);
+    container.appendChild(rowB);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, rowA, rowB]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, rowAHeight + 40]);
+    layout(rowA, () => [0, 0, 200, rowAHeight]);
+    layout(rowB, () => [0, rowAHeight, 200, rowAHeight + 40]);
+
+    try {
+      const panel = new Derived(() => getBorderBoxSize(container));
+      const holder = new Effect(() => panel.get());
+      assert.equal(panel.get().height, 80);
+
+      rowA.hidden = true;
+      rowAHeight = 0;
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "attributes",
+            target: rowA,
+            attributeName: "hidden",
+            oldValue: null,
+            addedNodes: [],
+            removedNodes: [],
+          })
+        ),
+      ]);
+
+      assert.equal(panel.get().height, 40, "the panel got shorter");
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
   test("an attribute on a flex item re-measures the items before it", () => {
     // Items in a flex row share its width, so a class that widens the
     // second item shrinks the first. The row kept its size, so nothing but

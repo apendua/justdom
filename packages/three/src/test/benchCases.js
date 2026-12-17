@@ -157,6 +157,16 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
     first.style.transform = "scaleX(0.5)";
   });
 
+  // A text edit in the last row that changes no box's size, as a clock or
+  // a counter ticks: the label reads its text again, and nothing moves.
+  const textEdit = await sample(() => {
+    const label = /** @type {Text} */ (
+      /** @type {Element} */ (list.lastElementChild).firstElementChild?.firstChild
+    );
+    label.data = `${label.data}.`;
+    relayout(containerElement);
+  });
+
   const loadingFlag = await sample(async () => {
     containerElement.setAttribute(LOADING_ATTRIBUTE, "");
     await nextMacrotask();
@@ -165,7 +175,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
 
   portal.disconnect();
   containerElement.remove();
-  return { mount, one, insert, hover, appAttribute, transform, loadingFlag };
+  return { mount, one, insert, hover, appAttribute, transform, textEdit, loadingFlag };
 }
 
 /**

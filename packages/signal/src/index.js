@@ -22,6 +22,7 @@ export {
   skipSynchronousValues,
   NoValueError,
   CircularDependencyError,
+  gateStats,
 } from "./core.js";
 
 // The boundary with a foreign stream, which is deliberately only these three:

@@ -161,7 +161,22 @@ const PAINT_PROPERTIES = new Set([
  * `background-color: inherit` takes its parent's background, animating or
  * not. See `reachesChildren` for how the clock finds out.
  */
-const INHERITED_PAINT_PROPERTIES = new Set(["color", "visibility"]);
+const INHERITED_PAINT_PROPERTIES = new Set([
+  "color",
+  "visibility",
+  // SVG's paint inherits: a `fill` set on a `<g>` paints the shapes in it.
+  "fill",
+  "fill-opacity",
+  "fill-rule",
+  "stroke",
+  "stroke-opacity",
+  "stroke-width",
+  "stroke-dasharray",
+  "stroke-dashoffset",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "stroke-miterlimit",
+]);
 
 /**
  * Whether a CSS property only paints the box it is set on and is not

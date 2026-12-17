@@ -140,6 +140,15 @@ const MAX_RUNS_PER_PASS = 200;
  * other cannot be fixed this way — each correction provokes the next — so
  * corrections are capped per pass, and past the cap the work simply waits.
  */
+/**
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function callNoArgument(fn) {
+  return fn();
+}
+
 export default class UpdateQueue {
   /**
    * How many tasks are queued across every lane, so that the commonest
@@ -274,12 +283,27 @@ export default class UpdateQueue {
    * @returns {T}
    */
   batch(fn) {
+    return this.batchCall(callNoArgument, fn);
+  }
+
+  /**
+   * `batch` for a function of one argument: `fn(argument)` runs with the
+   * drain held. For a caller that would otherwise build a closure only to
+   * carry the argument, as a signal write would, once per write or per
+   * signal.
+   *
+   * @template A, T
+   * @param {(argument: A) => T} fn
+   * @param {A} argument
+   * @returns {T}
+   */
+  batchCall(fn, argument) {
     if (this.#isBatching) {
-      return fn();
+      return fn(argument);
     }
     this.#isBatching = true;
     try {
-      return fn();
+      return fn(argument);
     } finally {
       // A batch body that throws must not leave the flag set: nothing would
       // ever drain the queue again, and every later invalidation would be

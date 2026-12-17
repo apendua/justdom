@@ -16,12 +16,15 @@ import { InteractionContext, InteractionManager } from "../interactions.js";
 import { createPortal } from "../elements/portal/portal.js";
 import { LOADING_ATTRIBUTE } from "../elements/mirror/mutationRules.js";
 import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
-import { countEvaluations } from "./evaluations.js";
+import { countEvaluations, countMarking } from "./evaluations.js";
 import { forgetStyle, makeCard, makeRow, pxOf, reads, relayout } from "./benchLayout.js";
 
 // Every reactive evaluation in the process, counted. The wall-clock below is
 // jsdom's; this number is the library's own and is what scales.
 const evaluations = countEvaluations();
+// And every node marked stale and every staleness check, which reach nodes
+// that are then found current and never evaluate.
+const marking = countMarking();
 
 // --------------------------------------------------------------------------
 
@@ -37,6 +40,8 @@ export function nextMacrotask() {
  *   separately, since only the typing table in `mirror.bench.js` is about
  *   them.
  * @property {number} rangeReads
+ * @property {number} marked Nodes that went from clean to stale.
+ * @property {number} checks Staleness checks (`hasStaleDependencies`).
  * @property {number} ms
  */
 
@@ -46,6 +51,8 @@ export function nextMacrotask() {
  */
 export async function sample(fn) {
   evaluations.count = 0;
+  marking.marked = 0;
+  marking.checks = 0;
   reads.rects = 0;
   reads.ranges = 0;
   const started = performance.now();
@@ -55,6 +62,8 @@ export async function sample(fn) {
     evaluations: evaluations.count,
     rectReads: reads.rects,
     rangeReads: reads.ranges,
+    marked: marking.marked,
+    checks: marking.checks,
     ms: performance.now() - started,
   };
 }
@@ -264,5 +273,105 @@ function addFadeRule() {
   fadeRule = true;
   const rule = document.createElement("style");
   rule.textContent = ".board > [data-xr-active] { opacity: 0.5; }";
+  document.head.appendChild(rule);
+}
+
+/**
+ * A log that is full, as the desk demo's is after its first minute: `rows`
+ * rows of a timestamp and an event, striped by a `:nth-child(even)` rule, in
+ * a panel with content outside the list, a positioned badge among it. Each
+ * new row arrives with the oldest removed in the same flush, so every row
+ * after the removed one changes parity and moves up by one, which is what
+ * the stripe rule and the rows' places in the walk both hear.
+ *
+ * Desk's log also clips at a fixed height; this one does not, since the
+ * bench's other cases already measure a clipped list and the counts here are
+ * about what a row reaches, not about the clip.
+ *
+ * @param {object} options
+ * @param {number} options.rows
+ */
+export async function measureFullLog({ rows }) {
+  addStripeRule();
+  const manager = new InteractionManager();
+  const ctx = InteractionContext.set({}, manager);
+  const portal = createPortal(ctx);
+  portal.addTo(new THREE.Group());
+  const containers = document.querySelectorAll(`[${PORTAL_ATTRIBUTE}]`);
+  const containerElement = /** @type {HTMLElement} */ (containers[containers.length - 1]);
+
+  const frame = document.createElement("div");
+  frame.style.position = "relative";
+  const heading = document.createElement("h2");
+  heading.textContent = "Signals";
+  frame.appendChild(heading);
+  const badge = document.createElement("span");
+  badge.style.position = "absolute";
+  badge.style.left = "160px";
+  badge.style.top = "0px";
+  badge.textContent = "live";
+  frame.appendChild(badge);
+  for (let i = 0; i < 3; i++) {
+    const gauge = document.createElement("div");
+    gauge.className = "gauge";
+    gauge.textContent = `gauge ${i}`;
+    frame.appendChild(gauge);
+  }
+  const log = document.createElement("div");
+  log.className = "full-log";
+  frame.appendChild(log);
+  const footer = document.createElement("p");
+  footer.textContent = "footer";
+  frame.appendChild(footer);
+  containerElement.appendChild(frame);
+
+  let logged = 0;
+  for (; logged < rows; logged++) {
+    log.appendChild(makeLogRow(logged));
+  }
+  relayout(containerElement);
+  await nextMacrotask();
+
+  const next = await sample(() => {
+    log.appendChild(makeLogRow(logged++));
+    /** @type {Element} */ (log.firstElementChild).remove();
+    relayout(containerElement);
+  });
+
+  portal.disconnect();
+  containerElement.remove();
+  return { next };
+}
+
+/**
+ * A row of the full log: a timestamp and an event, as desk's `logRow` writes.
+ *
+ * @param {number} index
+ * @returns {HTMLElement}
+ */
+function makeLogRow(index) {
+  const row = document.createElement("div");
+  row.className = "log-row";
+  const time = document.createElement("span");
+  time.className = "ts";
+  time.textContent = `12:00:${String(index % 60).padStart(2, "0")}`;
+  const event = document.createElement("span");
+  event.className = "ev";
+  event.textContent = `event ${index}`;
+  row.append(time, event);
+  return row;
+}
+
+/** The full log's stripes, added once. */
+let stripeRule = false;
+
+/** @returns {void} */
+function addStripeRule() {
+  if (stripeRule) {
+    return;
+  }
+  stripeRule = true;
+  const rule = document.createElement("style");
+  rule.textContent = ".full-log > .log-row:nth-child(even) { background-color: #222a24; }";
   document.head.appendChild(rule);
 }

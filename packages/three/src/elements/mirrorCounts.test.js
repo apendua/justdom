@@ -1,9 +1,10 @@
 /**
- * The count gate: what `mirror.bench.js` measures at 100 rows and 100 cards,
- * held to ceilings on every build.
+ * The count gate: what `mirror.bench.js` measures at 100 rows, 100 cards and
+ * on a full log of 40 rows, held to ceilings on every build.
  *
- * Reactive evaluations and layout reads are exact for a given lockfile, so
- * each case asserts both against the number in `CEILINGS`. A count over its
+ * Reactive evaluations, layout reads, nodes marked stale and staleness checks
+ * are exact for a given lockfile, so each case asserts all four against the
+ * numbers in `CEILINGS`. A count over its
  * ceiling fails: either the change made a case dearer, which the pull request
  * explains as it raises the ceiling, or it is a bug. A count more than 5%
  * under its ceiling fails too, so an improvement lowers its ceiling in the
@@ -20,12 +21,14 @@
  */
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { measureBoard, measureList } from "../test/benchCases.js";
+import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js";
 
 /**
  * @typedef {object} Ceiling
  * @property {number} evaluations
  * @property {number} rectReads
+ * @property {number} marked
+ * @property {number} checks
  */
 
 /**
@@ -49,20 +52,29 @@ import { measureBoard, measureList } from "../test/benchCases.js";
  * (`renderStyleEqual`), and went up by four a row when a node's lines began
  * to be cut into bands (`cutIntoBands`): the cut, the list of the bands'
  * runs, and each run's own band.
+ *
+ * The marked and checks ceilings, and the full log's, are what develop
+ * measured at 7993467, when they were first counted. Most of the marking
+ * reaches nodes that are then found current and never evaluate: "+1 row"
+ * marks about 66 nodes for every row already in the list, while its
+ * evaluations stay flat.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 19627, rectReads: 203 },
-    "+1 row": { evaluations: 243, rectReads: 5 },
-    "insert top": { evaluations: 4413, rectReads: 106 },
-    hover: { evaluations: 35, rectReads: 0 },
-    "app attr": { evaluations: 381, rectReads: 106 },
-    transform: { evaluations: 78, rectReads: 3 },
+    mount: { evaluations: 19627, rectReads: 203, marked: 41, checks: 38 },
+    "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
+    "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
+    hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
+    "app attr": { evaluations: 381, rectReads: 106, marked: 6951, checks: 6843 },
+    transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
   },
   board: {
-    "move first": { evaluations: 183, rectReads: 3 },
-    "slide off": { evaluations: 79, rectReads: 3 },
-    "slide on": { evaluations: 79, rectReads: 3 },
+    "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
+    "slide off": { evaluations: 77, rectReads: 3, marked: 973, checks: 967 },
+    "slide on": { evaluations: 77, rectReads: 3, marked: 973, checks: 967 },
+  },
+  fullLog: {
+    "next row": { evaluations: 2705, rectReads: 47, marked: 12458, checks: 11917 },
   },
 };
 
@@ -70,25 +82,33 @@ const CEILINGS = {
 const SLACK = 0.05;
 
 /**
+ * What is wrong with one count, or `undefined` when it is within its slack.
+ *
  * @param {string} name
  * @param {number} measured
  * @param {number} ceiling
- * @returns {void}
+ * @returns {string | undefined}
  */
-function assertCeiling(name, measured, ceiling) {
-  assert.ok(
-    measured <= ceiling,
-    `${name}: ${measured}, over its ceiling of ${ceiling}. If the rise is meant, ` +
-      `explain it in the pull request and raise the ceiling to ${measured} in CEILINGS.`,
-  );
-  assert.ok(
-    measured >= ceiling * (1 - SLACK),
-    `${name}: ${measured}, more than ${SLACK * 100}% under its ceiling of ${ceiling}. ` +
-      `If this is an improvement, lower the ceiling to ${measured} in CEILINGS.`,
-  );
+function checkCeiling(name, measured, ceiling) {
+  if (measured > ceiling) {
+    return (
+      `${name}: ${measured}, over its ceiling of ${ceiling}. If the rise is meant, ` +
+      `explain it in the pull request and raise the ceiling to ${measured} in CEILINGS.`
+    );
+  }
+  if (measured < ceiling * (1 - SLACK)) {
+    return (
+      `${name}: ${measured}, more than ${SLACK * 100}% under its ceiling of ${ceiling}. ` +
+      `If this is an improvement, lower the ceiling to ${measured} in CEILINGS.`
+    );
+  }
+  return undefined;
 }
 
 /**
+ * Check each case's four counts and fail with every one that is off, so a
+ * change that moves several shows them all in one run.
+ *
  * @param {import('node:test').TestContext} t
  * @param {Record<string, Ceiling>} ceilings
  * @param {Record<string, Ceiling>} measured
@@ -98,8 +118,13 @@ async function assertCases(t, ceilings, measured) {
   for (const [name, ceiling] of Object.entries(ceilings)) {
     await t.test(name, () => {
       const sample = measured[name];
-      assertCeiling(`${name}, evaluations`, sample.evaluations, ceiling.evaluations);
-      assertCeiling(`${name}, layout reads`, sample.rectReads, ceiling.rectReads);
+      const failures = [
+        checkCeiling(`${name}, evaluations`, sample.evaluations, ceiling.evaluations),
+        checkCeiling(`${name}, layout reads`, sample.rectReads, ceiling.rectReads),
+        checkCeiling(`${name}, nodes marked`, sample.marked, ceiling.marked),
+        checkCeiling(`${name}, staleness checks`, sample.checks, ceiling.checks),
+      ].filter((failure) => failure !== undefined);
+      assert.deepEqual(failures, []);
     });
   }
 }
@@ -126,5 +151,10 @@ describe("the bench's counts stay under their ceilings", () => {
       "slide off": slideOff,
       "slide on": slideOn,
     });
+  });
+
+  test("a full log of 40 rows", async (t) => {
+    const { next } = await measureFullLog({ rows: 40 });
+    await assertCases(t, CEILINGS.fullLog, { "next row": next });
   });
 });

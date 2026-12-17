@@ -1,60 +1,67 @@
-mirror.bench.js on develop at 25d82ad3, the baseline the architecture plan's
-regression net asks for (docs/freedom-architecture-plan.md, section 10, tier 2).
-A PR under R1, R2 or R6 runs the bench before and after its change and puts
-both in its description; this file is what "before" was when the net landed.
+mirror.bench.js on develop at 7993467 with the marked and checks columns
+added, step 0.2 of the DOM mirror performance plan. The baseline before it
+was taken at 25d82ad3, when the architecture plan's regression net landed
+(docs/freedom-architecture-plan.md in apendua.dev, section 10, tier 2). A PR
+under R1, R2 or R6 still runs the bench before and after its change and puts
+both in its description.
 
-The evals, rects and ranges columns count work and are exact: the same code
-prints the same numbers on any machine, so a change in one is a change in what
-the mirror does. The ms columns are wall-clock on a 4-core cloud container
-under Node 22.22.0, and only comparable against a run on the same machine.
+The evals, rects, ranges, marked and checks columns count work and are
+exact: the same code prints the same numbers on any machine, so a change in
+one is a change in what the mirror does. The ms columns are wall-clock on a
+4-core cloud container under Node 22.23.5, and only comparable against a run
+on the same machine.
 
 Run with, from packages/three:
   node --import ./src/test/setup-jsdom.js src/elements/mirror.bench.js
 
 === the list in normal flow ===
-rows	| mount: evals	rects	ms	| +1 row: evals	rects	ms	| hover: evals	rects	| app attr: evals	rects	| loading: evals	rects
-100	| 25529	203	315	| 304	5	15.8	| 35	0	| 3573	3	| 0	0
-200	| 51029	403	667	| 304	5	22.1	| 35	0	| 7073	3	| 0	0
-400	| 102029	803	1382	| 304	5	36.8	| 35	0	| 14073	3	| 0	0
-800	| 204029	1603	3739	| 304	5	72.2	| 35	0	| 28073	3	| 0	0
+rows	| mount: evals	rects	marked	checks	ms	| +1 row: evals	rects	marked	checks	ms	| insert top: evals	rects	marked	checks	ms	| hover: evals	rects	marked	checks	| app attr: evals	rects	marked	checks	| transform: evals	rects	marked	checks	| loading: evals	rects	marked	checks
+100	| 19627	203	41	38	320	| 243	5	6718	6713	20.0	| 4349	106	17284	16878	32.8	| 35	0	171	168	| 379	106	6951	6843	| 76	3	172	166	| 0	0	0	0
+200	| 39227	403	41	38	619	| 243	5	13318	13313	18.7	| 8449	206	34384	33578	65.3	| 35	0	171	168	| 679	206	13651	13443	| 76	3	172	166	| 0	0	0	0
+400	| 78427	803	41	38	1296	| 243	5	26518	26513	39.7	| 16649	406	68584	66978	116.4	| 35	0	171	168	| 1279	406	27051	26643	| 76	3	172	166	| 0	0	0	0
+800	| 156827	1603	41	38	2961	| 243	5	52918	52913	68.6	| 33049	806	136984	133778	249.7	| 35	0	171	168	| 2479	806	53851	53043	| 76	3	172	166	| 0	0	0	0
 
 === the list inside a fixed-height overflow:hidden box ===
-rows	| mount: evals	rects	ms	| +1 row: evals	rects	ms	| hover: evals	rects	| app attr: evals	rects	| loading: evals	rects
-100	| 25531	205	270	| 303	7	10.1	| 35	0	| 3573	3	| 0	0
-200	| 51031	405	967	| 303	7	17.3	| 35	0	| 7073	3	| 0	0
-400	| 102031	805	2394	| 303	7	44.7	| 35	0	| 14073	3	| 0	0
-800	| 204031	1605	3182	| 303	7	73.6	| 35	0	| 28073	3	| 0	0
+rows	| mount: evals	rects	marked	checks	ms	| +1 row: evals	rects	marked	checks	ms	| insert top: evals	rects	marked	checks	ms	| hover: evals	rects	marked	checks	| app attr: evals	rects	marked	checks	| transform: evals	rects	marked	checks	| loading: evals	rects	marked	checks
+100	| 19629	205	53	49	276	| 242	7	7226	7221	15.4	| 5055	108	17297	16891	28.7	| 35	0	171	168	| 379	106	7469	7361	| 76	3	172	166	| 0	0	0	0
+200	| 39229	405	53	49	572	| 242	7	14326	14321	24.1	| 9855	208	34397	33591	71.9	| 35	0	171	168	| 679	206	14669	14461	| 76	3	172	166	| 0	0	0	0
+400	| 78429	805	53	49	1273	| 242	7	28526	28521	34.8	| 19455	408	68597	66991	127.2	| 35	0	171	168	| 1279	406	29069	28661	| 76	3	172	166	| 0	0	0	0
+800	| 156829	1605	53	49	2839	| 242	7	56926	56921	61.6	| 38655	808	136997	133791	256.3	| 35	0	171	168	| 2479	806	57869	57061	| 76	3	172	166	| 0	0	0	0
 
 === the same panel, built one row per flush ===
-rows	evals	rects	ms
-100	30373	500	501
-200	60773	1000	1401
-400	121573	2000	4261
-800	243173	4000	18890
+rows	evals	rects	marked	checks	ms
+100	24276	500	338423	337925	655
+200	48576	1000	1336923	1335925	1524
+400	97176	2000	5313923	5311925	6810
+800	194376	4000	21187923	21183925	26999
 
 === a board of positioned cards, apart ===
-cards	| mount: evals	rects	ms	| +1 card: evals	rects	ms	| move first: evals	rects	ms	| raise first: evals	rects	ms	| hover: evals	rects	| fade: evals	rects
-25	| 6930	53	78	| 422	30	8.3	| 1004	3	8.2	| 1086	29	13.8	| 36	0	| 41	0
-50	| 13855	103	148	| 547	55	13.6	| 1929	3	10.5	| 2111	54	10.6	| 36	0	| 41	0
-100	| 27705	203	285	| 797	105	14.6	| 3779	3	27.8	| 4161	104	19.9	| 36	0	| 41	0
-200	| 55405	403	699	| 1297	205	34.4	| 7479	3	56.0	| 8261	204	57.7	| 36	0	| 41	0
+cards	| mount: evals	rects	marked	checks	ms	| +1 card: evals	rects	marked	checks	ms	| move first: evals	rects	marked	checks	ms	| slide off: evals	rects	marked	checks	ms	| slide on: evals	rects	marked	checks	ms	| raise first: evals	rects	marked	checks	ms	| hover: evals	rects	marked	checks	| fade: evals	rects	marked	checks
+25	| 5382	53	4247	4196	70	| 361	30	2035	2005	7.2	| 106	3	323	317	10.1	| 77	3	323	317	2.8	| 77	3	323	317	2.6	| 1044	29	4490	4383	8.3	| 35	0	322	319	| 36	0	322	319
+50	| 10757	103	8622	8521	142	| 486	55	3960	3905	8.8	| 131	3	473	467	2.9	| 77	3	473	467	2.5	| 77	3	473	467	2.6	| 2044	54	8790	8583	21.0	| 35	0	472	469	| 36	0	472	469
+100	| 21507	203	17372	17171	301	| 736	105	7810	7705	26.0	| 181	3	773	767	5.2	| 77	3	773	767	3.6	| 77	3	773	767	3.4	| 4044	104	17390	16983	25.9	| 35	0	772	769	| 36	0	772	769
+200	| 43007	403	34872	34471	629	| 1236	205	15510	15305	42.5	| 281	3	1373	1367	10.8	| 77	3	1373	1367	5.0	| 77	3	1373	1367	4.7	| 8044	204	34590	33783	56.4	| 35	0	1372	1369	| 36	0	1372	1369
 
 === a board of positioned cards, piled on each other ===
-cards	| mount: evals	rects	ms	| +1 card: evals	rects	ms	| move first: evals	rects	ms	| raise first: evals	rects	ms	| hover: evals	rects	| fade: evals	rects
-25	| 7121	53	73	| 429	30	5.9	| 1079	3	6.1	| 1166	29	5.9	| 37	0	| 95	0
-50	| 14246	103	165	| 554	55	7.8	| 2079	3	10.5	| 2266	54	11.8	| 37	0	| 145	0
-100	| 28496	203	292	| 804	105	18.3	| 4079	3	32.2	| 4466	104	36.8	| 37	0	| 245	0
-200	| 56996	403	747	| 1304	205	48.1	| 8079	3	84.5	| 8866	204	105.2	| 37	0	| 445	0
+cards	| mount: evals	rects	marked	checks	ms	| +1 card: evals	rects	marked	checks	ms	| move first: evals	rects	marked	checks	ms	| slide off: evals	rects	marked	checks	ms	| slide on: evals	rects	marked	checks	ms	| raise first: evals	rects	marked	checks	ms	| hover: evals	rects	marked	checks	| fade: evals	rects	marked	checks
+25	| 5478	53	4295	4244	70	| 365	30	2083	2053	7.0	| 106	3	373	367	2.5	| 77	3	373	367	2.6	| 77	3	373	367	2.6	| 1174	29	4540	4431	16.0	| 35	0	372	369	| 36	0	372	369
+50	| 10953	103	8720	8619	164	| 490	55	4058	4003	9.1	| 131	3	573	567	3.7	| 77	3	573	567	3.0	| 77	3	573	567	3.0	| 2299	54	8890	8681	22.5	| 35	0	572	569	| 36	0	572	569
+100	| 21903	203	17570	17369	315	| 740	105	8008	7903	16.7	| 181	3	973	967	5.4	| 77	3	973	967	4.2	| 77	3	973	967	4.0	| 4549	104	17590	17181	37.6	| 35	0	972	969	| 36	0	972	969
+200	| 43803	403	35270	34869	691	| 1240	205	15908	15703	42.8	| 281	3	1773	1767	12.5	| 77	3	1773	1767	7.4	| 77	3	1773	1767	7.3	| 9049	204	34990	34181	72.4	| 35	0	1772	1769	| 36	0	1772	1769
 
 === a board of translucent cards, piled on each other ===
-cards	| mount: evals	rects	ms	| +1 card: evals	rects	ms	| move first: evals	rects	ms	| raise first: evals	rects	ms	| hover: evals	rects	| fade: evals	rects
-25	| 7121	53	86	| 429	30	5.0	| 1079	3	5.2	| 1268	29	8.4	| 37	0	| 43	0
-50	| 14246	103	183	| 554	55	8.0	| 2079	3	15.3	| 2468	54	13.9	| 37	0	| 43	0
-100	| 28496	203	306	| 804	105	14.7	| 4079	3	27.2	| 4868	104	27.5	| 37	0	| 43	0
-200	| 56996	403	781	| 1304	205	53.0	| 8079	3	83.0	| 9668	204	87.2	| 37	0	| 43	0
+cards	| mount: evals	rects	marked	checks	ms	| +1 card: evals	rects	marked	checks	ms	| move first: evals	rects	marked	checks	ms	| slide off: evals	rects	marked	checks	ms	| slide on: evals	rects	marked	checks	ms	| raise first: evals	rects	marked	checks	ms	| hover: evals	rects	marked	checks	| fade: evals	rects	marked	checks
+25	| 6028	54	4271	4220	100	| 387	30	2082	2052	6.3	| 107	3	372	366	2.3	| 78	3	372	366	2.8	| 78	3	372	366	1.6	| 1226	29	4540	4405	7.4	| 36	0	371	368	| 41	0	375	369
+50	| 12053	104	8671	8570	284	| 512	55	4057	4002	16.3	| 132	3	572	566	3.5	| 78	3	572	566	3.3	| 78	3	572	566	3.2	| 2401	54	8890	8630	19.4	| 36	0	571	568	| 41	0	575	569
+100	| 24103	204	17471	17270	366	| 762	105	8007	7902	17.9	| 182	3	972	966	6.2	| 78	3	972	966	4.5	| 78	3	972	966	4.3	| 4751	104	17590	17080	35.1	| 36	0	971	968	| 41	0	975	969
+200	| 48203	404	35071	34670	760	| 1262	205	15907	15702	48.4	| 282	3	1772	1766	15.0	| 78	3	1772	1766	8.0	| 78	3	1772	1766	7.0	| 9451	204	34990	33980	88.9	| 36	0	1771	1768	| 41	0	1775	1769
+
+=== a full log: one row in, the oldest out, in one flush ===
+rows	| next row: evals	rects	marked	checks	ms
+40	| 2705	47	12458	11917	23.0
 
 === one more character of a letter, rewritten versus revealed ===
 chars	| mount: evals	ranges	ms	| rewrite: evals	ranges	rects	ms	| reveal: evals	ranges	rects	ms
-100	| 393	104	11	| 50	2	4	2.0	| 2	0	0	1.3
-400	| 393	404	14	| 50	2	4	3.1	| 2	0	0	1.1
-1600	| 393	1604	23	| 50	2	4	5.1	| 2	0	0	1.1
+100	| 305	104	10	| 52	2	4	4.5	| 2	0	0	1.4
+400	| 305	404	20	| 52	2	4	5.0	| 2	0	0	1.2
+1600	| 305	1604	29	| 52	2	4	7.1	| 2	0	0	1.1

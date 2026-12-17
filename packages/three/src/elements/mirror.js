@@ -38,6 +38,7 @@ import { isPortalRoot } from "./mirror/styleReads.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
+ * @import {FramedRect} from './panelFrame.js';
  */
 
 /**
@@ -91,11 +92,10 @@ import { isPortalRoot } from "./mirror/styleReads.js";
  *     out from the space it was given, so a box that came out the size it
  *     was has not moved anything inside it. `#settleLayout` climbs from
  *     each change telling every level's children they moved, and stops at
- *     the first level that kept its own size and its place in its parent,
- *     an inline box excepted: its size is the union of its line fragments,
- *     which text rewritten on its last line can leave alone while moving
- *     what follows it. Everything
- *     below an unchanged box hears nothing at all, and what it is spared is
+ *     the first level that kept its own size and leaked nothing out of it
+ *     (`leaked`), an inline box excepted: its size is the union of its
+ *     line fragments, which text rewritten on its last line can leave
+ *     alone while moving what follows it. Everything below an unchanged box hears nothing at all, and what it is spared is
  *     mostly text: a `Range` measurement is the most expensive read the
  *     mirror makes, and on a list there is one per row.
  *
@@ -149,46 +149,94 @@ function resized(element) {
 }
 
 /**
- * Whether the element sits somewhere in its parent other than where the
- * panel was last told. A box can keep its border box and still move: a
- * child's margin that collapses through it lands outside it, pushing the
- * box itself and the siblings after it.
+ * Whether a box that kept its border box can still have moved something it
+ * sits among, so that the climb in `#settleLayout` has to go on past it.
+ * A parent that is a portal root has its rect, measured for the question,
+ * put in `measured`, so that the root check after the climb does not read
+ * it again.
  *
- * The rules. What the place is checked against is what
- * `getContentPosition` last returned for the element, and nothing else
- * records it: this check writes nothing. Every road that re-measures the
- * element's place goes through that signal (its `moved` from a climb, the
- * clock's `reflowed(null)`, a font, an ancestor's reflow), so the value is
- * the one the panel was last told however it got there, and a place that
- * changed and changed back between two settles compares right. An element
- * whose place was never read counts as unmoved, and costs no read: nothing
- * was told where it is, so nothing can be stale about it. That covers the
- * elements inside an `<svg>`, which margins do not move and which are
- * placed by their own reads, so a gauge's label rewritten every frame still
- * stops the climb at the gauge. It also covers a transformed box, which is
+ * A box can keep its size and still move its surroundings, because what
+ * it holds can leak out of it: a child's margin collapsing through an edge
+ * with no padding or border lands outside the box, and a float can hang
+ * out of a box that is not a formatting context. The leak shows in one of
+ * three places, and each is asked:
+ *
+ *   - the box's own place in its parent, which a top margin collapsing
+ *     through it moves;
+ *   - the place of the element after it, which a bottom margin collapsing
+ *     through it, or a float hanging out of it that the next box clears,
+ *     moves;
+ *   - the parent's size, which either leak grows when the box is the last
+ *     thing in its parent.
+ *
+ * The rules. Each place and size is checked against what its signal last
+ * returned, `getContentPosition` and `getBorderBoxSize`, and nothing else
+ * records them: this check writes nothing. Every road that re-measures a
+ * box goes through those signals (a climb's `moved`, the clock's
+ * `reflowed(null)`, a font, an ancestor's reflow), so the value is the one
+ * the panel was last told however it got there, and a place that changed
+ * and changed back between two settles compares right. A place or size
+ * that was never read counts as unchanged, and costs no read: nothing was
+ * told it, so nothing can be stale about it. That covers the elements
+ * inside an `<svg>`, which margins do not move and which are placed by
+ * their own reads, so a gauge's label rewritten every frame still stops
+ * the climb at the gauge. It also covers a transformed box, which is
  * placed off its layout offsets (`getBoxOffset`) rather than by this
- * signal; a margin collapsing through one of those still moves the box and
- * its later siblings unseen, as it did before this check. The measure is
- * the one
- * `getContentPosition` takes (`measureOffsetWithin`): the element's client
- * rect against its parent's, plus the parent's scroll.
+ * signal. A box that left the document in the same flush, with no parent,
+ * has nothing around it to move. Places are measured as
+ * `getContentPosition` measures them (`measureOffsetWithin`): a client
+ * rect against the parent's, plus the parent's scroll.
+ *
+ * What stays unseen: a leak through more than one edge, a margin that
+ * collapses through the box and through its parent too, moves the
+ * parent's surroundings while the parent keeps its size and its place
+ * among its own children; it is caught only where it changes the root's
+ * size (the root check in `#settleLayout`). And one through a transformed
+ * box, as above.
  *
  * @param {Element} element
+ * @param {Map<Element, FramedRect>} measured
  * @returns {boolean}
  */
-function shifted(element) {
-  const parent = /** @type {Element} */ (element.parentElement);
-  const told = peekContentPosition(element);
-  if (!told) {
+function leaked(element, measured) {
+  const parent = element.parentElement;
+  if (!parent) {
     return false;
   }
   const frame = frameFor(element);
-  const rect = measureClientRect(element, frame);
-  const parentRect = measureClientRect(parent, frame);
-  return (
-    told.x !== rect.left - parentRect.left + (parent.scrollLeft || 0) ||
-    told.y !== rect.top - parentRect.top + (parent.scrollTop || 0)
-  );
+  /** @type {FramedRect | null} */
+  let parentRect = null;
+  const parentOf = () => {
+    if (!parentRect) {
+      parentRect = measureClientRect(parent, frame);
+      if (isPortalRoot(parent)) {
+        measured.set(parent, parentRect);
+      }
+    }
+    return parentRect;
+  };
+  /** @param {Element | null} box */
+  const moved = (box) => {
+    const told = box && peekContentPosition(box);
+    if (!box || !told) {
+      return false;
+    }
+    const rect = measureClientRect(box, frame);
+    const base = parentOf();
+    return (
+      told.x !== rect.left - base.left + (parent.scrollLeft || 0) ||
+      told.y !== rect.top - base.top + (parent.scrollTop || 0)
+    );
+  };
+  if (moved(element) || moved(element.nextElementSibling)) {
+    return true;
+  }
+  const size = peekBorderBoxSize(/** @type {HTMLElement} */ (parent));
+  if (!size) {
+    return false;
+  }
+  const rect = parentOf();
+  return size.width !== rect.width || size.height !== rect.height;
 }
 
 /**
@@ -1173,13 +1221,15 @@ export class DomMirror {
    * and it never needed the overflow: a block formatting context is not what
    * makes a box's interior its own business. So the climb applies it at every
    * level. From the container, each level has its children told and then is
-   * asked whether it kept its own size and its place in its parent; the
-   * first one that kept both ends the climb, because a box that did not move
-   * cannot have moved anything it sits among. The place is asked as well
-   * because a box can keep its size and still move: a child's top margin
-   * that collapses through a box with no padding or border above it lands
-   * outside the box, and pushes the box and the siblings after it down
-   * (`shifted`). An inline box is the exception (`splitsAcrossLines`): it is
+   * asked whether it kept its own size; the first one that did, and that
+   * nothing leaked out of, ends the climb, because a box that did not move
+   * and held everything it holds cannot have moved anything it sits among.
+   * A box can keep its size and still move what is around it: a child's
+   * margin collapsing through an edge with no padding or border lands
+   * outside the box, and a float can hang out of it. So the level is also
+   * asked whether its own place, the place of the element after it, or its
+   * parent's size changed (`leaked`, which lists what it still cannot see).
+   * An inline box is the exception (`splitsAcrossLines`): it is
    * not one box but its fragments on each line, and a prompt as wide as its
    * widest line keeps that width while the caret after it moves on with every
    * key. So the climb goes on past it to the box the lines are in. A list of
@@ -1249,6 +1299,9 @@ export class DomMirror {
       const settled = new Map();
       /** @type {Set<Element>} */
       const roots = new Set();
+      // A root's rect, where `leaked` measured it, for the root check.
+      /** @type {Map<Element, FramedRect>} */
+      const rootRects = new Map();
       for (const [container, disturbed] of containers) {
         let from = disturbed;
         /** @type {Element | null} */
@@ -1275,7 +1328,7 @@ export class DomMirror {
             }
             break;
           }
-          if (!splitsAcrossLines(current) && !resized(current) && !shifted(current)) {
+          if (!splitsAcrossLines(current) && !resized(current) && !leaked(current, rootRects)) {
             break;
           }
           // Climbing one level, the box that changed is the one we came from,
@@ -1315,7 +1368,7 @@ export class DomMirror {
           continue;
         }
         const told = peekBorderBoxSize(/** @type {HTMLElement} */ (root));
-        const rect = measureClientRect(root, frameFor(root));
+        const rect = rootRects.get(root) ?? measureClientRect(root, frameFor(root));
         if (!told || told.width !== rect.width || told.height !== rect.height) {
           bump(record.moved);
         }

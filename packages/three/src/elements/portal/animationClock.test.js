@@ -3,37 +3,12 @@ import assert from "node:assert/strict";
 import { createAnimationClock } from "./animationClock.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
 import { fakeClock } from "../../test/clock.js";
+import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
 import { syntheticEvent } from "../../test/events.js";
 
 /**
  * @import {MutationBatch} from './animationClock.js';
  */
-
-/**
- * A frame source the test steps by hand, standing in for the renderer's
- * loop. `running` is the observable contract: the clock must hold frames
- * while anything animates and let go the moment nothing does.
- */
-function fakeFrames() {
-  /** @type {(() => void) | null} */
-  let tick = null;
-  return {
-    /** @param {() => void} callback */
-    requestFrames: (callback) => {
-      tick = callback;
-      return () => {
-        tick = null;
-      };
-    },
-    step: () => {
-      assert.ok(tick, "expected the clock to be holding frames");
-      tick();
-    },
-    get running() {
-      return tick !== null;
-    },
-  };
-}
 
 /**
  * @param {Parameters<typeof createAnimationClock>[3]} [options]
@@ -549,37 +524,6 @@ describe("animation clock", () => {
     }
   });
 });
-
-/**
- * The rendering step, as a thing a test can decide to run or not to run: the
- * detector asks for a frame and reads whether it was ever given one, so a
- * queue that gets drained is a document being rendered and one that does not
- * is a page behind a headset. There is no `requestAnimationFrame` under the
- * test runner, which is why this can simply be installed.
- */
-function renderingStep() {
-  /** @type {FrameRequestCallback[]} */
-  let queue = [];
-  Object.defineProperty(globalThis, "requestAnimationFrame", {
-    configurable: true,
-    value: /** @param {FrameRequestCallback} callback */ (callback) => queue.push(callback),
-  });
-  return {
-    run(time = 0) {
-      const due = queue;
-      queue = [];
-      for (const callback of due) {
-        callback(time);
-      }
-    },
-    restore() {
-      Reflect.deleteProperty(globalThis, "requestAnimationFrame");
-    },
-  };
-}
-
-/** How long the detector waits for a frame before calling the step stopped. */
-const PAST_THE_TIMEOUT = 400;
 
 describe("animation clock with rendering updates suspended", () => {
   /**

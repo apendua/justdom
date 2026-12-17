@@ -22,6 +22,7 @@ import {
 } from "./mirror/records.js";
 import {
   getFlowMode,
+  measureBorderBoxSize,
   peekBorderBoxSize,
   peekContentPosition,
   splitsAcrossLines,
@@ -34,7 +35,7 @@ import {
   movesOnlyItsFrame,
   reachesSibling,
 } from "./mirror/mutationRules.js";
-import { isPortalRoot, peekTransformed } from "./mirror/styleReads.js";
+import { isPortalRoot } from "./mirror/styleReads.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
@@ -175,13 +176,7 @@ const lastSettledSize = nodeCache();
  * @returns {boolean}
  */
 function sizeDiffers(element, told, rect) {
-  if (peekTransformed(element)) {
-    return (
-      typeof element.offsetWidth === "number" &&
-      (told.width !== element.offsetWidth || told.height !== element.offsetHeight)
-    );
-  }
-  const measured = rect ?? measureClientRect(element, frameFor(element));
+  const measured = measureBorderBoxSize(element, rect);
   return told.width !== measured.width || told.height !== measured.height;
 }
 

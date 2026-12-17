@@ -246,7 +246,7 @@ export function positionCompoundsOf(selector) {
       if (c === "(" && depth === 0 && pseudoBefore(text, i) === "has") {
         const end = closingParen(text, i);
         const argument = text.slice(i + 1, end);
-        if (testsPosition(argument) || /[+~]/.test(argument.replace(/\([^)]*\)/g, ""))) {
+        if (testsPosition(argument)) {
           return null;
         }
       }
@@ -279,21 +279,24 @@ export function positionCompoundsOf(selector) {
 }
 
 /**
- * Whether `text` names a position pseudo-class anywhere, inside a
- * functional pseudo-class's argument too, outside attribute selectors.
+ * Whether `text` depends on position anywhere, inside a functional
+ * pseudo-class's argument too: a position pseudo-class, or a sibling
+ * combinator, which at the top level of a compound can only sit inside
+ * one (`:is(.a + .b)`). Attribute selectors' values and the `An+B` of an
+ * `:nth-*()` are neither.
  *
  * @param {string} text
  * @returns {boolean}
  */
 function testsPosition(text) {
-  // An attribute selector's value is no pseudo-class, whatever it spells.
   text = text.replace(/\[(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\]"'])*\]/g, "[]");
   for (const match of text.matchAll(/:(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g)) {
     if (text[match.index - 1] !== ":" && POSITION_PSEUDO_CLASSES.has(match[1].toLowerCase())) {
       return true;
     }
   }
-  return false;
+  // Only reached with no position pseudo-class, so no `An+B` is left.
+  return /[+~]/.test(text);
 }
 
 /**

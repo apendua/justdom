@@ -63,7 +63,10 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * with it. Their layout reads stay where they were: a settle whose climb
  * stops below the root reads the root's border box once, to learn whether
  * the root changed size above where the climb stopped, in place of the read
- * the out-of-flow signal used to cause.
+ * the out-of-flow signal used to cause. The level a climb stops at reads
+ * two more, its own rect and its parent's, to learn whether it kept its
+ * place as well as its size (`shifted`): "app attr", "text edit" and the
+ * full log each rose by two.
  */
 const CEILINGS = {
   list: {
@@ -71,9 +74,9 @@ const CEILINGS = {
     "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
     "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
+    "app attr": { evaluations: 377, rectReads: 108, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
+    "text edit": { evaluations: 51, rectReads: 8, marked: 69, checks: 65 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
@@ -81,7 +84,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 3473, rectReads: 47, marked: 12308, checks: 11689 },
+    "next row": { evaluations: 3473, rectReads: 49, marked: 12308, checks: 11689 },
   },
 };
 

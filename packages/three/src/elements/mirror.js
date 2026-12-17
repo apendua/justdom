@@ -20,7 +20,12 @@ import {
   records,
   takeDeparted,
 } from "./mirror/records.js";
-import { getFlowMode, peekBorderBoxSize, splitsAcrossLines } from "./mirror/geometryReads.js";
+import {
+  getFlowMode,
+  peekBorderBoxSize,
+  peekContentPosition,
+  splitsAcrossLines,
+} from "./mirror/geometryReads.js";
 import {
   PORTAL_BOOKKEEPING_ATTRIBUTES,
   PRESENTATIONAL_ATTRIBUTES,
@@ -86,9 +91,10 @@ import { isPortalRoot } from "./mirror/styleReads.js";
  *     out from the space it was given, so a box that came out the size it
  *     was has not moved anything inside it. `#settleLayout` climbs from
  *     each change telling every level's children they moved, and stops at
- *     the first level that kept its own size, an inline box excepted: its
- *     size is the union of its line fragments, which text rewritten on its
- *     last line can leave alone while moving what follows it. Everything
+ *     the first level that kept its own size and its place in its parent,
+ *     an inline box excepted: its size is the union of its line fragments,
+ *     which text rewritten on its last line can leave alone while moving
+ *     what follows it. Everything
  *     below an unchanged box hears nothing at all, and what it is spared is
  *     mostly text: a `Range` measurement is the most expensive read the
  *     mirror makes, and on a list there is one per row.
@@ -140,6 +146,49 @@ function resized(element) {
   }
   lastSettledSize.set(element, { width: rect.width, height: rect.height });
   return true;
+}
+
+/**
+ * Whether the element sits somewhere in its parent other than where the
+ * panel was last told. A box can keep its border box and still move: a
+ * child's margin that collapses through it lands outside it, pushing the
+ * box itself and the siblings after it.
+ *
+ * The rules. What the place is checked against is what
+ * `getContentPosition` last returned for the element, and nothing else
+ * records it: this check writes nothing. Every road that re-measures the
+ * element's place goes through that signal (its `moved` from a climb, the
+ * clock's `reflowed(null)`, a font, an ancestor's reflow), so the value is
+ * the one the panel was last told however it got there, and a place that
+ * changed and changed back between two settles compares right. An element
+ * whose place was never read counts as unmoved, and costs no read: nothing
+ * was told where it is, so nothing can be stale about it. That covers the
+ * elements inside an `<svg>`, which margins do not move and which are
+ * placed by their own reads, so a gauge's label rewritten every frame still
+ * stops the climb at the gauge. It also covers a transformed box, which is
+ * placed off its layout offsets (`getBoxOffset`) rather than by this
+ * signal; a margin collapsing through one of those still moves the box and
+ * its later siblings unseen, as it did before this check. The measure is
+ * the one
+ * `getContentPosition` takes (`measureOffsetWithin`): the element's client
+ * rect against its parent's, plus the parent's scroll.
+ *
+ * @param {Element} element
+ * @returns {boolean}
+ */
+function shifted(element) {
+  const parent = /** @type {Element} */ (element.parentElement);
+  const told = peekContentPosition(element);
+  if (!told) {
+    return false;
+  }
+  const frame = frameFor(element);
+  const rect = measureClientRect(element, frame);
+  const parentRect = measureClientRect(parent, frame);
+  return (
+    told.x !== rect.left - parentRect.left + (parent.scrollLeft || 0) ||
+    told.y !== rect.top - parentRect.top + (parent.scrollTop || 0)
+  );
 }
 
 /**
@@ -1124,9 +1173,13 @@ export class DomMirror {
    * and it never needed the overflow: a block formatting context is not what
    * makes a box's interior its own business. So the climb applies it at every
    * level. From the container, each level has its children told and then is
-   * asked whether it kept its own size; the first one that did ends the
-   * climb, because a box that did not move cannot have moved anything it
-   * sits among. An inline box is the exception (`splitsAcrossLines`): it is
+   * asked whether it kept its own size and its place in its parent; the
+   * first one that kept both ends the climb, because a box that did not move
+   * cannot have moved anything it sits among. The place is asked as well
+   * because a box can keep its size and still move: a child's top margin
+   * that collapses through a box with no padding or border above it lands
+   * outside the box, and pushes the box and the siblings after it down
+   * (`shifted`). An inline box is the exception (`splitsAcrossLines`): it is
    * not one box but its fragments on each line, and a prompt as wide as its
    * widest line keeps that width while the caret after it moves on with every
    * key. So the climb goes on past it to the box the lines are in. A list of
@@ -1222,7 +1275,7 @@ export class DomMirror {
             }
             break;
           }
-          if (!splitsAcrossLines(current) && !resized(current)) {
+          if (!splitsAcrossLines(current) && !resized(current) && !shifted(current)) {
             break;
           }
           // Climbing one level, the box that changed is the one we came from,

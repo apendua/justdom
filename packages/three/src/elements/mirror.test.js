@@ -3263,6 +3263,73 @@ describe("layout boundaries", () => {
     }
   });
 
+  test("a box a collapsing margin moves without resizing it is told it moved", () => {
+    // root > wrapper (no padding or border) > heading, then a footer after
+    // the wrapper. The heading's top margin collapses through the wrapper,
+    // so when it opens the wrapper moves down by it and keeps its border
+    // box, and so does the footer. The climb from the heading stops at a
+    // box that kept its size unless it also asks whether the box moved.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    const footer = document.createElement("p");
+    wrapper.appendChild(heading);
+    container.appendChild(wrapper);
+    container.appendChild(footer);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, wrapper, heading, footer]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, margin + 60]);
+    layout(wrapper, () => [0, margin, 200, margin + 40]);
+    layout(heading, () => [0, margin, 200, margin + 40]);
+    layout(footer, () => [0, margin + 40, 200, margin + 60]);
+
+    try {
+      const places = new Derived(() => [
+        getContentPosition(wrapper).y,
+        getContentPosition(footer).y,
+      ]);
+      const holder = new Effect(() => places.get());
+      assert.deepEqual(places.get(), [0, 40]);
+
+      const seen = [];
+      for (const next of [20, 0, 20]) {
+        margin = next;
+        heading.className = next ? "spaced" : "";
+        mirror.ingest([
+          /** @type {MutationRecord} */ (
+            /** @type {unknown} */ ({
+              type: "attributes",
+              target: heading,
+              attributeName: "class",
+              oldValue: null,
+              addedNodes: [],
+              removedNodes: [],
+            })
+          ),
+        ]);
+        seen.push(places.get());
+      }
+      assert.deepEqual(seen, [
+        [20, 60],
+        [0, 40],
+        [20, 60],
+      ]);
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
   test("an attribute on a flex item re-measures the items before it", () => {
     // Items in a flex row share its width, so a class that widens the
     // second item shrinks the first. The row kept its size, so nothing but

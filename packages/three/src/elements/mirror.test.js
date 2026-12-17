@@ -3198,6 +3198,71 @@ describe("layout boundaries", () => {
     }
   });
 
+  test("a positioned root's size that came by the clock is the size a settle checks against", () => {
+    // The root check in `#settleLayout` compares against what the root's
+    // size signal last returned. Here the margin opens by a transition,
+    // which re-measures the root through the clock with no settle, and
+    // closes at once by a class, which settles below the root. A second
+    // record of the root's size, kept by settles alone, would still say 40
+    // and leave the panel at 60.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    wrapper.appendChild(heading);
+    container.appendChild(wrapper);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, wrapper, heading]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, margin + 40]);
+    layout(wrapper, () => [0, margin, 200, margin + 40]);
+    layout(heading, () => [0, margin, 200, margin + 40]);
+
+    /** @param {number} next */
+    const toggle = (next) => {
+      margin = next;
+      heading.className = next ? "spaced" : "";
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "attributes",
+            target: heading,
+            attributeName: "class",
+            oldValue: null,
+            addedNodes: [],
+            removedNodes: [],
+          })
+        ),
+      ]);
+    };
+
+    try {
+      const panel = new Derived(() => getBorderBoxSize(container));
+      const holder = new Effect(() => panel.get());
+      toggle(20);
+      toggle(0);
+      assert.equal(panel.get().height, 40);
+
+      margin = 20;
+      mirror.reflowed(null);
+      assert.equal(panel.get().height, 60, "the clock re-measured the root");
+
+      toggle(0);
+      assert.equal(panel.get().height, 40, "the settle saw the root shrink back");
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
   test("an attribute on a flex item re-measures the items before it", () => {
     // Items in a flex row share its width, so a class that widens the
     // second item shrinks the first. The row kept its size, so nothing but

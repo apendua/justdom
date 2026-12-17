@@ -20,7 +20,7 @@ import {
   records,
   takeDeparted,
 } from "./mirror/records.js";
-import { getFlowMode, splitsAcrossLines } from "./mirror/geometryReads.js";
+import { getFlowMode, peekBorderBoxSize, splitsAcrossLines } from "./mirror/geometryReads.js";
 import {
   PORTAL_BOOKKEEPING_ATTRIBUTES,
   PRESENTATIONAL_ATTRIBUTES,
@@ -1172,7 +1172,8 @@ export class DomMirror {
    *
    * The climb stopping early can miss one box: the portal root, which can
    * change size past a box that kept its own (see the root check at the
-   * end). Each settle reads the root's border box once to catch that.
+   * end). A settle whose climbs all stop short reads the root's border box
+   * once to catch that; one that reaches the root reads nothing extra.
    *
    * @param {Map<Element, Node | null>} containers
    * @returns {void}
@@ -1219,9 +1220,6 @@ export class DomMirror {
             if (record) {
               bump(record.moved);
             }
-            // Keep the ledger current, so the check below compares against
-            // the size the panel was last told.
-            resized(current);
             break;
           }
           if (!splitsAcrossLines(current) && !resized(current)) {
@@ -1245,11 +1243,29 @@ export class DomMirror {
       // through a wrapper with no padding or border, or a float overflowing
       // a wrapper that is not a formatting context, both land on the root
       // past a box that did not move. So a root the climb did not reach
-      // gets its own size check, and its subtree hears about it only when
-      // that size changed.
+      // gets its own size check.
+      //
+      // The rules. What the root's size is checked against is what its size
+      // signal (`getBorderBoxSize`) last returned, and nothing else writes
+      // it: not this check, and not the `resized` ledger, which the root
+      // never enters. Every road that re-measures the root goes through that
+      // signal — a climb that reaches the root bumps its `moved`; the clock
+      // (`reflowed(null)`), a font and an attribute on the root reach it by
+      // its own reads — so the value compared against is always the one the
+      // panel was last told, however it got there. A root whose size signal
+      // was never read, or which measures a different size now, has its
+      // `moved` bumped and re-measures; one that measures the same is left
+      // alone. A transformed root is measured off its layout offsets (whole
+      // px) and here off its rect, so a fractional one reads as changed:
+      // wrong toward doing too much.
       for (const root of roots) {
         const record = recordOf(root);
-        if (record && resized(root)) {
+        if (!record) {
+          continue;
+        }
+        const told = peekBorderBoxSize(/** @type {HTMLElement} */ (root));
+        const rect = measureClientRect(root, frameFor(root));
+        if (!told || told.width !== rect.width || told.height !== rect.height) {
           bump(record.moved);
         }
       }

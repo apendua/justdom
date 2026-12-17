@@ -60,15 +60,16 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * evaluations stay flat. "text edit" came down from 6,747 marks and 53
  * evaluations when the portal root left the out-of-flow signal
  * (`getReflowContext`), and "app attr" and the full log came down a little
- * with it. In its place every settle reads the root's border box once to
- * learn whether the root changed size above where the climb stopped, which
- * is one layout read a settle in every list case and the full log.
+ * with it. Their layout reads stay where they were: a settle whose climb
+ * stops below the root reads the root's border box once, to learn whether
+ * the root changed size above where the climb stopped, in place of the read
+ * the out-of-flow signal used to cause.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 19627, rectReads: 204, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 243, rectReads: 6, marked: 6718, checks: 6713 },
-    "insert top": { evaluations: 4413, rectReads: 107, marked: 17284, checks: 16878 },
+    mount: { evaluations: 19627, rectReads: 203, marked: 41, checks: 38 },
+    "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
+    "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
     "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },

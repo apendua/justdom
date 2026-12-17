@@ -392,6 +392,27 @@ export function getBorderBoxSize(element) {
 }
 
 /**
+ * The size `getBorderBoxSize` last returned for `element`, without reading
+ * or re-measuring anything, or `undefined` when it has never been asked.
+ * This is what the panel was last told, whatever road the measure came by
+ * (see the root check in `#settleLayout`).
+ *
+ * @param {HTMLElement} element
+ * @returns {BorderBoxSize | undefined}
+ */
+export function peekBorderBoxSize(element) {
+  const signal = borderBoxSizeCache.get(element);
+  if (!signal) {
+    return undefined;
+  }
+  try {
+    return signal.peek();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * @typedef {object} ContentPosition
  * @property {number} x
  * @property {number} y

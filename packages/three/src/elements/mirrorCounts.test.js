@@ -63,13 +63,17 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * with it. Their layout reads stay where they were: a settle whose climb
  * stops below the root reads the root's border box once, to learn whether
  * the root changed size above where the climb stopped, in place of the read
- * the out-of-flow signal used to cause.
+ * the out-of-flow signal used to cause. "+1 row", "insert top" and the
+ * full log came down again when a row a child-list change moved restyles
+ * alone where the document's rules can reach nothing below it
+ * (`getStructuralReach`): the bench's lists have no rule that could, and
+ * the full log's stripe paints only its row's background.
  */
 const CEILINGS = {
   list: {
     mount: { evaluations: 19627, rectReads: 203, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
-    "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
+    "+1 row": { evaluations: 224, rectReads: 5, marked: 6658, checks: 6655 },
+    "insert top": { evaluations: 2430, rectReads: 106, marked: 11224, checks: 11020 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
     "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
@@ -81,7 +85,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 3473, rectReads: 47, marked: 12308, checks: 11689 },
+    "next row": { evaluations: 1991, rectReads: 47, marked: 7628, checks: 7165 },
   },
 };
 

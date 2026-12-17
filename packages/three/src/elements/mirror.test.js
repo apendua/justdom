@@ -486,6 +486,93 @@ describe("getComputedStyleCached", () => {
     }
   });
 
+  test("a row that moves restyles alone when the rules can reach nothing below it", async () => {
+    // A striped log drops its first row. Every row after it moves, and
+    // `:nth-child(even)` can match it differently, so each is restyled.
+    // When the only position rules paint the row and nothing inherits
+    // what they set (`getStructuralReach`), the row's label keeps its
+    // computed style. A stripe that sets `color`, one that picks a
+    // descendant, and a child that inherits the stripe's background each
+    // still reach the label.
+    globalThis.MutationObserver ??= window.MutationObserver;
+    const stop = watchDocumentStyles(() => {});
+    const style = document.createElement("style");
+    document.head.appendChild(style);
+
+    /** @param {string} css @returns {Promise<boolean>} whether a label restyled */
+    const labelRestyled = async (css) => {
+      style.textContent = css;
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const list = document.createElement("div");
+      /** @type {HTMLElement[]} */
+      const labels = [];
+      for (let i = 0; i < 4; i++) {
+        const row = document.createElement("div");
+        row.className = "row";
+        const label = document.createElement("span");
+        label.className = "ts";
+        label.appendChild(document.createTextNode(`row ${i}`));
+        row.appendChild(label);
+        list.appendChild(row);
+        labels.push(label);
+      }
+      document.body.appendChild(list);
+      const mirror = createMirror();
+      mirror.adopt(list);
+      for (const row of list.children) {
+        mirror.adopt(row);
+        for (const node of [row.firstChild, row.firstChild?.firstChild]) {
+          if (node) {
+            mirror.adopt(node);
+          }
+        }
+      }
+      let runs = 0;
+      const reads = labels.slice(1).map(
+        (label) =>
+          new Derived(() => {
+            runs += 1;
+            return getComputedStyleCached(label).color;
+          }),
+      );
+      const holder = new Effect(() => reads.forEach((read) => read.get()));
+      try {
+        runs = 0;
+        const first = /** @type {Element} */ (list.firstElementChild);
+        const next = first.nextSibling;
+        first.remove();
+        batch(() => mirror.ingest([childListRecord(list, null, [], [first], next)]));
+        return runs > 0;
+      } finally {
+        holder.dispose();
+        list.remove();
+      }
+    };
+
+    try {
+      const stripe = ".row:nth-child(even) { background-color: rgb(34, 42, 36); }";
+      assert.equal(await labelRestyled(stripe), false, "a background stripe stays on the row");
+      assert.equal(
+        await labelRestyled(".row:nth-child(even) { color: red; }"),
+        true,
+        "a colour stripe reaches the label",
+      );
+      assert.equal(
+        await labelRestyled(".row:nth-child(even) .ts { background-color: red; }"),
+        true,
+        "a stripe that picks the label reaches it",
+      );
+      assert.equal(
+        await labelRestyled(`${stripe} .ts { background-color: inherit; }`),
+        true,
+        "a label that inherits the stripe follows it",
+      );
+    } finally {
+      stop();
+      style.remove();
+    }
+  });
+
   test("a shape's geometry restyles the shape, not its siblings", () => {
     // page
     // ├── svg ─┬── circleA

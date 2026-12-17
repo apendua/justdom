@@ -30,6 +30,7 @@ import {
   reachesSibling,
 } from "./mirror/mutationRules.js";
 import { isPortalRoot } from "./mirror/styleReads.js";
+import { getStructuralReach } from "./css/documentStyles.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
@@ -712,6 +713,15 @@ export class DomMirror {
    *     drops its oldest row as each new one arrives keeps its other rows,
    *     and restyles them and nothing around the list.
    *
+   * How deep each restyled child goes is the document's rules' to say
+   * (`getStructuralReach`). Where every position rule tests position only in
+   * the subject's compound and sets only paint that does not inherit, a
+   * moved child can change no computed value below itself, and it is
+   * restyled alone, through `own`; otherwise with its subtree, through
+   * `self`. A striped log is the case this is for: each row it drops moves
+   * every row after it, and their labels and text are most of what the
+   * subtree scope would mark.
+   *
    * What is knowingly not modelled is the `:nth-last-child` and
    * `:nth-last-of-type` family: a row appended at the end shifts the
    * position-from-the-end of every row before it, so following them would
@@ -750,22 +760,25 @@ export class DomMirror {
     // every child's position from the start may have moved, so the tail
     // is the whole list and there is nothing before it.
     const atStart = !previous || previous.parentNode !== element;
+    // Whether a moved child restyles alone or with its subtree is the
+    // document's rules' to say (`getStructuralReach`).
+    const own = getStructuralReach() === "own";
     // Forward: the tail, from the change to the end.
     for (
       let child = atStart ? element.firstChild : from;
       child && child.parentNode === element;
       child = child.nextSibling
     ) {
-      this.#restyleScope(child, { reachesSiblings: false });
+      this.#restyleMoved(child, own);
     }
     if (atStart) {
       return;
     }
     // Backward: the element that was last, and the last of each kind.
-    this.#restyleScope(previous, { reachesSiblings: false });
+    this.#restyleMoved(previous, own);
     if (kinds === null) {
       for (let child = previous.previousSibling; child; child = child.previousSibling) {
-        this.#restyleScope(child, { reachesSiblings: false });
+        this.#restyleMoved(child, own);
       }
       return;
     }
@@ -777,8 +790,30 @@ export class DomMirror {
       child = child.previousSibling
     ) {
       if (pending.delete(child.nodeName)) {
-        this.#restyleScope(child, { reachesSiblings: false });
+        this.#restyleMoved(child, own);
       }
+    }
+  }
+
+  /**
+   * Restyle a child whose position among its siblings may have changed:
+   * alone, through its `own` signal, which only its own style context and
+   * its direct text nodes read, when `own` is true; with its subtree,
+   * through `self`, otherwise. Never its siblings: `#restyleAround` names
+   * each of those itself.
+   *
+   * @param {Node} child
+   * @param {boolean} own
+   * @returns {void}
+   */
+  #restyleMoved(child, own) {
+    if (!own) {
+      this.#restyleScope(child, { reachesSiblings: false });
+      return;
+    }
+    const record = recordOf(child);
+    if (record) {
+      bump(record.own);
     }
   }
 

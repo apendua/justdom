@@ -6,6 +6,7 @@ import {
   GENERATED_COPY_ATTRIBUTE,
   getGeneratedSelectors,
   getSiblingReach,
+  getStructuralReach,
   leadingClass,
   rulesMention,
   watchDocumentStyles,
@@ -1101,6 +1102,98 @@ describe("getSiblingReach", () => {
       });
       withAdopted([{ cssRules: [{ selectorText: "input:disabled + label" }] }], () => {
         assert.equal(getSiblingReach(), null);
+      });
+    } finally {
+      watcher.stop();
+    }
+  });
+});
+
+describe("getStructuralReach", () => {
+  test("a moved child restyles its subtree while no panel watches", () => {
+    assert.equal(getStructuralReach(), "subtree");
+  });
+
+  /**
+   * @param {string} css
+   * @returns {Promise<"own" | "subtree">}
+   */
+  async function reachWith(css) {
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    await flush();
+    try {
+      return getStructuralReach();
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+  }
+
+  test("a stripe that only paints the row restyles the row alone", async () => {
+    assert.equal(await reachWith(".row { color: red; }"), "own", "no position rule at all");
+    assert.equal(
+      await reachWith(".list > .row:nth-child(even) { background-color: rgb(1, 2, 3); }"),
+      "own",
+    );
+    assert.equal(await reachWith(".row:first-child { border-top-color: transparent; }"), "own");
+    assert.equal(await reachWith(".row ~ .row:hover { background-color: red; }"), "own");
+  });
+
+  test("a stripe that inherits, lays out, or picks a descendant restyles the subtree", async () => {
+    for (const css of [
+      ".row:nth-child(odd) { color: red; }",
+      ".row:last-child { font-weight: 700; }",
+      ".row:nth-child(even) .ts { background-color: red; }",
+      ".row + .row { margin-top: 4px; }",
+      ".row:nth-child(even) { --tint: red; }",
+      '.row:nth-child(even)::before { content: "x"; }',
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+  });
+
+  test("a rule that inherits a stripe's property explicitly restyles the subtree", async () => {
+    const stripe = ".row:nth-child(even) { background-color: red; }";
+    assert.equal(
+      await reachWith(`${stripe} .row > span { background-color: inherit; }`),
+      "subtree",
+    );
+    assert.equal(
+      await reachWith(`${stripe} .row > span { border-top-color: inherit; }`),
+      "own",
+      "an inherit of a property no stripe sets",
+    );
+    assert.equal(await reachWith(`${stripe} .row > span { all: inherit; }`), "subtree");
+  });
+
+  test("a rule inserted through the CSSOM is read at the next ask", () => {
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = ".row:nth-child(even) { background-color: red; }";
+    document.head.appendChild(style);
+    try {
+      assert.equal(getStructuralReach(), "own");
+      /** @type {CSSStyleSheet} */ (style.sheet).insertRule(".row:nth-child(odd) { color: red; }");
+      assert.equal(getStructuralReach(), "subtree");
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+  });
+
+  test("a sheet whose rules cannot be read restyles the subtree", () => {
+    const watcher = watch();
+    try {
+      const unreadable = {
+        get cssRules() {
+          throw new DOMException("cross-origin", "SecurityError");
+        },
+      };
+      withAdopted([unreadable], () => {
+        assert.equal(getStructuralReach(), "subtree");
       });
     } finally {
       watcher.stop();

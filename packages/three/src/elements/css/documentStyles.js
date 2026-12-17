@@ -73,6 +73,8 @@ import { Signal } from "justdom-signal";
 import { originalSelector, restoreUserActions, rewriteUserActions } from "./userActionRules.js";
 import { generatedHost, resolveNested, splitSelectorList, walkStyleRules } from "./styleRules.js";
 import { siblingReachOf } from "../siblingReach.js";
+import { positionReachOf } from "../structuralReach.js";
+import { isOwnPaintProperty } from "../portal/animationClock.js";
 
 /**
  * What a style change can restyle: the classes every changed rule starts
@@ -633,6 +635,7 @@ function notify(scope) {
   refreshGeneratedSelectors();
   syncMediaWatches();
   siblingReach = null;
+  structuralReach = null;
   ruleText = null;
   unreadableSheets = new WeakSet();
   // A copy, because a listener is free to stop watching from inside the call —
@@ -940,6 +943,117 @@ export function getSiblingReach() {
  * @type {{ shape: number, names: ReadonlySet<string> | null } | null}
  */
 let siblingReach = null;
+
+/**
+ * How far a change of a child's position among its siblings can restyle,
+ * by the document's rules as they stand: `"own"` when the child alone,
+ * `"subtree"` when the child and everything under it. `#restyleAround`
+ * asks it for the children a child-list change moved.
+ *
+ * The rules. The answer is `"own"` when every style rule whose selector
+ * depends on position (`positionReachOf`: a structural pseudo-class or a
+ * sibling combinator) passes three checks, and `"subtree"` otherwise:
+ *
+ *   1. The position test sits in the subject's compound or the sibling
+ *      chain ending at it, never to the left of a descendant or child
+ *      combinator, and not inside a functional pseudo-class; the selector
+ *      has no pseudo-element. `.row:nth-child(even)` passes;
+ *      `.row:nth-child(even) .ts` does not, since position picks the span.
+ *   2. Every longhand the rule declares only paints the box and does not
+ *      inherit (`isOwnPaintProperty`, the animation clock's list).
+ *      `background-color` passes; `color`, `font-size` and every custom
+ *      property fail.
+ *   3. No rule in the document declares `inherit` for one of the longhands
+ *      the position rules declare, or `all: inherit`, so no descendant
+ *      takes the value explicitly.
+ *
+ * `"subtree"` too while no panel watches the styles, and when a sheet's
+ * rules cannot be read: there is then no telling. Kept and dropped as
+ * `getSiblingReach` keeps and drops its reach, with the same blind spot for
+ * a rule edited in place. Not in any sheet, and so not seen: an inline
+ * `style` on a descendant that says `inherit` for one of those longhands
+ * (accepted on 17 Dec, as option A of the design doc).
+ *
+ * @returns {"own" | "subtree"}
+ */
+export function getStructuralReach() {
+  if (listeners.size === 0) {
+    return "subtree";
+  }
+  const shape = sheetShape();
+  if (structuralReach === null || structuralReach.shape !== shape) {
+    structuralReach = { shape, reach: readStructuralReach() };
+  }
+  return structuralReach.reach;
+}
+
+/**
+ * The reach `getStructuralReach` last read, with the shape of the sheets it
+ * read it from.
+ *
+ * @type {{ shape: number, reach: "own" | "subtree" } | null}
+ */
+let structuralReach = null;
+
+/**
+ * @returns {"own" | "subtree"}
+ */
+function readStructuralReach() {
+  let narrow = true;
+  /** @type {Set<string>} */
+  const painted = new Set();
+  /** @type {Set<string>} */
+  const inherited = new Set();
+  walkStyleRules(
+    documentSheets(),
+    (rule, parent) => {
+      const style = rule.style;
+      for (let i = 0; i < style.length; i++) {
+        const name = style[i];
+        if (style.getPropertyValue(name).trim().toLowerCase() === "inherit") {
+          inherited.add(name);
+        }
+      }
+      if (!narrow) {
+        return;
+      }
+      let positional = false;
+      for (const selector of splitSelectorList(resolveNested(rule.selectorText, parent))) {
+        const reach = positionReachOf(selector);
+        if (reach === "deep") {
+          narrow = false;
+          return;
+        }
+        positional ||= reach === "own";
+      }
+      if (!positional) {
+        return;
+      }
+      for (let i = 0; i < style.length; i++) {
+        if (!isOwnPaintProperty(style[i])) {
+          narrow = false;
+          return;
+        }
+        painted.add(style[i]);
+      }
+    },
+    () => {
+      narrow = false;
+    },
+  );
+  if (!narrow) {
+    return "subtree";
+  }
+  if (painted.size > 0 && inherited.has("all")) {
+    return "subtree";
+  }
+  for (const name of painted) {
+    if (inherited.has(name)) {
+      return "subtree";
+    }
+  }
+  return "own";
+}
 
 /**
  * A number that changes when a sheet is added or taken away, or a rule is
@@ -1261,6 +1375,7 @@ export function watchDocumentStyles(listener) {
     if (listeners.size === 0 && observer) {
       // Nobody hears of a change from here on, so nothing would drop them.
       siblingReach = null;
+      structuralReach = null;
       ruleText = null;
       // The last panel: the page gets its rules back as it wrote them.
       restoreUserActions(documentSheets());

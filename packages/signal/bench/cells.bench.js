@@ -76,15 +76,13 @@ function run() {
   });
   result["heap B/cell"] = (heap() - before) / CELLS;
 
-  let round = 1;
   result["write ms"] = time(() => {
     batch(() => {
       for (const signal of signals) {
-        signal.set(signal.peek() + round);
+        signal.set(signal.peek() + 1);
       }
     });
   });
-  round += 1;
 
   result["dispose ms"] = time(() => {
     for (const effect of effects) {

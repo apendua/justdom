@@ -140,15 +140,6 @@ const MAX_RUNS_PER_PASS = 200;
  * other cannot be fixed this way — each correction provokes the next — so
  * corrections are capped per pass, and past the cap the work simply waits.
  */
-/**
- * @template T
- * @param {() => T} fn
- * @returns {T}
- */
-function callNoArgument(fn) {
-  return fn();
-}
-
 export default class UpdateQueue {
   /**
    * How many tasks are queued across every lane, so that the commonest
@@ -1168,4 +1159,15 @@ export default class UpdateQueue {
       }
     }
   }
+}
+
+/**
+ * `batch`'s function, called the way `batchCall` calls its own.
+ *
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function callNoArgument(fn) {
+  return fn();
 }

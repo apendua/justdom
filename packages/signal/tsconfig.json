@@ -2,8 +2,9 @@
   "extends": "./tsconfig.types.json",
   "compilerOptions": {
     "types": ["node"],
-    "noEmit": true
+    "noEmit": true,
+    "rootDir": "."
   },
-  "include": ["src"],
+  "include": ["src", "bench"],
   "exclude": []
 }

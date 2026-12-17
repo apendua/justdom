@@ -655,3 +655,37 @@ describe("Derived, as a cache for expensive resources", () => {
     holder.dispose();
   });
 });
+
+describe("Signal equality", () => {
+  it("makes nothing it reads a dependency of whoever wrote", () => {
+    const threshold = Signal.of(10);
+    const value = new Signal({ value: 0 }, (a, b) => Math.abs(a - b) < threshold.get());
+    const source = Signal.of(1);
+    let runs = 0;
+    const writer = new Effect(() => {
+      runs += 1;
+      value.set(source.get() * 100);
+    });
+    assert.strictEqual(runs, 1);
+    threshold.set(20);
+    assert.strictEqual(runs, 1, "the equality's read of threshold is no dependency of the effect");
+    source.set(2);
+    assert.strictEqual(runs, 2);
+    writer.dispose();
+  });
+
+  it("setFn runs its function with no dependency either", () => {
+    const step = Signal.of(1);
+    const counter = Signal.of(0);
+    const source = Signal.of(0);
+    let runs = 0;
+    const writer = new Effect(() => {
+      runs += 1;
+      source.get();
+      counter.setFn((value) => value + step.get());
+    });
+    step.set(2);
+    assert.strictEqual(runs, 1, "the function's read of step is no dependency of the effect");
+    writer.dispose();
+  });
+});

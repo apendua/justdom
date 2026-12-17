@@ -4,7 +4,7 @@ import {
   NoValueError,
   addDependency,
   callWithComputation,
-  makeNonReactive,
+  withComputation,
 } from "./core.js";
 import { updateQueue } from "./scheduler.js";
 
@@ -187,9 +187,9 @@ export class Signal extends ReactiveNode {
       if (!onNoValue) {
         throw new NoValueError();
       }
-      this.set(makeNonReactive(onNoValue)());
+      this.set(withComputation(null, onNoValue));
     } else {
-      this.set(makeNonReactive(fn)(/** @type {T} */ (this.#value)));
+      this.set(callWithComputation(null, fn, /** @type {T} */ (this.#value), undefined));
     }
   }
 

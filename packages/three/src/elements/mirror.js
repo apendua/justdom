@@ -96,8 +96,9 @@ import { isPortalRoot, peekTransformed } from "./mirror/styleReads.js";
  *     (`leaked`), an inline box excepted: its size is the union of its
  *     line fragments, which text rewritten on its last line can leave
  *     alone while moving what follows it. Everything below an unchanged
- *     box hears nothing at all, and what it is spared is mostly text: a `Range` measurement is the most expensive read the
- *     mirror makes, and on a list there is one per row.
+ *     box hears nothing at all, and what it is spared is mostly text: a
+ *     `Range` measurement is the most expensive read the mirror makes,
+ *     and on a list there is one per row.
  *
  *     Two things reach past that. `readParentBox` is how a box that *did*
  *     resize reaches its own contents, one level per settling and no
@@ -1332,6 +1333,10 @@ export class DomMirror {
       // second entry whole, and rows 1 and 2 were never told.
       /** @type {Map<Element, Node | null>} */
       const settled = new Map();
+      // Emptied at the start too, so a settle that threw part way leaves
+      // nothing behind for this one.
+      rootRects.clear();
+      unreachedRoots.clear();
       const roots = unreachedRoots;
       for (const [container, disturbed] of containers) {
         let from = disturbed;

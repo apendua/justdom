@@ -193,7 +193,9 @@ function pseudoBefore(text, paren) {
  * sibling combinator, each with its pseudo-classes and pseudo-elements
  * taken out (`.row:nth-child(even)` gives `.row`, `:first-child` gives
  * `*`). Taking a test out only widens what a compound matches, which errs
- * toward restyling. A compound after the last positional one is a
+ * toward restyling. A compound with a position test or a sibling
+ * combinator inside a pseudo-class's argument stands for any element
+ * (`testsPositionInArgument`). A compound after the last positional one is a
  * descendant of the element whose position counts, and a move does not
  * change its own ancestors' places.
  *
@@ -275,7 +277,40 @@ export function positionCompoundsOf(selector) {
   if (lastPositional === -1) {
     return [];
   }
-  return compounds.slice(0, lastPositional + 1).map((part) => stripPseudo(part.text));
+  return compounds
+    .slice(0, lastPositional + 1)
+    .map((part) => (testsPositionInArgument(part.text) ? "*" : stripPseudo(part.text)));
+}
+
+/**
+ * Whether a functional pseudo-class in `compound` tests position, or holds
+ * a sibling combinator, inside its argument. The element whose place
+ * counts is then some other element the argument names, an ancestor in
+ * `.ts:is(.row:nth-child(even) *)`, so no part of the compound names the
+ * moved one, and it stands for any element (`*`). The `An+B` that opens an
+ * `:nth-*()` argument is no test of its own.
+ *
+ * @param {string} compound
+ * @returns {boolean}
+ */
+function testsPositionInArgument(compound) {
+  for (let i = 0; i < compound.length; i++) {
+    if (compound[i] === "\\") {
+      i += 1;
+    } else if (compound[i] === "(") {
+      const end = closingParen(compound, i);
+      let argument = compound.slice(i + 1, end);
+      if (pseudoBefore(compound, i).startsWith("nth-")) {
+        const of = /\sof\s/i.exec(argument);
+        argument = of ? argument.slice(of.index + of[0].length) : "";
+      }
+      if (testsPosition(argument)) {
+        return true;
+      }
+      i = end;
+    }
+  }
+  return false;
 }
 
 /**

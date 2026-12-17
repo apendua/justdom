@@ -56,7 +56,7 @@ describe("positionCompoundsOf", () => {
     assert.deepEqual(positionCompoundsOf("input:checked + label"), ["input", "label"]);
     assert.deepEqual(positionCompoundsOf(".a ~ .b .c"), [".a", ".b"]);
     assert.deepEqual(positionCompoundsOf(":first-child"), ["*"]);
-    assert.deepEqual(positionCompoundsOf("li:is(:nth-child(2n of .z))::marker"), ["li"]);
+    assert.deepEqual(positionCompoundsOf("li:is(:nth-child(2n of .z))::marker"), ["*"]);
     assert.deepEqual(positionCompoundsOf(".row:nth-child(2n+1)"), [".row"]);
     assert.deepEqual(
       positionCompoundsOf(":is(.row + .row)"),

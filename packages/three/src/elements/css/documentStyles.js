@@ -945,7 +945,7 @@ export function getSiblingReach() {
 let siblingReach = null;
 
 /**
- * How far a change of `child`'s position among its siblings can restyle,
+ * How far a change of a child's position among its siblings can restyle,
  * by the document's rules as they stand: `"own"` when the child alone,
  * `"subtree"` when the child and everything under it. `#restyleAround`
  * asks it for each child a child-list change moved.
@@ -986,25 +986,47 @@ let siblingReach = null;
  * a narrow rule's longhands (accepted on 17 Dec, as option A of the
  * design doc).
  *
- * @param {Node} child
- * @returns {"own" | "subtree"}
+ * Read once per child-list change: `getStructuralReach` gives the wide
+ * rules' compounds as one selector list, and `structuralReachOf` matches
+ * each moved child against it.
+ *
+ * @returns {StructuralReach}
  */
-export function getStructuralReach(child) {
+export function getStructuralReach() {
   if (listeners.size === 0) {
-    return "subtree";
+    return null;
   }
   const shape = sheetShape();
   if (structuralReach === null || structuralReach.shape !== shape) {
     structuralReach = { shape, wide: readStructuralReach() };
   }
-  const wide = structuralReach.wide;
-  if (wide === null) {
+  return structuralReach.wide;
+}
+
+/**
+ * The compounds a moved child has to match to restyle with its subtree,
+ * as one selector list: empty when no rule is wide, null when every child
+ * restyles with its subtree (see `getStructuralReach`).
+ *
+ * @typedef {string | null} StructuralReach
+ */
+
+/**
+ * How far a change of `child`'s position restyles, by `reach` as
+ * `getStructuralReach` read it.
+ *
+ * @param {StructuralReach} reach
+ * @param {Node} child
+ * @returns {"own" | "subtree"}
+ */
+export function structuralReachOf(reach, child) {
+  if (reach === null) {
     return "subtree";
   }
-  if (wide === "" || child.nodeType !== Node.ELEMENT_NODE) {
+  if (reach === "" || child.nodeType !== Node.ELEMENT_NODE) {
     return "own";
   }
-  return /** @type {Element} */ (child).matches(wide) ? "subtree" : "own";
+  return /** @type {Element} */ (child).matches(reach) ? "subtree" : "own";
 }
 
 /**
@@ -1016,11 +1038,7 @@ export function getStructuralReach(child) {
 let structuralReach = null;
 
 /**
- * The compounds a moved child has to match to restyle with its subtree,
- * as one selector list: empty when no rule is wide, null when every child
- * restyles with its subtree (see `getStructuralReach`).
- *
- * @returns {string | null}
+ * @returns {StructuralReach}
  */
 function readStructuralReach() {
   /** @type {ReachState} */

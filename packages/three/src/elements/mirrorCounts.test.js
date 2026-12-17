@@ -68,6 +68,9 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * to learn whether anything leaked out of it (`leaked`); the parent's is
  * the root's in these cases, and the root check reuses it. "app attr" and
  * "text edit" rose by one and the full log by three.
+ * "text edit" came down again when a level's size was checked against what
+ * its size signal last returned rather than a record of the climb's own
+ * (`resized`): its one settle no longer reads the row as never seen.
  */
 const CEILINGS = {
   list: {
@@ -77,7 +80,7 @@ const CEILINGS = {
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
     "app attr": { evaluations: 377, rectReads: 107, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 7, marked: 69, checks: 65 },
+    "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },

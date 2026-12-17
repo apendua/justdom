@@ -117,29 +117,35 @@ import { isPortalRoot, peekTransformed } from "./mirror/styleReads.js";
  */
 
 /**
- * The last border box each overflow container was seen at, as raw numbers
- * outside the reactive graph.
+ * Whether the element's border box differs from the size the panel was
+ * last told.
  *
- * This is the ledger `#settleLayout` decides against: whether a change
- * inside a container left the container itself the size it was, and so
- * whether the panel around it needs to hear about it at all. Deliberately
- * not the `getBorderBoxSize` signal — the question is asked mid-dispatch,
- * before the graph has run, and the answer wanted is what the browser says
- * *now* against what the outside was last told.
+ * The rules. Where `getBorderBoxSize` has been read for the element, the
+ * size told is what it last returned, whatever road the measure came by (a
+ * climb's `moved`, the clock's `reflowed(null)`, a font, an ancestor's
+ * reflow), so a size that changed by one road and changed back by a
+ * settle compares right. It is measured as the signal measures it: a
+ * client rect, or the layout offsets on a transformed chain, where a
+ * client rect is the transformed bounds.
  *
- * @type {WeakMap<Element, BorderBoxSize>}
- */
-const lastSettledSize = nodeCache();
-
-/**
- * Whether the element's border box differs from the last size recorded for
- * it, recording the new one either way. An element never seen before counts
- * as changed: nothing outside has been told anything about it yet.
+ * Where it has not, as for a box that paints nothing and mounts no quad,
+ * or an element inside an `<svg>`, there is no signal to ask, and the
+ * answer comes from `lastSettledSize`, the sizes earlier settles saw: an
+ * element never seen counts as changed, which is wrong toward doing too
+ * much, and the one after the first stops the climb if the size held. Only
+ * settles write that record, so such a box's size changed by another road
+ * still drifts; nothing was told that size, so nothing drawn is stale by
+ * it, and what it moves around the box `leaked` asks about.
  *
  * @param {Element} element
  * @returns {boolean}
  */
 function resized(element) {
+  const html = /** @type {HTMLElement} */ (element);
+  const told = peekBorderBoxSize(html);
+  if (told) {
+    return sizeDiffers(html, told, null);
+  }
   const rect = measureClientRect(element, frameFor(element));
   const previous = lastSettledSize.get(element);
   if (previous && previous.width === rect.width && previous.height === rect.height) {
@@ -147,6 +153,36 @@ function resized(element) {
   }
   lastSettledSize.set(element, { width: rect.width, height: rect.height });
   return true;
+}
+
+/**
+ * The border box each element whose size signal was never read was last
+ * seen at by a settle, as raw numbers outside the reactive graph (see
+ * `resized`).
+ *
+ * @type {WeakMap<Element, BorderBoxSize>}
+ */
+const lastSettledSize = nodeCache();
+
+/**
+ * Whether `element` measures a size other than `told`, measured as
+ * `getBorderBoxSize` measures it. `rect` is the element's client rect when
+ * the caller already has it.
+ *
+ * @param {HTMLElement} element
+ * @param {BorderBoxSize} told
+ * @param {FramedRect | null} rect
+ * @returns {boolean}
+ */
+function sizeDiffers(element, told, rect) {
+  if (peekTransformed(element)) {
+    return (
+      typeof element.offsetWidth === "number" &&
+      (told.width !== element.offsetWidth || told.height !== element.offsetHeight)
+    );
+  }
+  const measured = rect ?? measureClientRect(element, frameFor(element));
+  return told.width !== measured.width || told.height !== measured.height;
 }
 
 /**
@@ -193,11 +229,7 @@ function resized(element) {
  * parent's surroundings while the parent keeps its size and its place
  * among its own children; it is caught only where it changes the root's
  * size (the root check in `#settleLayout`). One through a transformed
- * box, as above. And a box whose size changed by another road and changed
- * back by a settle: whether a box kept its size is still asked of the
- * `resized` ledger, which only settles write, so a section grown by the
- * clock and shrunk back by a class reads as unchanged and stops the
- * climb, as it did before this check.
+ * box, as above.
  *
  * @param {Element} element
  * @returns {boolean}
@@ -218,20 +250,9 @@ function leaked(element) {
   ) {
     return true;
   }
-  const size = peekBorderBoxSize(/** @type {HTMLElement} */ (parent));
-  if (!size) {
-    return false;
-  }
-  // Measured as `getBorderBoxSize` measured it: off the layout offsets on
-  // a transformed chain, where a client rect is the transformed bounds.
-  if (peekTransformed(/** @type {HTMLElement} */ (parent))) {
-    const html = /** @type {HTMLElement} */ (parent);
-    return (
-      typeof html.offsetWidth === "number" &&
-      (size.width !== html.offsetWidth || size.height !== html.offsetHeight)
-    );
-  }
-  return size.width !== parentRect.width || size.height !== parentRect.height;
+  const html = /** @type {HTMLElement} */ (parent);
+  const size = peekBorderBoxSize(html);
+  return !!size && sizeDiffers(html, size, parentRect);
 }
 
 /**
@@ -1286,10 +1307,13 @@ export class DomMirror {
    * layout: whatever re-reads next would have forced the same one moments
    * later.
    *
-   * An element whose size is not known yet, or whose stored size has drifted
-   * — a font arriving resizes it without coming through here — simply reads
-   * as changed and the news travels further. Wrong in the direction of doing
-   * too much, which is the only direction that is safe.
+   * What a level's size is compared with is what its size signal last
+   * returned (`resized`), where it has one, not a record of the climb's
+   * own: a font arriving, or the clock moving a layout property,
+   * re-measures a box without coming through here, and a record kept by
+   * settles alone would then answer against a size the panel was no longer
+   * showing. A size never read falls back to such a record, and a box never
+   * seen reads as changed, wrong in the direction of doing too much.
    *
    * The second saving is *which* children hear it. Where the container lays
    * its children out in document order from a fixed start edge — see

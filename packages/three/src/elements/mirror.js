@@ -1164,10 +1164,11 @@ export class DomMirror {
    * the `outOfFlowLayout` bump at the end reaches the same nodes through the
    * portal root. Each node is marked, asks, and finds itself current; the
    * marked column of `mirror.bench.js` counts it. Prepending still costs the
-   * whole list, which is right — everything in it moved. A flex row does not keep the claim: an
-   * item that grows can shrink and move the items before it. So an attribute
-   * change there names no child and the whole row hears it; a child-list or
-   * text change in one does not yet (see `FlowMode`).
+   * whole list, which is right — everything in it moved. A flex row does
+   * not keep the claim: an item that grows can shrink and move the items
+   * before it. So an attribute change there names no child and the whole row
+   * hears it; a child-list or text change in one does not yet (see
+   * `FlowMode`).
    *
    * @param {Map<Element, Node | null>} containers
    * @returns {void}

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An attribute change above a panel's root restyles it only when a rule can see the change",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

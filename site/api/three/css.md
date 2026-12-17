@@ -116,11 +116,19 @@ A panel also follows the attributes of the elements above its root: a class or a
 `<html>`, a custom property written to `document.documentElement.style`, a state class on `<body>`
 or on a wrapper around a root the page handed over. A change to one restyles and re-measures the
 whole panel, since a selector through an ancestor can reach any element in it, so a value a page
-rewrites every frame belongs on an element inside the panel. The ancestors followed are the ones the
-root had when the panel was set up, so a root the page moves afterwards goes on following its old
-ones, and a root inside a shadow tree follows its ancestors up to the shadow root only. The siblings
-of those elements are not followed: `.menu-open ~ main` restyles a panel when its sheet changes, not
-when the class does.
+rewrites every frame belongs on an element inside the panel. Only a change a rule can see counts, by
+the text of the document's rules: a class no selector names, a `data-` or `aria-` attribute no
+`[name]` selector or `attr()` reads, and a custom property no `var()` reads, in a rule or in an
+inline `style` inside the panel or above it, restyle nothing. Every other attribute counts, since
+the browser reads them itself through its own rules, pseudo-classes such as `:disabled` and
+`:read-write`, or presentational hints; so does a change to any inline property that is not a custom
+one. Above a root inside a shadow tree, whose shadow root's sheets style it, every change counts.
+While a sheet's rules cannot be read, which is a cross-origin `<link>` without a `crossorigin`
+attribute, every change counts; Google Fonts and most font services answer such a request, so give
+their `<link>` the attribute. The ancestors followed are the ones the root had when the panel was
+set up, so a root the page moves afterwards goes on following its old ones, and a root inside a
+shadow tree follows its ancestors up to the shadow root only. The siblings of those elements are not
+followed: `.menu-open ~ main` restyles a panel when its sheet changes, not when the class does.
 
 A transition or an animation that runs on one of those elements is followed while it moves something
 that can reach a panel: a property the panel inherits, such as `color`, or one that can move layout,

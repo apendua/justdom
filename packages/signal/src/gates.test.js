@@ -332,4 +332,127 @@ describe("Derived with a gate", () => {
       outside.dispose();
     }
   });
+  /**
+   * A panel effect wakes a default-channel effect, which writes what a gate
+   * of the panel reads: the gate is marked from another lane after the
+   * panel's gate phase. The default channel comes first, so the pass warns
+   * that work flowed back; the warning is silenced here.
+   *
+   * @param {boolean} withTask whether a panel task is queued as well
+   */
+  function markedFromAnotherLane(withTask) {
+    const { channel } = makeChannel({ atomic: true });
+    const tick = new Signal({ value: 0 });
+    const echo = new Signal({ value: 0 });
+    const model = new Signal({ value: 0 });
+    const late = new Signal({ value: 0 });
+    const gate = new Derived(() => model.get() * 10, { gate: channel });
+    const below = new Derived(() => gate.get() + 1);
+    /** @type {string[]} */
+    const seen = [];
+    const warn = console.warn;
+    console.warn = () => {};
+    const effects = [
+      new Effect(() => void seen.push(`${late.get()}:${below.get()}`), { channel }),
+      new Effect(() => echo.set(tick.get()), { channel }),
+      new Effect(() => model.set(echo.get())),
+    ];
+    try {
+      channel.flush();
+      batch(() => {
+        tick.set(5);
+        if (withTask) {
+          late.set(1);
+        }
+      });
+      channel.flush();
+      return { seen, pending: channel.pendingCount, gatePending: gate.gatePending };
+    } finally {
+      console.warn = warn;
+      for (const effect of effects) {
+        effect.dispose();
+      }
+    }
+  }
+
+  it("resolves a gate another lane marked during the pass, in the same pass", () => {
+    const { seen, pending, gatePending } = markedFromAnotherLane(false);
+    assert.deepEqual(seen, ["0:1", "0:51"]);
+    assert.equal(pending, 0);
+    assert.equal(gatePending, false);
+  });
+
+  it("runs no task of the lane while a gate another lane marked is pending", () => {
+    const { seen, pending } = markedFromAnotherLane(true);
+    // Not "1:1" first: that would be the task reading the gate's last value.
+    assert.deepEqual(seen, ["0:1", "1:51"]);
+    assert.equal(pending, 0);
+  });
+
+  it("goes back for a gate a later lane marked during the pass", () => {
+    const { channel } = makeChannel({ atomic: true });
+    const after = new UpdateChannel({ name: "after", order: 2 });
+    const tick = new Signal({ value: 0 });
+    const echo = new Signal({ value: 0 });
+    const model = new Signal({ value: 0 });
+    const gate = new Derived(() => model.get() * 10, { gate: channel });
+    /** @type {number[]} */
+    const seen = [];
+    const warn = console.warn;
+    console.warn = () => {};
+    const effects = [
+      new Effect(() => void seen.push(gate.get()), { channel }),
+      new Effect(() => echo.set(tick.get()), { channel }),
+      new Effect(() => model.set(echo.get()), { channel: after }),
+    ];
+    try {
+      channel.flush();
+      tick.set(5);
+      channel.flush();
+      assert.deepEqual(seen, [0, 50]);
+      assert.equal(channel.pendingCount, 0);
+    } finally {
+      console.warn = warn;
+      for (const effect of effects) {
+        effect.dispose();
+      }
+    }
+  });
+
+  it("lets go of a gate a cacheTTL keeps without evaluating it", () => {
+    const { channel } = makeChannel();
+    const source = new Signal({ value: 1 });
+    const gate = new Derived(() => source.get() * 10, { gate: channel, cacheTTL: 1000 });
+    const effect = new Effect(() => gate.get(), { channel });
+    channel.flush();
+    effect.dispose();
+    source.set(2);
+    assert.equal(channel.pendingCount, 1);
+    const before = gate.getEvaluations();
+    channel.flush();
+    assert.equal(gate.getEvaluations(), before);
+    assert.equal(channel.pendingCount, 0);
+    assert.equal(gate.get(), 20);
+  });
+
+  it("gives up on a gate that moves what it reads, and leaves it pending", () => {
+    const { channel } = makeChannel();
+    const source = new Signal({ value: 0 });
+    const gate = new Derived(
+      () => {
+        const value = source.get();
+        source.set(value + 1);
+        return value;
+      },
+      { gate: channel },
+    );
+    const effect = new Effect(() => gate.get(), { channel });
+    try {
+      source.set(100);
+      assert.throws(() => channel.flush(), /has resolved 64 times/);
+      assert.equal(gate.gatePending, true);
+    } finally {
+      effect.dispose();
+    }
+  });
 });

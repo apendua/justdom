@@ -178,13 +178,21 @@ function onDemandChannel(channel) {
  *    gives its value as of the last pass, as an atomic channel's outputs do.
  * 2. **Gates above resolve first.** The pass resolves gates by level (how
  *    many gates sit above, learned at evaluation), lowest first, and before
- *    any effect of the lane runs. A level learned before the node started
- *    reading a new gate is too low: the gate resolves early and once more
- *    when the gate above moves.
+ *    any effect of the lane runs: in its gate phase, and again before each
+ *    of the lane's tasks the sweep runs, for a gate a write during the
+ *    sweep marked, in this lane or another. A level learned before the
+ *    node started reading a new gate is too low: the gate resolves early
+ *    and once more when the gate above moves.
  * 3. **The reader that pulled it is not marked**: it reads the new value
  *    itself.
  * 4. **A gate that loses its last reader stops waiting.** Its value goes, as
- *    any `Derived`'s does, and a read of it evaluates on the spot.
+ *    any `Derived`'s does, and a read of it evaluates on the spot. One kept
+ *    by a `cacheTTL` is let go of by the pass without evaluating, and
+ *    resolves when a reader comes back.
+ *
+ * A gate whose evaluation moves what it reads is marked again by its own
+ * resolution. The pass gives up after 64 resolutions of one gate in one
+ * call, with a `CircularDependencyError`, and the gate stays pending.
  *
  * The channel has to drain on demand: on one that drains of its own accord
  * a gate would resolve at the end of every write, which saves nothing.
@@ -493,6 +501,14 @@ export class Derived extends ReactiveNode {
   resolveGate() {
     const gateChannel = this.#gate?.channel ?? null;
     if (gateChannel === null) {
+      return;
+    }
+    if (!this.isLive()) {
+      // Nobody reads it any more, but it still has a value: a `cacheTTL`
+      // keeps one after the last reader leaves. It stops waiting without
+      // evaluating, stays marked, and a reader that comes back resolves it.
+      /** @type {GateState} */ (this.#gate).channel = null;
+      updateQueue.gateLeft(gateChannel);
       return;
     }
     try {

@@ -20,6 +20,19 @@ export default defineConfig({
         }
         warn(warning);
       },
+      output: {
+        // three goes in a chunk of its own, as in castle. The app's chunk
+        // had grown to 1,020 kB of the 1024 kB budget every app here sets,
+        // so the next few kB anywhere in justdom-three broke the build.
+        // Splitting the renderer out leaves room to grow rather than moving
+        // the threshold.
+        manualChunks(id) {
+          if (id.includes("/node_modules/three/")) {
+            return "three";
+          }
+          return undefined;
+        },
+      },
     },
   },
   base: "/demos/showcase/",

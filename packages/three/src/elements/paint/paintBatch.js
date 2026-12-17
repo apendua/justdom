@@ -171,6 +171,31 @@ const inkBefore = new THREE.Box3();
 const MINIMUM_CAPACITY = 16;
 
 /**
+ * The varyings, declared once for both shaders, since a program links only
+ * when each is declared the same way on both sides. Everything an instance
+ * writes once is flat: the quad's four vertices all write the same value,
+ * so there is nothing to interpolate. Only the position across the quad,
+ * vUnit and vLocal, varies.
+ */
+const VARYINGS_GLSL = /* glsl */ `
+flat varying int vSlot;
+flat varying float vLayer;
+varying vec2 vUnit;
+varying vec2 vLocal;
+flat varying vec2 vSize;
+flat varying vec4 vRadii;
+flat varying vec4 vBorder;
+flat varying vec4 vFillColor;
+flat varying vec4 vBorderColor;
+flat varying vec4 vClip;
+flat varying vec4 vClipRadii;
+flat varying vec4 vGradient;
+flat varying vec4 vGradientGeometry;
+flat varying vec4 vGradientTile;
+flat varying vec2 vGradientRamp;
+`;
+
+/**
  * Which array a run samples rides in `aSize.z`, as `-1 - slot`, where a
  * box has its gradient header, a whole number from 0 up; the sign tells the
  * two apart. A box's `aSize.w` is its opacity, a run's colour and alpha are
@@ -210,25 +235,7 @@ attribute vec4 aClip;
 attribute vec4 aClipRadii;
 attribute vec4 aGradientGeometry;
 attribute vec4 aGradientTile;
-// Everything an instance writes once is flat: the quad's four vertices
-// all write the same value, so there is nothing to interpolate. Only the
-// position across the quad, vUnit and vLocal, varies. The fragment shader
-// has to declare each the same way, or the program does not link.
-flat varying int vSlot;
-flat varying float vLayer;
-varying vec2 vUnit;
-varying vec2 vLocal;
-flat varying vec2 vSize;
-flat varying vec4 vRadii;
-flat varying vec4 vBorder;
-flat varying vec4 vFillColor;
-flat varying vec4 vBorderColor;
-flat varying vec4 vClip;
-flat varying vec4 vClipRadii;
-flat varying vec4 vGradient;
-flat varying vec4 vGradientGeometry;
-flat varying vec4 vGradientTile;
-flat varying vec2 vGradientRamp;
+${VARYINGS_GLSL}
 void main() {
   vUnit = position.xy;
   vSize = aSize.xy;
@@ -296,21 +303,7 @@ const sampleRuns = Array.from(
 const fragmentShader = /* glsl */ `
 precision highp sampler2DArray;
 uniform sampler2DArray uRuns[${ARRAYS_PER_DRAW}];
-flat varying int vSlot;
-flat varying float vLayer;
-varying vec2 vUnit;
-varying vec2 vLocal;
-flat varying vec2 vSize;
-flat varying vec4 vRadii;
-flat varying vec4 vBorder;
-flat varying vec4 vFillColor;
-flat varying vec4 vBorderColor;
-flat varying vec4 vClip;
-flat varying vec4 vClipRadii;
-flat varying vec4 vGradient;
-flat varying vec4 vGradientGeometry;
-flat varying vec4 vGradientTile;
-flat varying vec2 vGradientRamp;
+${VARYINGS_GLSL}
 ${HALF_PLANES_FRAGMENT_GLSL}
 ${SDF_GLSL}
 ${GRADIENT_GLSL}

@@ -112,6 +112,18 @@ since `light-dark()`, `color-scheme` and the system colours such as `Canvas` fol
 flips one resize brings are one restyle. Inside an immersive session the browser reports no flip
 until the page renders again, and `@container` conditions are not followed.
 
+A panel also follows the attributes of the elements above its root: a class or a `data-theme` on
+`<html>`, a custom property written to `document.documentElement.style`, a state class on `<body>`
+or on a wrapper around a root the page handed over. A change to one restyles and re-measures the
+whole panel, since a selector through an ancestor can reach any element in it, so a value a page
+rewrites every frame belongs on an element inside the panel. The ancestors followed are the ones the
+root had when the panel was set up, so a root the page moves afterwards goes on following its old
+ones, and a root inside a shadow tree follows its ancestors up to the shadow root only. The siblings
+of those elements are not followed: `.menu-open ~ main` restyles a panel when its sheet changes, not
+when the class does. Nor is a transition or an animation that runs on one of those elements: with
+`body { transition: color .3s }`, a panel keeps the colour the transition started from, so declare
+the transition on elements inside the panel.
+
 Not followed: a change made through the CSSOM, which a mutation observer cannot see — `insertRule`,
 writing to a rule's `style`, `adoptedStyleSheets`, and every rule edited, added or switched off in
 the browser's developer tools. A panel keeps showing the rules it read before any of these, unless

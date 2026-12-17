@@ -97,6 +97,7 @@
  * @property {(() => void) | null} loadFrame
  * @property {Set<Node>} loaded
  * @property {() => void} stopWatchingStyles
+ * @property {() => void} stopWatchingAncestors
  * @property {boolean} released
  * @property {Signal<boolean>} loading
  */

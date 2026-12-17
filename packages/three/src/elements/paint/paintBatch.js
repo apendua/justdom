@@ -210,21 +210,25 @@ attribute vec4 aClip;
 attribute vec4 aClipRadii;
 attribute vec4 aGradientGeometry;
 attribute vec4 aGradientTile;
+// Everything an instance writes once is flat: the quad's four vertices
+// all write the same value, so there is nothing to interpolate. Only the
+// position across the quad, vUnit and vLocal, varies. The fragment shader
+// has to declare each the same way, or the program does not link.
 flat varying int vSlot;
 flat varying float vLayer;
 varying vec2 vUnit;
 varying vec2 vLocal;
-varying vec2 vSize;
-varying vec4 vRadii;
-varying vec4 vBorder;
-varying vec4 vFillColor;
-varying vec4 vBorderColor;
-varying vec4 vClip;
-varying vec4 vClipRadii;
-varying vec4 vGradient;
-varying vec4 vGradientGeometry;
-varying vec4 vGradientTile;
-varying vec2 vGradientRamp;
+flat varying vec2 vSize;
+flat varying vec4 vRadii;
+flat varying vec4 vBorder;
+flat varying vec4 vFillColor;
+flat varying vec4 vBorderColor;
+flat varying vec4 vClip;
+flat varying vec4 vClipRadii;
+flat varying vec4 vGradient;
+flat varying vec4 vGradientGeometry;
+flat varying vec4 vGradientTile;
+flat varying vec2 vGradientRamp;
 void main() {
   vUnit = position.xy;
   vSize = aSize.xy;
@@ -296,17 +300,17 @@ flat varying int vSlot;
 flat varying float vLayer;
 varying vec2 vUnit;
 varying vec2 vLocal;
-varying vec2 vSize;
-varying vec4 vRadii;
-varying vec4 vBorder;
-varying vec4 vFillColor;
-varying vec4 vBorderColor;
-varying vec4 vClip;
-varying vec4 vClipRadii;
-varying vec4 vGradient;
-varying vec4 vGradientGeometry;
-varying vec4 vGradientTile;
-varying vec2 vGradientRamp;
+flat varying vec2 vSize;
+flat varying vec4 vRadii;
+flat varying vec4 vBorder;
+flat varying vec4 vFillColor;
+flat varying vec4 vBorderColor;
+flat varying vec4 vClip;
+flat varying vec4 vClipRadii;
+flat varying vec4 vGradient;
+flat varying vec4 vGradientGeometry;
+flat varying vec4 vGradientTile;
+flat varying vec2 vGradientRamp;
 ${HALF_PLANES_FRAGMENT_GLSL}
 ${SDF_GLSL}
 ${GRADIENT_GLSL}

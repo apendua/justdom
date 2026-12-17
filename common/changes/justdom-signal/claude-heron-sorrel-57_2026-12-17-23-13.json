@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Derived takes a gate option: a node that holds the mark a write sends it until its update channel's pass, and tells its readers only if its value moved",
+      "type": "minor",
+      "packageName": "justdom-signal"
+    }
+  ],
+  "packageName": "justdom-signal",
+  "email": "noreply@anthropic.com"
+}

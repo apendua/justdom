@@ -6,7 +6,9 @@ import {
   DIRTY,
   CircularDependencyError,
   NoValueError,
+  activeComputation,
   addDependency,
+  gateStats,
   holdCleanups,
   resource,
 } from "./core.js";
@@ -14,6 +16,7 @@ import { updateQueue } from "./scheduler.js";
 
 /**
  * @import {Subscribable} from "./subscribable.js";
+ * @import UpdateChannel from "./UpdateChannel.js";
  */
 
 /**
@@ -111,7 +114,35 @@ function warnAboutRemovedOptions(options) {
  * @property {number} [cacheTTL] how long to keep the cached value after the
  *   last reader leaves, in ms. Negative — the default — drops it there and
  *   then.
+ * @property {UpdateChannel | (() => UpdateChannel | null)} [gate] make this
+ *   node a gate in that channel: see "Gates" on `Derived`. A function is
+ *   asked each time the clean node is marked, and `null`, or a channel that
+ *   drains of its own accord, means no gate that time.
  */
+
+/**
+ * @typedef {object} GateState
+ * @property {UpdateChannel | (() => UpdateChannel | null)} option
+ * @property {UpdateChannel | null} channel the channel the gate is pending
+ *   in, or null while it is not pending
+ * @property {number} call the update queue's call the count below is for
+ * @property {number} resolutions resolutions in that call
+ */
+
+/**
+ * @param {UpdateChannel} channel
+ * @returns {UpdateChannel}
+ */
+function onDemandChannel(channel) {
+  if (!channel.drainsOnDemand) {
+    throw new TypeError(
+      `A gate's channel must drain on demand (a \`trigger\`, or \`manual\`), and ` +
+        `"${channel.name}" drains of its own accord: its gates would have to resolve at the ` +
+        `end of every write.`,
+    );
+  }
+  return channel;
+}
 
 /**
  * A transformation: a value computed from other values, remembered until one
@@ -130,6 +161,33 @@ function warnAboutRemovedOptions(options) {
  * The evaluation function must be **pure**. It runs at times nobody chose,
  * possibly more than once, possibly not at all. Anything that should happen
  * on a schedule, or that touches the world, is an `Effect`.
+ *
+ * ### Gates
+ *
+ * A write marks everything below it at once, and an `isEqual` stops the
+ * recomputation but not the marking. A node built with `gate: channel` holds
+ * the mark instead: marked while clean, it tells nobody, and waits in the
+ * channel's lane. The channel's pass resolves it, and only if its value
+ * moved does it mark its dependents, `DIRTY`. Marking then grows with what
+ * changed rather than with what sits below. The rules:
+ *
+ * 1. **Only the channel's pass resolves a pending gate**: its gate phase,
+ *    the warm of its effects, or one of its effects run by the sweep. Any
+ *    other read gets the gate's last value, and the gate stays pending. So
+ *    a node below a pending gate is clean, and read from outside the channel
+ *    gives its value as of the last pass, as an atomic channel's outputs do.
+ * 2. **Gates above resolve first.** The pass resolves gates by level (how
+ *    many gates sit above, learned at evaluation), lowest first, and before
+ *    any effect of the lane runs. A level learned before the node started
+ *    reading a new gate is too low: the gate resolves early and once more
+ *    when the gate above moves.
+ * 3. **The reader that pulled it is not marked**: it reads the new value
+ *    itself.
+ * 4. **A gate that loses its last reader stops waiting.** Its value goes, as
+ *    any `Derived`'s does, and a read of it evaluates on the spot.
+ *
+ * The channel has to drain on demand: on one that drains of its own accord
+ * a gate would resolve at the end of every write, which saves nothing.
  *
  * @template T
  */
@@ -162,6 +220,14 @@ export class Derived extends ReactiveNode {
   #evaluating = false;
 
   /**
+   * What a gate keeps, or null for a node that is not one: kept apart so
+   * that a node that is not a gate pays one field for the feature.
+   *
+   * @type {GateState | null}
+   */
+  #gate = null;
+
+  /**
    * A failure `context.fail` reported while the evaluation it was handed to
    * was still running. Picked up — and cleared — the moment that evaluation
    * unwinds, where it becomes the evaluation's own failure; see the
@@ -184,9 +250,21 @@ export class Derived extends ReactiveNode {
     if (typeof options === "function") {
       this.#isEqual = options;
     } else {
-      const { isEqual = Object.is, cacheTTL = -1 } = options;
+      const { isEqual = Object.is, cacheTTL = -1, gate } = options;
       this.#isEqual = isEqual;
       this.#cacheTTL = cacheTTL;
+      if (gate !== undefined) {
+        this.#gate = {
+          option: typeof gate === "function" ? gate : onDemandChannel(gate),
+          channel: null,
+          call: 0,
+          resolutions: 0,
+        };
+        const held = this.#gate;
+        this.markStale = (/** @type {number} */ state) => this.#markGate(held, state);
+        // Its own, over the prototype's zero (`gateStep` in `Node.js`).
+        /** @type {{ gateStep: number }} */ (/** @type {unknown} */ (this)).gateStep = 1;
+      }
       warnAboutRemovedOptions(options);
     }
     // Nothing has been computed yet, so there is nothing to be clean about.
@@ -347,6 +425,16 @@ export class Derived extends ReactiveNode {
     if (this.state === CLEAN) {
       return;
     }
+    const gateChannel = this.#gate?.channel ?? null;
+    if (gateChannel !== null) {
+      if (!updateQueue.mayResolveGate(gateChannel)) {
+        // Pending, and nobody who may resolve it is asking: the reader gets
+        // the last value, as the state of everything below says it should.
+        return;
+      }
+      this.#resolveGate(gateChannel);
+      return;
+    }
     if (this.#evaluating) {
       throw new CircularDependencyError();
     }
@@ -358,6 +446,125 @@ export class Derived extends ReactiveNode {
     } finally {
       updateQueue.resumeDrain();
     }
+  }
+
+  /**
+   * Whether this gate is waiting for its channel's pass.
+   *
+   * @returns {boolean}
+   */
+  get gatePending() {
+    return (this.#gate?.channel ?? null) !== null;
+  }
+
+  /**
+   * How many gates sit above this node, itself included: see `gateLevel` in
+   * `Node.js`. For the update queue's buckets, and for tests.
+   *
+   * @returns {number}
+   */
+  levelOfGates() {
+    return /** @type {{ gateLevel: number }} */ (/** @type {unknown} */ (this)).gateLevel;
+  }
+
+  /**
+   * Count one more resolution of this gate in the update queue's call
+   * `call`, and answer how many there have been in it.
+   *
+   * @param {number} call
+   * @returns {number}
+   */
+  countResolution(call) {
+    const gate = /** @type {GateState} */ (this.#gate);
+    if (gate.call !== call) {
+      gate.call = call;
+      gate.resolutions = 0;
+    }
+    gate.resolutions += 1;
+    return gate.resolutions;
+  }
+
+  /**
+   * Resolve this gate from its channel's gate phase. A failure is kept by the
+   * node and delivered to its next reader, as `Effect.warm` leaves it.
+   *
+   * @returns {void}
+   */
+  resolveGate() {
+    const gateChannel = this.#gate?.channel ?? null;
+    if (gateChannel === null) {
+      return;
+    }
+    try {
+      this.#resolveGate(gateChannel);
+    } catch {
+      // Kept by the node, delivered by the read.
+    }
+  }
+
+  /**
+   * Resolve this pending gate, and tell its dependents if its value moved:
+   * all of them but the node evaluating, if it is one, which pulled the gate
+   * by reading it and gets the new value from that read. Marked, it would
+   * run again for a value it already has. The gate phase runs before a
+   * lane's warm, so the warm of an effect meets a pending gate only if
+   * something marked the gate during that warm, and then the effect goes
+   * cold and waits for the next pass, as an effect cooled mid-warm does.
+   *
+   * @param {UpdateChannel} gateChannel
+   * @returns {void}
+   */
+  #resolveGate(gateChannel) {
+    if (this.#evaluating) {
+      throw new CircularDependencyError();
+    }
+    /** @type {GateState} */ (this.#gate).channel = null;
+    updateQueue.gateLeft(gateChannel);
+    gateStats.resolutions += 1;
+    const version = this.version;
+    updateQueue.deferDrain();
+    try {
+      this.#resolve();
+      if (this.version !== version && this.isConnected()) {
+        if (gateStats.counting) {
+          gateStats.crossings += this.countOutside(gateChannel);
+        }
+        this.invalidateDependents(DIRTY, activeComputation);
+      }
+    } finally {
+      updateQueue.resumeDrain();
+    }
+  }
+
+  /**
+   * `markStale` for a gate, which holds the mark (see "Gates" above). Put on
+   * the gate itself, over the prototype's, so that a node that is not a
+   * gate marks through the same code it always has: marking is the walk
+   * every write makes.
+   *
+   * @param {GateState} gate
+   * @param {number} state
+   * @returns {void}
+   */
+  #markGate(gate, state) {
+    if (this.state >= state) {
+      return;
+    }
+    if (this.state !== CLEAN) {
+      // Pending already, or holding nothing to be clean about: the mark that
+      // made it so was told, or held, then.
+      this.state = state;
+      return;
+    }
+    const option = gate.option;
+    const channel = typeof option === "function" ? option() : option;
+    if (channel === null || !channel.drainsOnDemand) {
+      super.markStale(state);
+      return;
+    }
+    this.state = state;
+    gate.channel = channel;
+    updateQueue.enqueueGate(this, channel);
   }
 
   /**
@@ -425,6 +632,13 @@ export class Derived extends ReactiveNode {
     this.#current = NO_VALUE;
     this.#error = null;
     this.state = DIRTY;
+    const gate = this.#gate;
+    if (gate !== null && gate.channel !== null) {
+      // With no value there is no last value to answer with, and nobody left
+      // to tell: the gate stops waiting.
+      updateQueue.gateLeft(gate.channel);
+      gate.channel = null;
+    }
   }
 
   /**

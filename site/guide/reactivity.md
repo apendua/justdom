@@ -45,9 +45,10 @@ What follows from that:
 - **Equal values stop the change.** A node that recomputes to the value it already had, by
   `Object.is` or the `isEqual` it was given, stops the change dead, and nothing below it runs.
 
-Only effects are scheduled. `batch()` holds every effect a block of writes invalidates until the
-block returns, so two writes cost one run. A `Derived` needs no batch: a write already costs it
-nothing until it is read.
+Only effects are scheduled, and gates, a `Derived` built to wait for an update channel (see the
+API's "Gates"). `batch()` holds every effect a block of writes invalidates until the block returns,
+so two writes cost one run. A `Derived` needs no batch: a write already costs it nothing until it is
+read.
 
 ## Effects and cleanup
 

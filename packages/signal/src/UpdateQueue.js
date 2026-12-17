@@ -166,6 +166,17 @@ const MAX_RUNS_PER_PASS = 200;
 const MAX_GATE_RESOLUTIONS_PER_CALL = 64;
 
 /**
+ * The bucket of a lane a pending gate waits in: its level less one, since a
+ * gate counts itself, so a gate with no gate above it is in the first.
+ *
+ * @param {Gate} gate
+ * @returns {number}
+ */
+function bucketOf(gate) {
+  return Math.max(gate.levelOfGates() - 1, 0);
+}
+
+/**
  * The pending effects, by channel.
  *
  * A channel is a scheduling class: channels drain in `order`, and within one
@@ -411,7 +422,13 @@ export default class UpdateQueue {
    */
   enqueueGate(gate, channel) {
     const lane = this.#laneOf(channel);
-    const bucket = Math.max(gate.levelOfGates() - 1, 0);
+    if (this.#isFlushing && this.#currentLane && this.#currentLane !== lane) {
+      // Marked from another lane of the pass: as for a task (`enqueue`), a
+      // gate's lane that comes before the lane marking it moves after it,
+      // or warns that it cannot, so that the pass still reaches it.
+      this.#checkOrder(lane);
+    }
+    const bucket = bucketOf(gate);
     while (lane.gates.length <= bucket) {
       lane.gates.push([]);
       lane.gateHeads.push(0);
@@ -1029,7 +1046,18 @@ export default class UpdateQueue {
         }
         this.#currentLane = lane;
         this.#restart = false;
-        while (lane.size > 0 && !this.#restart) {
+        while (!this.#restart) {
+          if (lane.gateCount > 0) {
+            // Something marked a gate of this lane since its gate phase: a
+            // task of this lane, or one of an earlier lane the pass ran in
+            // between. Resolved before the lane's next task, whole, so that
+            // no task of the lane reads a gate's last value, and the readers
+            // the gate tells join the lane and run in this pass.
+            this.#resolveGates(lane, null, 0, Infinity);
+          }
+          if (lane.size === 0) {
+            break;
+          }
           const queue = lane.queue;
           if (lane.head >= queue.length) {
             break;
@@ -1063,12 +1091,6 @@ export default class UpdateQueue {
           // emptied the lane is the last one still holding what a warm
           // replaced, until it has run and been handed the new value.
           this.#runTask(lane, task, true);
-          if (lane.gateCount > 0) {
-            // The run wrote something a gate of this lane reads. Resolved
-            // now, whole, so that the readers the gate tells join the lane
-            // and run in this pass, as readers a write re-queues always have.
-            this.#resolveGates(lane, null, 0, Infinity);
-          }
           if (now && lane !== unbudgeted && now() - startedAt >= budget) {
             ranOut = true;
             break outer;
@@ -1246,7 +1268,7 @@ export default class UpdateQueue {
   #nextLane(target, from) {
     for (let i = from; i < this.#ordered.length; i++) {
       const lane = this.#ordered[i];
-      if (lane.size === 0) {
+      if (lane.size + lane.gateCount === 0) {
         continue;
       }
       // A channel that drains on demand never drains because something was

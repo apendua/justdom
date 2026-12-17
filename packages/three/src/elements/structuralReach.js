@@ -17,8 +17,8 @@
  * The reading is deliberately coarse, and every doubt counts against
  * narrowing: a position test inside a functional pseudo-class (`:is()`,
  * `:not()`, `:has()`), a pseudo-element on a selector that tests position,
- * or a selector this cannot read gives `"deep"`. A wrong `"deep"` costs a restyle; a wrong `"own"`
- * leaves a descendant stale with no error.
+ * or a selector this cannot read gives `"deep"`. A wrong `"deep"` costs a
+ * restyle; a wrong `"own"` leaves a descendant stale with no error.
  */
 
 /**

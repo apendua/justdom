@@ -57,20 +57,22 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * measured at 7993467, when they were first counted. Most of the marking
  * reaches nodes that are then found current and never evaluate: "+1 row"
  * marks about 66 nodes for every row already in the list, while its
- * evaluations stay flat. "text edit" came down from 6,747 marks, 53
- * evaluations and 6 reads when the portal root left the out-of-flow signal
+ * evaluations stay flat. "text edit" came down from 6,747 marks and 53
+ * evaluations when the portal root left the out-of-flow signal
  * (`getReflowContext`), and "app attr" and the full log came down a little
- * with it: the root's own size is no longer read again on every settle.
+ * with it. In its place every settle reads the root's border box once to
+ * learn whether the root changed size above where the climb stopped, which
+ * is one layout read a settle in every list case and the full log.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 19627, rectReads: 203, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
-    "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
+    mount: { evaluations: 19627, rectReads: 204, marked: 41, checks: 38 },
+    "+1 row": { evaluations: 243, rectReads: 6, marked: 6718, checks: 6713 },
+    "insert top": { evaluations: 4413, rectReads: 107, marked: 17284, checks: 16878 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 105, marked: 6939, checks: 6832 },
+    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 5, marked: 69, checks: 65 },
+    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
@@ -78,7 +80,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 3473, rectReads: 46, marked: 12308, checks: 11689 },
+    "next row": { evaluations: 3473, rectReads: 47, marked: 12308, checks: 11689 },
   },
 };
 

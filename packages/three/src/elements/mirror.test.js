@@ -3139,6 +3139,65 @@ describe("layout boundaries", () => {
     }
   });
 
+  test("a margin that collapses through a wrapper resizes a positioned root", () => {
+    // root (absolute, so a formatting context) > wrapper (no padding or
+    // border) > heading. The heading's top margin collapses through the
+    // wrapper and lands inside the root, above the wrapper: the wrapper
+    // keeps its border box and the climb stops there, but the root grows
+    // by the margin. A float overflowing a wrapper does the same.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    wrapper.appendChild(heading);
+    container.appendChild(wrapper);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, wrapper, heading]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, margin + 40]);
+    layout(wrapper, () => [0, margin, 200, margin + 40]);
+    layout(heading, () => [0, margin, 200, margin + 40]);
+
+    try {
+      const panel = new Derived(() => getBorderBoxSize(container));
+      const holder = new Effect(() => panel.get());
+      assert.equal(panel.get().height, 40);
+
+      // More than one toggle: the first change of any box reads as a
+      // resize because the ledger has not seen it yet.
+      const heights = [];
+      for (const next of [20, 0, 20]) {
+        margin = next;
+        heading.className = next ? "spaced" : "";
+        mirror.ingest([
+          /** @type {MutationRecord} */ (
+            /** @type {unknown} */ ({
+              type: "attributes",
+              target: heading,
+              attributeName: "class",
+              oldValue: null,
+              addedNodes: [],
+              removedNodes: [],
+            })
+          ),
+        ]);
+        heights.push(panel.get().height);
+      }
+      assert.deepEqual(heights, [60, 40, 60]);
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
   test("an attribute on a flex item re-measures the items before it", () => {
     // Items in a flex row share its width, so a class that widens the
     // second item shrinks the first. The row kept its size, so nothing but

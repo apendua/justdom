@@ -1161,14 +1161,18 @@ export class DomMirror {
    * last child, and there is nothing after it to tell. Marking is not kept
    * flat. Two writes each reach every node under the list: the list grew,
    * so the climb tells its parent that the list itself may have moved, and
-   * the `outOfFlowLayout` bump at the end reaches the same nodes through the
-   * portal root. Each node is marked, asks, and finds itself current; the
-   * marked column of `mirror.bench.js` counts it. Prepending still costs the
-   * whole list, which is right — everything in it moved. A flex row does
-   * not keep the claim: an item that grows can shrink and move the items
-   * before it. So an attribute change there names no child and the whole row
-   * hears it; a child-list or text change in one does not yet (see
-   * `FlowMode`).
+   * the climb goes on to the portal root, whose own `moved` it bumps and
+   * every node under the root reads. Each node is marked, asks, and finds
+   * itself current; the marked column of `mirror.bench.js` counts it.
+   * Prepending still costs the whole list, which is right — everything in
+   * it moved. A flex row does not keep the claim: an item that grows can
+   * shrink and move the items before it. So an attribute change there names
+   * no child and the whole row hears it; a child-list or text change in one
+   * does not yet (see `FlowMode`).
+   *
+   * The climb stopping early can miss one box: the portal root, which can
+   * change size past a box that kept its own (see the root check at the
+   * end). Each settle reads the root's border box once to catch that.
    *
    * @param {Map<Element, Node | null>} containers
    * @returns {void}
@@ -1189,13 +1193,13 @@ export class DomMirror {
       // second entry whole, and rows 1 and 2 were never told.
       /** @type {Map<Element, Node | null>} */
       const settled = new Map();
+      /** @type {Set<Element>} */
+      const roots = new Set();
       for (const [container, disturbed] of containers) {
         let from = disturbed;
-        for (
-          let current = /** @type {Element | null} */ (container);
-          current;
-          current = current.parentElement
-        ) {
+        /** @type {Element | null} */
+        let current = container;
+        for (; current; current = current.parentElement) {
           if (settled.has(current)) {
             const told = /** @type {Node | null} */ (settled.get(current));
             const earlier = earlierOf(told, from);
@@ -1215,6 +1219,9 @@ export class DomMirror {
             if (record) {
               bump(record.moved);
             }
+            // Keep the ledger current, so the check below compares against
+            // the size the panel was last told.
+            resized(current);
             break;
           }
           if (!splitsAcrossLines(current) && !resized(current)) {
@@ -1223,6 +1230,27 @@ export class DomMirror {
           // Climbing one level, the box that changed is the one we came from,
           // and it is that box's neighbours who are next to hear.
           from = current;
+        }
+        // A climb that stopped below the portal root did not tell it
+        // anything. Find the root, for the check below.
+        while (current && !isPortalRoot(current)) {
+          current = current.parentElement;
+        }
+        if (current && !settled.has(current)) {
+          roots.add(current);
+        }
+      }
+      // The climb stops at the first box that kept its border box, but the
+      // root can still change size above it: a child's margin collapsing
+      // through a wrapper with no padding or border, or a float overflowing
+      // a wrapper that is not a formatting context, both land on the root
+      // past a box that did not move. So a root the climb did not reach
+      // gets its own size check, and its subtree hears about it only when
+      // that size changed.
+      for (const root of roots) {
+        const record = recordOf(root);
+        if (record && resized(root)) {
+          bump(record.moved);
         }
       }
       // Boxes that hang off a containing block rather than off their parent

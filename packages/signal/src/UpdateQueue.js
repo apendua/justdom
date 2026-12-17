@@ -1,4 +1,4 @@
-import { CircularDependencyError, withHeldCleanups } from "./core.js";
+import { gates, CircularDependencyError, withHeldCleanups } from "./core.js";
 import { runCleanups } from "./Node.js";
 
 /**
@@ -593,6 +593,9 @@ export default class UpdateQueue {
    * @returns {boolean} whether everything queued in the channel is now warm
    */
   warmChannel(channel, budget) {
+    if (!this.#isFlushing) {
+      this.#gatesFirst();
+    }
     if (this.#isBatching || this.#isFlushing || this.#deferrals > 0) {
       return false;
     }
@@ -648,6 +651,9 @@ export default class UpdateQueue {
    * @returns {number}
    */
   pendingCountOf(channel) {
+    if (!this.#isFlushing) {
+      this.#gatesFirst();
+    }
     return this.#lanes.get(channel)?.size ?? 0;
   }
 
@@ -669,7 +675,36 @@ export default class UpdateQueue {
    * @param {number} budget
    * @returns {void}
    */
+  /**
+   * PROTOTYPE. @param {boolean} [flushAfter]
+   */
+  resolveGates(flushAfter = false) {
+    const pending = gates.pending;
+    this.#deferrals += 1;
+    try {
+      let spins = 0;
+      while (pending.length > 0) {
+        if (++spins > 2_000_000) {
+          throw new Error("gate loop does not settle");
+        }
+        pending.pop().resolveGate();
+      }
+    } finally {
+      this.#deferrals -= 1;
+    }
+    if (flushAfter && this.#deferrals === 0 && !this.#isBatching && !this.#isFlushing) {
+      this.flush();
+    }
+  }
+
+  #gatesFirst() {
+    if (gates.pending.length > 0 && !this.#isBatching && this.#deferrals === 0) {
+      this.resolveGates();
+    }
+  }
+
   #drain(target, budget) {
+    this.#gatesFirst();
     if (this.#size === 0 && this.#requested.size === 0) {
       // By far the commonest call: a write whose effects have all already
       // run, or none.
@@ -835,6 +870,9 @@ export default class UpdateQueue {
           // emptied the lane is the last one still holding what a warm
           // replaced, until it has run and been handed the new value.
           this.#runTask(lane, task);
+          if (gates.pending.length > 0) {
+            this.resolveGates();
+          }
           if (now && lane !== unbudgeted && now() - startedAt >= budget) {
             ranOut = true;
             break outer;

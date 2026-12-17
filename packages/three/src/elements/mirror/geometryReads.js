@@ -158,6 +158,13 @@ function isPositioned(element) {
   return isOutOfFlowPosition(getPositionStyle(element));
 }
 
+// PROTOTYPE, not for merge: leave the portal's own container out of the
+// out-of-flow signal. On with `ROOTFIX=1` under Node, or with
+// `globalThis.JUSTDOM_ROOTFIX = true` set before the page loads.
+const ROOT_EXEMPT =
+  /** @type {any} */ (globalThis).JUSTDOM_ROOTFIX === true ||
+  (typeof process !== "undefined" && process.env?.ROOTFIX === "1");
+
 /** @type {WeakMap<Node, Derived<number>>} */
 const reflowContextCache = nodeCache();
 
@@ -205,7 +212,11 @@ export function getReflowContext(node) {
         // the price of being out of flow, and cheap because so few boxes
         // are. The gate is the position itself, so an in-flow element that
         // is restyled without becoming positioned pays nothing.
-        if (node.nodeType === Node.ELEMENT_NODE && isPositioned(/** @type {Element} */ (node))) {
+        if (
+          node.nodeType === Node.ELEMENT_NODE &&
+          !(ROOT_EXEMPT && isPortalRoot(node)) &&
+          isPositioned(/** @type {Element} */ (node))
+        ) {
           sum += record.mirror.outOfFlowLayout.get();
         }
       }

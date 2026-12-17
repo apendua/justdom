@@ -493,3 +493,18 @@ export function valueOf(dependency, getDefaultValue) {
   }
   return observed.value;
 }
+
+/**
+ * PROTOTYPE, not for merge: equality gates that stop stale-marking. On with
+ * `JUSTDOM_GATES=1` under Node, or with `globalThis.JUSTDOM_GATES = true` set
+ * before the page loads. Known to break reordering and 31 signal tests.
+ */
+export const gates = {
+  enabled:
+    /** @type {any} */ (globalThis).JUSTDOM_GATES === true ||
+    (typeof process !== "undefined" && process.env?.JUSTDOM_GATES === "1"),
+  /** @type {Array<any>} */
+  pending: [],
+  notifying: false,
+  stats: { queued: 0, changed: 0 },
+};

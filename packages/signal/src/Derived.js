@@ -5,6 +5,7 @@ import {
   CHECK,
   DIRTY,
   CircularDependencyError,
+  gates,
   NoValueError,
   addDependency,
   holdCleanups,
@@ -203,6 +204,9 @@ export class Derived extends ReactiveNode {
     // invariants depend on the order of these two steps; think before
     // changing it.
     addDependency(this);
+    if (gates.pending.length > 0) {
+      updateQueue.resolveGates(true);
+    }
     const current = this.#current;
     if (current !== NO_VALUE && this.state === CLEAN) {
       // The hot path, and worth spelling out rather than reaching it through
@@ -345,12 +349,63 @@ export class Derived extends ReactiveNode {
     }
     // Held while this node resolves, upstream and its own run alike, so that
     // a signal written on the way drains once the value is in hand.
+    const wasPending = this.gatePending;
+    const version = this.version;
     updateQueue.deferDrain();
     try {
       this.#resolve();
     } finally {
+      if (wasPending) {
+        this.gatePending = false;
+        if (this.version !== version) {
+          gates.stats.changed += 1;
+          const previous = gates.notifying;
+          gates.notifying = true;
+          try {
+            this.invalidateDependents(DIRTY);
+          } finally {
+            gates.notifying = previous;
+          }
+        }
+      }
       updateQueue.resumeDrain();
     }
+  }
+
+  gatePending = false;
+
+  /**
+   * @param {number} state
+   */
+  markStale(state) {
+    if (!gates.enabled) {
+      super.markStale(state);
+      return;
+    }
+    if (this.state >= state) {
+      return;
+    }
+    if (gates.notifying && this.#evaluating) {
+      return;
+    }
+    const wasClean = this.state === CLEAN;
+    this.state = state;
+    if (wasClean && !this.gatePending) {
+      this.gatePending = true;
+      gates.stats.queued += 1;
+      gates.pending.push(this);
+    }
+  }
+
+  resolveGate() {
+    if (!this.gatePending) {
+      return;
+    }
+    if (!this.isConnected() || this.#evaluating) {
+      this.gatePending = false;
+      return;
+    }
+    this.updateIfNecessary();
   }
 
   /**

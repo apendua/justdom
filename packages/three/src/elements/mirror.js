@@ -1255,9 +1255,7 @@ export class DomMirror {
       // panel was last told, however it got there. A root whose size signal
       // was never read, or which measures a different size now, has its
       // `moved` bumped and re-measures; one that measures the same is left
-      // alone. A transformed root is measured off its layout offsets (whole
-      // px) and here off its rect, so a fractional one reads as changed:
-      // wrong toward doing too much.
+      // alone.
       for (const root of roots) {
         const record = recordOf(root);
         if (!record) {

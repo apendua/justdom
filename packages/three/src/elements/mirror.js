@@ -30,10 +30,11 @@ import {
   reachesSibling,
 } from "./mirror/mutationRules.js";
 import { isPortalRoot } from "./mirror/styleReads.js";
-import { getStructuralReach } from "./css/documentStyles.js";
+import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
+ * @import {StructuralReach} from './css/documentStyles.js';
  */
 
 /**
@@ -713,14 +714,15 @@ export class DomMirror {
    *     drops its oldest row as each new one arrives keeps its other rows,
    *     and restyles them and nothing around the list.
    *
-   * How deep each restyled child goes is the document's rules' to say
-   * (`getStructuralReach`), child by child. Where every position rule the
-   * child could be the subject of tests position only in the subject's
-   * compound and sets only paint that does not inherit, the move can change
-   * no computed value below the child, and it is restyled alone, through
-   * `own`; otherwise with its subtree, through `self`. A striped log is the case this is for: each row it drops moves
-   * every row after it, and their labels and text are most of what the
-   * subtree scope would mark.
+   * How deep each restyled child goes is the document's rules' to say,
+   * child by child (`getStructuralReach`, `structuralReachOf`). Where every
+   * position rule the child could be the subject of tests position only in
+   * the subject's compound and sets only paint that does not inherit, the
+   * move can change no computed value below the child, and it is restyled
+   * alone, through `own`; otherwise with its subtree, through `self`. A
+   * striped log is the case this is for: each row it drops moves every row
+   * after it, and their labels and text are most of what the subtree scope
+   * would mark.
    *
    * What is knowingly not modelled is the `:nth-last-child` and
    * `:nth-last-of-type` family: a row appended at the end shifts the
@@ -760,22 +762,25 @@ export class DomMirror {
     // every child's position from the start may have moved, so the tail
     // is the whole list and there is nothing before it.
     const atStart = !previous || previous.parentNode !== element;
+    // How deep each moved child restyles is the document's rules' to say,
+    // read once for the whole change (`getStructuralReach`).
+    const reach = getStructuralReach();
     // Forward: the tail, from the change to the end.
     for (
       let child = atStart ? element.firstChild : from;
       child && child.parentNode === element;
       child = child.nextSibling
     ) {
-      this.#restyleMoved(child);
+      this.#restyleMoved(child, reach);
     }
     if (atStart) {
       return;
     }
     // Backward: the element that was last, and the last of each kind.
-    this.#restyleMoved(previous);
+    this.#restyleMoved(previous, reach);
     if (kinds === null) {
       for (let child = previous.previousSibling; child; child = child.previousSibling) {
-        this.#restyleMoved(child);
+        this.#restyleMoved(child, reach);
       }
       return;
     }
@@ -787,7 +792,7 @@ export class DomMirror {
       child = child.previousSibling
     ) {
       if (pending.delete(child.nodeName)) {
-        this.#restyleMoved(child);
+        this.#restyleMoved(child, reach);
       }
     }
   }
@@ -796,15 +801,17 @@ export class DomMirror {
    * Restyle a child whose position among its siblings may have changed:
    * alone, through its `own` signal, which only its own style context and
    * its direct text nodes read, when the document's rules can change
-   * nothing below it (`getStructuralReach`); with its subtree, through
+   * nothing below it (`structuralReachOf`); with its subtree, through
    * `self`, otherwise. Never its siblings: `#restyleAround` names each of
    * those itself.
    *
    * @param {Node} child
+   * @param {StructuralReach} reach The document's rules' reach, as
+   *   `getStructuralReach` read it for this change.
    * @returns {void}
    */
-  #restyleMoved(child) {
-    if (getStructuralReach(child) === "subtree") {
+  #restyleMoved(child, reach) {
+    if (structuralReachOf(reach, child) === "subtree") {
       this.#restyleScope(child, { reachesSiblings: false });
       return;
     }

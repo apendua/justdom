@@ -7,6 +7,7 @@ import {
   getGeneratedSelectors,
   getSiblingReach,
   getStructuralReach,
+  structuralReachOf,
   leadingClass,
   rulesMention,
   watchDocumentStyles,
@@ -1116,9 +1117,10 @@ describe("getStructuralReach", () => {
   const row = document.createElement("div");
   row.className = "row";
   list.append(row);
+  const reachOfRow = () => structuralReachOf(getStructuralReach(), row);
 
   test("a moved child restyles its subtree while no panel watches", () => {
-    assert.equal(getStructuralReach(row), "subtree");
+    assert.equal(reachOfRow(), "subtree");
   });
 
   /**
@@ -1132,7 +1134,7 @@ describe("getStructuralReach", () => {
     document.head.appendChild(style);
     await flush();
     try {
-      return getStructuralReach(row);
+      return reachOfRow();
     } finally {
       style.remove();
       watcher.stop();
@@ -1173,8 +1175,12 @@ describe("getStructuralReach", () => {
     document.head.appendChild(style);
     await flush();
     try {
-      assert.equal(getStructuralReach(row), "own", "a log row is no chart bar");
-      assert.equal(getStructuralReach(bar), "subtree", "a bar picks its label by position");
+      assert.equal(reachOfRow(), "own", "a log row is no chart bar");
+      assert.equal(
+        structuralReachOf(getStructuralReach(), bar),
+        "subtree",
+        "a bar picks its label by position",
+      );
     } finally {
       style.remove();
       watcher.stop();
@@ -1196,6 +1202,42 @@ describe("getStructuralReach", () => {
       "subtree",
       "a position test any element can be the subject of",
     );
+  });
+
+  test("a position test or sibling combinator inside a pseudo-class's argument reaches every child", async () => {
+    for (const css of [
+      ":is(.row + .row) .ts { color: red; }",
+      ":where(.row ~ .row) > .ts { color: red; }",
+      ".list:not(:has(> .row + .row + .row)) .ts { color: red; }",
+      ".ts:is(.row:nth-child(even) *) { color: red; }",
+      ".ts:not(.row:nth-child(even) .ts) { color: red; }",
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+    // Nesting, which jsdom cannot parse: `.row + .row { .ts { … } }` and
+    // `.row + .row { & { … } }` resolve to `:is(.row + .row) …`.
+    const watcher = watch();
+    try {
+      for (const [index, nested] of [".ts", "&"].entries()) {
+        withAdopted(
+          [
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  selectorText: ".row + .row",
+                  style: block({}),
+                  cssRules: [{ selectorText: nested, style: block({ color: "red" }) }],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", nested),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
   });
 
   test("a position test inside :has() restyles every child's subtree", async () => {
@@ -1271,7 +1313,7 @@ describe("getStructuralReach", () => {
               ],
             },
           ],
-          () => assert.equal(getStructuralReach(row), "subtree", kind),
+          () => assert.equal(reachOfRow(), "subtree", kind),
         );
       }
     } finally {
@@ -1303,7 +1345,7 @@ describe("getStructuralReach", () => {
               ],
             },
           ],
-          () => assert.equal(getStructuralReach(row), "subtree", JSON.stringify(scope)),
+          () => assert.equal(reachOfRow(), "subtree", JSON.stringify(scope)),
         );
       }
       withAdopted(
@@ -1318,7 +1360,7 @@ describe("getStructuralReach", () => {
             ],
           },
         ],
-        () => assert.equal(getStructuralReach(row), "own", "a scope with no position test"),
+        () => assert.equal(reachOfRow(), "own", "a scope with no position test"),
       );
     } finally {
       watcher.stop();
@@ -1344,7 +1386,7 @@ describe("getStructuralReach", () => {
             ],
           },
         ],
-        () => assert.equal(getStructuralReach(row), "subtree"),
+        () => assert.equal(reachOfRow(), "subtree"),
       );
     } finally {
       watcher.stop();
@@ -1366,9 +1408,9 @@ describe("getStructuralReach", () => {
     style.textContent = ".row:nth-child(even) { background-color: red; }";
     document.head.appendChild(style);
     try {
-      assert.equal(getStructuralReach(row), "own");
+      assert.equal(reachOfRow(), "own");
       /** @type {CSSStyleSheet} */ (style.sheet).insertRule(".row:nth-child(odd) { color: red; }");
-      assert.equal(getStructuralReach(row), "subtree");
+      assert.equal(reachOfRow(), "subtree");
     } finally {
       style.remove();
       watcher.stop();
@@ -1384,7 +1426,7 @@ describe("getStructuralReach", () => {
         },
       };
       withAdopted([unreadable], () => {
-        assert.equal(getStructuralReach(row), "subtree");
+        assert.equal(reachOfRow(), "subtree");
       });
     } finally {
       watcher.stop();

@@ -58,6 +58,11 @@ describe("positionCompoundsOf", () => {
     assert.deepEqual(positionCompoundsOf(":first-child"), ["*"]);
     assert.deepEqual(positionCompoundsOf("li:is(:nth-child(2n of .z))::marker"), ["li"]);
     assert.deepEqual(positionCompoundsOf(".row:nth-child(2n+1)"), [".row"]);
+    assert.deepEqual(
+      positionCompoundsOf(":is(.row + .row)"),
+      ["*"],
+      "a sibling combinator in :is()",
+    );
   });
 
   test("names nothing for a selector that does not test position", () => {

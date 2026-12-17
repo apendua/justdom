@@ -493,7 +493,8 @@ describe("getComputedStyleCached", () => {
     // what they set (`getStructuralReach`), the row's label keeps its
     // computed style. A stripe that sets `color`, one that picks a
     // descendant, and a child that inherits the stripe's background each
-    // still reach the label.
+    // still reach the label. Position rules whose subject could not be the
+    // row, such as a chart's bars, do not count.
     globalThis.MutationObserver ??= window.MutationObserver;
     const stop = watchDocumentStyles(() => {});
     const style = document.createElement("style");
@@ -566,6 +567,20 @@ describe("getComputedStyleCached", () => {
         await labelRestyled(`${stripe} .ts { background-color: inherit; }`),
         true,
         "a label that inherits the stripe follows it",
+      );
+      assert.equal(
+        await labelRestyled(
+          `${stripe} .chart .bar:nth-child(2) .label { color: red; } li:nth-child(odd)::marker { color: red; }`,
+        ),
+        false,
+        "position rules about other elements leave the row alone",
+      );
+      assert.equal(
+        await labelRestyled(
+          ".row:nth-child(even) { border-top-color: red; } .ts { border-block-start-color: inherit; }",
+        ),
+        true,
+        "a logical inherit can take the stripe's border",
       );
     } finally {
       stop();

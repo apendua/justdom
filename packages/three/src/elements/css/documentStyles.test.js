@@ -1110,8 +1110,15 @@ describe("getSiblingReach", () => {
 });
 
 describe("getStructuralReach", () => {
+  // The moved child every case asks about: a row of a list.
+  const list = document.createElement("div");
+  list.className = "list";
+  const row = document.createElement("div");
+  row.className = "row";
+  list.append(row);
+
   test("a moved child restyles its subtree while no panel watches", () => {
-    assert.equal(getStructuralReach(), "subtree");
+    assert.equal(getStructuralReach(row), "subtree");
   });
 
   /**
@@ -1125,7 +1132,7 @@ describe("getStructuralReach", () => {
     document.head.appendChild(style);
     await flush();
     try {
-      return getStructuralReach();
+      return getStructuralReach(row);
     } finally {
       style.remove();
       watcher.stop();
@@ -1155,6 +1162,48 @@ describe("getStructuralReach", () => {
     }
   });
 
+  test("a wide rule restyles the subtree only of a child it could be about", async () => {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const css =
+      ".row:nth-child(even) { background-color: red; } .chart .bar:nth-child(2) .label { color: red; }";
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    await flush();
+    try {
+      assert.equal(getStructuralReach(row), "own", "a log row is no chart bar");
+      assert.equal(getStructuralReach(bar), "subtree", "a bar picks its label by position");
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+    for (const other of [
+      "li:nth-child(odd)::marker { color: red; }",
+      "input:checked + label { font-weight: 700; }",
+    ]) {
+      assert.equal(
+        await reachWith(`.row:nth-child(even) { background-color: red; } ${other}`),
+        "own",
+        other,
+      );
+    }
+    assert.equal(
+      await reachWith(
+        ".row:nth-child(even) { background-color: red; } :nth-child(2) { color: red; }",
+      ),
+      "subtree",
+      "a position test any element can be the subject of",
+    );
+  });
+
+  test("a position test inside :has() restyles every child's subtree", async () => {
+    assert.equal(await reachWith(".panel:has(> .bar:first-child) { color: red; }"), "subtree");
+    assert.equal(await reachWith(".panel:has(.bar + .bar) { color: red; }"), "subtree");
+    assert.equal(await reachWith(".panel:has(.bar) { color: red; }"), "own");
+  });
+
   test("a rule that inherits a stripe's property explicitly restyles the subtree", async () => {
     const stripe = ".row:nth-child(even) { background-color: red; }";
     assert.equal(
@@ -1167,6 +1216,25 @@ describe("getStructuralReach", () => {
       "an inherit of a property no stripe sets",
     );
     assert.equal(await reachWith(`${stripe} .row > span { all: inherit; }`), "subtree");
+    const border = ".row:nth-child(even) { border-top-color: red; }";
+    for (const inherit of [
+      "border-block-start-color: inherit",
+      "border-inline-start-color: inherit",
+      "border-block-color: inherit",
+      "border-color: inherit",
+      "border: inherit",
+    ]) {
+      assert.equal(
+        await reachWith(`${border} .row > span { ${inherit}; }`),
+        "subtree",
+        `a shorthand or logical name: ${inherit}`,
+      );
+    }
+    assert.equal(
+      await reachWith(`${border} .row > span { color: inherit; }`),
+      "own",
+      "an inherit of a name with another first word",
+    );
   });
 
   /**
@@ -1203,7 +1271,7 @@ describe("getStructuralReach", () => {
               ],
             },
           ],
-          () => assert.equal(getStructuralReach(), "subtree", kind),
+          () => assert.equal(getStructuralReach(row), "subtree", kind),
         );
       }
     } finally {
@@ -1235,7 +1303,7 @@ describe("getStructuralReach", () => {
               ],
             },
           ],
-          () => assert.equal(getStructuralReach(), "subtree", JSON.stringify(scope)),
+          () => assert.equal(getStructuralReach(row), "subtree", JSON.stringify(scope)),
         );
       }
       withAdopted(
@@ -1250,7 +1318,7 @@ describe("getStructuralReach", () => {
             ],
           },
         ],
-        () => assert.equal(getStructuralReach(), "own", "a scope with no position test"),
+        () => assert.equal(getStructuralReach(row), "own", "a scope with no position test"),
       );
     } finally {
       watcher.stop();
@@ -1276,7 +1344,7 @@ describe("getStructuralReach", () => {
             ],
           },
         ],
-        () => assert.equal(getStructuralReach(), "subtree"),
+        () => assert.equal(getStructuralReach(row), "subtree"),
       );
     } finally {
       watcher.stop();
@@ -1298,9 +1366,9 @@ describe("getStructuralReach", () => {
     style.textContent = ".row:nth-child(even) { background-color: red; }";
     document.head.appendChild(style);
     try {
-      assert.equal(getStructuralReach(), "own");
+      assert.equal(getStructuralReach(row), "own");
       /** @type {CSSStyleSheet} */ (style.sheet).insertRule(".row:nth-child(odd) { color: red; }");
-      assert.equal(getStructuralReach(), "subtree");
+      assert.equal(getStructuralReach(row), "subtree");
     } finally {
       style.remove();
       watcher.stop();
@@ -1316,7 +1384,7 @@ describe("getStructuralReach", () => {
         },
       };
       withAdopted([unreadable], () => {
-        assert.equal(getStructuralReach(), "subtree");
+        assert.equal(getStructuralReach(row), "subtree");
       });
     } finally {
       watcher.stop();

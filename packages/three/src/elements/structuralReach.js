@@ -185,3 +185,190 @@ function pseudoBefore(text, paren) {
   const match = /:([-_a-zA-Z0-9]+)$/.exec(text.slice(0, paren));
   return match ? match[1].toLowerCase() : "";
 }
+
+/**
+ * The compounds of `selector` that a moved element has to match for the
+ * selector's position test to be about that element: every compound from
+ * the start through the last one that tests position or stands beside a
+ * sibling combinator, each with its pseudo-classes and pseudo-elements
+ * taken out (`.row:nth-child(even)` gives `.row`, `:first-child` gives
+ * `*`). Taking a test out only widens what a compound matches, which errs
+ * toward restyling. A compound after the last positional one is a
+ * descendant of the element whose position counts, and a move does not
+ * change its own ancestors' places.
+ *
+ * Null when the moved element cannot be named this way: a position test
+ * or a sibling combinator inside `:has()` makes the subject depend on the
+ * position of something below it, so any element may be the one that
+ * changes. An empty list when nothing in the selector depends on
+ * position.
+ *
+ * @param {string} selector One complex selector, nesting resolved.
+ * @returns {string[] | null}
+ */
+export function positionCompoundsOf(selector) {
+  const text = selector.trim();
+  /** @type {{ text: string, positional: boolean }[]} */
+  const compounds = [];
+  let start = 0;
+  let depth = 0;
+  /** @type {string | null} */
+  let quote = null;
+  let lastPositional = -1;
+  // Whether the combinator before the compound now being read is `+`/`~`.
+  let afterSibling = false;
+  /** @param {number} end @param {boolean} beforeSibling */
+  const close = (end, beforeSibling) => {
+    const part = text.slice(start, end).trim();
+    if (part) {
+      const positional = afterSibling || beforeSibling || testsPosition(part);
+      compounds.push({ text: part, positional });
+      if (positional) {
+        lastPositional = compounds.length - 1;
+      }
+    }
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === "\\") {
+        i += 1;
+      } else if (c === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (c === "\\") {
+      i += 1;
+    } else if (c === '"' || c === "'") {
+      quote = c;
+    } else if (c === "(" || c === "[") {
+      if (c === "(" && depth === 0 && pseudoBefore(text, i) === "has") {
+        const end = closingParen(text, i);
+        const argument = text.slice(i + 1, end);
+        if (testsPosition(argument) || /[+~]/.test(argument.replace(/\([^)]*\)/g, ""))) {
+          return null;
+        }
+      }
+      depth += 1;
+    } else if (c === ")" || c === "]") {
+      depth -= 1;
+    } else if (
+      depth === 0 &&
+      (c === " " || c === "\n" || c === "\t" || c === ">" || c === "+" || c === "~")
+    ) {
+      // A run of whitespace and at most one of `>`, `+`, `~` is one
+      // combinator.
+      let j = i;
+      let sibling = false;
+      while (j < text.length && " \n\t>+~".includes(text[j])) {
+        sibling ||= text[j] === "+" || text[j] === "~";
+        j += 1;
+      }
+      close(i, sibling);
+      afterSibling = sibling;
+      start = j;
+      i = j - 1;
+    }
+  }
+  close(text.length, false);
+  if (lastPositional === -1) {
+    return [];
+  }
+  return compounds.slice(0, lastPositional + 1).map((part) => stripPseudo(part.text));
+}
+
+/**
+ * Whether `text` names a position pseudo-class anywhere, inside a
+ * functional pseudo-class's argument too, outside attribute selectors.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function testsPosition(text) {
+  // An attribute selector's value is no pseudo-class, whatever it spells.
+  text = text.replace(/\[(?:"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[^\]"'])*\]/g, "[]");
+  for (const match of text.matchAll(/:(-?[_a-zA-Z][-_a-zA-Z0-9]*)/g)) {
+    if (text[match.index - 1] !== ":" && POSITION_PSEUDO_CLASSES.has(match[1].toLowerCase())) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * The index of the parenthesis that closes the one at `open`, or the end
+ * of `text` when none does.
+ *
+ * @param {string} text
+ * @param {number} open
+ * @returns {number}
+ */
+function closingParen(text, open) {
+  let depth = 0;
+  for (let i = open; i < text.length; i++) {
+    const c = text[i];
+    if (c === "\\") {
+      i += 1;
+    } else if (c === "(") {
+      depth += 1;
+    } else if (c === ")") {
+      depth -= 1;
+      if (depth === 0) {
+        return i;
+      }
+    }
+  }
+  return text.length;
+}
+
+/**
+ * One compound with its pseudo-classes, their arguments, and its
+ * pseudo-elements taken out, or `*` when nothing else is left.
+ *
+ * @param {string} compound
+ * @returns {string}
+ */
+function stripPseudo(compound) {
+  let out = "";
+  let quote = null;
+  let bracket = 0;
+  for (let i = 0; i < compound.length; i++) {
+    const c = compound[i];
+    if (quote) {
+      out += c;
+      if (c === "\\") {
+        out += compound[++i] ?? "";
+      } else if (c === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (c === "\\") {
+      out += c + (compound[++i] ?? "");
+    } else if (bracket > 0) {
+      if (c === '"' || c === "'") {
+        quote = c;
+      } else if (c === "]") {
+        bracket -= 1;
+      }
+      out += c;
+    } else if (c === "[") {
+      bracket += 1;
+      out += c;
+    } else if (c === ":") {
+      let j = i + 1;
+      if (compound[j] === ":") {
+        j += 1;
+      }
+      j += NAME.exec(compound.slice(j))?.[0].length ?? 0;
+      if (compound[j] === "(") {
+        j = closingParen(compound, j) + 1;
+      }
+      i = j - 1;
+    } else {
+      out += c;
+    }
+  }
+  return out.trim() || "*";
+}

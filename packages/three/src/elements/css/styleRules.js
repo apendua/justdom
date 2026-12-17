@@ -11,14 +11,18 @@
  * style rule's own nested rules, and in a sheet an `@import` brings. A rule
  * nested in a style rule is visited with that rule's selector, resolved
  * against its own parent's (`resolveNested`); a top-level rule, with null.
+ * Every other rule, such as `@scope` or the declarations nested behind an
+ * at-rule in a style rule, goes to `other` the same way, with the selector
+ * it is nested in.
  *
  * @param {CSSRuleList} rules
- * @param {(rule: CSSStyleRule, parent: string | null) => void} visit
+ * @param {RuleVisitor} visit
  * @param {string | null} parent
  * @param {(sheet: CSSStyleSheet) => void} unreadable
+ * @param {OtherRuleVisitor | undefined} other
  * @returns {void}
  */
-function walkRules(rules, visit, parent, unreadable) {
+function walkRules(rules, visit, parent, unreadable, other) {
   for (const rule of rules) {
     // By the properties rather than by `instanceof`, which needs each rule
     // class to be a global.
@@ -27,25 +31,42 @@ function walkRules(rules, visit, parent, unreadable) {
     if (typeof style.selectorText === "string") {
       visit(/** @type {CSSStyleRule} */ (rule), parent);
       scope = resolveNested(style.selectorText, parent);
+    } else if (other) {
+      other(rule, parent);
     }
     const imported = /** @type {Partial<CSSImportRule>} */ (rule).styleSheet;
     if (imported) {
-      walkSheet(imported, visit, unreadable);
+      walkSheet(imported, visit, unreadable, other);
     }
     const nested = /** @type {Partial<CSSGroupingRule>} */ (rule).cssRules;
     if (nested) {
-      walkRules(nested, visit, scope, unreadable);
+      walkRules(nested, visit, scope, unreadable, other);
     }
   }
 }
 
 /**
- * @param {CSSStyleSheet} sheet
- * @param {(rule: CSSStyleRule, parent: string | null) => void} visit
- * @param {(sheet: CSSStyleSheet) => void} unreadable
+ * @callback RuleVisitor
+ * @param {CSSStyleRule} rule
+ * @param {string | null} parent
  * @returns {void}
  */
-function walkSheet(sheet, visit, unreadable) {
+
+/**
+ * @callback OtherRuleVisitor
+ * @param {CSSRule} rule
+ * @param {string | null} parent
+ * @returns {void}
+ */
+
+/**
+ * @param {CSSStyleSheet} sheet
+ * @param {RuleVisitor} visit
+ * @param {(sheet: CSSStyleSheet) => void} unreadable
+ * @param {OtherRuleVisitor | undefined} other
+ * @returns {void}
+ */
+function walkSheet(sheet, visit, unreadable, other) {
   /** @type {CSSRuleList} */
   let rules;
   try {
@@ -56,23 +77,26 @@ function walkSheet(sheet, visit, unreadable) {
     unreadable(sheet);
     return;
   }
-  walkRules(rules, visit, null, unreadable);
+  walkRules(rules, visit, null, unreadable, other);
 }
 
 /**
  * Call `visit` on every style rule of every sheet in `sheets`, nested and
  * imported ones included, a nested one with the selector it is nested in
  * (see `walkRules`). A sheet whose rules cannot be read is skipped, and
- * given to `unreadable` when there is one.
+ * given to `unreadable` when there is one. Every rule that is not a style
+ * rule goes to `other`, when there is one, with the selector it is nested
+ * in.
  *
  * @param {Iterable<CSSStyleSheet>} sheets
- * @param {(rule: CSSStyleRule, parent: string | null) => void} visit
+ * @param {RuleVisitor} visit
  * @param {(sheet: CSSStyleSheet) => void} [unreadable]
+ * @param {OtherRuleVisitor} [other]
  * @returns {void}
  */
-export function walkStyleRules(sheets, visit, unreadable = () => {}) {
+export function walkStyleRules(sheets, visit, unreadable = () => {}, other) {
   for (const sheet of sheets) {
-    walkSheet(sheet, visit, unreadable);
+    walkSheet(sheet, visit, unreadable, other);
   }
 }
 

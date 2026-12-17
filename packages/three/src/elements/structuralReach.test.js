@@ -1,6 +1,6 @@
-import { test } from "node:test";
+import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { positionReachOf } from "./structuralReach.js";
+import { positionCompoundsOf, positionReachOf } from "./structuralReach.js";
 
 test("a selector that does not look at position reaches nothing", () => {
   for (const selector of [".row", "div p", ".list > .row[data-on]", ":hover", ".a:is(.b, .c)"]) {
@@ -46,4 +46,28 @@ test("a pseudo-element on a selector with no position test reaches nothing", () 
     assert.equal(positionReachOf(selector), "none", selector);
   }
   assert.equal(positionReachOf(".row:nth-child(2)::marker"), "deep");
+});
+
+describe("positionCompoundsOf", () => {
+  test("names the compounds up to the last positional one, tests taken out", () => {
+    assert.deepEqual(positionCompoundsOf(".row:nth-child(even)"), [".row"]);
+    assert.deepEqual(positionCompoundsOf(".row:nth-child(even) .ts"), [".row"]);
+    assert.deepEqual(positionCompoundsOf(".chart .bar:nth-child(2) > .label"), [".chart", ".bar"]);
+    assert.deepEqual(positionCompoundsOf("input:checked + label"), ["input", "label"]);
+    assert.deepEqual(positionCompoundsOf(".a ~ .b .c"), [".a", ".b"]);
+    assert.deepEqual(positionCompoundsOf(":first-child"), ["*"]);
+    assert.deepEqual(positionCompoundsOf("li:is(:nth-child(2n of .z))::marker"), ["li"]);
+    assert.deepEqual(positionCompoundsOf(".row:nth-child(2n+1)"), [".row"]);
+  });
+
+  test("names nothing for a selector that does not test position", () => {
+    assert.deepEqual(positionCompoundsOf("div"), []);
+    assert.deepEqual(positionCompoundsOf(".x:has(.y)"), []);
+    assert.deepEqual(positionCompoundsOf('a[href=":nth-child"] span'), []);
+  });
+
+  test("gives null for a position test inside :has()", () => {
+    assert.equal(positionCompoundsOf(".x:has(> .r:first-child)"), null);
+    assert.equal(positionCompoundsOf(".x:has(.a + .b)"), null);
+  });
 });

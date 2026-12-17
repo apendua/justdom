@@ -455,6 +455,15 @@ count toward `:empty`, so the first row into an empty list that holds only a fra
 anchor restyles the list's neighbours. A log that drops its oldest row as each new one arrives keeps
 its other rows, so it restyles its rows and leaves the rest of the panel alone.
 
+Each row such a change restyles is restyled alone, without its subtree, when the document's rules
+show that its position can change nothing below it: every rule whose selector tests position does so
+in the row's own compound or the sibling chain ending at it (not `.row:nth-child(even) .label`, and
+with no pseudo-element), sets only properties that paint the row and do not inherit
+(`background-color` or `border-top-color`, not `color`, `font-weight` or a custom property), and no
+rule says `inherit` for one of those properties. A log striped by `background` then restyles its
+rows and not their labels. An inline `style="background-color: inherit"` on a row's child is in no
+stylesheet, and does not follow the stripe: give the child a class whose rule says it instead.
+
 ```css
 .row:nth-child(even) {
   background: #f4f4f5;

@@ -1,0 +1,42 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { positionReachOf } from "./structuralReach.js";
+
+test("a selector that does not look at position reaches nothing", () => {
+  for (const selector of [".row", "div p", ".list > .row[data-on]", ":hover", ".a:is(.b, .c)"]) {
+    assert.equal(positionReachOf(selector), "none", selector);
+  }
+});
+
+test("a position test in the subject's compound or its sibling chain stays on the subject", () => {
+  for (const selector of [
+    ".log-row:nth-child(even)",
+    ".full-log > .log-row:nth-child(even)",
+    "ul>li:first-child",
+    "li:nth-child(2n+1)",
+    "li:nth-child(2n + 1 of .a)",
+    ".row + .row",
+    ".row ~ .row:hover",
+    ".list .row + .row",
+    "[data-x='a b'] li:last-child",
+    "a[href~=x]:first-child",
+    "a\\:b:first-child",
+  ]) {
+    assert.equal(positionReachOf(selector), "own", selector);
+  }
+});
+
+test("a position test that picks a descendant, or that this cannot place, reaches below", () => {
+  for (const selector of [
+    ".row:nth-child(even) .ts",
+    ".row:first-child > span",
+    ".row + .row .label",
+    ".row:nth-child(even)::before",
+    ".row:nth-child(even):after",
+    ":is(.row:nth-child(2)) span",
+    ".row:not(:first-child)",
+    ".row:has(+ .row)",
+  ]) {
+    assert.equal(positionReachOf(selector), "deep", selector);
+  }
+});

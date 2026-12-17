@@ -110,6 +110,17 @@ const PAINT_PROPERTIES = new Set([
   "background-image",
   "background-position",
   "background-size",
+  // The rest of what the `background` shorthand sets, so that a rule
+  // written with the shorthand reads as paint to the structural restyle
+  // gate too (`getStructuralReach`).
+  "background-repeat",
+  "background-attachment",
+  "background-origin",
+  "background-clip",
+  "background-position-x",
+  "background-position-y",
+  "background-repeat-x",
+  "background-repeat-y",
   "outline",
   "visibility",
   "filter",
@@ -151,6 +162,21 @@ const PAINT_PROPERTIES = new Set([
  * not. See `reachesChildren` for how the clock finds out.
  */
 const INHERITED_PAINT_PROPERTIES = new Set(["color", "visibility"]);
+
+/**
+ * Whether a CSS property only paints the box it is set on and is not
+ * inherited by default: what a change confined to one element can move
+ * without moving a computed value below it. The animation clock narrows an
+ * animation of these to the element (`animatedStyles` without its
+ * subtree), and the structural restyle gate a rule that sets only these
+ * (`getStructuralReach`). One list for both.
+ *
+ * @param {string} name kebab-case
+ * @returns {boolean}
+ */
+export function isOwnPaintProperty(name) {
+  return PAINT_PROPERTIES.has(name) && !INHERITED_PAINT_PROPERTIES.has(name);
+}
 
 /**
  * How one animation is held: its invalidation class, whether what it

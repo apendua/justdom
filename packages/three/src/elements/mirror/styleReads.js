@@ -101,6 +101,13 @@ const styleContextCache = nodeCache();
  * move a selector's verdict on a sibling can pay for the subtree alone: see
  * `#restyleScope`, and its callers for which changes those are.
  *
+ * The node's `own` signal is narrower still: only the node's own context
+ * and its direct text nodes read it. It restyles the node and leaves what
+ * is below it alone, for a change that can move no computed value there:
+ * an animation of paint that does not inherit (`animatedStyles`), and a
+ * row moved by a child-list change while the document's position rules
+ * paint only their row (`getStructuralReach`).
+ *
  * One more is added for every record the walk finds. A node read before any
  * portal adopted it (`readRecordOf`) is walked again once one does, and its
  * fresh record's signals all read 0, so without the one the sum would come

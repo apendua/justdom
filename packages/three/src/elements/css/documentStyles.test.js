@@ -1169,6 +1169,129 @@ describe("getStructuralReach", () => {
     assert.equal(await reachWith(`${stripe} .row > span { all: inherit; }`), "subtree");
   });
 
+  /**
+   * A declaration block as the CSSOM gives one, for sheets jsdom cannot
+   * parse.
+   *
+   * @param {Record<string, string>} declarations
+   */
+  const block = (declarations) => {
+    const names = Object.keys(declarations);
+    return Object.assign([...names], {
+      getPropertyValue: (/** @type {string} */ name) => declarations[name] ?? "",
+    });
+  };
+
+  test("declarations nested in an at-rule are held to their rule's checks", () => {
+    const watcher = watch();
+    try {
+      for (const [index, kind] of ["media", "supports"].entries()) {
+        withAdopted(
+          [
+            // Empty sheets give each case its own shape, so that the reach
+            // is read again rather than taken from the cache.
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  selectorText: ".row:nth-child(even)",
+                  style: block({ "background-color": "red" }),
+                  cssRules: [
+                    { conditionText: kind, cssRules: [{ style: block({ color: "red" }) }] },
+                  ],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(getStructuralReach(), "subtree", kind),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("a position test in an @scope root or limit restyles the subtree", () => {
+    const watcher = watch();
+    try {
+      const scopes = [
+        { start: ".row:nth-child(even)" },
+        { start: ".list", end: ".row:first-child" },
+      ];
+      for (const [index, scope] of scopes.entries()) {
+        withAdopted(
+          [
+            // Empty sheets give each case its own shape, so that the reach
+            // is read again rather than taken from the cache.
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  ...scope,
+                  cssRules: [
+                    { selectorText: ":scope", style: block({ "background-color": "red" }) },
+                  ],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(getStructuralReach(), "subtree", JSON.stringify(scope)),
+        );
+      }
+      withAdopted(
+        [
+          ...Array.from({ length: scopes.length }, () => ({ cssRules: [] })),
+          {
+            cssRules: [
+              {
+                start: ".list",
+                cssRules: [{ selectorText: ".ts", style: block({ color: "red" }) }],
+              },
+            ],
+          },
+        ],
+        () => assert.equal(getStructuralReach(), "own", "a scope with no position test"),
+      );
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("SVG paint that inherits, and an inherit behind var(), restyle the subtree", async () => {
+    for (const property of ["fill", "stroke", "stroke-width", "fill-opacity"]) {
+      assert.equal(
+        await reachWith(`.row:nth-child(even) { ${property}: red; }`),
+        "subtree",
+        property,
+      );
+    }
+    const watcher = watch();
+    try {
+      withAdopted(
+        [
+          {
+            cssRules: [
+              { selectorText: ".row:nth-child(even)", style: block({ "background-color": "red" }) },
+              { selectorText: ".ts", style: block({ "background-color": "var(--nope, inherit)" }) },
+            ],
+          },
+        ],
+        () => assert.equal(getStructuralReach(), "subtree"),
+      );
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("a pseudo-element elsewhere in the sheet leaves the stripe narrow", async () => {
+    assert.equal(
+      await reachWith(
+        ".row:nth-child(even) { background-color: red; } input::placeholder { color: gray; } .index li::marker { color: red; }",
+      ),
+      "own",
+    );
+  });
+
   test("a rule inserted through the CSSOM is read at the next ask", () => {
     const watcher = watch();
     const style = document.createElement("style");

@@ -996,63 +996,143 @@ export function getStructuralReach() {
 let structuralReach = null;
 
 /**
+ * The walk behind `getStructuralReach`, by its own rules rather than
+ * `walkStyleRules`, because it has to see two things that walk skips: the
+ * declarations an at-rule nested in a style rule holds (`@media` inside
+ * `.row:nth-child(even) { … }`, which apply to the style rule's selector),
+ * and an `@scope` rule's root and limit, which are selectors too.
+ *
  * @returns {"own" | "subtree"}
  */
 function readStructuralReach() {
-  let narrow = true;
-  /** @type {Set<string>} */
-  const painted = new Set();
-  /** @type {Set<string>} */
-  const inherited = new Set();
-  walkStyleRules(
-    documentSheets(),
-    (rule, parent) => {
-      const style = rule.style;
-      for (let i = 0; i < style.length; i++) {
-        const name = style[i];
-        if (style.getPropertyValue(name).trim().toLowerCase() === "inherit") {
-          inherited.add(name);
-        }
-      }
-      if (!narrow) {
-        return;
-      }
-      let positional = false;
-      for (const selector of splitSelectorList(resolveNested(rule.selectorText, parent))) {
-        const reach = positionReachOf(selector);
-        if (reach === "deep") {
-          narrow = false;
-          return;
-        }
-        positional ||= reach === "own";
-      }
-      if (!positional) {
-        return;
-      }
-      for (let i = 0; i < style.length; i++) {
-        if (!isOwnPaintProperty(style[i])) {
-          narrow = false;
-          return;
-        }
-        painted.add(style[i]);
-      }
-    },
-    () => {
-      narrow = false;
-    },
-  );
-  if (!narrow) {
+  const state = { narrow: true, painted: new Set(), inherited: new Set() };
+  for (const sheet of documentSheets()) {
+    readReachOfSheet(sheet, state);
+  }
+  if (!state.narrow) {
     return "subtree";
   }
-  if (painted.size > 0 && inherited.has("all")) {
+  if (state.painted.size > 0 && state.inherited.has("all")) {
     return "subtree";
   }
-  for (const name of painted) {
-    if (inherited.has(name)) {
+  for (const name of state.painted) {
+    if (state.inherited.has(name)) {
       return "subtree";
     }
   }
   return "own";
+}
+
+/**
+ * @typedef {object} ReachState
+ * @property {boolean} narrow false once any rule fails the checks
+ * @property {Set<string>} painted the longhands position rules declare
+ * @property {Set<string>} inherited the longhands any rule says `inherit` for
+ */
+
+/**
+ * @param {CSSStyleSheet} sheet
+ * @param {ReachState} state
+ * @returns {void}
+ */
+function readReachOfSheet(sheet, state) {
+  /** @type {CSSRuleList} */
+  let rules;
+  try {
+    rules = sheet.cssRules;
+  } catch {
+    state.narrow = false;
+    return;
+  }
+  readReachOfRules(rules, null, false, state);
+}
+
+/**
+ * Read `rules`, nested in the resolved selector list `parent`, or at the
+ * top level when it is null. `positional` says whether `parent` tests
+ * position, so that declarations nested straight in it, through an
+ * at-rule, are held to the same checks as its own.
+ *
+ * @param {CSSRuleList | CSSRule[]} rules
+ * @param {string | null} parent
+ * @param {boolean} positional
+ * @param {ReachState} state
+ * @returns {void}
+ */
+function readReachOfRules(rules, parent, positional, state) {
+  for (const rule of rules) {
+    if (!state.narrow) {
+      return;
+    }
+    const any = /** @type {any} */ (rule);
+    let scope = parent;
+    let scopePositional = positional;
+    if (typeof any.selectorText === "string") {
+      scope = resolveNested(any.selectorText, parent);
+      scopePositional = false;
+      for (const selector of splitSelectorList(scope)) {
+        const reach = positionReachOf(selector);
+        if (reach === "deep") {
+          state.narrow = false;
+          return;
+        }
+        scopePositional ||= reach === "own";
+      }
+      readReachOfDeclarations(any.style, scopePositional, state);
+    } else if (any.style) {
+      // Declarations nested in a style rule, behind an at-rule: they apply
+      // to the enclosing selector.
+      readReachOfDeclarations(any.style, positional, state);
+    } else if (typeof any.start === "string" || typeof any.end === "string") {
+      // `@scope (root) to (limit)`: a position test in either picks which
+      // subtrees the rules inside apply to.
+      for (const text of [any.start, any.end]) {
+        if (typeof text === "string" && text) {
+          for (const selector of splitSelectorList(text)) {
+            if (positionReachOf(selector) !== "none") {
+              state.narrow = false;
+              return;
+            }
+          }
+        }
+      }
+    }
+    if (any.styleSheet) {
+      readReachOfSheet(any.styleSheet, state);
+    }
+    if (any.cssRules) {
+      readReachOfRules(any.cssRules, scope, scopePositional, state);
+    }
+  }
+}
+
+/**
+ * Hold one block of declarations to checks 2 and 3 of `getStructuralReach`.
+ * A value that names `inherit` anywhere, a `var()` fallback included,
+ * counts as inheriting.
+ *
+ * @param {CSSStyleDeclaration | undefined} style
+ * @param {boolean} positional
+ * @param {ReachState} state
+ * @returns {void}
+ */
+function readReachOfDeclarations(style, positional, state) {
+  if (!style) {
+    return;
+  }
+  for (let i = 0; i < style.length; i++) {
+    const name = style[i];
+    if (/\binherit\b/i.test(style.getPropertyValue(name))) {
+      state.inherited.add(name);
+    }
+    if (positional) {
+      if (!isOwnPaintProperty(name)) {
+        state.narrow = false;
+        return;
+      }
+      state.painted.add(name);
+    }
+  }
 }
 
 /**

@@ -16,8 +16,8 @@
  *
  * The reading is deliberately coarse, and every doubt counts against
  * narrowing: a position test inside a functional pseudo-class (`:is()`,
- * `:not()`, `:has()`), a pseudo-element anywhere, or a selector this cannot
- * read gives `"deep"`. A wrong `"deep"` costs a restyle; a wrong `"own"`
+ * `:not()`, `:has()`), a pseudo-element on a selector that tests position,
+ * or a selector this cannot read gives `"deep"`. A wrong `"deep"` costs a restyle; a wrong `"own"`
  * leaves a descendant stale with no error.
  */
 
@@ -70,6 +70,7 @@ export function positionReachOf(selector) {
   // Just after a combinator: whitespace there is padding.
   let afterCombinator = true;
   let deep = false;
+  let pseudoElement = false;
   // The pseudo-class each open parenthesis belongs to, innermost last; an
   // attribute selector's bracket is recorded as "[".
   /** @type {string[]} */
@@ -140,11 +141,13 @@ export function positionReachOf(selector) {
     } else if (c === ":") {
       compound(i);
       if (text[i + 1] === ":") {
-        return "deep";
+        pseudoElement = true;
+        i += 1;
+        continue;
       }
       const name = NAME.exec(text.slice(i + 1))?.[0].toLowerCase() ?? "";
       if (LEGACY_PSEUDO_ELEMENTS.has(name)) {
-        return "deep";
+        pseudoElement = true;
       }
       if (POSITION_PSEUDO_CLASSES.has(name) && firstPosition === -1) {
         firstPosition = i;
@@ -162,6 +165,10 @@ export function positionReachOf(selector) {
   }
   if (firstPosition === -1) {
     return "none";
+  }
+  // A pseudo-element is a box below the subject that the rule styles.
+  if (pseudoElement) {
+    return "deep";
   }
   return firstPosition > lastDescent ? "own" : "deep";
 }

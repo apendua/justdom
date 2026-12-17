@@ -40,3 +40,10 @@ test("a position test that picks a descendant, or that this cannot place, reache
     assert.equal(positionReachOf(selector), "deep", selector);
   }
 });
+
+test("a pseudo-element on a selector with no position test reaches nothing", () => {
+  for (const selector of [".row::before", "input::placeholder", ".index li::marker", "p:after"]) {
+    assert.equal(positionReachOf(selector), "none", selector);
+  }
+  assert.equal(positionReachOf(".row:nth-child(2)::marker"), "deep");
+});

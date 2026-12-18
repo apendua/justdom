@@ -10,9 +10,13 @@ import { createProperty } from "justdom-signal";
 /**
  * The most array bytes the prepare pump sends to the GPU in one frame, once
  * it has written every run. At least one class goes up whatever its size. A
- * guess until a headset trace says what an upload costs there.
+ * guess until a headset trace says what an upload costs there. An array is
+ * one byte a texel (`RedFormat` in `textBatch.js`), so this is the 131,072
+ * texels a frame the pump was paced at when a texel took four. Each class
+ * it lets through also costs an allocation and a mip pass, which did not
+ * get cheaper with the bytes, so the pacing is kept in texels.
  */
-export const UPLOAD_BYTES_PER_FRAME = 512 * 1024;
+export const UPLOAD_BYTES_PER_FRAME = 128 * 1024;
 
 /**
  * What the prepare pump asks of a run.

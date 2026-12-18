@@ -164,9 +164,10 @@ measurement fell a fifth under its boundary and freed the step above, and it fre
 prepared after one second, so the step the head came back to six seconds later was drawn from
 nothing. After, the first turn draws what the path needs and the later ones draw nothing new. The
 walk has to draw each step it crosses either way. What 6.2 changes there is where: the runs are
-drawn one at a time by the prepare pump and their arrays go up 512 kB a frame, instead of in the
-crossing's reading frames and its commit. Frame times on this machine do not show that, since a
-frame with nothing to do takes up to 50 ms here now and then; the headset trace of 3.6 would.
+drawn one at a time by the prepare pump and their arrays go up 512 kB a frame (128 kB since the
+arrays hold one byte a texel, the same texels), instead of in the crossing's reading frames and its
+commit. Frame times on this machine do not show that, since a frame with nothing to do takes up to
+50 ms here now and then; the headset trace of 3.6 would.
 
 ### 3.8 The pump's longest piece of work, read on the headset
 
@@ -355,10 +356,10 @@ freed when no held step has a layer in it.
 
 A class that `P` filled is uploaded when it is complete, and not on the commit frame. "Complete"
 means every queued run of that size has been written. The prepare pump knows this once its queue is
-empty, so it uploads after its last raster, at most `UPLOAD_BYTES_PER_FRAME` (512 kB) a frame and at
-least one class, through `renderer.initTexture`. A class counts by what its build sends
-(`pendingBytes`): the layers written, or the whole array where the class grew or was never sent up.
-`P` is complete after its last class is uploaded.
+empty, so it uploads after its last raster, at most `UPLOAD_BYTES_PER_FRAME` (128 kB, one byte a
+texel) a frame and at least one class, through `renderer.initTexture`. A class counts by what its
+build sends (`pendingBytes`): the layers written, or the whole array where the class grew or was
+never sent up. `P` is complete after its last class is uploaded.
 
 The batch has no renderer and should not get one. The portal passes it an `upload(texture)`
 callback, which is `renderer.initTexture` in a session and nothing in a test. The batch rebinds the

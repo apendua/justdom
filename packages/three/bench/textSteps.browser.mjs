@@ -76,7 +76,8 @@ function instrument() {
   gl.texSubImage3D = /** @type {any} */ (
     /** @this {WebGL2RenderingContext} */
     function (/** @type {any[]} */ ...args) {
-      stats.bytes += args[5] * args[6] * args[7] * 4;
+      // One byte a texel for the text arrays' `RED`, four for anything else.
+      stats.bytes += args[5] * args[6] * args[7] * (args[8] === this.RED ? 1 : 4);
       return texSubImage3D.apply(this, /** @type {any} */ (args));
     }
   );

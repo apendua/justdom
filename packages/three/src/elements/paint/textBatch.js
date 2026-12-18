@@ -225,9 +225,9 @@ class SizeClass {
    * went up, so a label read right at arm's length and showed its old value
    * as the player stepped back and the smaller levels took over. Tried again
    * on a Quest on 2026-12-12 with layer uploads, it no longer shows. What the
-   * workaround cost was the upload: a change sent the whole array, 3 MB on a
-   * class of two hundred 128x24 labels where the layer that changed is
-   * 12 kB. `bench/textBatch.bench.mjs` prints both: the array going up whole
+   * workaround cost was the upload: a change sent the whole array, 768 kB
+   * on a class of two hundred 128x24 labels where the layer that changed is
+   * 3 kB (a texel is one byte). `bench/textBatch.bench.mjs` prints both: the array going up whole
    * when it is made, and the layers each flush sends.
    *
    * Called between the writes of a rebuild and the draws' rebind, which is

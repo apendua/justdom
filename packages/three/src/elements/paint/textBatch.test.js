@@ -774,7 +774,6 @@ describe("text batch prepared steps", () => {
       "both layers fit the bytes, though either array would not",
     );
     assert.equal(p.uploaded.length, 2);
-    assert.ok(layerBytes + 34 * 17 < 2 * layerBytes + 2 * 34 * 17);
   });
 
   test("a staged raster shown before the pump built its class is built by the rebuild", () => {

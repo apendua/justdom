@@ -8,6 +8,7 @@ import {
   getPositionStyle,
   isPortalRoot,
   isTransformed,
+  peekTransformed,
 } from "./styleReads.js";
 
 /**
@@ -351,6 +352,26 @@ function layoutSize(element) {
     width: element.clientWidth + pixels(style.borderLeftWidth) + pixels(style.borderRightWidth),
     height: element.clientHeight + pixels(style.borderTopWidth) + pixels(style.borderBottomWidth),
   };
+}
+
+/**
+ * The element's border box measured now, the way `getBorderBoxSize`
+ * measures it, but outside the reactive graph: off the layout on a
+ * transformed chain (`layoutSize`), off the client rect otherwise. `rect`
+ * is the element's client rect when the caller already has it. For a
+ * settle to compare against what the panel was last told
+ * (`peekBorderBoxSize`).
+ *
+ * @param {HTMLElement} element
+ * @param {FramedRect | null} rect
+ * @returns {BorderBoxSize}
+ */
+export function measureBorderBoxSize(element, rect) {
+  if (peekTransformed(element)) {
+    return layoutSize(element);
+  }
+  const measured = rect ?? measureClientRect(element, frameFor(element));
+  return { width: measured.width, height: measured.height };
 }
 
 /** @type {WeakMap<HTMLElement, Derived<BorderBoxSize>>} */

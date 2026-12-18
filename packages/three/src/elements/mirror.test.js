@@ -3467,6 +3467,75 @@ describe("layout boundaries", () => {
     assert.equal(marksFor("matrix(0.996, 0.087, -0.087, 0.996, 0, 0)"), marksFor("none"));
   });
 
+  test("a size the clock changed and a settle changed back is the size a climb checks", () => {
+    // root (a fixed size) > section > wrapper > heading. A margin opens
+    // below the wrapper by a transition, which the clock reports with no
+    // settle, and closes at once by a class. The section grew and shrank
+    // back while the climb's own record of it said 40 both times, so a
+    // check against that record stopped the climb at the section and left
+    // the panel showing it at 60.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    const section = document.createElement("section");
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    wrapper.appendChild(heading);
+    section.appendChild(wrapper);
+    container.appendChild(section);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, section, wrapper, heading]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, 200]);
+    layout(section, () => [0, 0, 200, 40 + margin]);
+    layout(wrapper, () => [0, 0, 200, 40]);
+    layout(heading, () => [0, 0, 200, 40]);
+
+    /** @param {number} next */
+    const toggle = (next) => {
+      margin = next;
+      heading.className = next ? "spaced" : "";
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "attributes",
+            target: heading,
+            attributeName: "class",
+            oldValue: null,
+            addedNodes: [],
+            removedNodes: [],
+          })
+        ),
+      ]);
+    };
+
+    try {
+      const height = new Derived(
+        () => getBorderBoxSize(/** @type {HTMLElement} */ (section)).height,
+      );
+      const holder = new Effect(() => height.get());
+      toggle(20);
+      toggle(0);
+      assert.equal(height.get(), 40);
+
+      margin = 20;
+      mirror.reflowed(null);
+      assert.equal(height.get(), 60, "the clock re-measured the section");
+
+      toggle(0);
+      assert.equal(height.get(), 40, "the settle saw the section shrink back");
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
   test("a container that leaves the panel in the flush it changed in settles quietly", () => {
     // A list measured at 0 x 0, as a closed menu is, gets a row and leaves
     // the panel in one flush. It kept its size, so the climb asks whether

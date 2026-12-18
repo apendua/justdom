@@ -6,7 +6,9 @@ import {
   getRunRenderStyle,
   isTintableText,
   parseTextShadow,
+  readTextStyle,
   renderStyleEqual,
+  textStyleEqual,
 } from "../textHelpers.js";
 import { getTextLayout } from "../mirror/textLayout.js";
 import { getScrollOffset } from "../mirror/geometryReads.js";
@@ -98,24 +100,28 @@ export function text(ctx, textNode) {
     return getTextLayout(node.get());
   });
 
-  const style = selector(() => {
-    return getComputedStyleCached(node.get());
+  // The keys of the computed style the node is drawn from, in one node. A
+  // selector would build two nodes a key for every text node the page adds,
+  // and the readers below take most of the keys anyway.
+  const style = new Derived(() => readTextStyle(getComputedStyleCached(node.get())), {
+    isEqual: textStyleEqual,
   });
 
   // What actually reaches the rasterizer. Tintable text, which is almost
-  // every label, is drawn white and colored by the material below. One
-  // node, not a selector: the run reads every key at once, and a selector
-  // would build two nodes a key for every text node the page adds.
-  const renderStyle = new Derived(() => getRunRenderStyle(style), { isEqual: renderStyleEqual });
+  // every label, is drawn white and colored by the material below.
+  const renderStyle = new Derived(() => getRunRenderStyle(style.get()), {
+    isEqual: renderStyleEqual,
+  });
 
   // The color the material paints the mask with. Kept as the raw string so
   // that the per-frame samples of an animating neighbourhood gate on string
   // equality; parsing happens in the effect, only when this actually changed.
   const tint = selector(() => {
-    if (!isTintableText(style)) {
+    const current = style.get();
+    if (!isTintableText(current)) {
       return { masked: false, color: "#ffffff" };
     }
-    return { masked: true, color: style.color || "#000000" };
+    return { masked: true, color: current.color || "#000000" };
   });
 
   // Text has an origin of its own — where its line boxes start inside the
@@ -161,7 +167,7 @@ export function text(ctx, textNode) {
   const bands = new Derived(() => {
     // How far ink reaches up out of a line, which a band of a cut node
     // leaves room for: a shadow's blur, and its offset when that is upward.
-    const shadow = parseTextShadow(style.textShadow);
+    const shadow = parseTextShadow(style.get().textShadow);
     const room = shadow ? shadow.blur + Math.max(0, -shadow.offsetY) : 0;
     banded = cutIntoBands(layout.lines, layout.bounds, room, banded);
     return banded;
@@ -212,10 +218,9 @@ export function text(ctx, textNode) {
           return parentElement ? getContentRenderOrder(parentElement) : 0;
         },
         // Text is hidden by its parent's `visibility`, which is where its
-        // computed style comes from. Read through `style`, whose per-key
-        // gate this run already pays for, rather than a per-node signal of
-        // its own.
-        hidden: () => hidesVisibility(style.visibility),
+        // computed style comes from. Read through `style`, which this run
+        // already holds, rather than a per-node signal of its own.
+        hidden: () => hidesVisibility(style.get().visibility),
         clip: clipUniform,
         reveal: revealUniform,
       },

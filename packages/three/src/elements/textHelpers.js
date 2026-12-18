@@ -198,6 +198,60 @@ function normalizeColor(color) {
 }
 
 /**
+ * The computed-style keys a text node is drawn from: what
+ * `getTextRenderStyle` and `isTintableText` read, and the `visibility` that
+ * hides it. The type is taken from the list, so a key left off the list is
+ * also left out of `TextStyle`, and a reader of it fails to type-check
+ * rather than reading `undefined`.
+ */
+const TEXT_STYLE_KEYS = /** @type {const} */ ([
+  "color",
+  "fontFamily",
+  "fontSize",
+  "fontStyle",
+  "fontVariantCaps",
+  "fontWeight",
+  "letterSpacing",
+  "textDecorationColor",
+  "textDecorationLine",
+  "textDecorationThickness",
+  "textShadow",
+  "textTransform",
+  "visibility",
+  "wordSpacing",
+]);
+
+/**
+ * @typedef {(typeof TEXT_STYLE_KEYS)[number]} TextStyleKey
+ * @typedef {Pick<CSSStyleDeclaration, TextStyleKey>} TextStyle
+ */
+
+/**
+ * The keys of `style` a text node is drawn from, copied out, so that one
+ * node holds them all and `textStyleEqual` gates it: a restyle that moves
+ * none of them tells no reader.
+ *
+ * @param {TextStyle} style
+ * @returns {TextStyle}
+ */
+export function readTextStyle(style) {
+  const copy = /** @type {Record<TextStyleKey, string>} */ ({});
+  for (const key of TEXT_STYLE_KEYS) {
+    copy[key] = style[key];
+  }
+  return copy;
+}
+
+/**
+ * @param {TextStyle} a
+ * @param {TextStyle} b
+ * @returns {boolean}
+ */
+export function textStyleEqual(a, b) {
+  return TEXT_STYLE_KEYS.every((key) => a[key] === b[key]);
+}
+
+/**
  * The properties of a `TextRenderStyle` that pick its face. Two typedefs,
  * since `tsc` copies a type split across comment lines into the declaration
  * file with the lines' asterisks in it.
@@ -220,7 +274,7 @@ function fontShorthand(face, fontSize) {
 }
 
 /**
- * @param {CSSStyleDeclaration} style
+ * @param {TextStyle} style
  * @returns {TextRenderStyle}
  */
 export function getTextRenderStyle(style) {
@@ -328,7 +382,7 @@ export function createTextCanvas(width, height) {
  * other than the text (two colors, one mask). A decoration in
  * `currentcolor` — the default — tints right along with the glyphs.
  *
- * @param {CSSStyleDeclaration} style
+ * @param {TextStyle} style
  * @returns {boolean}
  */
 export function isTintableText(style) {
@@ -362,7 +416,7 @@ export function renderStyleEqual(a, b) {
  * colour rides on the material. Text that cannot be a mask keeps its
  * colours baked.
  *
- * @param {CSSStyleDeclaration} style
+ * @param {TextStyle} style
  * @returns {TextRenderStyle}
  */
 export function getRunRenderStyle(style) {

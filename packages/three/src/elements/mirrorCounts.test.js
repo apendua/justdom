@@ -81,6 +81,10 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * marks 28 fewer nodes, when a text node's computed style became one node
  * of the keys it is drawn from (`readTextStyle`) in place of a selector
  * proxy that built two nodes a key.
+ * The board's "+1 card" joined when a positioned box stopped re-measuring
+ * on every settle in the panel and listened to the chain above it instead
+ * (`getReflowContext`): it read 106 rects and marked 7,934 nodes before.
+ * The full log came down a little with it, by its positioned badge.
  * Most cases came down again, in evaluations and in marking, when a text
  * node's layout stopped being read through a selector proxy, which built a
  * node for every line and every key of a line its readers took, and the
@@ -99,12 +103,13 @@ const CEILINGS = {
     "text edit": { evaluations: 22, rectReads: 6, marked: 27, checks: 24 },
   },
   board: {
+    "+1 card": { evaluations: 258, rectReads: 6, marked: 872, checks: 870 },
     "move first": { evaluations: 152, rectReads: 3, marked: 912, checks: 906 },
     "slide off": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
     "slide on": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
   },
   fullLog: {
-    "next row": { evaluations: 1869, rectReads: 50, marked: 4899, checks: 4558 },
+    "next row": { evaluations: 1865, rectReads: 48, marked: 4866, checks: 4526 },
   },
 };
 
@@ -185,12 +190,22 @@ describe("the bench's counts stay under their ceilings", () => {
   });
 
   test("a board of 100 piled cards", async (t) => {
-    const { move, slideOff, slideOn } = await measureBoard({ cards: 100, piled: true });
+    const { one, move, slideOff, slideOn } = await measureBoard({ cards: 100, piled: true });
     await assertCases(t, CEILINGS.board, {
+      "+1 card": one,
       "move first": move,
       "slide off": slideOff,
       "slide on": slideOn,
     });
+  });
+
+  test("a card added to a board re-measures as much at 200 cards as at 100", async () => {
+    // Its siblings are positioned, so nothing it does moves them. Before a
+    // positioned box listened to the chain above it, every settle in the
+    // panel re-measured every card: 106 rects at 100 cards, 206 at 200.
+    const { one: at100 } = await measureBoard({ cards: 100, piled: false });
+    const { one: at200 } = await measureBoard({ cards: 200, piled: false });
+    assert.equal(at200.rectReads, at100.rectReads);
   });
 
   test("a full log of 40 rows", async (t) => {

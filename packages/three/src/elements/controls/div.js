@@ -15,7 +15,13 @@ import { backgroundImage, contentImage, isImageElement } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
 import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
-import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import {
+  BACKGROUND_URL,
+  CLIPS,
+  getBorderBoxSize,
+  getScrollOffset,
+  getStyleFeatures,
+} from "../mirror/geometryReads.js";
 import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
 import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
@@ -419,12 +425,13 @@ export function box(ctx, element, options = {}) {
   const clickable = new Derived(() => isTarget(element));
 
   /**
-   * Whether this element floats above what it overlaps, as its own signal for
-   * the same reason `clickable` is one: the blocker below is attached and
-   * detached with it, and the computed style it reads is invalidated by every
-   * attribute mutation in the portal.
+   * Whether this element floats above what it overlaps. Gated the way
+   * `clickable` is, for the same reason, by the element's style features
+   * (`getStyleFeatures`): the blocker below is attached and detached with
+   * it, and the computed style is invalidated by every attribute mutation
+   * in the portal.
    */
-  const overlay = new Derived(() => isOverlay(element));
+  const overlay = () => isOverlay(element);
 
   /**
    * Whether this element is a list with more in it than fits — and so
@@ -433,6 +440,11 @@ export function box(ctx, element, options = {}) {
    * moment a row overflows it, without anything being told.
    */
   const scrollable = new Derived(() => isScrollable(element));
+  /**
+   * `scrollable`, asked only of a box whose style clips (`CLIPS`), which few
+   * do: the rest never run its node.
+   */
+  const scrolls = () => (getStyleFeatures(element) & CLIPS) !== 0 && scrollable.get();
 
   /**
    * Whether `visibility` hides this element. What that hides is the
@@ -474,7 +486,9 @@ export function box(ctx, element, options = {}) {
   let background = null;
   /** Whether this box draws a `url()` background now. */
   const drawsBackgroundPicture = () =>
-    backgroundPicture && properties.backgroundPictureUrl !== null;
+    backgroundPicture &&
+    (getStyleFeatures(element) & BACKGROUND_URL) !== 0 &&
+    properties.backgroundPictureUrl !== null;
   /** @returns {import('./image.js').ContentImage | null} */
   const shownPicture = () => {
     if (image) {
@@ -676,7 +690,7 @@ export function box(ctx, element, options = {}) {
       // and everything else is level with its parent's content. An
       // overlay's subtree is positioned against the overlay, so it comes
       // along.
-      const z = overlay.get() ? -OVERLAY_LIFT : 0;
+      const z = overlay() ? -OVERLAY_LIFT : 0;
       const offset = getBoxOffset(element);
       const size = getBorderBoxSize(element);
       const layer = getLayer(element) === element;
@@ -901,7 +915,7 @@ export function box(ctx, element, options = {}) {
       drawsBackgroundPicture() ||
       properties.paints ||
       clickable.get() ||
-      scrollable.get() ||
+      scrolls() ||
       pressesForRayTarget(element),
   );
 
@@ -1018,7 +1032,7 @@ export function box(ctx, element, options = {}) {
     // scroll gesture by the panel's forwarder through the registration
     // above; this is for the ordinary case of a list that is only a list.
     effects((obj) => {
-      if (clickable.get() || !scrollable.get() || hidden()) {
+      if (clickable.get() || !scrolls() || hidden()) {
         return;
       }
       useEffects(obj, draggability);
@@ -1116,9 +1130,9 @@ export function box(ctx, element, options = {}) {
       // that lands between two menu rows carries on through the menu and hits
       // a panel button behind it — which is not merely a miss, it is a click
       // on something the menu is covering.
-      // No `distinctUntilChanged` between the two: `overlay` is a `Derived`,
-      // and a recomputation that lands on the value it already held stops
-      // there and tells nobody.
+      // No `distinctUntilChanged` between the two: `overlay` reads a
+      // `Derived`, and a recomputation that lands on the value it already
+      // held stops there and tells nobody.
       flatMap((/** @type {boolean} */ isElevated) =>
         isElevated
           ? overlayBlocker(
@@ -1126,7 +1140,7 @@ export function box(ctx, element, options = {}) {
               hidden,
             )
           : Nothing(),
-      )(observable(() => overlay.get())),
+      )(observable(overlay)),
       // The whole box — background and border ring both — is one quad and a
       // distance field. Geometry is shared and never rebuilt: a resize is a
       // scale write, everything else a uniform write, which is what makes a

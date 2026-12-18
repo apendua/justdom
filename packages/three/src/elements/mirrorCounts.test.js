@@ -91,25 +91,31 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * band a run draws passed on to the run's own reads. The layout is now a
  * plain value behind its own equality (`textLayoutEqual`). "+1 row" marks
  * about 33 nodes for every row already in the list, half what it did.
+ * Every case came down again when one node per element began to say which
+ * rare features its style asks for (`getStyleFeatures`): a list item, an
+ * overlay, a box that clips, a `url()` background. A box with none no
+ * longer runs the nodes built for them, nor, in the flow, the nodes for a
+ * positioned box's place and the siblings it clears, and a restyle that
+ * leaves the features alone stops at the one node.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 13527, rectReads: 203, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 163, rectReads: 5, marked: 3358, checks: 3355 },
-    "insert top": { evaluations: 2369, rectReads: 106, marked: 7891, checks: 7687 },
-    hover: { evaluations: 35, rectReads: 0, marked: 110, checks: 107 },
-    "app attr": { evaluations: 346, rectReads: 107, marked: 3545, checks: 3438 },
-    transform: { evaluations: 45, rectReads: 3, marked: 111, checks: 105 },
-    "text edit": { evaluations: 22, rectReads: 6, marked: 27, checks: 24 },
+    mount: { evaluations: 12124, rectReads: 203, marked: 36, checks: 33 },
+    "+1 row": { evaluations: 146, rectReads: 5, marked: 3153, checks: 3150 },
+    "insert top": { evaluations: 1951, rectReads: 106, marked: 7284, checks: 7080 },
+    hover: { evaluations: 29, rectReads: 0, marked: 100, checks: 97 },
+    "app attr": { evaluations: 340, rectReads: 107, marked: 3333, checks: 3226 },
+    transform: { evaluations: 40, rectReads: 3, marked: 101, checks: 95 },
+    "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 258, rectReads: 6, marked: 872, checks: 870 },
-    "move first": { evaluations: 152, rectReads: 3, marked: 912, checks: 906 },
-    "slide off": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
-    "slide on": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
+    "+1 card": { evaluations: 243, rectReads: 6, marked: 868, checks: 866 },
+    "move first": { evaluations: 146, rectReads: 3, marked: 904, checks: 898 },
+    "slide off": { evaluations: 41, rectReads: 3, marked: 904, checks: 898 },
+    "slide on": { evaluations: 41, rectReads: 3, marked: 904, checks: 898 },
   },
   fullLog: {
-    "next row": { evaluations: 1865, rectReads: 48, marked: 4866, checks: 4526 },
+    "next row": { evaluations: 1688, rectReads: 48, marked: 4618, checks: 4293 },
   },
 };
 

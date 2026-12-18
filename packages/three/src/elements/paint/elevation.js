@@ -1,6 +1,11 @@
 import * as THREE from "three";
 import { Signal } from "justdom-signal";
-import { getBorderBoxSize, movesAgainstScroll } from "../mirror/geometryReads.js";
+import {
+  getBorderBoxSize,
+  getStyleFeatures,
+  movesAgainstScroll,
+  OVERLAY,
+} from "../mirror/geometryReads.js";
 import { getBoxOffset } from "../mirror/placementReads.js";
 import {
   getChildNodes,
@@ -133,18 +138,14 @@ export const OVERLAY_LIFT = 10;
  * bigger number, because the depth the scene gives an overlay is a physical
  * offset and `z-index: 1000` is an idiom, not a distance.
  *
+ * One of the element's style features (`getStyleFeatures`), so a restyle
+ * that leaves the answer alone tells no reader of it.
+ *
  * @param {HTMLElement} element
  * @returns {boolean}
  */
 export function isOverlay(element) {
-  const style = getComputedStyleCached(element);
-  if (!style.position || style.position === "static") {
-    return false;
-  }
-  // "auto" — the overwhelmingly common value — parses to NaN, which is the
-  // answer we want anyway.
-  const zIndex = parseInt(style.zIndex, 10);
-  return Number.isFinite(zIndex) && zIndex > 0;
+  return (getStyleFeatures(element) & OVERLAY) !== 0;
 }
 
 /** @type {WeakMap<Element, Derived<PaintNode>>} */
@@ -700,6 +701,14 @@ const clearedCache = nodeCache();
  * @returns {readonly PaintNode[]}
  */
 export function getClearedSiblings(element) {
+  // A box with a negative `z-index` clears nothing either: anything it
+  // cleared would also put it after its flow siblings, which a page paints
+  // over it. Asked before the scan, so that such a box reads no sibling at
+  // all, and before the scan's node is built, so that the flow, nearly
+  // every box, builds none: the paint layer is a node of its own already.
+  if (!clears(getPaintLayer(element), null, true)) {
+    return NOTHING_CLEARED;
+  }
   let signal = clearedCache.get(element);
   if (!signal) {
     const owner = isGenerated(element) ? element.element : element;
@@ -707,10 +716,8 @@ export function getClearedSiblings(element) {
       owner,
       () => {
         const layer = getPaintLayer(element);
-        // A box with a negative `z-index` clears nothing either: anything it
-        // cleared would also put it after its flow siblings, which a page
-        // paints over it. Asked before the scan, so that such a box reads
-        // no sibling at all.
+        // Asked again: a reader's staleness check can run this node after
+        // the layer changed and before the reader asks the gate above.
         if (!clears(layer, null, true)) {
           return NOTHING_CLEARED;
         }

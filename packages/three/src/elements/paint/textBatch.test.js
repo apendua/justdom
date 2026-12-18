@@ -971,3 +971,133 @@ describe("text batch layer uploads", () => {
     assert.equal(array.layerUpdates.size, 0, "the whole array, not the staged layer alone");
   });
 });
+
+describe("text batch raster drawn again in place", () => {
+  /**
+   * A panel of one run the batch draws, from a canvas of 24 x 12, sent up,
+   * with its rebuilds counted.
+   */
+  function drawn() {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const mesh = run(24, 12);
+    container.add(mesh);
+    batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    const first = filledCanvas(24, 12, 1);
+    show(mesh, first);
+    draws.flush();
+    sendShown(container);
+    let rebuilds = 0;
+    const rebuild = draws.rebuild.bind(draws);
+    draws.rebuild = () => {
+      rebuilds += 1;
+      rebuild();
+    };
+    return { container, draws, batch, mesh, first, rebuilds: () => rebuilds };
+  }
+
+  /**
+   * A canvas whose every byte is `value`, so a layer shows whose pixels it
+   * holds.
+   *
+   * @param {number} width
+   * @param {number} height
+   * @param {number} value
+   */
+  function filledCanvas(width, height, value) {
+    const canvas = countedCanvas(width, height);
+    canvas.getContext = () => ({
+      getImageData: (
+        /** @type {number} */ _x,
+        /** @type {number} */ _y,
+        /** @type {number} */ w,
+        /** @type {number} */ h,
+      ) => {
+        canvas.reads += 1;
+        return { data: new Uint8ClampedArray(w * h * 4).fill(value) };
+      },
+    });
+    return canvas;
+  }
+
+  /** @param {ReturnType<typeof countedCanvas>} canvas */
+  const asCanvas = (canvas) => /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (canvas));
+
+  test("a raster of the same size goes into the run's layer, with no rebuild", () => {
+    const p = drawn();
+    const [array] = shownArrays(p.container);
+    const again = filledCanvas(24, 12, 9);
+    show(p.mesh, again);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(again), 24, 12), true);
+    p.batch.forget(p.mesh, asCanvas(p.first));
+    p.draws.flush();
+
+    assert.equal(p.rebuilds(), 0, "the run's instance is written where it is");
+    assert.equal(again.reads, 1);
+    const [after] = shownArrays(p.container);
+    assert.equal(after, array, "the draw samples the array it did");
+    const layer = /** @type {number} */ (p.batch.memberOf(p.mesh)?.shown?.layer);
+    assert.deepEqual(after.layerUpdates, new Set([layer]), "and only that layer goes up");
+    const layerBytes = 24 * 12 * 4;
+    const data = /** @type {Uint8Array} */ (after.image.data);
+    assert.equal(data[layer * layerBytes], 9);
+    assert.equal(data[(layer + 1) * layerBytes - 1], 9);
+  });
+
+  test("the run's quad takes the new raster's size", () => {
+    const p = drawn();
+    const again = filledCanvas(24, 12, 9);
+    show(p.mesh, again);
+    p.batch.redrawn(p.mesh, asCanvas(again), 23.5, 11.25);
+    p.draws.flush();
+    const member = p.batch.memberOf(p.mesh);
+    assert.equal(member?.width, 23.5);
+    assert.equal(member?.height, 11.25);
+  });
+
+  test("a raster of another size is a rebuild, into another class", () => {
+    const p = drawn();
+    const wider = filledCanvas(30, 12, 9);
+    show(p.mesh, wider);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(wider), 30, 12), false);
+  });
+
+  test("a run the last walk did not draw is not patched", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const mesh = run(24, 12);
+    container.add(mesh);
+    draws.runs.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    const again = filledCanvas(24, 12, 9);
+    show(mesh, again);
+    assert.equal(draws.runs.redrawn(mesh, asCanvas(again), 24, 12), false);
+  });
+
+  test("a raster the batch already holds for a step is not copied again", () => {
+    const p = drawn();
+    const held = filledCanvas(24, 12, 9);
+    p.batch.stage(p.mesh, asCanvas(held));
+    show(p.mesh, held);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(held), 24, 12), false);
+    assert.equal(held.reads, 1, "copied once, when it was staged");
+  });
+
+  test("letting go of a raster kept for another step asks for no rebuild", () => {
+    const p = drawn();
+    const held = filledCanvas(24, 12, 9);
+    p.batch.stage(p.mesh, asCanvas(held));
+    p.batch.forget(p.mesh, asCanvas(held));
+    p.draws.flush();
+    assert.equal(p.rebuilds(), 0);
+  });
+
+  test("letting go of the raster the run is drawn from is a rebuild", () => {
+    const p = drawn();
+    p.batch.forget(p.mesh, asCanvas(p.first));
+    p.draws.flush();
+    assert.equal(p.rebuilds(), 1);
+  });
+});

@@ -626,9 +626,67 @@ export class TextBatch {
     }
     slot.sizeClass.release(slot.layer);
     member.slots.delete(canvas);
-    if (this.#drawn.has(mesh) || this.#declined) {
+    // A rebuild is owed when the layer given back is the one the batch
+    // draws the run from, when it leaves its class with no layer to drop
+    // (`releaseEmptyClasses`), or when a run waits for a layer. A raster
+    // the run kept for another step, in a class it still draws from, is
+    // in no draw.
+    if (
+      (this.#drawn.has(mesh) && (slot === member.shown || slot.sizeClass.empty)) ||
+      this.#declined
+    ) {
       this.invalidate();
     }
+  }
+
+  /**
+   * The run drew its text again at the size it was drawn at, and shows the
+   * new raster: copy its pixels into the layer the batch draws the run
+   * from, in place of the old raster's, and have the run's instance written
+   * again where it is (`changed`), without a rebuild. Say whether it did.
+   *
+   * It does only for a run the last walk drew, whose new canvas is the size
+   * of its class and is new to the batch. Anything else is the rebuild it
+   * was before, which the caller asks for: a canvas of another size is a
+   * new size class, and one the batch already holds, prepared for a step,
+   * has its own layer, which `#settle` finds.
+   *
+   * Called before the run lets go of the old raster (`forget`), which then
+   * finds no layer of its own to give back.
+   *
+   * @param {THREE.Mesh} mesh
+   * @param {HTMLCanvasElement} canvas The new raster's.
+   * @param {number} width The run's quad, in CSS px, as its new geometry
+   *   will have it.
+   * @param {number} height
+   * @returns {boolean}
+   */
+  redrawn(mesh, canvas, width, height) {
+    const member = this.#members.get(mesh);
+    const shown = member?.shown;
+    if (
+      !member ||
+      !shown ||
+      !this.#drawn.has(mesh) ||
+      member.slots.has(canvas) ||
+      canvas.width !== shown.sizeClass.width ||
+      canvas.height !== shown.sizeClass.height
+    ) {
+      return false;
+    }
+    for (const [old, slot] of member.slots) {
+      if (slot === shown) {
+        member.slots.delete(old);
+        break;
+      }
+    }
+    member.slots.set(canvas, shown);
+    shown.sizeClass.write(shown.layer, canvas);
+    // As `#settle` reads them off the geometry, which holds them as floats.
+    member.width = Math.fround(width);
+    member.height = Math.fround(height);
+    this.#draw.changed(mesh);
+    return true;
   }
 
   /**

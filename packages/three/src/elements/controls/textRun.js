@@ -54,8 +54,10 @@ import { TextPrepareContext } from "../textPrepare.js";
  *
  * Every effect that writes something the batch copied out of the mesh says
  * so, and only when the value changed: the tint through `changed`, which
- * writes the run's instance where it is, and the texture, the visibility and
- * the order through `invalidate`, which is structural and coalesced.
+ * writes the run's instance where it is, a texture drawn again at its size
+ * through `redrawn`, which writes its pixels into the run's layer and its
+ * instance where it is, and any other texture, the visibility and the order
+ * through `invalidate`, which is structural and coalesced.
  *
  * @param {WeakKey} ctx
  * @param {TextRunSource} source
@@ -285,8 +287,22 @@ export function textRun(ctx, source, extra = []) {
         material.needsUpdate = true;
       }
       shown = texture;
+      // A mask drawn again at its size is written where the batch draws it
+      // from; anything else is a rebuild. Before `evict`, which then finds
+      // the old raster's layer handed over.
+      const patched =
+        hadAlphaMap &&
+        !!material.alphaMap &&
+        !!batch?.redrawn(
+          obj,
+          /** @type {HTMLCanvasElement} */ (texture.image),
+          textureData.width,
+          textureData.height,
+        );
       evict();
-      batch?.invalidate();
+      if (!patched) {
+        batch?.invalidate();
+      }
     }),
     set("geometry", () => {
       const { width, height } = textureData;

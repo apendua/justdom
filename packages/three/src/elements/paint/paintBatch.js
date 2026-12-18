@@ -102,8 +102,10 @@ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
  *   opacity or clip. A box gaining or losing a shadow layer or an outline,
  *   or a shadow layer turning inset or outer, arrives this way too, since
  *   `BoxNumbers` sees only numbers: the check against the record below is
- *   what makes it a rebuild. A run's raster, and so its size and its layer
- *   in an array, changes only by `invalidate`.
+ *   what makes it a rebuild. So does a run drawn again at the size it had,
+ *   whose pixels go into the layer it is drawn from (`TextBatch.redrawn`).
+ *   A run's raster changing size, and so its size class and its layer in
+ *   an array, changes only by `invalidate`.
  *
  * What a rebuild leaves behind is a record: for each box and run it took,
  * where its instance and each of a box's decorations went, by draw and
@@ -913,6 +915,13 @@ export class PaintBatch {
       if (run) {
         const draw = this.#draws[this.#drawAt[first]];
         const sizeClass = /** @type {Slot} */ (run.shown).sizeClass;
+        // A raster drawn again into the run's layer (`TextBatch.redrawn`)
+        // goes up with the class, as a rebuild's `commitClasses` sends it.
+        const generation = sizeClass.generation;
+        sizeClass.commit();
+        if (sizeClass.generation !== generation) {
+          this.rebind(sizeClass);
+        }
         draw.writeRun(this.#indexAt[first], run, draw.classes.indexOf(sizeClass));
         this.#growInk(first, draw, this.#indexAt[first], null, true);
         if (!touched.includes(draw)) {

@@ -200,14 +200,11 @@ function normalizeColor(color) {
 /**
  * The computed-style keys a text node is drawn from: what
  * `getTextRenderStyle` and `isTintableText` read, and the `visibility` that
- * hides it. Two typedefs, for the reason `FontFace` gives.
- *
- * @typedef {"color" | "fontFamily" | "fontSize" | "fontStyle" | "fontVariantCaps" | "fontWeight" | "letterSpacing" | "textDecorationColor" | "textDecorationLine" | "textDecorationThickness" | "textShadow" | "textTransform" | "visibility" | "wordSpacing"} TextStyleKey
- * @typedef {Pick<CSSStyleDeclaration, TextStyleKey>} TextStyle
+ * hides it. The type is taken from the list, so a key left off the list is
+ * also left out of `TextStyle`, and a reader of it fails to type-check
+ * rather than reading `undefined`.
  */
-
-/** @type {readonly TextStyleKey[]} */
-const TEXT_STYLE_KEYS = [
+const TEXT_STYLE_KEYS = /** @type {const} */ ([
   "color",
   "fontFamily",
   "fontSize",
@@ -222,7 +219,12 @@ const TEXT_STYLE_KEYS = [
   "textTransform",
   "visibility",
   "wordSpacing",
-];
+]);
+
+/**
+ * @typedef {(typeof TEXT_STYLE_KEYS)[number]} TextStyleKey
+ * @typedef {Pick<CSSStyleDeclaration, TextStyleKey>} TextStyle
+ */
 
 /**
  * The keys of `style` a text node is drawn from, copied out, so that one

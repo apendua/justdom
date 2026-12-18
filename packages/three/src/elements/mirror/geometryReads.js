@@ -8,6 +8,7 @@ import {
   getPositionStyle,
   isPortalRoot,
   isTransformed,
+  peekTransformed,
 } from "./styleReads.js";
 
 /**
@@ -353,6 +354,26 @@ function layoutSize(element) {
   };
 }
 
+/**
+ * The element's border box measured now, the way `getBorderBoxSize`
+ * measures it, but outside the reactive graph: off the layout on a
+ * transformed chain (`layoutSize`), off the client rect otherwise. `rect`
+ * is the element's client rect when the caller already has it. For a
+ * settle to compare against what the panel was last told
+ * (`peekBorderBoxSize`).
+ *
+ * @param {HTMLElement} element
+ * @param {FramedRect | null} rect
+ * @returns {BorderBoxSize}
+ */
+export function measureBorderBoxSize(element, rect) {
+  if (peekTransformed(element)) {
+    return layoutSize(element);
+  }
+  const measured = rect ?? measureClientRect(element, frameFor(element));
+  return { width: measured.width, height: measured.height };
+}
+
 /** @type {WeakMap<HTMLElement, Derived<BorderBoxSize>>} */
 const borderBoxSizeCache = nodeCache();
 
@@ -455,6 +476,27 @@ function measureOffsetWithin(node, ancestor) {
 
 /** @type {WeakMap<Element, Derived<ContentPosition>>} */
 const contentPositionCache = nodeCache();
+
+/**
+ * The position `getContentPosition` last returned for `element`, without
+ * reading or re-measuring anything, or `undefined` when it has never been
+ * asked: what the panel was last told about where the element sits in its
+ * parent (see `#settleLayout`).
+ *
+ * @param {Element} element
+ * @returns {ContentPosition | undefined}
+ */
+export function peekContentPosition(element) {
+  const signal = contentPositionCache.get(element);
+  if (!signal) {
+    return undefined;
+  }
+  try {
+    return signal.peek();
+  } catch {
+    return undefined;
+  }
+}
 
 /**
  * Where the element sits in its parent's content space. Scroll-invariant by

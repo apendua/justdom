@@ -75,9 +75,9 @@ const CEILINGS = {
     "+1 row": { evaluations: 224, rectReads: 5, marked: 6658, checks: 6655 },
     "insert top": { evaluations: 2430, rectReads: 106, marked: 11224, checks: 11020 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
+    "app attr": { evaluations: 377, rectReads: 107, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
+    "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },

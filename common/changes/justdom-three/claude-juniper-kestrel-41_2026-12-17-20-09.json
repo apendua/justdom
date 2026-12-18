@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A box whose size stays the same but whose place in its parent changes, as when a child's margin collapses through it, now tells the boxes after it that they moved.",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

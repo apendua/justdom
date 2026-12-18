@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A row that a child-list change moves is restyled without its subtree when the document's position rules only paint the row.",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

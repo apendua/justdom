@@ -455,6 +455,21 @@ count toward `:empty`, so the first row into an empty list that holds only a fra
 anchor restyles the list's neighbours. A log that drops its oldest row as each new one arrives keeps
 its other rows, so it restyles its rows and leaves the rest of the panel alone.
 
+Each row such a change restyles is restyled alone, without its subtree, when no position rule the
+row could be the subject of can change anything below it. A rule that tests position in its
+subject's compound or the sibling chain ending at it (not `.row:nth-child(even) .label`, and with no
+pseudo-element), that sets only properties that paint the box and do not inherit (`background-color`
+or `border-top-color`, not `color`, `font-weight` or a custom property), and whose properties no
+rule says `inherit` for (by name, by a shorthand such as `border-color`, or by a logical name such
+as `border-block-start-color`) changes the row alone. Any other position rule counts only for a row
+that matches the element whose place it tests: a chart's `.bar:nth-child(2) .label` restyles bars
+with their labels and leaves a log's rows alone. A position test inside `:has()`, or a position test
+or sibling combinator inside another pseudo-class's argument, can be about any element, and restyles
+every row with its subtree. A log striped by `background` then restyles its rows and not their
+labels, whatever the rest of the page does with position. An inline
+`style="background-color: inherit"` on a row's child is in no stylesheet, and does not follow the
+stripe: give the child a class whose rule says it instead.
+
 ```css
 .row:nth-child(even) {
   background: #f4f4f5;

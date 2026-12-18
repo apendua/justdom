@@ -73,6 +73,8 @@ import { Signal } from "justdom-signal";
 import { originalSelector, restoreUserActions, rewriteUserActions } from "./userActionRules.js";
 import { generatedHost, resolveNested, splitSelectorList, walkStyleRules } from "./styleRules.js";
 import { siblingReachOf } from "../siblingReach.js";
+import { positionCompoundsOf, positionReachOf } from "../structuralReach.js";
+import { isOwnPaintProperty } from "../portal/animationClock.js";
 
 /**
  * What a style change can restyle: the classes every changed rule starts
@@ -633,6 +635,7 @@ function notify(scope) {
   refreshGeneratedSelectors();
   syncMediaWatches();
   siblingReach = null;
+  structuralReach = null;
   ruleText = null;
   unreadableSheets = new WeakSet();
   // A copy, because a listener is free to stop watching from inside the call —
@@ -940,6 +943,247 @@ export function getSiblingReach() {
  * @type {{ shape: number, names: ReadonlySet<string> | null } | null}
  */
 let siblingReach = null;
+
+/**
+ * How far a change of a child's position among its siblings can restyle,
+ * by the document's rules as they stand: `"own"` when the child alone,
+ * `"subtree"` when the child and everything under it. `#restyleAround`
+ * asks it for each child a child-list change moved.
+ *
+ * The rules. Every style rule whose selector depends on position (a
+ * structural pseudo-class or a sibling combinator) is read once per sheet
+ * shape and is narrow or wide:
+ *
+ *   1. Narrow when its position test sits in the subject's compound or the
+ *      sibling chain ending at it, never to the left of a descendant or
+ *      child combinator, not inside a functional pseudo-class, and the
+ *      selector has no pseudo-element (`positionReachOf` gives `"own"`);
+ *      and every longhand it declares only paints the box and does not
+ *      inherit (`isOwnPaintProperty`, the animation clock's list).
+ *      `.row:nth-child(even) { background-color: … }` is narrow.
+ *   2. A narrow rule turns wide when any rule in the document says
+ *      `inherit` for one of its longhands, for `all`, for a shorthand of
+ *      one (`border-color` for `border-top-color`), or for a logical
+ *      property with the same first word (`border-block-start-color`),
+ *      which can map to any side (`inheritsFrom`). A value naming
+ *      `inherit` anywhere, a `var()` fallback included, counts.
+ *   3. Every other position rule is wide.
+ *
+ * A wide rule matters to the moved child only when the child could be the
+ * element whose position the rule tests: when it matches one of the
+ * rule's compounds up to the last positional one, pseudo-classes and
+ * pseudo-elements taken out (`positionCompoundsOf`). The child restyles
+ * with its subtree when it matches a wide rule's compounds, and alone
+ * otherwise. So a chart's `.bar:nth-child(2) .label` leaves a log's rows
+ * narrow, and `.row:nth-child(even) .ts` makes them wide.
+ *
+ * `"subtree"` for every child while no panel watches the styles, when a
+ * sheet's rules cannot be read, when a position test sits inside `:has()`
+ * (its subject can be any ancestor), and when an `@scope` root or limit
+ * tests position. Read as `getSiblingReach` reads its reach, with the same
+ * blind spot for a rule edited in place. Not in any sheet, and so not
+ * seen: an inline `style` on a descendant that says `inherit` for one of
+ * a narrow rule's longhands (accepted on 17 Dec, as option A of the
+ * design doc).
+ *
+ * Read once per child-list change: `getStructuralReach` gives the wide
+ * rules' compounds as one selector list, and `structuralReachOf` matches
+ * each moved child against it.
+ *
+ * @returns {StructuralReach}
+ */
+export function getStructuralReach() {
+  if (listeners.size === 0) {
+    return null;
+  }
+  const shape = sheetShape();
+  if (structuralReach === null || structuralReach.shape !== shape) {
+    structuralReach = { shape, wide: readStructuralReach() };
+  }
+  return structuralReach.wide;
+}
+
+/**
+ * The compounds a moved child has to match to restyle with its subtree,
+ * as one selector list: empty when no rule is wide, null when every child
+ * restyles with its subtree (see `getStructuralReach`).
+ *
+ * @typedef {string | null} StructuralReach
+ */
+
+/**
+ * How far a change of `child`'s position restyles, by `reach` as
+ * `getStructuralReach` read it.
+ *
+ * @param {StructuralReach} reach
+ * @param {Node} child
+ * @returns {"own" | "subtree"}
+ */
+export function structuralReachOf(reach, child) {
+  if (reach === null) {
+    return "subtree";
+  }
+  if (reach === "" || child.nodeType !== Node.ELEMENT_NODE) {
+    return "own";
+  }
+  return /** @type {Element} */ (child).matches(reach) ? "subtree" : "own";
+}
+
+/**
+ * The selector list `getStructuralReach` last read, with the shape of the
+ * sheets it read it from.
+ *
+ * @type {{ shape: number, wide: string | null } | null}
+ */
+let structuralReach = null;
+
+/**
+ * @returns {StructuralReach}
+ */
+function readStructuralReach() {
+  /** @type {ReachState} */
+  const state = { every: false, wide: new Set(), narrow: [], inherited: new Set() };
+  walkStyleRules(
+    documentSheets(),
+    (rule, parent) => {
+      readReachOfRule(resolveNested(rule.selectorText, parent), rule.style, state);
+    },
+    () => {
+      state.every = true;
+    },
+    (rule, parent) => {
+      const any = /** @type {any} */ (rule);
+      if (any.style && parent !== null) {
+        // Declarations nested in a style rule, behind an at-rule: they
+        // apply to the enclosing selector.
+        readReachOfRule(parent, any.style, state);
+      } else if (typeof any.start === "string" || typeof any.end === "string") {
+        // `@scope (root) to (limit)`: a position test in either picks which
+        // subtrees the rules inside apply to, at any depth.
+        for (const text of [any.start, any.end]) {
+          if (typeof text === "string" && text && testsPositionAnywhere(text)) {
+            state.every = true;
+          }
+        }
+      }
+    },
+  );
+  if (state.every) {
+    return null;
+  }
+  for (const { compounds, names } of state.narrow) {
+    for (const name of names) {
+      if (inheritsFrom(name, state.inherited)) {
+        for (const compound of compounds) {
+          state.wide.add(compound);
+        }
+        break;
+      }
+    }
+  }
+  const list = [...state.wide].join(", ");
+  if (list) {
+    try {
+      document.documentElement.matches(list);
+    } catch {
+      // A compound this cannot hand back to `matches`.
+      return null;
+    }
+  }
+  return list;
+}
+
+/**
+ * @typedef {object} ReachState
+ * @property {boolean} every whether every moved child restyles its subtree
+ * @property {Set<string>} wide the compounds of the wide rules
+ * @property {{ compounds: string[], names: string[] }[]} narrow the narrow
+ *   rules: their compounds, and the longhands they declare
+ * @property {Set<string>} inherited the names any rule says `inherit` for
+ */
+
+/**
+ * Read one block of declarations under the resolved selector list
+ * `selectorText` into `state`, by rules 1 and 3 of `getStructuralReach`.
+ *
+ * @param {string} selectorText
+ * @param {CSSStyleDeclaration | undefined} style
+ * @param {ReachState} state
+ * @returns {void}
+ */
+function readReachOfRule(selectorText, style, state) {
+  /** @type {string[]} */
+  const names = [];
+  let paintOnly = true;
+  if (style) {
+    for (let i = 0; i < style.length; i++) {
+      const name = style[i];
+      if (/\binherit\b/i.test(style.getPropertyValue(name))) {
+        state.inherited.add(name);
+      }
+      names.push(name);
+      paintOnly &&= isOwnPaintProperty(name);
+    }
+  }
+  for (const selector of splitSelectorList(selectorText)) {
+    const compounds = positionCompoundsOf(selector);
+    if (compounds === null) {
+      state.every = true;
+    } else if (compounds.length > 0) {
+      if (paintOnly && positionReachOf(selector) === "own") {
+        state.narrow.push({ compounds, names });
+      } else {
+        for (const compound of compounds) {
+          state.wide.add(compound);
+        }
+      }
+    }
+  }
+}
+
+/**
+ * Whether a selector list tests position anywhere in it.
+ *
+ * @param {string} text
+ * @returns {boolean}
+ */
+function testsPositionAnywhere(text) {
+  return splitSelectorList(text).some((selector) => positionCompoundsOf(selector)?.length !== 0);
+}
+
+/**
+ * Whether a rule saying `inherit` for one of `inherited` can hand `name`
+ * down (rule 2 of `getStructuralReach`): the name itself, `all`, a
+ * shorthand of it, whose words are all in `name` (`border-color` and
+ * `border` for `border-top-color`), or a logical property of its first
+ * word (`border-block-start-color`), which can map to any side.
+ *
+ * @param {string} name
+ * @param {ReadonlySet<string>} inherited
+ * @returns {boolean}
+ */
+function inheritsFrom(name, inherited) {
+  if (inherited.has(name) || inherited.has("all")) {
+    return true;
+  }
+  const words = name.split("-");
+  for (const other of inherited) {
+    const otherWords = other.split("-");
+    if (otherWords[0] !== words[0]) {
+      continue;
+    }
+    if (
+      otherWords.some((word) => LOGICAL_WORDS.has(word)) ||
+      otherWords.every((word) => words.includes(word))
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** The words that make a property name logical rather than physical. */
+const LOGICAL_WORDS = new Set(["block", "inline", "start", "end"]);
 
 /**
  * A number that changes when a sheet is added or taken away, or a rule is
@@ -1261,6 +1505,7 @@ export function watchDocumentStyles(listener) {
     if (listeners.size === 0 && observer) {
       // Nobody hears of a change from here on, so nothing would drop them.
       siblingReach = null;
+      structuralReach = null;
       ruleText = null;
       // The last panel: the page gets its rules back as it wrote them.
       restoreUserActions(documentSheets());

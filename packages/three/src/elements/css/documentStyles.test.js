@@ -6,6 +6,8 @@ import {
   GENERATED_COPY_ATTRIBUTE,
   getGeneratedSelectors,
   getSiblingReach,
+  getStructuralReach,
+  structuralReachOf,
   leadingClass,
   rulesMention,
   watchDocumentStyles,
@@ -1101,6 +1103,330 @@ describe("getSiblingReach", () => {
       });
       withAdopted([{ cssRules: [{ selectorText: "input:disabled + label" }] }], () => {
         assert.equal(getSiblingReach(), null);
+      });
+    } finally {
+      watcher.stop();
+    }
+  });
+});
+
+describe("getStructuralReach", () => {
+  // The moved child every case asks about: a row of a list.
+  const list = document.createElement("div");
+  list.className = "list";
+  const row = document.createElement("div");
+  row.className = "row";
+  list.append(row);
+  const reachOfRow = () => structuralReachOf(getStructuralReach(), row);
+
+  test("a moved child restyles its subtree while no panel watches", () => {
+    assert.equal(reachOfRow(), "subtree");
+  });
+
+  /**
+   * @param {string} css
+   * @returns {Promise<"own" | "subtree">}
+   */
+  async function reachWith(css) {
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    await flush();
+    try {
+      return reachOfRow();
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+  }
+
+  test("a stripe that only paints the row restyles the row alone", async () => {
+    assert.equal(await reachWith(".row { color: red; }"), "own", "no position rule at all");
+    assert.equal(
+      await reachWith(".list > .row:nth-child(even) { background-color: rgb(1, 2, 3); }"),
+      "own",
+    );
+    assert.equal(await reachWith(".row:first-child { border-top-color: transparent; }"), "own");
+    assert.equal(await reachWith(".row ~ .row:hover { background-color: red; }"), "own");
+  });
+
+  test("a stripe that inherits, lays out, or picks a descendant restyles the subtree", async () => {
+    for (const css of [
+      ".row:nth-child(odd) { color: red; }",
+      ".row:last-child { font-weight: 700; }",
+      ".row:nth-child(even) .ts { background-color: red; }",
+      ".row + .row { margin-top: 4px; }",
+      ".row:nth-child(even) { --tint: red; }",
+      '.row:nth-child(even)::before { content: "x"; }',
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+  });
+
+  test("a wide rule restyles the subtree only of a child it could be about", async () => {
+    const bar = document.createElement("div");
+    bar.className = "bar";
+    const css =
+      ".row:nth-child(even) { background-color: red; } .chart .bar:nth-child(2) .label { color: red; }";
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = css;
+    document.head.appendChild(style);
+    await flush();
+    try {
+      assert.equal(reachOfRow(), "own", "a log row is no chart bar");
+      assert.equal(
+        structuralReachOf(getStructuralReach(), bar),
+        "subtree",
+        "a bar picks its label by position",
+      );
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+    for (const other of [
+      "li:nth-child(odd)::marker { color: red; }",
+      "input:checked + label { font-weight: 700; }",
+    ]) {
+      assert.equal(
+        await reachWith(`.row:nth-child(even) { background-color: red; } ${other}`),
+        "own",
+        other,
+      );
+    }
+    assert.equal(
+      await reachWith(
+        ".row:nth-child(even) { background-color: red; } :nth-child(2) { color: red; }",
+      ),
+      "subtree",
+      "a position test any element can be the subject of",
+    );
+  });
+
+  test("a position test or sibling combinator inside a pseudo-class's argument reaches every child", async () => {
+    for (const css of [
+      ":is(.row + .row) .ts { color: red; }",
+      ":where(.row ~ .row) > .ts { color: red; }",
+      ".list:not(:has(> .row + .row + .row)) .ts { color: red; }",
+      ".ts:is(.row:nth-child(even) *) { color: red; }",
+      ".ts:not(.row:nth-child(even) .ts) { color: red; }",
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+    // Nesting, which jsdom cannot parse: `.row + .row { .ts { … } }` and
+    // `.row + .row { & { … } }` resolve to `:is(.row + .row) …`.
+    const watcher = watch();
+    try {
+      for (const [index, nested] of [".ts", "&"].entries()) {
+        withAdopted(
+          [
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  selectorText: ".row + .row",
+                  style: block({}),
+                  cssRules: [{ selectorText: nested, style: block({ color: "red" }) }],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", nested),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("a position test inside :has() restyles every child's subtree", async () => {
+    assert.equal(await reachWith(".panel:has(> .bar:first-child) { color: red; }"), "subtree");
+    assert.equal(await reachWith(".panel:has(.bar + .bar) { color: red; }"), "subtree");
+    assert.equal(await reachWith(".panel:has(.bar) { color: red; }"), "own");
+  });
+
+  test("a rule that inherits a stripe's property explicitly restyles the subtree", async () => {
+    const stripe = ".row:nth-child(even) { background-color: red; }";
+    assert.equal(
+      await reachWith(`${stripe} .row > span { background-color: inherit; }`),
+      "subtree",
+    );
+    assert.equal(
+      await reachWith(`${stripe} .row > span { border-top-color: inherit; }`),
+      "own",
+      "an inherit of a property no stripe sets",
+    );
+    assert.equal(await reachWith(`${stripe} .row > span { all: inherit; }`), "subtree");
+    const border = ".row:nth-child(even) { border-top-color: red; }";
+    for (const inherit of [
+      "border-block-start-color: inherit",
+      "border-inline-start-color: inherit",
+      "border-block-color: inherit",
+      "border-color: inherit",
+      "border: inherit",
+    ]) {
+      assert.equal(
+        await reachWith(`${border} .row > span { ${inherit}; }`),
+        "subtree",
+        `a shorthand or logical name: ${inherit}`,
+      );
+    }
+    assert.equal(
+      await reachWith(`${border} .row > span { color: inherit; }`),
+      "own",
+      "an inherit of a name with another first word",
+    );
+  });
+
+  /**
+   * A declaration block as the CSSOM gives one, for sheets jsdom cannot
+   * parse.
+   *
+   * @param {Record<string, string>} declarations
+   */
+  const block = (declarations) => {
+    const names = Object.keys(declarations);
+    return Object.assign([...names], {
+      getPropertyValue: (/** @type {string} */ name) => declarations[name] ?? "",
+    });
+  };
+
+  test("declarations nested in an at-rule are held to their rule's checks", () => {
+    const watcher = watch();
+    try {
+      for (const [index, kind] of ["media", "supports"].entries()) {
+        withAdopted(
+          [
+            // Empty sheets give each case its own shape, so that the reach
+            // is read again rather than taken from the cache.
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  selectorText: ".row:nth-child(even)",
+                  style: block({ "background-color": "red" }),
+                  cssRules: [
+                    { conditionText: kind, cssRules: [{ style: block({ color: "red" }) }] },
+                  ],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", kind),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("a position test in an @scope root or limit restyles the subtree", () => {
+    const watcher = watch();
+    try {
+      const scopes = [
+        { start: ".row:nth-child(even)" },
+        { start: ".list", end: ".row:first-child" },
+      ];
+      for (const [index, scope] of scopes.entries()) {
+        withAdopted(
+          [
+            // Empty sheets give each case its own shape, so that the reach
+            // is read again rather than taken from the cache.
+            ...Array.from({ length: index }, () => ({ cssRules: [] })),
+            {
+              cssRules: [
+                {
+                  ...scope,
+                  cssRules: [
+                    { selectorText: ":scope", style: block({ "background-color": "red" }) },
+                  ],
+                },
+              ],
+            },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", JSON.stringify(scope)),
+        );
+      }
+      withAdopted(
+        [
+          ...Array.from({ length: scopes.length }, () => ({ cssRules: [] })),
+          {
+            cssRules: [
+              {
+                start: ".list",
+                cssRules: [{ selectorText: ".ts", style: block({ color: "red" }) }],
+              },
+            ],
+          },
+        ],
+        () => assert.equal(reachOfRow(), "own", "a scope with no position test"),
+      );
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("SVG paint that inherits, and an inherit behind var(), restyle the subtree", async () => {
+    for (const property of ["fill", "stroke", "stroke-width", "fill-opacity"]) {
+      assert.equal(
+        await reachWith(`.row:nth-child(even) { ${property}: red; }`),
+        "subtree",
+        property,
+      );
+    }
+    const watcher = watch();
+    try {
+      withAdopted(
+        [
+          {
+            cssRules: [
+              { selectorText: ".row:nth-child(even)", style: block({ "background-color": "red" }) },
+              { selectorText: ".ts", style: block({ "background-color": "var(--nope, inherit)" }) },
+            ],
+          },
+        ],
+        () => assert.equal(reachOfRow(), "subtree"),
+      );
+    } finally {
+      watcher.stop();
+    }
+  });
+
+  test("a pseudo-element elsewhere in the sheet leaves the stripe narrow", async () => {
+    assert.equal(
+      await reachWith(
+        ".row:nth-child(even) { background-color: red; } input::placeholder { color: gray; } .index li::marker { color: red; }",
+      ),
+      "own",
+    );
+  });
+
+  test("a rule inserted through the CSSOM is read at the next ask", () => {
+    const watcher = watch();
+    const style = document.createElement("style");
+    style.textContent = ".row:nth-child(even) { background-color: red; }";
+    document.head.appendChild(style);
+    try {
+      assert.equal(reachOfRow(), "own");
+      /** @type {CSSStyleSheet} */ (style.sheet).insertRule(".row:nth-child(odd) { color: red; }");
+      assert.equal(reachOfRow(), "subtree");
+    } finally {
+      style.remove();
+      watcher.stop();
+    }
+  });
+
+  test("a sheet whose rules cannot be read restyles the subtree", () => {
+    const watcher = watch();
+    try {
+      const unreadable = {
+        get cssRules() {
+          throw new DOMException("cross-origin", "SecurityError");
+        },
+      };
+      withAdopted([unreadable], () => {
+        assert.equal(reachOfRow(), "subtree");
       });
     } finally {
       watcher.stop();

@@ -20,7 +20,12 @@ import {
   records,
   takeDeparted,
 } from "./mirror/records.js";
-import { getFlowMode, peekBorderBoxSize, splitsAcrossLines } from "./mirror/geometryReads.js";
+import {
+  getFlowMode,
+  peekBorderBoxSize,
+  peekContentPosition,
+  splitsAcrossLines,
+} from "./mirror/geometryReads.js";
 import {
   PORTAL_BOOKKEEPING_ATTRIBUTES,
   PRESENTATIONAL_ATTRIBUTES,
@@ -29,10 +34,11 @@ import {
   movesOnlyItsFrame,
   reachesSibling,
 } from "./mirror/mutationRules.js";
-import { isPortalRoot } from "./mirror/styleReads.js";
+import { isPortalRoot, peekTransformed } from "./mirror/styleReads.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
+ * @import {FramedRect, PanelFrame} from './panelFrame.js';
  */
 
 /**
@@ -86,12 +92,13 @@ import { isPortalRoot } from "./mirror/styleReads.js";
  *     out from the space it was given, so a box that came out the size it
  *     was has not moved anything inside it. `#settleLayout` climbs from
  *     each change telling every level's children they moved, and stops at
- *     the first level that kept its own size, an inline box excepted: its
- *     size is the union of its line fragments, which text rewritten on its
- *     last line can leave alone while moving what follows it. Everything
- *     below an unchanged box hears nothing at all, and what it is spared is
- *     mostly text: a `Range` measurement is the most expensive read the
- *     mirror makes, and on a list there is one per row.
+ *     the first level that kept its own size and leaked nothing out of it
+ *     (`leaked`), an inline box excepted: its size is the union of its
+ *     line fragments, which text rewritten on its last line can leave
+ *     alone while moving what follows it. Everything below an unchanged
+ *     box hears nothing at all, and what it is spared is mostly text: a
+ *     `Range` measurement is the most expensive read the mirror makes,
+ *     and on a list there is one per row.
  *
  *     Two things reach past that. `readParentBox` is how a box that *did*
  *     resize reaches its own contents, one level per settling and no
@@ -141,6 +148,132 @@ function resized(element) {
   lastSettledSize.set(element, { width: rect.width, height: rect.height });
   return true;
 }
+
+/**
+ * Whether a box that kept its border box can still have moved something it
+ * sits among, so that the climb in `#settleLayout` has to go on past it.
+ * A parent that is a portal root has its rect, measured for the question,
+ * put in `rootRects`, so that the root check after the climb does not read
+ * it again.
+ *
+ * A box can keep its size and still move its surroundings, because what
+ * it holds can leak out of it: a child's margin collapsing through an edge
+ * with no padding or border lands outside the box, and a float can hang
+ * out of a box that is not a formatting context. The leak shows in one of
+ * three places, and each is asked:
+ *
+ *   - the box's own place in its parent, which a top margin collapsing
+ *     through it moves;
+ *   - the place of the element after it, which a bottom margin collapsing
+ *     through it, or a float hanging out of it that the next box clears,
+ *     moves;
+ *   - the parent's size, which either leak grows when the box is the last
+ *     thing in its parent.
+ *
+ * The rules. Each place and size is checked against what its signal last
+ * returned, `getContentPosition` and `getBorderBoxSize`, and nothing else
+ * records them: this check writes nothing. Every road that re-measures a
+ * box goes through those signals (a climb's `moved`, the clock's
+ * `reflowed(null)`, a font, an ancestor's reflow), so the value is the one
+ * the panel was last told however it got there, and a place that changed
+ * and changed back between two settles compares right. A place or size
+ * that was never read counts as unchanged, and costs no read: nothing was
+ * told it, so nothing can be stale about it. That covers the elements
+ * inside an `<svg>`, which margins do not move and which are placed by
+ * their own reads, so a gauge's label rewritten every frame still stops
+ * the climb at the gauge. It also covers a transformed box, which is
+ * placed off its layout offsets (`getBoxOffset`) rather than by this
+ * signal. A box that left the document in the same flush, with no parent,
+ * has nothing around it to move. Places are measured as
+ * `getContentPosition` measures them (`measureOffsetWithin`): a client
+ * rect against the parent's, plus the parent's scroll.
+ *
+ * What stays unseen: a leak through more than one edge, a margin that
+ * collapses through the box and through its parent too, moves the
+ * parent's surroundings while the parent keeps its size and its place
+ * among its own children; it is caught only where it changes the root's
+ * size (the root check in `#settleLayout`). One through a transformed
+ * box, as above. And a box whose size changed by another road and changed
+ * back by a settle: whether a box kept its size is still asked of the
+ * `resized` ledger, which only settles write, so a section grown by the
+ * clock and shrunk back by a class reads as unchanged and stops the
+ * climb, as it did before this check.
+ *
+ * @param {Element} element
+ * @returns {boolean}
+ */
+function leaked(element) {
+  const parent = element.parentElement;
+  if (!parent) {
+    return false;
+  }
+  const frame = frameFor(element);
+  const parentRect = measureClientRect(parent, frame);
+  if (isPortalRoot(parent)) {
+    rootRects.set(parent, parentRect);
+  }
+  if (
+    movedWithin(element, parent, parentRect, frame) ||
+    movedWithin(element.nextElementSibling, parent, parentRect, frame)
+  ) {
+    return true;
+  }
+  const size = peekBorderBoxSize(/** @type {HTMLElement} */ (parent));
+  if (!size) {
+    return false;
+  }
+  // Measured as `getBorderBoxSize` measured it: off the layout offsets on
+  // a transformed chain, where a client rect is the transformed bounds.
+  if (peekTransformed(/** @type {HTMLElement} */ (parent))) {
+    const html = /** @type {HTMLElement} */ (parent);
+    return (
+      typeof html.offsetWidth === "number" &&
+      (size.width !== html.offsetWidth || size.height !== html.offsetHeight)
+    );
+  }
+  return size.width !== parentRect.width || size.height !== parentRect.height;
+}
+
+/**
+ * Whether `box` sits in `parent` somewhere other than where
+ * `getContentPosition` last said, measured as it measures. A box whose
+ * place was never read, or no box, has not moved (see `leaked`).
+ *
+ * @param {Element | null} box
+ * @param {Element} parent
+ * @param {FramedRect} parentRect
+ * @param {PanelFrame} frame
+ * @returns {boolean}
+ */
+function movedWithin(box, parent, parentRect, frame) {
+  const told = box && peekContentPosition(box);
+  if (!box || !told) {
+    return false;
+  }
+  const rect = measureClientRect(box, frame);
+  return (
+    told.x !== rect.left - parentRect.left + (parent.scrollLeft || 0) ||
+    told.y !== rect.top - parentRect.top + (parent.scrollTop || 0)
+  );
+}
+
+/**
+ * The rects `leaked` measured of portal roots during one settle, for the
+ * root check at its end, which then does not read them again. Emptied at
+ * the end of every settle; kept between them so that a settle, which a
+ * gauge rewritten every frame makes every frame, allocates no map.
+ *
+ * @type {Map<Element, FramedRect>}
+ */
+const rootRects = new Map();
+
+/**
+ * The portal roots the climbs of one settle stopped short of, for the root
+ * check at its end. Emptied at the end of every settle, like `rootRects`.
+ *
+ * @type {Set<Element>}
+ */
+const unreachedRoots = new Set();
 
 /**
  * Tell `node`'s subtree that something above it may have moved it: its
@@ -1124,9 +1257,15 @@ export class DomMirror {
    * and it never needed the overflow: a block formatting context is not what
    * makes a box's interior its own business. So the climb applies it at every
    * level. From the container, each level has its children told and then is
-   * asked whether it kept its own size; the first one that did ends the
-   * climb, because a box that did not move cannot have moved anything it
-   * sits among. An inline box is the exception (`splitsAcrossLines`): it is
+   * asked whether it kept its own size; the first one that did, and that
+   * nothing leaked out of, ends the climb, because a box that did not move
+   * and held everything it holds cannot have moved anything it sits among.
+   * A box can keep its size and still move what is around it: a child's
+   * margin collapsing through an edge with no padding or border lands
+   * outside the box, and a float can hang out of it. So the level is also
+   * asked whether its own place, the place of the element after it, or its
+   * parent's size changed (`leaked`, which lists what it still cannot see).
+   * An inline box is the exception (`splitsAcrossLines`): it is
    * not one box but its fragments on each line, and a prompt as wide as its
    * widest line keeps that width while the caret after it moves on with every
    * key. So the climb goes on past it to the box the lines are in. A list of
@@ -1194,8 +1333,11 @@ export class DomMirror {
       // second entry whole, and rows 1 and 2 were never told.
       /** @type {Map<Element, Node | null>} */
       const settled = new Map();
-      /** @type {Set<Element>} */
-      const roots = new Set();
+      // Emptied at the start too, so a settle that threw part way leaves
+      // nothing behind for this one.
+      rootRects.clear();
+      unreachedRoots.clear();
+      const roots = unreachedRoots;
       for (const [container, disturbed] of containers) {
         let from = disturbed;
         /** @type {Element | null} */
@@ -1222,7 +1364,7 @@ export class DomMirror {
             }
             break;
           }
-          if (!splitsAcrossLines(current) && !resized(current)) {
+          if (!splitsAcrossLines(current) && !resized(current) && !leaked(current)) {
             break;
           }
           // Climbing one level, the box that changed is the one we came from,
@@ -1262,11 +1404,13 @@ export class DomMirror {
           continue;
         }
         const told = peekBorderBoxSize(/** @type {HTMLElement} */ (root));
-        const rect = measureClientRect(root, frameFor(root));
+        const rect = rootRects.get(root) ?? measureClientRect(root, frameFor(root));
         if (!told || told.width !== rect.width || told.height !== rect.height) {
           bump(record.moved);
         }
       }
+      rootRects.clear();
+      roots.clear();
       // Boxes that hang off a containing block rather than off their parent
       // are not on any of those chains. See `outOfFlowLayout`.
       bump(this.outOfFlowLayout);

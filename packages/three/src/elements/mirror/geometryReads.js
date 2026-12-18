@@ -457,6 +457,27 @@ function measureOffsetWithin(node, ancestor) {
 const contentPositionCache = nodeCache();
 
 /**
+ * The position `getContentPosition` last returned for `element`, without
+ * reading or re-measuring anything, or `undefined` when it has never been
+ * asked: what the panel was last told about where the element sits in its
+ * parent (see `#settleLayout`).
+ *
+ * @param {Element} element
+ * @returns {ContentPosition | undefined}
+ */
+export function peekContentPosition(element) {
+  const signal = contentPositionCache.get(element);
+  if (!signal) {
+    return undefined;
+  }
+  try {
+    return signal.peek();
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Where the element sits in its parent's content space. Scroll-invariant by
  * construction (see `measureOffsetWithin`), so a scroll leaves this cached
  * value untouched — the scene applies the scroll as a translation of the

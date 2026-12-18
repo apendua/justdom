@@ -14,6 +14,16 @@
  * two differ. Past the drawn instances nothing is compared: a rebuild writes
  * only the instances it draws, so the rest still hold what they held the
  * last time they were drawn, and the copy has that too.
+ *
+ * A buffer marked sends only the span from its first changed number to its
+ * last (`updateRanges`), so a hover that recolours one box sends one
+ * instance of each buffer rather than the whole buffer. Marks made before
+ * the renderer uploads add up to one span that covers them all, and the
+ * first mark of a buffer sends all of it. The renderer creates a buffer
+ * from the whole array and leaves its spans where they are, so the first
+ * change after that sends the whole buffer once more. The span is one
+ * object a buffer, kept with it and widened in place, so a mark allocates
+ * nothing.
  */
 
 /**
@@ -29,8 +39,18 @@
 const marked = new WeakMap();
 
 /**
+ * The span of each buffer that its marks since the last upload cover. The
+ * renderer empties `updateRanges` when it uploads, so a span not in it is
+ * one already sent.
+ *
+ * @type {WeakMap<BufferAttribute, { start: number, count: number }>}
+ */
+const spans = new WeakMap();
+
+/**
  * Mark `attribute` for upload if its first `count` instances differ from
- * what it held the last time it was marked, or if it has never been marked.
+ * what it held the last time it was marked, or if it has never been marked,
+ * and send only the numbers between the first and the last that changed.
  *
  * @param {BufferAttribute} attribute
  * @param {number} count How many of its instances the draw draws.
@@ -41,17 +61,51 @@ export function markChanged(attribute, count) {
   const last = marked.get(attribute);
   if (!last) {
     marked.set(attribute, array.slice());
-    attribute.needsUpdate = true;
+    send(attribute, 0, array.length);
     return;
   }
   const end = Math.min(array.length, count * attribute.itemSize);
-  for (let i = 0; i < end; i++) {
-    if (array[i] !== last[i]) {
-      for (let j = i; j < end; j++) {
-        last[j] = array[j];
-      }
-      attribute.needsUpdate = true;
-      return;
-    }
+  let first = 0;
+  while (first < end && array[first] === last[first]) {
+    first += 1;
   }
+  if (first === end) {
+    return;
+  }
+  let after = end;
+  while (array[after - 1] === last[after - 1]) {
+    after -= 1;
+  }
+  for (let i = first; i < after; i++) {
+    last[i] = array[i];
+  }
+  send(attribute, first, after);
+}
+
+/**
+ * Mark `attribute` for upload, with the numbers from `start` up to `end`
+ * added to what it sends.
+ *
+ * @param {BufferAttribute} attribute
+ * @param {number} start
+ * @param {number} end
+ * @returns {void}
+ */
+function send(attribute, start, end) {
+  let span = spans.get(attribute);
+  if (!span) {
+    span = { start: 0, count: 0 };
+    spans.set(attribute, span);
+  }
+  const ranges = attribute.updateRanges;
+  if (ranges.length === 0) {
+    span.start = start;
+    span.count = end - start;
+    ranges.push(span);
+  } else {
+    const from = Math.min(span.start, start);
+    span.count = Math.max(span.start + span.count, end) - from;
+    span.start = from;
+  }
+  attribute.needsUpdate = true;
 }

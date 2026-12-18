@@ -96,9 +96,22 @@ export function text(ctx, textNode) {
   // Measured with transforms neutralized, so both the line boxes and the
   // parent-relative position come back in layout space — the space the
   // mirror draws in, with any transform riding on the ancestors' matrices.
-  const layout = selector(() => {
-    return getTextLayout(node.get());
-  });
+  // The layout is a plain value behind its own equality (`getTextLayout`),
+  // so it is read here as it is: a selector over it built a node for every
+  // line and every key of every line read through it, and the band a run
+  // draws handed those on to the run's own reads.
+  const layout = () => getTextLayout(node.get());
+
+  // Where the line boxes start, apart from what is on them: the clip and
+  // the placement read only this, so a line that rewraps in place re-runs
+  // neither.
+  const offset = new Derived(
+    () => {
+      const { left, top } = layout();
+      return { left, top };
+    },
+    { isEqual: (a, b) => a.left === b.left && a.top === b.top },
+  );
 
   // The keys of the computed style the node is drawn from, in one node. A
   // selector would build two nodes a key for every text node the page adds,
@@ -142,7 +155,8 @@ export function text(ctx, textNode) {
         return box;
       }
       const scroll = getScrollOffset(parentElement);
-      return toLocalClipBox(box, layout.left - scroll.left, layout.top - scroll.top);
+      const { left, top } = offset.get();
+      return toLocalClipBox(box, left - scroll.left, top - scroll.top);
     },
     { isEqual: clipBoxEqual },
   );
@@ -169,7 +183,8 @@ export function text(ctx, textNode) {
     // leaves room for: a shadow's blur, and its offset when that is upward.
     const shadow = parseTextShadow(style.get().textShadow);
     const room = shadow ? shadow.blur + Math.max(0, -shadow.offsetY) : 0;
-    banded = cutIntoBands(layout.lines, layout.bounds, room, banded);
+    const { lines, bounds } = layout();
+    banded = cutIntoBands(lines, bounds, room, banded);
     return banded;
   });
 
@@ -280,8 +295,9 @@ export function text(ctx, textNode) {
     // they are, which is all the batch is told.
     effects((obj) => {
       const { position } = obj;
-      if (obj.matrixAutoUpdate || position.x !== layout.left || position.y !== layout.top) {
-        place(obj, layout.left, layout.top, -0.01);
+      const { left, top } = offset.get();
+      if (obj.matrixAutoUpdate || position.x !== left || position.y !== top) {
+        place(obj, left, top, -0.01);
         batch?.moved(obj);
       }
     }),

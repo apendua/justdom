@@ -38,6 +38,87 @@
  */
 
 /**
+ * Whether two lists of line boxes say the same thing: the same text on
+ * each line, at the same place and size.
+ *
+ * @param {readonly TextLine[]} a
+ * @param {readonly TextLine[]} b
+ * @returns {boolean}
+ */
+export function textLinesEqual(a, b) {
+  if (a === b) {
+    return true;
+  }
+  if (a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index++) {
+    const x = a[index];
+    const y = b[index];
+    if (
+      x.text !== y.text ||
+      x.left !== y.left ||
+      x.top !== y.top ||
+      x.width !== y.width ||
+      x.height !== y.height
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Whether two reveal layouts cut the same characters at the same places.
+ *
+ * @param {RevealLayout | null} a
+ * @param {RevealLayout | null} b
+ * @returns {boolean}
+ */
+export function revealLayoutEqual(a, b) {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.length !== b.length || a.lines.length !== b.lines.length) {
+    return false;
+  }
+  for (let index = 0; index < a.lines.length; index++) {
+    const x = a.lines[index];
+    const y = b.lines[index];
+    if (
+      x.start !== y.start ||
+      x.length !== y.length ||
+      x.top !== y.top ||
+      x.bottom !== y.bottom ||
+      !edgesEqual(x.edges, y.edges)
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * @param {Float32Array | null} a
+ * @param {Float32Array | null} b
+ * @returns {boolean}
+ */
+function edgesEqual(a, b) {
+  if (a === b) {
+    return true;
+  }
+  if (!a || !b || a.length !== b.length) {
+    return false;
+  }
+  for (let index = 0; index < a.length; index++) {
+    if (a[index] !== b[index]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
  * Whether a `white-space` value keeps runs of whitespace as they were authored.
  * @param {string} whiteSpace
  * @returns {boolean}

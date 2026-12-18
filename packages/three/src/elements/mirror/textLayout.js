@@ -7,6 +7,8 @@ import {
   findLineStarts,
   groupLineBoxes,
   preservesWhitespace,
+  revealLayoutEqual,
+  textLinesEqual,
   trimLineRange,
 } from "../textLines.js";
 import { frameFor, measureClientRect, measureClientRects, measureRunRect } from "../panelFrame.js";
@@ -892,6 +894,28 @@ export function measureGeneratedBox(element, kind, declarations, text, picture) 
   });
 }
 
+/**
+ * Whether two layouts of a text node place the same lines in the same
+ * place. A re-measure that finds what it found before keeps the layout it
+ * had, so a reader holding its lines or its offset is told nothing, and
+ * the lines a band was cut from stay the same array.
+ *
+ * @param {TextLayout} a
+ * @param {TextLayout} b
+ * @returns {boolean}
+ */
+export function textLayoutEqual(a, b) {
+  return (
+    a === b ||
+    (a.left === b.left &&
+      a.top === b.top &&
+      a.bounds.width === b.bounds.width &&
+      a.bounds.height === b.bounds.height &&
+      textLinesEqual(a.lines, b.lines) &&
+      revealLayoutEqual(a.reveal, b.reveal))
+  );
+}
+
 /** @type {WeakMap<Text, Derived<TextLayout>>} */
 const textLayoutCache = nodeCache();
 
@@ -902,23 +926,27 @@ const textLayoutCache = nodeCache();
 export function getTextLayout(text) {
   let signal = textLayoutCache.get(text);
   if (!signal) {
-    signal = probedRead(text, () => {
-      const record = readRecordOf(text);
-      if (record) {
-        record.character.get();
-      }
-      // The reflow chain, not the style chain: what re-breaks lines is the
-      // text changing, layout happening, or a transform toggling somewhere
-      // above — never a scroll, whose absence from the chain is the whole
-      // cost model of a long list. Style enters only through `getWhiteSpace`
-      // inside the measurement, behind its own equality gate.
-      getReflowContext(text);
-      // And the box the lines are broken into: the widest thing a label
-      // depends on, and the reason a row that did not resize does not pay
-      // for a Range measurement when the panel around it changes.
-      readParentBox(text);
-      return measureTextLayout(text);
-    });
+    signal = probedRead(
+      text,
+      () => {
+        const record = readRecordOf(text);
+        if (record) {
+          record.character.get();
+        }
+        // The reflow chain, not the style chain: what re-breaks lines is the
+        // text changing, layout happening, or a transform toggling somewhere
+        // above — never a scroll, whose absence from the chain is the whole
+        // cost model of a long list. Style enters only through `getWhiteSpace`
+        // inside the measurement, behind its own equality gate.
+        getReflowContext(text);
+        // And the box the lines are broken into: the widest thing a label
+        // depends on, and the reason a row that did not resize does not pay
+        // for a Range measurement when the panel around it changes.
+        readParentBox(text);
+        return measureTextLayout(text);
+      },
+      textLayoutEqual,
+    );
     textLayoutCache.set(text, signal);
   }
   return signal.get();

@@ -85,25 +85,31 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * on every settle in the panel and listened to the chain above it instead
  * (`getReflowContext`): it read 106 rects and marked 7,934 nodes before.
  * The full log came down a little with it, by its positioned badge.
+ * Most cases came down again, in evaluations and in marking, when a text
+ * node's layout stopped being read through a selector proxy, which built a
+ * node for every line and every key of a line its readers took, and the
+ * band a run draws passed on to the run's own reads. The layout is now a
+ * plain value behind its own equality (`textLayoutEqual`). "+1 row" marks
+ * about 33 nodes for every row already in the list, half what it did.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 16827, rectReads: 203, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 196, rectReads: 5, marked: 6658, checks: 6655 },
-    "insert top": { evaluations: 2402, rectReads: 106, marked: 11224, checks: 11020 },
-    hover: { evaluations: 35, rectReads: 0, marked: 143, checks: 140 },
-    "app attr": { evaluations: 377, rectReads: 107, marked: 6911, checks: 6804 },
-    transform: { evaluations: 76, rectReads: 3, marked: 144, checks: 138 },
-    "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
+    mount: { evaluations: 13527, rectReads: 203, marked: 41, checks: 38 },
+    "+1 row": { evaluations: 163, rectReads: 5, marked: 3358, checks: 3355 },
+    "insert top": { evaluations: 2369, rectReads: 106, marked: 7891, checks: 7687 },
+    hover: { evaluations: 35, rectReads: 0, marked: 110, checks: 107 },
+    "app attr": { evaluations: 346, rectReads: 107, marked: 3545, checks: 3438 },
+    transform: { evaluations: 45, rectReads: 3, marked: 111, checks: 105 },
+    "text edit": { evaluations: 22, rectReads: 6, marked: 27, checks: 24 },
   },
   board: {
-    "+1 card": { evaluations: 291, rectReads: 6, marked: 905, checks: 903 },
-    "move first": { evaluations: 181, rectReads: 3, marked: 945, checks: 939 },
-    "slide off": { evaluations: 77, rectReads: 3, marked: 945, checks: 939 },
-    "slide on": { evaluations: 77, rectReads: 3, marked: 945, checks: 939 },
+    "+1 card": { evaluations: 258, rectReads: 6, marked: 872, checks: 870 },
+    "move first": { evaluations: 152, rectReads: 3, marked: 912, checks: 906 },
+    "slide off": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
+    "slide on": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
   },
   fullLog: {
-    "next row": { evaluations: 1931, rectReads: 48, marked: 7506, checks: 7100 },
+    "next row": { evaluations: 1865, rectReads: 48, marked: 4866, checks: 4526 },
   },
 };
 

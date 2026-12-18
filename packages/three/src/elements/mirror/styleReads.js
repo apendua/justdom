@@ -2,7 +2,7 @@ import { addDependency, fromEvent, NoValueError, Subject } from "justdom-signal"
 import { holdShared, shadowAccessor } from "../shadowAccessor.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { nodeCache } from "./nodeCaches.js";
-import { nodeDerived, probedRead, readRecordOf } from "./records.js";
+import { LIVE, nodeDerived, probedRead, readRecordOf } from "./records.js";
 
 /**
  * @import {Derived, Subscribable} from 'justdom-signal';
@@ -68,13 +68,17 @@ const childNodesCache = nodeCache();
 export function getChildNodes(node) {
   let signal = childNodesCache.get(node);
   if (!signal) {
-    signal = nodeDerived(node, () => {
-      const record = readRecordOf(node);
-      if (record) {
-        record.childList.get();
-      }
-      return /** @type {Node[]} */ (Array.from(node.childNodes));
-    });
+    signal = nodeDerived(
+      node,
+      () => {
+        const record = readRecordOf(node);
+        if (record) {
+          record.childList.get();
+        }
+        return /** @type {Node[]} */ (Array.from(node.childNodes));
+      },
+      LIVE,
+    );
     childNodesCache.set(node, signal);
   }
   return signal.get();
@@ -132,34 +136,38 @@ const styleContextCache = nodeCache();
 function getStyleContext(node) {
   let signal = styleContextCache.get(node);
   if (!signal) {
-    signal = nodeDerived(node, () => {
-      let sum = 0;
-      const record = readRecordOf(node);
-      if (record) {
-        sum += record.mirror.restyle.get();
-      }
-      for (
-        let current = /** @type {Node | null} */ (node), depth = 0;
-        current;
-        current = getParentElement(current), depth += 1
-      ) {
-        const currentRecord = readRecordOf(current);
-        if (currentRecord) {
-          sum += 1;
-          sum += currentRecord.self.get();
-          if (depth > 0) {
-            sum += currentRecord.members.get();
+    signal = nodeDerived(
+      node,
+      () => {
+        let sum = 0;
+        const record = readRecordOf(node);
+        if (record) {
+          sum += record.mirror.restyle.get();
+        }
+        for (
+          let current = /** @type {Node | null} */ (node), depth = 0;
+          current;
+          current = getParentElement(current), depth += 1
+        ) {
+          const currentRecord = readRecordOf(current);
+          if (currentRecord) {
+            sum += 1;
+            sum += currentRecord.self.get();
+            if (depth > 0) {
+              sum += currentRecord.members.get();
+            }
+            if (depth === 0 || (depth === 1 && node.nodeType === Node.TEXT_NODE)) {
+              sum += currentRecord.own.get();
+            }
           }
-          if (depth === 0 || (depth === 1 && node.nodeType === Node.TEXT_NODE)) {
-            sum += currentRecord.own.get();
+          if (isPortalRoot(current)) {
+            break;
           }
         }
-        if (isPortalRoot(current)) {
-          break;
-        }
-      }
-      return sum;
-    });
+        return sum;
+      },
+      LIVE,
+    );
     styleContextCache.set(node, signal);
   }
   return signal.get();
@@ -244,6 +252,7 @@ export function getComputedStyleCached(element, pseudoElement = null) {
         // gate on their own equality. A run that kept its value because the
         // node is away propagates nothing (`keptWhileAway`).
         isEqual: () => false,
+        gate: false,
       },
     );
     signalMap.set(pseudoElement, signal);
@@ -346,6 +355,7 @@ export function getTransformStyle(element) {
       },
       {
         isEqual: (a, b) => a.transform === b.transform && a.transformOrigin === b.transformOrigin,
+        gate: false,
       },
     );
     transformStyleCache.set(element, signal);
@@ -374,16 +384,21 @@ const transformedCache = nodeCache();
 export function isTransformed(element) {
   let signal = transformedCache.get(element);
   if (!signal) {
-    signal = probedRead(element, () => {
-      if (isPortalRoot(element)) {
-        return false;
-      }
-      if (hasTransform(getTransformStyle(element).transform)) {
-        return true;
-      }
-      const parent = getParentElement(element);
-      return parent ? isTransformed(parent) : false;
-    });
+    signal = probedRead(
+      element,
+      () => {
+        if (isPortalRoot(element)) {
+          return false;
+        }
+        if (hasTransform(getTransformStyle(element).transform)) {
+          return true;
+        }
+        const parent = getParentElement(element);
+        return parent ? isTransformed(parent) : false;
+      },
+      Object.is,
+      LIVE,
+    );
     transformedCache.set(element, signal);
   }
   return signal.get();

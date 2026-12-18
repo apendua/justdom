@@ -136,14 +136,6 @@ class Edge {
  */
 
 /**
- * @typedef {object} ReactiveNodeOptions
- * @property {() => number} [resetDelay] How long to stay awake after the last
- *   reader leaves, in ms. Negative — the default — lets go there and then. A
- *   function rather than a number because the answer is a subclass's field,
- *   and a subclass assigns its fields after `super()`.
- */
-
-/**
  * A node of the dependency graph.
  *
  * Three things descend from this and they divide the work cleanly: a `Signal`
@@ -221,14 +213,16 @@ export default class ReactiveNode {
   /** @type {ReturnType<typeof setTimeout> | null} */
   #resetTimer = null;
 
-  /** @type {ReactiveNodeOptions} */
-  #options;
-
   /**
-   * @param {ReactiveNodeOptions} [options]
+   * How long to stay awake after the last reader leaves, in ms. Negative,
+   * the default, lets go there and then. A method a subclass overrides
+   * rather than an option, so that a node carries no options object and no
+   * closure to answer it.
+   *
+   * @returns {number}
    */
-  constructor(options) {
-    this.#options = options ?? {};
+  resetDelay() {
+    return -1;
   }
 
   /**
@@ -536,7 +530,11 @@ export default class ReactiveNode {
       const dependents = this.#peekDependents();
       for (let index = 0; index < dependents.length; index += 1) {
         const dependent = dependents[index];
-        if (this.#dependents.has(dependent)) {
+        // Every change to the set drops the snapshot, so while this walk's
+        // snapshot is still the one held, the set is as it was taken and
+        // every entry in it is a dependent. Only after a change mid-walk
+        // does an entry need asking about.
+        if (this.#dependentsSnapshot === dependents || this.#dependents.has(dependent)) {
           dependent.markStale(state);
         }
       }
@@ -855,7 +853,7 @@ export default class ReactiveNode {
    * @returns {void}
    */
   #scheduleReset() {
-    const delay = this.#options.resetDelay?.() ?? -1;
+    const delay = this.resetDelay();
     if (!(delay >= 0)) {
       this.disconnect();
       return;

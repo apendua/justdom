@@ -274,12 +274,27 @@ export default class UpdateQueue {
    * @returns {T}
    */
   batch(fn) {
+    return this.batchCall(callNoArgument, fn);
+  }
+
+  /**
+   * `batch` for a function of one argument: `fn(argument)` runs with the
+   * drain held. For a caller that would otherwise build a closure only to
+   * carry the argument, as a signal write would, once per write or per
+   * signal.
+   *
+   * @template A, T
+   * @param {(argument: A) => T} fn
+   * @param {A} argument
+   * @returns {T}
+   */
+  batchCall(fn, argument) {
     if (this.#isBatching) {
-      return fn();
+      return fn(argument);
     }
     this.#isBatching = true;
     try {
-      return fn();
+      return fn(argument);
     } finally {
       // A batch body that throws must not leave the flag set: nothing would
       // ever drain the queue again, and every later invalidation would be
@@ -1144,4 +1159,15 @@ export default class UpdateQueue {
       }
     }
   }
+}
+
+/**
+ * `batch`'s function, called the way `batchCall` calls its own.
+ *
+ * @template T
+ * @param {() => T} fn
+ * @returns {T}
+ */
+function callNoArgument(fn) {
+  return fn();
 }

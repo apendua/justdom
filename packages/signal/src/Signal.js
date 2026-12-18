@@ -1,6 +1,12 @@
 import ReactiveNode from "./Node.js";
-import { DIRTY, NoValueError, addDependency, makeNonReactive } from "./core.js";
-import { batch } from "./scheduler.js";
+import {
+  DIRTY,
+  NoValueError,
+  addDependency,
+  callWithComputation,
+  withComputation,
+} from "./core.js";
+import { updateQueue } from "./scheduler.js";
 
 /**
  * Why a read found nothing — which is not always the same answer.
@@ -35,6 +41,18 @@ function noValue(signal) {
 }
 
 /**
+ * What a write does once its value is in: mark every dependent `DIRTY`.
+ * One function for every signal, handed the signal, rather than a closure
+ * each signal would hold.
+ *
+ * @param {ReactiveNode} signal
+ * @returns {void}
+ */
+function notifyDirty(signal) {
+  signal.invalidateDependents(DIRTY);
+}
+
+/**
  * An input: a value somebody writes, and the place a change enters the graph.
  *
  * A write does not compute anything. It records the new value, bumps this
@@ -48,19 +66,16 @@ export class Signal extends ReactiveNode {
   /** @type {(a: T, b: T) => boolean} */
   #isEqual;
 
-  /** @type {{ value: T } | undefined} */
-  #current;
-
   /**
-   * Bound once rather than allocated per write. A hot signal is written
-   * thousands of times a frame, and a closure per write is a closure per
-   * write.
+   * Whether the signal holds a value: `#value` alone cannot say, since
+   * `undefined` is a value like any other.
    *
-   * @type {() => void}
+   * @type {boolean}
    */
-  #notify = () => {
-    this.invalidateDependents(DIRTY);
-  };
+  #hasValue;
+
+  /** @type {T | undefined} */
+  #value;
 
   /**
    * @param {{ value: T }} [current]
@@ -68,8 +83,9 @@ export class Signal extends ReactiveNode {
    */
   constructor(current, isEqual = Object.is) {
     super();
-    this.#isEqual = makeNonReactive(isEqual);
-    this.#current = current;
+    this.#isEqual = isEqual;
+    this.#hasValue = !!current;
+    this.#value = current?.value;
   }
 
   /**
@@ -77,10 +93,10 @@ export class Signal extends ReactiveNode {
    */
   get() {
     addDependency(this);
-    if (!this.#current) {
+    if (!this.#hasValue) {
       throw noValue(this);
     }
-    return this.#current.value;
+    return /** @type {T} */ (this.#value);
   }
 
   /**
@@ -89,17 +105,17 @@ export class Signal extends ReactiveNode {
    * @returns {T}
    */
   peek() {
-    if (!this.#current) {
+    if (!this.#hasValue) {
       throw noValue(this);
     }
-    return this.#current.value;
+    return /** @type {T} */ (this.#value);
   }
 
   /**
    * @returns {boolean}
    */
   hasValue() {
-    return !!this.#current;
+    return this.#hasValue;
   }
 
   /**
@@ -122,7 +138,8 @@ export class Signal extends ReactiveNode {
    */
   fail(err) {
     super.fail(err);
-    this.#current = undefined;
+    this.#hasValue = false;
+    this.#value = undefined;
   }
 
   /**
@@ -130,17 +147,34 @@ export class Signal extends ReactiveNode {
    * @returns {void}
    */
   set(value) {
-    if (this.#current && this.#isEqual(this.#current.value, value)) {
+    if (this.#hasValue && this.#equals(/** @type {T} */ (this.#value), value)) {
       return;
     }
-    this.#current = Object.freeze({ value });
+    this.#value = value;
+    this.#hasValue = true;
     this.version += 1;
     // The batch is what makes one write one update. Marking a dependent can
     // queue an effect, and a queued effect outside a batch drains then and
     // there — so an unbatched write would let the first effect run before the
     // second dependent had even been told. Inside an outer `batch()` this
     // nests away to nothing, and inside a flush the drain is already guarded.
-    batch(this.#notify);
+    updateQueue.batchCall(notifyDirty, this);
+  }
+
+  /**
+   * The signal's equality, run with no computation evaluating, so that a
+   * signal it happens to read is no dependency of whoever wrote. Built-in
+   * `Object.is` reads nothing and is called as it is; anything else goes
+   * through `callWithComputation`, which carries the two values without a
+   * closure per write.
+   *
+   * @param {T} a
+   * @param {T} b
+   * @returns {boolean}
+   */
+  #equals(a, b) {
+    const isEqual = this.#isEqual;
+    return isEqual === Object.is ? Object.is(a, b) : callWithComputation(null, isEqual, a, b);
   }
 
   /**
@@ -149,13 +183,13 @@ export class Signal extends ReactiveNode {
    * @returns {void}
    */
   setFn(fn, onNoValue) {
-    if (!this.#current) {
+    if (!this.#hasValue) {
       if (!onNoValue) {
         throw new NoValueError();
       }
-      this.set(makeNonReactive(onNoValue)());
+      this.set(withComputation(null, onNoValue));
     } else {
-      this.set(makeNonReactive(fn)(this.#current.value));
+      this.set(callWithComputation(null, fn, /** @type {T} */ (this.#value), undefined));
     }
   }
 

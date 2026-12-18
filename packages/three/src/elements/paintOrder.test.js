@@ -2624,21 +2624,22 @@ describe("a panel drawn in paint order", () => {
         .flatMap(kinds)
         .filter((kind) => kind === "box").length;
     assert.equal(boxes(), 0, "no row paints, so none is drawn");
-    // Nor is any of them tested against the frustum every frame, which
-    // three does before it sees the material is invisible.
+    // Nor is any of them in the cameras' walk, which tests a mesh against
+    // the frustum before it sees the material is invisible.
+    const camera = new THREE.PerspectiveCamera();
     /** @type {THREE.Mesh[]} */
-    const culled = [];
+    const seen = [];
     g.panel.traverse((object) => {
       if (
         object instanceof THREE.Mesh &&
         !(object instanceof THREE.InstancedMesh) &&
         object.geometry === rectGeometry &&
-        object.frustumCulled
+        object.layers.test(camera.layers)
       ) {
-        culled.push(object);
+        seen.push(object);
       }
     });
-    assert.deepEqual(culled, [], "a box the batch draws, or would draw, is not culled");
+    assert.deepEqual(seen, [], "a box the batch draws, or would draw, is on no camera's layer");
 
     g.get("row3").style.background = "rgb(0, 0, 255)";
     await g.settle();

@@ -62,7 +62,9 @@ Three things argue against it, and the third is decisive.
    belongs to. A commit point per node would have to bring channel membership back onto `Derived`,
    and the nodes here are shared — `getRelativeXHeightShared` is read by every panel on the page;
    `getComputedStyleCached(element)` is read by the box and by the text inside it. Whose settling
-   flips them?
+   flips them? (Gates, the `gate` option of `Derived` added later, do give a node a channel, opt-in,
+   for holding a mark until that channel's pass. A gate holds one value, not two, and the nodes the
+   mirror makes gates of are per-node reads, not the shared ones above.)
 2. **It doubles the state the `CHECK` protocol has to keep straight.** A node would carry two
    values, and the versions its dependents compare against would have to say which of the two they
    saw. `Node.js` is the most carefully balanced file in the package, and this is the kind of change

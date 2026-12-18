@@ -66,9 +66,10 @@ possibly more than once, possibly not at all.
 
 | Member                               | What it does                                                                                                                                                                                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new Derived(evaluate, options?)`    | `options` is `{ isEqual, cacheTTL }`, or an `isEqual` function alone. `evaluate` is handed an evaluation context with `fail`, for an evaluation that learns of a failure while it runs.                                                                        |
+| `new Derived(evaluate, options?)`    | `options` is `{ isEqual, cacheTTL, gate }`, or an `isEqual` function alone. `evaluate` is handed an evaluation context with `fail`, for an evaluation that learns of a failure while it runs.                                                                  |
 | `isEqual`                            | Decides whether a recomputed value counts as a change. `Object.is` by default.                                                                                                                                                                                 |
 | `cacheTTL`                           | How long to keep the cached value after the last reader leaves, in ms. Negative, the default, drops it there and then.                                                                                                                                         |
+| `gate`                               | An `UpdateChannel` that drains on demand, or a function returning one or `null`: makes the node a gate in that channel. See [Gates](#gates).                                                                                                                   |
 | `get()`                              | The value, resolving dependencies first and depending on the node.                                                                                                                                                                                             |
 | `peek()`                             | The value, without depending on it.                                                                                                                                                                                                                            |
 | `getEvaluations()`                   | How many times the function has run, for a test.                                                                                                                                                                                                               |
@@ -216,6 +217,26 @@ pass that exposes it and stays corrected. `fixedOrder` keeps a declared order an
 instead; the default channel is fixed at 0 for that reason. Two effects that each write what the
 other reads cannot be fixed by any ordering, and the queue throws `CircularDependencyError` rather
 than spinning.
+
+### Gates
+
+A write marks everything below it at once, and an `isEqual` stops the recomputation but not the
+marking. A `Derived` built with `gate: channel` holds the mark instead. Marked while clean, it tells
+nobody and waits in the channel's lane, and the channel's pass resolves it. Only if its value moved
+does it mark its dependents. Marking then grows with what changed rather than with what sits below.
+
+- **Only the channel's pass resolves a pending gate**: its gate phase, the warm of its effects, or
+  one of its effects run by the sweep. Any other read gets the gate's last value and leaves it
+  pending, so a node below a pending gate, read from outside the channel, gives its value as of the
+  last pass.
+- **Gates above resolve first.** The pass resolves gates by level, the number of gates above a node,
+  learned when it evaluates, and before any effect of the lane runs. A level learned before the node
+  started reading a new gate is too low, and the gate then resolves once more.
+- **A gate's channel must drain on demand**, a `trigger` or `manual`: on a channel that drains of
+  its own accord a gate would resolve at the end of every write. A function may return `null` for no
+  gate that time.
+- **`gateStats`** counts gate resolutions and, while `counting` is on, the readers outside the
+  gate's channel it told (`crossings`).
 
 ### Subscribing to a node
 

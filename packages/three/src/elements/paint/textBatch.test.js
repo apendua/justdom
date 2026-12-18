@@ -1076,6 +1076,64 @@ describe("text batch raster drawn again in place", () => {
     assert.equal(draws.runs.redrawn(mesh, asCanvas(again), 24, 12), false);
   });
 
+  test("a run drawn once and hidden since is not patched", () => {
+    const p = drawn();
+    p.mesh.visible = false;
+    p.batch.invalidate();
+    p.draws.flush();
+    const again = filledCanvas(24, 12, 9);
+    show(p.mesh, again);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(again), 24, 12), false);
+  });
+
+  test("a run whose drawn raster was let go of before a flush is not patched", () => {
+    const p = drawn();
+    const wider = filledCanvas(30, 12, 7);
+    show(p.mesh, wider);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(wider), 30, 12), false);
+    p.batch.forget(p.mesh, asCanvas(p.first));
+    const back = filledCanvas(24, 12, 9);
+    show(p.mesh, back);
+    assert.equal(
+      p.batch.redrawn(p.mesh, asCanvas(back), 24, 12),
+      false,
+      "the layer it was drawn from is on the free list",
+    );
+    p.batch.forget(p.mesh, asCanvas(wider));
+    p.draws.flush();
+    const other = run(24, 12);
+    p.container.add(other);
+    p.batch.add(other, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    show(other, filledCanvas(24, 12, 5));
+    p.draws.flush();
+    assert.notEqual(
+      p.batch.memberOf(p.mesh)?.shown?.layer,
+      p.batch.memberOf(other)?.shown?.layer,
+      "two runs never share a layer",
+    );
+  });
+
+  test("a class grown by staging since its array was built is bound again", () => {
+    const p = drawn();
+    const [array] = shownArrays(p.container);
+    for (let i = 0; i < 9; i++) {
+      p.batch.stage(p.mesh, asCanvas(filledCanvas(24, 12, 3)));
+    }
+    const again = filledCanvas(24, 12, 9);
+    show(p.mesh, again);
+    assert.equal(p.batch.redrawn(p.mesh, asCanvas(again), 24, 12), true);
+    p.batch.forget(p.mesh, asCanvas(p.first));
+    p.draws.flush();
+    assert.equal(p.rebuilds(), 0);
+    const [after] = shownArrays(p.container);
+    assert.notEqual(after, array, "the commit built a larger array");
+    assert.equal(
+      after,
+      p.batch.memberOf(p.mesh)?.shown?.sizeClass.texture,
+      "and the draw samples it",
+    );
+  });
+
   test("a raster the batch already holds for a step is not copied again", () => {
     const p = drawn();
     const held = filledCanvas(24, 12, 9);

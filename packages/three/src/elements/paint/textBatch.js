@@ -645,8 +645,9 @@ export class TextBatch {
    * from, in place of the old raster's, and have the run's instance written
    * again where it is (`changed`), without a rebuild. Say whether it did.
    *
-   * It does only for a run the last walk drew, whose new canvas is the size
-   * of its class and is new to the batch. Anything else is the rebuild it
+   * It does only for a run the last walk drew, which still holds the
+   * raster that walk drew it from, whose new canvas is the size of its
+   * class and is new to the batch. Anything else is the rebuild it
    * was before, which the caller asks for: a canvas of another size is a
    * new size class, and one the batch already holds, prepared for a step,
    * has its own layer, which `#settle` finds.
@@ -674,12 +675,21 @@ export class TextBatch {
     ) {
       return false;
     }
-    for (const [old, slot] of member.slots) {
+    // `shown` is the slot as the last walk settled it, and stays so after
+    // `forget` gives its layer back: a slot no raster of the run holds is
+    // a layer on its class's free list, and writing there would hand it to
+    // two runs.
+    let old = null;
+    for (const [held, slot] of member.slots) {
       if (slot === shown) {
-        member.slots.delete(old);
+        old = held;
         break;
       }
     }
+    if (old === null) {
+      return false;
+    }
+    member.slots.delete(old);
     member.slots.set(canvas, shown);
     shown.sizeClass.write(shown.layer, canvas);
     // As `#settle` reads them off the geometry, which holds them as floats.

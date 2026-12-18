@@ -1041,9 +1041,10 @@ export class PaintBatch {
     const run = this.#runs[first];
     if (run) {
       // A run's numbers are its colour, opacity and clip. Its size and its
-      // layer in an array come with its raster, which only a rebuild
-      // settles, so they are as the record has them. The rest is the same
-      // second guard as a box's, below.
+      // layer in an array come with its raster, which a rebuild settles or
+      // `TextBatch.redrawn` writes again in place, and `writeRun` reads
+      // them off the member, so they are as the record has them. The rest
+      // is the same second guard as a box's, below.
       return (
         mesh.visible && this.runs.memberOf(mesh) === run && this.#orders[first] === mesh.renderOrder
       );

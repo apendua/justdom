@@ -8,6 +8,7 @@ import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { div, LIT_ATTRIBUTE } from "./div.js";
 import { setLitMaterial } from "../paint/litBox.js";
 import { getClearedSiblings, getContentRenderOrder } from "../paint/elevation.js";
+import { getObjectPosition } from "../mirror/geometryReads.js";
 import { GRADIENT_LINEAR, rampAtlas } from "../paint/gradient.js";
 import { createHaptics, HapticsContext } from "../input/haptics.js";
 import { getContentGroup } from "../contentGroup.js";
@@ -1097,6 +1098,63 @@ describe("div sibling stacking", () => {
     column.teardown();
   });
 
+  test("a flow box that becomes positioned after mount clears what it covers", () => {
+    // A box in the flow clears nothing and builds no node for the scan
+    // (`getClearedSiblings`), so the scan has to be asked again once the
+    // box is positioned.
+    const board = setupSiblings();
+    const under = board.add("", [0, 0, 200, 100]);
+    const card = board.add("", [50, 50, 250, 150]);
+    assert.deepEqual(getClearedSiblings(card), []);
+
+    card.style.cssText = "position: relative";
+    board.mirror.attributeChanged(card);
+    assert.deepEqual(getClearedSiblings(card), [under]);
+
+    card.style.cssText = "";
+    board.mirror.attributeChanged(card);
+    assert.deepEqual(getClearedSiblings(card), []);
+    board.teardown();
+  });
+
+  test("a flow box that becomes absolute after mount hangs where one mounted absolute does", () => {
+    // A box in the flow takes its content position and builds no node of
+    // its own for its place (`getObjectPosition`); once it is absolute, it
+    // holds still against the scroller between it and its containing block.
+    const build = (/** @type {string} */ cssText) => {
+      const board = setupSiblings();
+      const scroller = board.add("position: relative; overflow: auto", [0, 0, 400, 400]);
+      const wrapper = board.add("overflow: auto", [0, 50, 400, 150], scroller);
+      let wrapperTop = 20;
+      Object.defineProperty(wrapper, "scrollTop", {
+        configurable: true,
+        get: () => wrapperTop,
+      });
+      board.mirror.scrolled(wrapper);
+      const card = board.add(cssText, [50, 70, 150, 170], wrapper);
+      return {
+        board,
+        card,
+        scroll: (/** @type {number} */ top) => {
+          wrapperTop = top;
+          board.mirror.scrolled(wrapper);
+        },
+      };
+    };
+    const mounted = build("position: absolute");
+    const turned = build("");
+    getObjectPosition(turned.card);
+    turned.card.style.cssText = "position: absolute";
+    turned.board.mirror.attributeChanged(turned.card);
+    assert.deepEqual(getObjectPosition(turned.card), getObjectPosition(mounted.card));
+
+    mounted.scroll(60);
+    turned.scroll(60);
+    assert.deepEqual(getObjectPosition(turned.card), getObjectPosition(mounted.card));
+    mounted.board.teardown();
+    turned.board.teardown();
+  });
+
   test("a card whose perspective sends a corner behind the eye covers everything", () => {
     const board = setupSiblings();
     // w = 1 - 0.02 x about the card's centre: the right edge, 100 px out,
@@ -1834,6 +1892,25 @@ describe("div drag-to-scroll", () => {
     assert.equal(registered.length, 0);
   });
 
+  test("a list that scrolls keeps its registration while another style feature comes and goes", () => {
+    const { element, registrations, restyleWith, subscription } = setup(
+      "default",
+      "overflow: auto",
+    );
+    describeScroller(element, { client: 100, scroll: 500 });
+    restyleWith("overflow: auto");
+    assert.deepEqual(registrations, ["add"]);
+
+    // A `url()` background is a feature too, and a restyle that leaves
+    // every feature alone is the common one. Neither is the list's
+    // business.
+    restyleWith("overflow: auto; background-image: url(/a.png)");
+    restyleWith("overflow: auto; color: red");
+    assert.deepEqual(registrations, ["add"]);
+
+    subscription.unsubscribe();
+  });
+
   test("a list that already overflows is registered from the start", () => {
     const element = document.createElement("div");
     element.style.cssText = "overflow: hidden";
@@ -2159,6 +2236,26 @@ describe("a box's background-image: url()", () => {
       assert.deepEqual([clip.x, clip.y, clip.z, clip.w], [0, 0, 200, 100]);
       const mode = drawn.box.material.uniforms.uImageMode.value;
       assert.deepEqual([mode.x, mode.y, mode.z], [1, 1, 0], "background-repeat is repeat");
+    } finally {
+      drawn.teardown();
+      pictures.restore();
+    }
+  });
+
+  test("keeps its material while another style feature comes and goes", () => {
+    // The features a box's style asks for are one node, which changes when
+    // any of them does. Clipping is one of them, and nothing about the
+    // picture changes with it.
+    const pictures = deferredPictures(10, 10);
+    const drawn = batchedCard("background-image: url(/kept.png)");
+    try {
+      pictures.land();
+      const material = drawn.box.material;
+      for (const overflow of ["hidden", "visible", "hidden"]) {
+        drawn.card.style.overflow = overflow;
+        drawn.board.mirror.attributeChanged(drawn.card);
+        assert.equal(drawn.box.material, material, `overflow: ${overflow} rebuilds nothing`);
+      }
     } finally {
       drawn.teardown();
       pictures.restore();

@@ -139,7 +139,8 @@ export const OVERLAY_LIFT = 10;
  * offset and `z-index: 1000` is an idiom, not a distance.
  *
  * One of the element's style features (`getStyleFeatures`), so a restyle
- * that leaves the answer alone tells no reader of it.
+ * that leaves every feature alone tells no reader of it. One that flips
+ * another feature does, and each reader decides again.
  *
  * @param {HTMLElement} element
  * @returns {boolean}

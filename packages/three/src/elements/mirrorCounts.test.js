@@ -96,26 +96,28 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * overlay, a box that clips, a `url()` background. A box with none no
  * longer runs the nodes built for them, nor, in the flow, the nodes for a
  * positioned box's place and the siblings it clears, and a restyle that
- * leaves the features alone stops at the one node.
+ * leaves the features alone stops at the one node. The scroll check and
+ * whether a box shows a `url()` picture stay nodes of their own, read
+ * behind the features, since what reads them rebuilds something.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12124, rectReads: 203, marked: 36, checks: 33 },
-    "+1 row": { evaluations: 146, rectReads: 5, marked: 3153, checks: 3150 },
-    "insert top": { evaluations: 1951, rectReads: 106, marked: 7284, checks: 7080 },
-    hover: { evaluations: 29, rectReads: 0, marked: 100, checks: 97 },
-    "app attr": { evaluations: 340, rectReads: 107, marked: 3333, checks: 3226 },
-    transform: { evaluations: 40, rectReads: 3, marked: 101, checks: 95 },
+    mount: { evaluations: 12524, rectReads: 203, marked: 38, checks: 35 },
+    "+1 row": { evaluations: 150, rectReads: 5, marked: 3155, checks: 3152 },
+    "insert top": { evaluations: 1955, rectReads: 106, marked: 7486, checks: 7282 },
+    hover: { evaluations: 29, rectReads: 0, marked: 104, checks: 101 },
+    "app attr": { evaluations: 340, rectReads: 107, marked: 3337, checks: 3230 },
+    transform: { evaluations: 40, rectReads: 3, marked: 105, checks: 99 },
     "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 243, rectReads: 6, marked: 868, checks: 866 },
-    "move first": { evaluations: 146, rectReads: 3, marked: 904, checks: 898 },
-    "slide off": { evaluations: 41, rectReads: 3, marked: 904, checks: 898 },
-    "slide on": { evaluations: 41, rectReads: 3, marked: 904, checks: 898 },
+    "+1 card": { evaluations: 247, rectReads: 6, marked: 870, checks: 868 },
+    "move first": { evaluations: 146, rectReads: 3, marked: 908, checks: 902 },
+    "slide off": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
+    "slide on": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
   },
   fullLog: {
-    "next row": { evaluations: 1688, rectReads: 48, marked: 4618, checks: 4293 },
+    "next row": { evaluations: 1694, rectReads: 48, marked: 4702, checks: 4371 },
   },
 };
 

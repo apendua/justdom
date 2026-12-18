@@ -912,11 +912,15 @@ const styleFeaturesCache = nodeCache();
  * `LIST_ITEM`, `OVERLAY`, `CLIPS` and `BACKGROUND_URL`. Nearly every box
  * on a page has none of them, and each of them builds nodes of its own
  * for the boxes that do (a marker, a blocker, a scroll check, a picture).
- * One node per element answers for all of them, so a box with none builds
+ * One node per element answers for all of them, so a box with none runs
  * none of those and reads its computed style once for the lot, where each
  * read it before. Compared by value, so a restyle that leaves every
  * answer alone, which is nearly every restyle, stops here: the computed
- * style tells its readers every time (`getComputedStyleCached`).
+ * style tells its readers every time (`getComputedStyleCached`). The
+ * value is one number, so a reader of one bit hears a flip of any other:
+ * read a bit from a `Derived` of its own where a re-run would cost more
+ * than the read, as the scroll check in `div.js` and the blocker's gate
+ * do.
  *
  * A bit says only that the feature may be there. What a feature's own
  * node reads behind it decides the rest: a list that clips may still fit,

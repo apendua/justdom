@@ -2655,6 +2655,35 @@ describe("a panel drawn in paint order", () => {
     canvas.restore();
   });
 
+  test("a box the batch draws is on no layer a camera sees, and still takes a press", async () => {
+    const g = await page([
+      { id: "card", style: CARD, at: [20, 20, 100, 100] },
+      { id: "other", style: CARD, at: [140, 20, 100, 100] },
+    ]);
+    await g.walk();
+    const camera = new THREE.PerspectiveCamera();
+    /** @type {THREE.Mesh[]} */
+    const boxes = [];
+    g.panel.traverse((object) => {
+      if (
+        object instanceof THREE.Mesh &&
+        !(object instanceof THREE.InstancedMesh) &&
+        object.geometry === rectGeometry
+      ) {
+        boxes.push(object);
+      }
+    });
+    assert.equal(boxes.length, 2, "both cards' quads");
+    assert.deepEqual(
+      boxes.map((box) => box.layers.test(camera.layers)),
+      [false, false],
+      "three walks past them before it projects or updates anything",
+    );
+    assert.equal(g.press(70, 70), "card");
+    assert.equal(g.press(190, 70), "other");
+    g.teardown();
+  });
+
   test("a box that paints nothing still takes a press", async () => {
     const g = await page([
       { id: "under", style: CARD, at: [0, 0, 200, 200] },

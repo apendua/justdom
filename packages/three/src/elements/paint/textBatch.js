@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setRayOnly } from "../../rayOnly.js";
 import { createProperty } from "justdom-signal";
 import { TEXT_ANISOTROPY } from "../textHelpers.js";
 import { grownCapacity } from "./instancing.js";
@@ -511,6 +512,7 @@ export class TextBatch {
     const batched = member.shown !== null;
     /** @type {THREE.Material} */ (mesh.material).visible = !batched;
     mesh.frustumCulled = !batched;
+    setRayOnly(mesh, batched);
     if (!batched) {
       return null;
     }
@@ -599,6 +601,7 @@ export class TextBatch {
       /** @type {THREE.Material} */ (mesh.material).visible = true;
     }
     mesh.frustumCulled = true;
+    setRayOnly(mesh, false);
     if (this.#drawn.delete(mesh) || this.#declined) {
       this.invalidate();
     }

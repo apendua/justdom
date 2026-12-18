@@ -294,6 +294,13 @@ describe("text batch array limits", () => {
 
     const odd = /** @type {THREE.Mesh} */ (declined(p.container)[0]);
     assert.equal(odd.frustumCulled, true, "a run that draws itself is culled like any mesh");
+    const camera = new THREE.PerspectiveCamera();
+    assert.equal(odd.layers.test(camera.layers), true, "and seen by the camera");
+    assert.equal(
+      batched(p.container).some((run) => run.layers.test(camera.layers)),
+      false,
+      "a run the batch draws is on no layer a camera sees",
+    );
   });
 
   test("a declined run joins the batch once a layer comes free", () => {

@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setRayOnly } from "../../rayOnly.js";
 import { createProperty, Effect, onCleanup, Signal } from "justdom-signal";
 import { Derived, effects, flatMap, just, on, set, observable, useEffects } from "justdom-signal";
 import { $, children, Nothing } from "../../operators.js";
@@ -296,6 +297,9 @@ export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
       // which only leaving the mesh out of the scene avoids, as `box` does
       // for a box that is no ray target either.)
       mesh.frustumCulled = !drawnBy;
+      // And, drawn by its batch, off the cameras' layers too, which leaves
+      // it out before even that question is asked (`rayOnly.js`).
+      setRayOnly(mesh, !!drawnBy);
       if (drawnBy) {
         // Shared, invisible, and never disposed — see `batchedBoxMaterial`.
         // The numbers live in `uniforms` instead, which is what the batch

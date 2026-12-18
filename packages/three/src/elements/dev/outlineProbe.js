@@ -2,6 +2,10 @@ import { Derived } from "justdom-signal";
 import { getPortalRoot } from "../portal/portalRoot.js";
 
 /**
+ * @import {UpdateChannel} from 'justdom-signal';
+ */
+
+/**
  * What outlines mode (`outlines.js`) counts, and the hooks the mirror calls
  * to count it. A leaf, so that the mirror can report into it without
  * importing the overlay, Three.js or the portal.
@@ -262,10 +266,12 @@ export function sameData(a, b) {
  * @param {Node} node
  * @param {(ctx: { hasValue: () => boolean, getValue: () => T }) => T} evaluate
  * @param {(a: T, b: T) => boolean} [isEqual]
+ * @param {() => UpdateChannel | null} [gate] as `Derived` takes it
  * @returns {Derived<T>}
  */
-export function probedDerived(node, evaluate, isEqual = Object.is) {
+export function probedDerived(node, evaluate, isEqual = Object.is, gate) {
   return new Derived(evaluate, {
+    gate,
     isEqual: (a, b) => {
       const equal = isEqual(a, b);
       if (tallies) {

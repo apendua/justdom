@@ -842,6 +842,7 @@ function buildPortal(ctx, ownOptions = {}) {
         maxStalePasses: Infinity,
       })
     : null;
+  state.mirror.channel = state.channel;
 
   /**
    * Where each box writes its matrix from its own transform: a channel after

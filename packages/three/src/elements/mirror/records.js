@@ -1,9 +1,11 @@
 import { batch, Derived, Signal } from "justdom-signal";
 import { probedDerived } from "../dev/outlineProbe.js";
 import { forgetCached } from "./nodeCaches.js";
+import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 
 /**
  * @import {DomMirror} from '../mirror.js';
+ * @import {UpdateChannel} from 'justdom-signal';
  */
 
 /**
@@ -396,6 +398,18 @@ function keptWhileAway(node, evaluate, isEqual) {
 }
 
 /**
+ * The options of a node read that is not a gate (`gateOf`): one that a
+ * reader outside its panel's pass needs live, ahead of the commit. The
+ * motion channel draws a transform and a step onto a sibling's layer in the
+ * frame the clock samples them (`getTransformStyle`, `isTransformed`,
+ * `getPaintLayer`), the animation clock samples a restyle through
+ * `getStyleContext`, and a list's numbers follow its child list at once
+ * (`getChildNodes`). As gates, each would answer those readers with the
+ * value of the last commit.
+ */
+export const LIVE = Object.freeze({ gate: /** @type {false} */ (false) });
+
+/**
  * A `Derived` cached for a node, which keeps its value once the node is
  * away from its panel (`keptWhileAway`). Every cache of a node read builds
  * through here or through `probedRead`, the mirror's and the ones beside it
@@ -407,15 +421,51 @@ function keptWhileAway(node, evaluate, isEqual) {
  * child list kept from before the page took a run out names a node the
  * copy no longer has. Kept as a whole, the read never compares them.
  *
+ * Every such read is a gate in its panel's update channel (`gateOf`) unless
+ * built with `gate: false`: `LIVE`, for a read a reader outside the panel's
+ * pass needs as it is now, and the computed style, whose equality never
+ * holds, so that as a gate it would only hold the marks it then passes on
+ * whole.
+ *
  * @template T
  * @param {Node} node
  * @param {() => T} evaluate
- * @param {{ isEqual?: (a: T, b: T) => boolean }} [options]
+ * @param {{ isEqual?: (a: T, b: T) => boolean, gate?: false }} [options]
  * @returns {Derived<T>}
  */
 export function nodeDerived(node, evaluate, options) {
   const read = keptWhileAway(node, evaluate, options?.isEqual ?? Object.is);
-  return new Derived(read.evaluate, { isEqual: read.isEqual });
+  return new Derived(read.evaluate, {
+    isEqual: read.isEqual,
+    gate: options?.gate === false ? undefined : gateOf(node),
+  });
+}
+
+/**
+ * The channel a read of `node` holds its marks in: its panel's, asked each
+ * time the clean read is marked, since a node can move between panels and
+ * a panel with no frames has no channel. Null, and so no gate that time,
+ * for a node no panel holds. A portal's root has no gate at all: the
+ * loading frame places the panel by the root's box on every tick while it
+ * mounts, long before the commit.
+ *
+ * A gate's reader outside the panel's pass gets the read's last value until
+ * the pass resolves it (`Derived`'s "Gates"): the panel's own effects read
+ * inside the pass, and a reader outside it, such as a ray's hit test, reads
+ * the panel as it last committed. A read with no value yet, a new node's in
+ * the pump's build, evaluates wherever it is read.
+ *
+ * @param {Node} node
+ * @returns {(() => UpdateChannel | null) | undefined}
+ */
+function gateOf(node) {
+  if (
+    node.nodeType === Node.ELEMENT_NODE &&
+    /** @type {Element} */ (node).hasAttribute(PORTAL_ATTRIBUTE)
+  ) {
+    return undefined;
+  }
+  return () => records.get(node)?.mirror.channel ?? null;
 }
 
 /**
@@ -425,9 +475,15 @@ export function nodeDerived(node, evaluate, options) {
  * @param {Node} node
  * @param {() => T} evaluate
  * @param {(a: T, b: T) => boolean} [isEqual]
+ * @param {{ gate?: false }} [options]
  * @returns {Derived<T>}
  */
-export function probedRead(node, evaluate, isEqual = Object.is) {
+export function probedRead(node, evaluate, isEqual = Object.is, options) {
   const read = keptWhileAway(node, evaluate, isEqual);
-  return probedDerived(node, read.evaluate, read.isEqual);
+  return probedDerived(
+    node,
+    read.evaluate,
+    read.isEqual,
+    options?.gate === false ? undefined : gateOf(node),
+  );
 }

@@ -40,11 +40,9 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
-<<<<<<< HEAD
  * @import {StructuralReach} from './css/documentStyles.js';
-=======
  * @import {FramedRect, PanelFrame} from './panelFrame.js';
->>>>>>> origin/develop
+ * @import {UpdateChannel} from 'justdom-signal';
  */
 
 /**
@@ -333,6 +331,16 @@ function bump(signal) {
  * many nodes one observer flush touches, the reactive graph settles once.
  */
 export class DomMirror {
+  /**
+   * The panel's update channel, which the reads of the nodes this mirror
+   * holds are gates in (`gateOf` in `mirror/records.js`). Set by the portal
+   * once it has built the channel; null for a panel with no frames, whose
+   * reads are not gates. Some reads never are (`LIVE` in the same file).
+   *
+   * @type {UpdateChannel | null}
+   */
+  channel = null;
+
   /**
    * Layout happened somewhere, and there is no node to blame it on. The
    * escape hatch, not the ordinary path: an animating layout property moves

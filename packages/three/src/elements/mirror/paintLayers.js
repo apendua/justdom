@@ -16,7 +16,7 @@ import {
   hasTransform,
   isTransformed,
 } from "./styleReads.js";
-import { nodeDerived } from "./records.js";
+import { LIVE, nodeDerived } from "./records.js";
 import { bandBase, PIECE_BAND } from "../../drawOrder.js";
 import { nodeCache } from "./nodeCaches.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
@@ -379,17 +379,21 @@ export function getPaintLayer(element) {
   let signal = paintLayerCache.get(element);
   if (!signal) {
     const owner = isGenerated(element) ? element.element : element;
-    signal = nodeDerived(owner, () => {
-      const style = isGenerated(element) ? element.style() : getComputedStyleCached(element);
-      const positioned = !!style.position && style.position !== "static";
-      if (!positioned) {
-        return !isGenerated(element) && hasTransform(getTransformStyle(element).transform)
-          ? 0
-          : null;
-      }
-      const zIndex = parseInt(style.zIndex, 10);
-      return zIndex < 0 ? -1 : zIndex > 0 ? 1 : 0;
-    });
+    signal = nodeDerived(
+      owner,
+      () => {
+        const style = isGenerated(element) ? element.style() : getComputedStyleCached(element);
+        const positioned = !!style.position && style.position !== "static";
+        if (!positioned) {
+          return !isGenerated(element) && hasTransform(getTransformStyle(element).transform)
+            ? 0
+            : null;
+        }
+        const zIndex = parseInt(style.zIndex, 10);
+        return zIndex < 0 ? -1 : zIndex > 0 ? 1 : 0;
+      },
+      LIVE,
+    );
     paintLayerCache.set(element, signal);
   }
   return signal.get();

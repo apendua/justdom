@@ -1634,7 +1634,8 @@ describe("text layout under transforms", () => {
 
   test("a change beside an out-of-flow box keeps its copy", () => {
     // A tooltip or a centred dialog is laid out out of flow, and is told of
-    // every settling in the panel; its own position moves nothing in it. A
+    // every settling that moves a box above it; its own position moves
+    // nothing in it. A
     // text typed beside it re-measures none of its texts, and rebuilds no
     // copy of it.
     const panel = document.createElement("div");
@@ -3193,7 +3194,7 @@ describe("layout boundaries", () => {
 
   test("a positioned root still follows its contents' size", () => {
     // The portal's own container is `position: absolute`, and the root is
-    // left out of the panel-wide out-of-flow signal (`getReflowContext`):
+    // left out of what an out-of-flow box listens to (`getReflowContext`):
     // its containing block is outside the panel. What resizes it from
     // inside has to reach it by the climb, through its `moved`, and does.
     let rowAHeight = 40;
@@ -3239,6 +3240,72 @@ describe("layout boundaries", () => {
       assert.equal(panel.get().height, 40, "the panel got shorter");
 
       holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  test("a positioned box follows a block that a box above it widened", () => {
+    // root > outer (sized by its content) > block (relative) > mid (100px
+    // wide) > badge (absolute, `right: 0`, so hung off the block's right
+    // edge). A wider child added to `outer` widens it and the block with it;
+    // `mid` keeps its box, so nothing the badge's place inside it is worked
+    // out from has changed, but the badge has moved right with the block's
+    // edge. It hears it through `outer`'s `moved`, which the climb bumps
+    // when it finds `outer` resized.
+    let width = 200;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const outer = document.createElement("div");
+    const block = document.createElement("div");
+    block.style.position = "relative";
+    const mid = document.createElement("div");
+    const badge = document.createElement("div");
+    badge.style.position = "absolute";
+    badge.style.right = "0";
+    mid.appendChild(badge);
+    block.appendChild(mid);
+    outer.appendChild(block);
+    container.appendChild(outer);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, outer, block, mid, badge]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, width, 100]);
+    layout(outer, () => [0, 0, width, 100]);
+    layout(block, () => [0, 0, width, 100]);
+    layout(mid, () => [0, 0, 100, 40]);
+    layout(badge, () => [width - 20, 0, width, 20]);
+
+    try {
+      const position = new Derived(() => getObjectPosition(badge));
+      const subscription = position.subscribe({ next: () => position.get() });
+      assert.deepEqual(position.get(), { x: 180, y: 0 });
+
+      const wide = document.createElement("div");
+      layout(wide, () => [0, 100, 300, 120]);
+      outer.appendChild(wide);
+      width = 300;
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "childList",
+            target: outer,
+            addedNodes: [wide],
+            removedNodes: [],
+            previousSibling: block,
+            nextSibling: null,
+          })
+        ),
+      ]);
+
+      assert.deepEqual(position.get(), { x: 280, y: 0 }, "the badge keeps to the block's edge");
+      subscription.unsubscribe();
     } finally {
       container.remove();
     }

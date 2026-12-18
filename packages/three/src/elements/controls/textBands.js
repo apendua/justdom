@@ -1,3 +1,5 @@
+import { textLinesEqual } from "../textLines.js";
+
 /**
  * @import {TextBounds} from '../textHelpers.js';
  * @import {TextLine} from '../textLines.js';
@@ -26,34 +28,6 @@ export const BAND_AREA = 16384;
  * @property {TextLine[]} lines The band's lines, placed relative to `top`.
  * @property {TextBounds} bounds The node's width, and the band's height.
  */
-
-/**
- * @param {TextLine[]} a
- * @param {TextLine[]} b
- * @returns {boolean}
- */
-function sameLines(a, b) {
-  if (a === b) {
-    return true;
-  }
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let index = 0; index < a.length; index++) {
-    const x = a[index];
-    const y = b[index];
-    if (
-      x.text !== y.text ||
-      x.left !== y.left ||
-      x.top !== y.top ||
-      x.width !== y.width ||
-      x.height !== y.height
-    ) {
-      return false;
-    }
-  }
-  return true;
-}
 
 /**
  * Cut a text node's lines into bands.
@@ -131,7 +105,7 @@ export function cutIntoBands(lines, bounds, room, previous = [], area = BAND_ARE
       before.top === band.top &&
       before.bounds.width === band.bounds.width &&
       before.bounds.height === band.bounds.height &&
-      sameLines(before.lines, band.lines)
+      textLinesEqual(before.lines, band.lines)
     ) {
       bands[index] = before;
     } else {

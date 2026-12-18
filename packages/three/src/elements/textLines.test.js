@@ -7,6 +7,8 @@ import {
   findLineStarts,
   groupLineBoxes,
   preservesWhitespace,
+  revealLayoutEqual,
+  textLinesEqual,
   trimLineRange,
 } from "./textLines.js";
 
@@ -357,5 +359,46 @@ describe("buildCharacterEdges", () => {
   test("a line of one character still has two boundaries", () => {
     const edges = buildCharacterEdges(1, from([[4, 12]]));
     assert.deepEqual([...(edges ?? [])], [4, 12]);
+  });
+});
+
+describe("textLinesEqual", () => {
+  const line = { text: "hello", left: 0, top: 0, width: 40, height: 16 };
+
+  test("lines with the same text, place and size are equal", () => {
+    assert.equal(textLinesEqual([line], [{ ...line }]), true);
+  });
+
+  test("a line differing in any one field is not", () => {
+    for (const change of [
+      { text: "hullo" },
+      { left: 1 },
+      { top: 1 },
+      { width: 41 },
+      { height: 17 },
+    ]) {
+      assert.equal(textLinesEqual([line], [{ ...line, ...change }]), false, JSON.stringify(change));
+    }
+    assert.equal(textLinesEqual([line], [line, line]), false);
+  });
+});
+
+describe("revealLayoutEqual", () => {
+  /** @param {number[] | null} edges */
+  const reveal = (edges) => ({
+    length: 3,
+    lines: [{ start: 0, length: 3, top: 0, bottom: 16, edges: edges && new Float32Array(edges) }],
+  });
+
+  test("layouts that cut at the same edges are equal, and none equals none", () => {
+    assert.equal(revealLayoutEqual(reveal([0, 5, 10, 15]), reveal([0, 5, 10, 15])), true);
+    assert.equal(revealLayoutEqual(reveal(null), reveal(null)), true);
+    assert.equal(revealLayoutEqual(null, null), true);
+  });
+
+  test("an edge that moved, or a layout against none, is not", () => {
+    assert.equal(revealLayoutEqual(reveal([0, 5, 10, 15]), reveal([0, 5, 11, 15])), false);
+    assert.equal(revealLayoutEqual(reveal([0, 5, 10, 15]), reveal(null)), false);
+    assert.equal(revealLayoutEqual(reveal([0, 5, 10, 15]), null), false);
   });
 });

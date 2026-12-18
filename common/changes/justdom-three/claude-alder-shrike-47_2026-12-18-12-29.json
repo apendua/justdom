@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text node reads its layout as a plain value behind an equality, not through a selector proxy, so a restyle marks about half as many nodes",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

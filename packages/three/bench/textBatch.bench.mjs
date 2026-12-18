@@ -120,7 +120,8 @@ function uploadedBytes(arrays, seen, versions) {
   let fresh = 0;
   for (const texture of arrays) {
     const { width, height, depth } = texture.image;
-    const layerBytes = width * height * 4;
+    // The array's own texel size: a byte for `RedFormat`, four for RGBA.
+    const layerBytes = width * height * (texture.format === THREE.RedFormat ? 1 : 4);
     if (!seen.has(texture)) {
       // Storage three has never allocated: texStorage3D, then the whole array.
       seen.add(texture);

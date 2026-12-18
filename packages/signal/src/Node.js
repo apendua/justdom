@@ -136,14 +136,6 @@ class Edge {
  */
 
 /**
- * @typedef {object} ReactiveNodeOptions
- * @property {() => number} [resetDelay] How long to stay awake after the last
- *   reader leaves, in ms. Negative — the default — lets go there and then. A
- *   function rather than a number because the answer is a subclass's field,
- *   and a subclass assigns its fields after `super()`.
- */
-
-/**
  * A node of the dependency graph.
  *
  * Three things descend from this and they divide the work cleanly: a `Signal`
@@ -221,14 +213,16 @@ export default class ReactiveNode {
   /** @type {ReturnType<typeof setTimeout> | null} */
   #resetTimer = null;
 
-  /** @type {ReactiveNodeOptions} */
-  #options;
-
   /**
-   * @param {ReactiveNodeOptions} [options]
+   * How long to stay awake after the last reader leaves, in ms. Negative,
+   * the default, lets go there and then. A method a subclass overrides
+   * rather than an option, so that a node carries no options object and no
+   * closure to answer it.
+   *
+   * @returns {number}
    */
-  constructor(options) {
-    this.#options = options ?? {};
+  resetDelay() {
+    return -1;
   }
 
   /**
@@ -445,6 +439,7 @@ export default class ReactiveNode {
    */
   settleDependencies() {
     const edges = this.#edges;
+    let level = 0;
     for (const edge of edges.values()) {
       if (!edge.seen) {
         edges.delete(edge.dependency);
@@ -452,6 +447,20 @@ export default class ReactiveNode {
         continue;
       }
       edge.version = versionOf(edge);
+      const dependency = edge.dependency;
+      if (dependency instanceof ReactiveNode) {
+        const above = /** @type {Leveled} */ (/** @type {unknown} */ (dependency)).gateLevel;
+        if (above > level) {
+          level = above;
+        }
+      }
+    }
+    const self = /** @type {Leveled} */ (/** @type {unknown} */ (this));
+    level += self.gateStep;
+    if (level !== self.gateLevel) {
+      // Written only when it moves: a graph with no gate in it never gets
+      // the property, and reads the prototype's zero.
+      self.gateLevel = level;
     }
   }
 
@@ -529,14 +538,23 @@ export default class ReactiveNode {
    * party may unsubscribe another mid-round.
    *
    * @param {number} state
+   * @param {unknown} [except] a dependent to leave unmarked: the one a
+   *   gate resolved under, which reads the new value itself
    * @returns {void}
    */
-  invalidateDependents(state) {
+  invalidateDependents(state, except = null) {
     if (this.#dependents.size > 0) {
       const dependents = this.#peekDependents();
       for (let index = 0; index < dependents.length; index += 1) {
         const dependent = dependents[index];
-        if (this.#dependents.has(dependent)) {
+        // Every change to the set drops the snapshot, so while this walk's
+        // snapshot is still the one held, the set is as it was taken and
+        // every entry in it is a dependent. Only after a change mid-walk
+        // does an entry need asking about.
+        if (
+          dependent !== except &&
+          (this.#dependentsSnapshot === dependents || this.#dependents.has(dependent))
+        ) {
           dependent.markStale(state);
         }
       }
@@ -550,6 +568,26 @@ export default class ReactiveNode {
         }
       }
     }
+  }
+
+  /**
+   * How many of the parties `invalidateDependents` would tell sit outside
+   * `channel`: observers, and effects of another channel. For the gate
+   * crossing count (`gateStats`); a node with no dependent that has a
+   * channel counts its observers alone.
+   *
+   * @param {unknown} channel
+   * @returns {number}
+   */
+  countOutside(channel) {
+    let count = this.#observers.size;
+    for (const dependent of this.#dependents) {
+      const other = /** @type {{ channel?: unknown }} */ (dependent).channel;
+      if (other !== undefined && other !== channel) {
+        count += 1;
+      }
+    }
+    return count;
   }
 
   /**
@@ -855,7 +893,7 @@ export default class ReactiveNode {
    * @returns {void}
    */
   #scheduleReset() {
-    const delay = this.#options.resetDelay?.() ?? -1;
+    const delay = this.resetDelay();
     if (!(delay >= 0)) {
       this.disconnect();
       return;
@@ -915,3 +953,31 @@ function versionOf(edge) {
   const dependency = edge.dependency;
   return dependency instanceof ReactiveNode ? dependency.version : edge.emitted;
 }
+
+/**
+ * @typedef {object} Leveled
+ * @property {number} gateLevel
+ * @property {number} gateStep
+ */
+
+/**
+ * How many gates sit above a node: the highest `gateLevel` among what it read
+ * on its last evaluation, plus `gateStep`. Learned when an evaluation settles
+ * its edges (`settleDependencies`), so it lags a change in what is above
+ * until the node evaluates again. Only the update queue reads it, to resolve
+ * gates above before gates below.
+ *
+ * On the prototype, with `gateStep`, rather than as fields: most graphs have
+ * no gate, and their nodes then carry neither.
+ *
+ * @type {number}
+ */
+/** @type {Leveled} */ (/** @type {unknown} */ (ReactiveNode.prototype)).gateLevel = 0;
+
+/**
+ * One for a gate, which counts itself in its own level; zero otherwise. A gate
+ * sets its own.
+ *
+ * @type {number}
+ */
+/** @type {Leveled} */ (/** @type {unknown} */ (ReactiveNode.prototype)).gateStep = 0;

@@ -17,9 +17,9 @@
  *
  * A buffer marked sends only the span from its first changed number to its
  * last (`updateRanges`), so a hover that recolours one box sends one
- * instance of each buffer rather than the whole buffer. Marks made before
- * the renderer uploads add up to one span that covers them all, and the
- * first mark of a buffer sends all of it. The renderer creates a buffer
+ * instance of each buffer the recolour changes, rather than the whole
+ * buffer. Marks made before the renderer uploads add up to one span that
+ * covers them all, and the first mark of a buffer sends all of it. The renderer creates a buffer
  * from the whole array and leaves its spans where they are, so the first
  * change after that sends the whole buffer once more. The span is one
  * object a buffer, kept with it and widened in place, so a mark allocates

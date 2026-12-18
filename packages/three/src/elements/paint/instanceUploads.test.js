@@ -79,6 +79,17 @@ describe("sending only what changed", () => {
     assert.deepEqual(spans(attribute), [[1, 6]]);
   });
 
+  test("a later mark above the first widens the span upwards", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    upload(attribute);
+    attribute.array[1] = 20;
+    markChanged(attribute, 4);
+    attribute.array[6] = 70;
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[1, 6]]);
+  });
+
   test("a mark after the first, before an upload, still sends everything", () => {
     const attribute = buffer();
     markChanged(attribute, 4);

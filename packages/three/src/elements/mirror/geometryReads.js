@@ -207,9 +207,9 @@ export function getReflowContext(node) {
       // settle then costs only the positioned boxes on a chain that moved.
       //
       // One exception, which in-flow boxes share: a flex item that grows
-      // shrinks the items before it in its row without telling them
-      // (`#childrenMoved` tells the items after the change, and a text or
-      // child-list change starts no climb at the row). An earlier item
+      // shrinks the items before it in its row without telling them (a
+      // text or child-list change keeps its `from`, so `#childrenMoved`
+      // tells only the items after the change). An earlier item
       // keeps its stale size, and so does a box positioned off it. Before
       // this read, such a box re-measured on every settle in the panel and
       // came out right where its block did not.

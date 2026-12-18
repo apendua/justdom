@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Test only: the every-frame fade test no longer depends on machine speed",
+      "type": "none",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

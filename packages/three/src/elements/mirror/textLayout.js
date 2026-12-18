@@ -622,8 +622,9 @@ function getLineBoxCopy(lineBox) {
  * epochs a stylesheet, a font and the viewport bump.
  *
  * A narrower read than `getReflowContext(lineBox)`, which also follows the
- * box's `moved` signal and, for a box out of flow, every ancestor's. Both say where the box is, not what is in it, and its texts are
- * measured relative to it.
+ * box's `moved` signal and, for a box out of flow, every ancestor's. Both
+ * say where the box is, not what is in it, and its texts are measured
+ * relative to it.
  *
  * @param {HTMLElement} lineBox
  * @returns {void}

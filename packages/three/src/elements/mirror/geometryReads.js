@@ -205,6 +205,14 @@ export function getReflowContext(node) {
       // an ancestor's, a restyle (`reflow`, read below for every box) or a
       // portal-wide epoch, so the block's size needs no read of its own. A
       // settle then costs only the positioned boxes on a chain that moved.
+      //
+      // One exception, which in-flow boxes share: a flex item that grows
+      // shrinks the items before it in its row without telling them
+      // (`#childrenMoved` tells the items after the change, and a text or
+      // child-list change starts no climb at the row). An earlier item
+      // keeps its stale size, and so does a box positioned off it. Before
+      // this read, such a box re-measured on every settle in the panel and
+      // came out right where its block did not.
       // The gate is the position itself, so an in-flow element that is
       // restyled without becoming positioned pays nothing.
       //

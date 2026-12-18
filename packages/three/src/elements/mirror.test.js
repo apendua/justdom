@@ -1635,9 +1635,8 @@ describe("text layout under transforms", () => {
   test("a change beside an out-of-flow box keeps its copy", () => {
     // A tooltip or a centred dialog is laid out out of flow, and is told of
     // every settling that moves a box above it; its own position moves
-    // nothing in it. A
-    // text typed beside it re-measures none of its texts, and rebuilds no
-    // copy of it.
+    // nothing in it. A text typed beside it re-measures none of its texts,
+    // and rebuilds no copy of it.
     const panel = document.createElement("div");
     const box = document.createElement("div");
     box.style.position = "absolute";

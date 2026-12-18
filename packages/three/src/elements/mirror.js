@@ -111,9 +111,10 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
  *     further than the sizes actually change. And a handful of signals stay
  *     portal-wide for the changes no walk could find: fonts, which re-break
  *     lines without moving a single box; a rule rewritten in the document's
- *     stylesheets, which is not in the tree at all; an animating layout
- *     property, which moves elements nobody named; and out-of-flow boxes,
- *     which are not on the parent chain the walk follows.
+ *     stylesheets, which is not in the tree at all; and an animating layout
+ *     property, which moves elements nobody named. An out-of-flow box is
+ *     not on the parent chain the walk follows, so it listens to every
+ *     ancestor's `moved` instead.
  *
  * Under all of it is the equality gate — every measurement is a plain value
  * compared by value, so a re-measure stops propagating at the first element
@@ -343,18 +344,6 @@ export class DomMirror {
    * @type {Signal<number>}
    */
   layout = Signal.of(0);
-
-  /**
-   * Layout happened somewhere, for the benefit of the boxes that are not
-   * where they live: an absolutely positioned element hangs off a containing
-   * block that may be anywhere above it, so the walk from the mutation site
-   * — which follows the parent chain — can miss it entirely. Out-of-flow
-   * boxes are few, so they keep the portal-wide answer rather than a
-   * containing-block-indexed one.
-   *
-   * @type {Signal<number>}
-   */
-  outOfFlowLayout = Signal.of(0);
 
   /**
    * Everything restyled at once: fonts arriving and the document's
@@ -729,9 +718,9 @@ export class DomMirror {
    * re-measures its own box and stops there when the box came out where it
    * was. So a swap that moved nothing costs a rect for the element and for
    * each element after it, a text measurement for each text node after it,
-   * a rect for the parent's size, and a rect for each positioned box in the
-   * panel (`outOfFlowLayout`). That is the scope the restyle above has when
-   * a sibling rule names the attribute (`reachesSibling`).
+   * a rect for the parent's size, and a rect for each positioned box on a
+   * chain that moved (`getReflowContext`). That is the scope the restyle
+   * above has when a sibling rule names the attribute (`reachesSibling`).
    *
    * In a flex row every child is told, the ones before the element too:
    * the items share the row, so an item that grows shrinks the items
@@ -1472,9 +1461,6 @@ export class DomMirror {
       }
       rootRects.clear();
       roots.clear();
-      // Boxes that hang off a containing block rather than off their parent
-      // are not on any of those chains. See `outOfFlowLayout`.
-      bump(this.outOfFlowLayout);
       this.#rereadScrolled();
     });
   }

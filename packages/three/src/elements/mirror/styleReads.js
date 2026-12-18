@@ -389,6 +389,27 @@ export function isTransformed(element) {
   return signal.get();
 }
 
+/**
+ * What `isTransformed` last answered for `element`, without reading or
+ * computing anything, or `undefined` when it has never been asked. For a
+ * caller deciding what to invalidate, which has to measure a box the way
+ * its size signal last did (`leaked` in `mirror.js`).
+ *
+ * @param {HTMLElement} element
+ * @returns {boolean | undefined}
+ */
+export function peekTransformed(element) {
+  const signal = transformedCache.get(element);
+  if (!signal) {
+    return undefined;
+  }
+  try {
+    return signal.peek();
+  } catch {
+    return undefined;
+  }
+}
+
 /** @type {WeakMap<Element, Derived<string>>} */
 const positionCache = nodeCache();
 

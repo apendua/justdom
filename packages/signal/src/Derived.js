@@ -179,7 +179,7 @@ export class Derived extends ReactiveNode {
    * @param {((a: T, b: T) => boolean) | DerivedOptions<T>} [options]
    */
   constructor(evaluate, options = Object.is) {
-    super({ resetDelay: () => this.#cacheTTL });
+    super();
     this.#evaluate = evaluate;
     if (typeof options === "function") {
       this.#isEqual = options;
@@ -191,6 +191,13 @@ export class Derived extends ReactiveNode {
     }
     // Nothing has been computed yet, so there is nothing to be clean about.
     this.state = DIRTY;
+  }
+
+  /**
+   * @returns {number}
+   */
+  resetDelay() {
+    return this.#cacheTTL;
   }
 
   /**
@@ -551,26 +558,64 @@ export class Derived extends ReactiveNode {
    */
   #getContext() {
     if (!this.#context) {
-      this.#context = {
-        getValue: () => {
-          const current = this.#current;
-          if (current === NO_VALUE) {
-            throw new NoValueError("Derived has not been evaluated yet");
-          }
-          return current;
-        },
-        hasValue: () => this.#current !== NO_VALUE,
-        fail: (err) => {
-          if (this.#evaluating) {
-            this.#pendingFailure = this.#pendingFailure ?? { value: err };
-            return;
-          }
-          this.fail(err);
-        },
-      };
+      this.#context = new Derived.#Context(this);
     }
     return this.#context;
   }
+
+  /**
+   * The context an evaluation is handed: one object per node, whose three
+   * functions are made the first time each is read. Most evaluations take
+   * no argument, and a node built for one of those then holds one small
+   * object rather than an object and three closures. Getters rather than
+   * prototype methods, so that a destructured `({ fail }) => …` still gets
+   * a function bound to its node.
+   */
+  static #Context = class {
+    /** @type {Derived<any>} */
+    #node;
+
+    /** @type {(() => any) | undefined} */
+    #getValue;
+
+    /** @type {(() => boolean) | undefined} */
+    #hasValue;
+
+    /** @type {((err: unknown) => void) | undefined} */
+    #fail;
+
+    /** @param {Derived<any>} node */
+    constructor(node) {
+      this.#node = node;
+    }
+
+    get getValue() {
+      const node = this.#node;
+      return (this.#getValue ??= () => {
+        const current = node.#current;
+        if (current === NO_VALUE) {
+          throw new NoValueError("Derived has not been evaluated yet");
+        }
+        return current;
+      });
+    }
+
+    get hasValue() {
+      const node = this.#node;
+      return (this.#hasValue ??= () => node.#current !== NO_VALUE);
+    }
+
+    get fail() {
+      const node = this.#node;
+      return (this.#fail ??= (err) => {
+        if (node.#evaluating) {
+          node.#pendingFailure = node.#pendingFailure ?? { value: err };
+          return;
+        }
+        node.fail(err);
+      });
+    }
+  };
 
   /**
    * @template TValue

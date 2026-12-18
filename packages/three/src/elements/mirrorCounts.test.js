@@ -63,11 +63,19 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * with it. Their layout reads stay where they were: a settle whose climb
  * stops below the root reads the root's border box once, to learn whether
  * the root changed size above where the climb stopped, in place of the read
- * the out-of-flow signal used to cause. "+1 row", "insert top" and the
- * full log came down again when a row a child-list change moved restyles
- * alone where the document's rules can reach nothing below it
- * (`getStructuralReach`): the bench's lists have no rule that could, and
- * the full log's stripe paints only its row's background.
+ * the out-of-flow signal used to cause. The level a climb stops at reads
+ * up to three more: its parent's rect, its own and the next element's,
+ * to learn whether anything leaked out of it (`leaked`); the parent's is
+ * the root's in these cases, and the root check reuses it. "app attr" and
+ * "text edit" rose by one and the full log by three.
+ * "text edit" came down again when a level's size was checked against what
+ * its size signal last returned rather than a record of the climb's own
+ * (`resized`): its one settle no longer reads the row as never seen.
+ * "+1 row", "insert top" and the full log came down again when a row a
+ * child-list change moved restyles alone where the document's rules can
+ * reach nothing below it (`getStructuralReach`): the bench's lists have no
+ * rule that could, and the full log's stripe paints only its row's
+ * background.
  */
 const CEILINGS = {
   list: {
@@ -75,9 +83,9 @@ const CEILINGS = {
     "+1 row": { evaluations: 224, rectReads: 5, marked: 6658, checks: 6655 },
     "insert top": { evaluations: 2430, rectReads: 106, marked: 11224, checks: 11020 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
+    "app attr": { evaluations: 377, rectReads: 107, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
+    "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
@@ -85,7 +93,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 1991, rectReads: 47, marked: 7628, checks: 7165 },
+    "next row": { evaluations: 1991, rectReads: 50, marked: 7628, checks: 7165 },
   },
 };
 

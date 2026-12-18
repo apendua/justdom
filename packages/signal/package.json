@@ -39,6 +39,7 @@
   ],
   "scripts": {
     "bench": "node --test \"src/**/*.bench.js\"",
+    "bench:cells": "node --expose-gc bench/cells.bench.js",
     "build": "npm run --loglevel=warn test && npm run --loglevel=warn build:types",
     "build:types": "tsc --project tsconfig.types.json",
     "test": "npm run --loglevel=warn test:syntax && npm run --loglevel=warn test:typecheck && node --test \"src/**/*.test.js\"",

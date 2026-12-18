@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Meshes a panel's batch draws sit on a ray-only layer, so the renderer no longer projects and updates them every frame",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

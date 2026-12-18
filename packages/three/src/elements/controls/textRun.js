@@ -285,6 +285,7 @@ export function textRun(ctx, source, extra = []) {
         material.needsUpdate = true;
       }
       shown = texture;
+      if (globalThis.__tb) globalThis.__tb.other++;
       evict();
       batch?.invalidate();
     }),

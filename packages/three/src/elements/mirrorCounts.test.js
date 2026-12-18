@@ -57,7 +57,13 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * measured at 7993467, when they were first counted. Most of the marking
  * reaches nodes that are then found current and never evaluate: "+1 row"
  * marks about 66 nodes for every row already in the list, while its
- * evaluations stay flat.
+ * evaluations stay flat. "text edit" came down from 6,747 marks and 53
+ * evaluations when the portal root left the out-of-flow signal
+ * (`getReflowContext`), and "app attr" and the full log came down a little
+ * with it. Their layout reads stay where they were: a settle whose climb
+ * stops below the root reads the root's border box once, to learn whether
+ * the root changed size above where the climb stopped, in place of the read
+ * the out-of-flow signal used to cause.
  */
 const CEILINGS = {
   list: {
@@ -65,8 +71,9 @@ const CEILINGS = {
     "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
     "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 381, rectReads: 106, marked: 6951, checks: 6843 },
+    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
+    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
@@ -74,7 +81,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 3475, rectReads: 47, marked: 12637, checks: 12017 },
+    "next row": { evaluations: 3473, rectReads: 47, marked: 12308, checks: 11689 },
   },
 };
 
@@ -131,7 +138,7 @@ async function assertCases(t, ceilings, measured) {
 
 describe("the bench's counts stay under their ceilings", () => {
   test("a list of 100 rows", async (t) => {
-    const { mount, one, insert, hover, appAttribute, transform } = await measureList({
+    const { mount, one, insert, hover, appAttribute, transform, textEdit } = await measureList({
       rows: 100,
     });
     await assertCases(t, CEILINGS.list, {
@@ -141,7 +148,17 @@ describe("the bench's counts stay under their ceilings", () => {
       hover,
       "app attr": appAttribute,
       transform,
+      "text edit": textEdit,
     });
+  });
+
+  test("a text edit that moves nothing marks as much at 200 rows as at 100", async () => {
+    // The text edit's marks are the row's own. Before the portal root left
+    // the out-of-flow signal, every settle marked the whole panel through
+    // it: 6,747 nodes at 100 rows and 13,347 at 200.
+    const { textEdit: at100 } = await measureList({ rows: 100 });
+    const { textEdit: at200 } = await measureList({ rows: 200 });
+    assert.equal(at200.marked, at100.marked);
   });
 
   test("a board of 100 piled cards", async (t) => {

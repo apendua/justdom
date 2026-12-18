@@ -205,7 +205,20 @@ export function getReflowContext(node) {
         // the price of being out of flow, and cheap because so few boxes
         // are. The gate is the position itself, so an in-flow element that
         // is restyled without becoming positioned pays nothing.
-        if (node.nodeType === Node.ELEMENT_NODE && isPositioned(/** @type {Element} */ (node))) {
+        //
+        // The portal root is the exception. It is positioned (the portal's
+        // own container is `position: absolute`), but its containing block
+        // is outside the panel, where no change the mirror routes can move
+        // it, and a change inside that resizes it reaches it by the climb
+        // (`moved`, bumped at the root by `#settleLayout`). Reading the
+        // signal here would tie every box in the panel to it, since every
+        // box's place hangs off the root's: each settle would mark the whole
+        // panel for nothing.
+        if (
+          node.nodeType === Node.ELEMENT_NODE &&
+          !isPortalRoot(node) &&
+          isPositioned(/** @type {Element} */ (node))
+        ) {
           sum += record.mirror.outOfFlowLayout.get();
         }
       }
@@ -376,6 +389,27 @@ export function getBorderBoxSize(element) {
     borderBoxSizeCache.set(element, signal);
   }
   return signal.get();
+}
+
+/**
+ * The size `getBorderBoxSize` last returned for `element`, without reading
+ * or re-measuring anything, or `undefined` when it has never been asked.
+ * This is what the panel was last told, whatever road the measure came by
+ * (see the root check in `#settleLayout`).
+ *
+ * @param {HTMLElement} element
+ * @returns {BorderBoxSize | undefined}
+ */
+export function peekBorderBoxSize(element) {
+  const signal = borderBoxSizeCache.get(element);
+  if (!signal) {
+    return undefined;
+  }
+  try {
+    return signal.peek();
+  } catch {
+    return undefined;
+  }
 }
 
 /**

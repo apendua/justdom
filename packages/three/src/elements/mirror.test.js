@@ -1,7 +1,15 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { batch, Computation, Derived, Effect, selector, toObservable } from "justdom-signal";
+import {
+  batch,
+  Computation,
+  Derived,
+  Effect,
+  selector,
+  toObservable,
+  UpdateChannel,
+} from "justdom-signal";
 import { createMirror } from "./mirror.js";
 import { getCheckedCached } from "./mirror/styleReads.js";
 import { getTextLayout, trackCharacterEdges, tracksCharacterEdges } from "./mirror/textLayout.js";
@@ -4988,6 +4996,46 @@ describe("a scroller the browser clamped", () => {
     } finally {
       holder.dispose();
       panel.remove();
+    }
+  });
+});
+
+describe("a node's reads in a panel with an update channel", () => {
+  test("hold the marks a change sends them until the channel's pass", () => {
+    const container = document.createElement("div");
+    const child = document.createElement("div");
+    container.appendChild(child);
+    document.body.appendChild(container);
+    const channel = new UpdateChannel({ name: "panel", order: 1, manual: true, atomic: true });
+    const mirror = createMirror();
+    mirror.channel = channel;
+    mirror.adopt(container);
+    mirror.adopt(child);
+    try {
+      const below = new Derived(() => (isVisibilityHidden(child) ? "hidden" : "shown"));
+      /** @type {string[]} */
+      const seen = [];
+      const effect = new Effect(() => void seen.push(below.get()), { channel });
+      channel.flush();
+      assert.deepEqual(seen, ["shown"]);
+
+      // A restyle that leaves the answer alone: the read is a gate, and
+      // tells nobody below until the pass finds it did not move.
+      child.style.color = "red";
+      mirror.attributeChanged(child);
+      assert.equal(below.state, 0);
+      channel.flush();
+      assert.deepEqual(seen, ["shown"]);
+
+      child.style.visibility = "hidden";
+      mirror.attributeChanged(child);
+      // Read from outside the pass: the answer as the panel last committed.
+      assert.equal(below.get(), "shown");
+      channel.flush();
+      assert.deepEqual(seen, ["shown", "hidden"]);
+      effect.dispose();
+    } finally {
+      container.remove();
     }
   });
 });

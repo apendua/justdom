@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel's per-node reads hold the marks a page change sends them until the panel's update channel resolves them, so a change marks what it moves rather than everything below it",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

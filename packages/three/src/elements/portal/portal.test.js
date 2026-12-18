@@ -13,7 +13,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { Derived, Signal, UpdateChannel, withChannel } from "justdom-signal";
+import { Derived, gateStats, Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { $, attr, children } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { getComputedStyleCached } from "../mirror/styleReads.js";
@@ -1041,5 +1041,43 @@ describe("a draggable panel", () => {
     }
     assert.equal(putDown, 1, "carried, and put down");
     portal.disconnect();
+  });
+});
+
+describe("a panel's gated reads", () => {
+  test("tell nobody outside the panel's pass in a panel with no transforms", async () => {
+    // The motion channel is the one reader outside the pass that a gate may
+    // tell, and it reads only for transforms. Anything else that starts
+    // reading a gated read from outside the pass counts a crossing here.
+    const { ctx } = countingManager();
+    const renderer = /** @type {any} */ ({});
+    const portal = createPortal(RendererContext.set(ctx, renderer));
+    portal.addTo(new THREE.Group());
+    /** @type {import("justdom-core").Mountable | undefined} */
+    let mountable;
+    const subscription = $("div", [children($("div"), $("div"), $("div"))]).subscribe((value) => {
+      mountable = value;
+    });
+    assert.ok(mountable);
+    portal.mount(mountable);
+    await settle(portal, renderer);
+    const counting = gateStats.counting;
+    gateStats.counting = true;
+    const crossings = gateStats.crossings;
+    const resolutions = gateStats.resolutions;
+    try {
+      const containers = document.querySelectorAll("[data-xr-portal]");
+      const container = /** @type {Element} */ (containers[containers.length - 1]);
+      const [first, second] = container.querySelectorAll("div > div");
+      first.setAttribute("style", "padding: 4px");
+      second.setAttribute("class", "wide");
+      await settle(portal, renderer);
+      assert.ok(gateStats.resolutions > resolutions, "the reads are gates");
+      assert.equal(gateStats.crossings, crossings);
+    } finally {
+      gateStats.counting = counting;
+      subscription.unsubscribe();
+      portal.disconnect();
+    }
   });
 });

@@ -299,6 +299,7 @@ export function textRun(ctx, source, extra = []) {
           textureData.width,
           textureData.height,
         );
+      if (globalThis.__tb) patched ? globalThis.__tb.patched++ : globalThis.__tb.other++;
       evict();
       if (!patched) {
         batch?.invalidate();

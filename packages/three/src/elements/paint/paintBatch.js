@@ -1268,6 +1268,7 @@ export class PaintBatch {
         this.#drawMeshes.add(draw.mesh);
       }
     }
+    if (globalThis.__tb) globalThis.__tb.rebuilds++;
     this.#structural = false;
     this.#clearChanged();
     this.#slots.clear();

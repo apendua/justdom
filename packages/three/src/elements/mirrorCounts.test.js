@@ -92,19 +92,19 @@ const CEILINGS = {
   list: {
     mount: { evaluations: 13527, rectReads: 203, marked: 41, checks: 38 },
     "+1 row": { evaluations: 163, rectReads: 5, marked: 3358, checks: 3355 },
-    "insert top": { evaluations: 2402, rectReads: 106, marked: 7891, checks: 7687 },
+    "insert top": { evaluations: 2369, rectReads: 106, marked: 7891, checks: 7687 },
     hover: { evaluations: 35, rectReads: 0, marked: 110, checks: 107 },
     "app attr": { evaluations: 346, rectReads: 107, marked: 3545, checks: 3438 },
     transform: { evaluations: 45, rectReads: 3, marked: 111, checks: 105 },
     "text edit": { evaluations: 22, rectReads: 6, marked: 27, checks: 24 },
   },
   board: {
-    "move first": { evaluations: 152, rectReads: 3, marked: 945, checks: 939 },
-    "slide off": { evaluations: 46, rectReads: 3, marked: 945, checks: 939 },
-    "slide on": { evaluations: 46, rectReads: 3, marked: 945, checks: 939 },
+    "move first": { evaluations: 152, rectReads: 3, marked: 912, checks: 906 },
+    "slide off": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
+    "slide on": { evaluations: 46, rectReads: 3, marked: 912, checks: 906 },
   },
   fullLog: {
-    "next row": { evaluations: 1935, rectReads: 50, marked: 4899, checks: 4558 },
+    "next row": { evaluations: 1869, rectReads: 50, marked: 4899, checks: 4558 },
   },
 };
 

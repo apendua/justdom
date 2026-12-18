@@ -72,10 +72,11 @@ over in this order:
 ## The count gate
 
 [`packages/three/src/elements/mirrorCounts.test.js`](packages/three/src/elements/mirrorCounts.test.js)
-runs the 100-row list and the 100-card board of the mirror bench
+runs the 100-row list, the 100-card board and the 40-row full log of the mirror bench
 (`packages/three/src/elements/mirror.bench.js`) as an ordinary test, so every build runs it. Each
-case counts the reactive evaluations and the layout reads one change costs a panel, which are exact
-on any machine, and checks them against the `CEILINGS` table at the top of the file.
+case counts the reactive evaluations, the layout reads, the nodes marked stale and the staleness
+checks one change costs a panel, which are exact on any machine, and checks them against the
+`CEILINGS` table at the top of the file.
 
 The test fails when a count goes over its ceiling, and also when it falls more than 5% under it. The
 message names the case and the measured number. To update a ceiling:

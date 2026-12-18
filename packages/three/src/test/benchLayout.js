@@ -179,6 +179,8 @@ window.Element.prototype.getBoundingClientRect = function () {
 const realGetComputedStyle = window.getComputedStyle.bind(window);
 /** @type {WeakMap<Element, CSSStyleDeclaration>} */
 const styleCache = new WeakMap();
+/** @type {Array<(element: Element, style: CSSStyleDeclaration) => void>} */
+const styleStandIns = [];
 window.getComputedStyle = (element, pseudo) => {
   if (pseudo) {
     return realGetComputedStyle(element, pseudo);
@@ -186,6 +188,9 @@ window.getComputedStyle = (element, pseudo) => {
   let style = styleCache.get(element);
   if (!style) {
     style = realGetComputedStyle(element);
+    for (const standIn of styleStandIns) {
+      standIn(element, style);
+    }
     styleCache.set(element, style);
   }
   return style;
@@ -201,6 +206,18 @@ globalThis.getComputedStyle = window.getComputedStyle;
  */
 export function forgetStyle(element) {
   styleCache.delete(element);
+}
+
+/**
+ * Correct what jsdom computes for an element, where jsdom gets it wrong
+ * in a way a case depends on. `standIn` is handed each declaration as it is
+ * first read, and writes over it.
+ *
+ * @param {(element: Element, style: CSSStyleDeclaration) => void} standIn
+ * @returns {void}
+ */
+export function addStyleStandIn(standIn) {
+  styleStandIns.push(standIn);
 }
 
 /**

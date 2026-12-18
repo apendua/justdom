@@ -8,7 +8,14 @@
  * sentence — the part the gates do *not* stop, which is the re-measurement
  * itself. Each row of the tables below is one panel of `rows` rows, and the
  * numbers are what a single flush costs on it: reactive evaluations,
- * `getBoundingClientRect` calls, and wall-clock.
+ * `getBoundingClientRect` calls, nodes marked stale, staleness checks, and
+ * wall-clock.
+ *
+ * Marked and checks count what an evaluation does not: a node marked stale
+ * asks its dependencies whether anything moved (`hasStaleDependencies`), and
+ * most of them find nothing and never evaluate. A node counts as marked each
+ * time it goes from clean to stale (`countMarking` in `test/evaluations.js`),
+ * so a mount, whose nodes start stale, marks almost nothing.
  *
  * Read the "+1 row" and "hover" columns against `rows`: if they grow with the
  * panel, then mounting a panel one flush at a time is quadratic in its size.
@@ -35,15 +42,13 @@
  * the boards are the two bench cases of phase 3 of
  * `docs/freedom-paint-order-plan.md`.
  *
- * `bench/mirror.baseline.txt` is what it printed on `develop` when the
- * architecture plan's regression net landed. Its counts are exact and can be
- * compared from any machine; its milliseconds only from the same one. It
- * predates the "insert top" column, which leaves the list one row longer,
- * with a new first row, for the columns after it, and the "transform"
- * sample's dropped style snapshot, without which it measured the
- * attribute's fan-out alone. The list's "app attr", "transform" and
- * "loading" columns, and "hover", compare with it only once it is taken
- * again.
+ * The full log is the desk demo's log once it has filled: one row appended
+ * and the oldest removed in the same flush, under a `:nth-child(even)`
+ * stripe rule, with content outside the list (`measureFullLog`).
+ *
+ * `bench/mirror.baseline.txt` is what it printed on `develop` when the marked
+ * and checks columns landed. Its counts are exact and can be compared from
+ * any machine; its milliseconds only from the same one.
  */
 
 import * as THREE from "three";
@@ -53,9 +58,26 @@ import { createPortal } from "./portal/portal.js";
 import { PORTAL_ATTRIBUTE } from "./portal/portalRoot.js";
 import { makeReveal } from "./reveal.js";
 import { relayout } from "../test/benchLayout.js";
-import { measureBoard, measureList, nextMacrotask, sample } from "../test/benchCases.js";
+import {
+  measureBoard,
+  measureFullLog,
+  measureList,
+  nextMacrotask,
+  sample,
+} from "../test/benchCases.js";
 
 const SIZES = [100, 200, 400, 800];
+
+/**
+ * The four counts of a sample, tab-separated: evaluations, rects, nodes
+ * marked stale and staleness checks.
+ *
+ * @param {import('../test/benchCases.js').Sample} sample
+ * @returns {string}
+ */
+function counts({ evaluations, rectReads, marked, checks }) {
+  return `${evaluations}\t${rectReads}\t${marked}\t${checks}`;
+}
 
 // Warm-up: the first size must not also pay for module init and JIT.
 await measureList({ rows: 50 });
@@ -67,9 +89,10 @@ for (const clipped of [false, true]) {
       : "=== the list in normal flow ===",
   );
   console.log(
-    "rows\t| mount: evals\trects\tms\t| +1 row: evals\trects\tms\t| insert top: evals\trects\tms" +
-      "\t| hover: evals\trects" +
-      "\t| app attr: evals\trects\t| transform: evals\trects\t| loading: evals\trects",
+    "rows\t| mount: evals\trects\tmarked\tchecks\tms\t| +1 row: evals\trects\tmarked\tchecks\tms" +
+      "\t| insert top: evals\trects\tmarked\tchecks\tms\t| hover: evals\trects\tmarked\tchecks" +
+      "\t| app attr: evals\trects\tmarked\tchecks\t| transform: evals\trects\tmarked\tchecks" +
+      "\t| loading: evals\trects\tmarked\tchecks",
   );
   for (const rows of SIZES) {
     const { mount, one, insert, hover, appAttribute, transform, loadingFlag } = await measureList({
@@ -77,22 +100,22 @@ for (const clipped of [false, true]) {
       clipped,
     });
     console.log(
-      `${rows}\t| ${mount.evaluations}\t${mount.rectReads}\t${mount.ms.toFixed(0)}\t| ` +
-        `${one.evaluations}\t${one.rectReads}\t${one.ms.toFixed(1)}\t| ` +
-        `${insert.evaluations}\t${insert.rectReads}\t${insert.ms.toFixed(1)}\t| ` +
-        `${hover.evaluations}\t${hover.rectReads}\t| ` +
-        `${appAttribute.evaluations}\t${appAttribute.rectReads}\t| ` +
-        `${transform.evaluations}\t${transform.rectReads}\t| ` +
-        `${loadingFlag.evaluations}\t${loadingFlag.rectReads}`,
+      `${rows}\t| ${counts(mount)}\t${mount.ms.toFixed(0)}\t| ` +
+        `${counts(one)}\t${one.ms.toFixed(1)}\t| ` +
+        `${counts(insert)}\t${insert.ms.toFixed(1)}\t| ` +
+        `${counts(hover)}\t| ` +
+        `${counts(appAttribute)}\t| ` +
+        `${counts(transform)}\t| ` +
+        `${counts(loadingFlag)}`,
     );
   }
 }
 
 console.log("\n=== the same panel, built one row per flush ===");
-console.log("rows\tevals\trects\tms");
+console.log("rows\tevals\trects\tmarked\tchecks\tms");
 for (const rows of SIZES) {
   const { mount } = await measureList({ rows, perFlush: true });
-  console.log(`${rows}\t${mount.evaluations}\t${mount.rectReads}\t${mount.ms.toFixed(0)}`);
+  console.log(`${rows}\t${counts(mount)}\t${mount.ms.toFixed(0)}`);
 }
 
 // The boards and their columns are described at `measureBoard`.
@@ -103,10 +126,11 @@ for (const [title, options] of /** @type {const} */ ([
 ])) {
   console.log(`\n=== ${title} ===`);
   console.log(
-    "cards\t| mount: evals\trects\tms\t| +1 card: evals\trects\tms" +
-      "\t| move first: evals\trects\tms\t| slide off: evals\trects\tms\t| slide on: evals\trects\tms" +
-      "\t| raise first: evals\trects\tms\t| hover: evals\trects" +
-      "\t| fade: evals\trects",
+    "cards\t| mount: evals\trects\tmarked\tchecks\tms\t| +1 card: evals\trects\tmarked\tchecks\tms" +
+      "\t| move first: evals\trects\tmarked\tchecks\tms" +
+      "\t| slide off: evals\trects\tmarked\tchecks\tms\t| slide on: evals\trects\tmarked\tchecks\tms" +
+      "\t| raise first: evals\trects\tmarked\tchecks\tms\t| hover: evals\trects\tmarked\tchecks" +
+      "\t| fade: evals\trects\tmarked\tchecks",
   );
   for (const cards of [25, 50, 100, 200]) {
     const { mount, one, move, slideOff, slideOn, raise, hover, fade } = await measureBoard({
@@ -114,16 +138,23 @@ for (const [title, options] of /** @type {const} */ ([
       ...options,
     });
     console.log(
-      `${cards}\t| ${mount.evaluations}\t${mount.rectReads}\t${mount.ms.toFixed(0)}\t| ` +
-        `${one.evaluations}\t${one.rectReads}\t${one.ms.toFixed(1)}\t| ` +
-        `${move.evaluations}\t${move.rectReads}\t${move.ms.toFixed(1)}\t| ` +
-        `${slideOff.evaluations}\t${slideOff.rectReads}\t${slideOff.ms.toFixed(1)}\t| ` +
-        `${slideOn.evaluations}\t${slideOn.rectReads}\t${slideOn.ms.toFixed(1)}\t| ` +
-        `${raise.evaluations}\t${raise.rectReads}\t${raise.ms.toFixed(1)}\t| ` +
-        `${hover.evaluations}\t${hover.rectReads}\t| ` +
-        `${fade.evaluations}\t${fade.rectReads}`,
+      `${cards}\t| ${counts(mount)}\t${mount.ms.toFixed(0)}\t| ` +
+        `${counts(one)}\t${one.ms.toFixed(1)}\t| ` +
+        `${counts(move)}\t${move.ms.toFixed(1)}\t| ` +
+        `${counts(slideOff)}\t${slideOff.ms.toFixed(1)}\t| ` +
+        `${counts(slideOn)}\t${slideOn.ms.toFixed(1)}\t| ` +
+        `${counts(raise)}\t${raise.ms.toFixed(1)}\t| ` +
+        `${counts(hover)}\t| ` +
+        `${counts(fade)}`,
     );
   }
+}
+
+console.log("\n=== a full log: one row in, the oldest out, in one flush ===");
+console.log("rows\t| next row: evals\trects\tmarked\tchecks\tms");
+for (const rows of [40]) {
+  const { next } = await measureFullLog({ rows });
+  console.log(`${rows}\t| ${counts(next)}\t${next.ms.toFixed(1)}`);
 }
 
 /**

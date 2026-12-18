@@ -76,24 +76,29 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * reach nothing below it (`getStructuralReach`): the bench's lists have no
  * rule that could, and the full log's stripe paints only its row's
  * background.
+ * "mount", "+1 row", "insert top" and the full log came down by 28
+ * evaluations a text node, and every case that restyles a text's parent
+ * marks 28 fewer nodes, when a text node's computed style became one node
+ * of the keys it is drawn from (`readTextStyle`) in place of a selector
+ * proxy that built two nodes a key.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 19627, rectReads: 203, marked: 41, checks: 38 },
-    "+1 row": { evaluations: 224, rectReads: 5, marked: 6658, checks: 6655 },
-    "insert top": { evaluations: 2430, rectReads: 106, marked: 11224, checks: 11020 },
-    hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 107, marked: 6939, checks: 6832 },
-    transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
+    mount: { evaluations: 16827, rectReads: 203, marked: 41, checks: 38 },
+    "+1 row": { evaluations: 196, rectReads: 5, marked: 6658, checks: 6655 },
+    "insert top": { evaluations: 2402, rectReads: 106, marked: 11224, checks: 11020 },
+    hover: { evaluations: 35, rectReads: 0, marked: 143, checks: 140 },
+    "app attr": { evaluations: 377, rectReads: 107, marked: 6911, checks: 6804 },
+    transform: { evaluations: 76, rectReads: 3, marked: 144, checks: 138 },
     "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
   },
   board: {
-    "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
-    "slide off": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
-    "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
+    "move first": { evaluations: 183, rectReads: 3, marked: 945, checks: 939 },
+    "slide off": { evaluations: 79, rectReads: 3, marked: 945, checks: 939 },
+    "slide on": { evaluations: 79, rectReads: 3, marked: 945, checks: 939 },
   },
   fullLog: {
-    "next row": { evaluations: 1991, rectReads: 50, marked: 7628, checks: 7165 },
+    "next row": { evaluations: 1935, rectReads: 50, marked: 7572, checks: 7165 },
   },
 };
 

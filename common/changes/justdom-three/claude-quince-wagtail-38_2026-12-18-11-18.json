@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text node's computed style is one reactive node of the keys it is drawn from, not two nodes a key",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

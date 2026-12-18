@@ -1067,9 +1067,11 @@ describe("createPortal", () => {
     let width = 0;
     Object.defineProperty(root, "offsetWidth", { get: () => (width += 1) });
     const renderer = /** @type {any} */ ({});
+    // No budget: a slow machine must not leave the pump behind on the bar's
+    // work, which would hold the sample back by design and fail the count.
     const portal = createPortal(
       RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer),
-      { root },
+      { root, budget: Infinity },
     );
     portal.addTo(new THREE.Group());
     await settle(portal, renderer);

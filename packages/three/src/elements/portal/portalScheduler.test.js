@@ -304,11 +304,14 @@ describe("portalSchedulerOf", () => {
   /**
    * The budget the scene's scheduler gives a pump on the next frame: how
    * far ahead of the clock the deadline is when the pump is offered it.
+   * The clock stands still through the frame, so a slow machine's time
+   * between setting the deadline and offering it is not taken off it.
    *
    * @param {ReturnType<typeof testScene>} scene
    */
   function budgetOnNextFrame({ ctx, renderer }) {
     let budget = NaN;
+    const clock = performance.now();
     portalSchedulerOf(ctx)?.schedule({
       priority: 0,
       tick(deadline) {
@@ -316,7 +319,17 @@ describe("portalSchedulerOf", () => {
         return true;
       },
     });
-    runFrame(renderer, 0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
+    const now = Object.getOwnPropertyDescriptor(performance, "now");
+    Object.defineProperty(performance, "now", { configurable: true, value: () => clock });
+    try {
+      runFrame(renderer, 0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
+    } finally {
+      if (now) {
+        Object.defineProperty(performance, "now", now);
+      } else {
+        Reflect.deleteProperty(performance, "now");
+      }
+    }
     return budget;
   }
 

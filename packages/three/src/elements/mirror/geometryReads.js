@@ -195,33 +195,40 @@ export function getReflowContext(node) {
     signal = nodeDerived(node, () => {
       let sum = 0;
       const record = readRecordOf(node);
+      // A box that hangs off a containing block is not laid out by its
+      // parent, so the walk that tells a parent's children they moved has
+      // nothing to say about it. It moves against its parent when any box
+      // between the two moves or changes size, so it reads the `moved` of
+      // every ancestor up to the portal (in the walk below), a superset of
+      // the chain up to its containing block. A box on that chain that
+      // changes size has its `moved` bumped by the climb, or is resized by
+      // an ancestor's, a restyle (`reflow`, read below for every box) or a
+      // portal-wide epoch, so the block's size needs no read of its own. A
+      // settle then costs only the positioned boxes on a chain that moved.
+      //
+      // One exception, which in-flow boxes share: a flex item that grows
+      // shrinks the items before it in its row without telling them (a
+      // text or child-list change keeps its `from`, so `#childrenMoved`
+      // tells only the items after the change). An earlier item
+      // keeps its stale size, and so does a box positioned off it. Before
+      // this read, such a box re-measured on every settle in the panel and
+      // came out right where its block did not.
+      // The gate is the position itself, so an in-flow element that is
+      // restyled without becoming positioned pays nothing.
+      //
+      // The portal root is the exception. It is positioned (the portal's
+      // own container is `position: absolute`), but its containing block
+      // is outside the panel, where no change the mirror routes can move
+      // it, and a change inside that resizes it reaches it by the climb
+      // (`moved`, bumped at the root by `#settleLayout`).
+      const outOfFlow =
+        node.nodeType === Node.ELEMENT_NODE &&
+        !isPortalRoot(node) &&
+        isPositioned(/** @type {Element} */ (node));
       if (record) {
         sum += record.moved.get();
         sum += record.mirror.globalLayout.get();
         sum += record.mirror.layout.get();
-        // A box that hangs off a containing block is not laid out by its
-        // parent, so the walk that tells a parent's children they moved has
-        // nothing to say about it: what moved it may be anywhere above, on a
-        // chain the walk never touched. It keeps the portal-wide answer —
-        // the price of being out of flow, and cheap because so few boxes
-        // are. The gate is the position itself, so an in-flow element that
-        // is restyled without becoming positioned pays nothing.
-        //
-        // The portal root is the exception. It is positioned (the portal's
-        // own container is `position: absolute`), but its containing block
-        // is outside the panel, where no change the mirror routes can move
-        // it, and a change inside that resizes it reaches it by the climb
-        // (`moved`, bumped at the root by `#settleLayout`). Reading the
-        // signal here would tie every box in the panel to it, since every
-        // box's place hangs off the root's: each settle would mark the whole
-        // panel for nothing.
-        if (
-          node.nodeType === Node.ELEMENT_NODE &&
-          !isPortalRoot(node) &&
-          isPositioned(/** @type {Element} */ (node))
-        ) {
-          sum += record.mirror.outOfFlowLayout.get();
-        }
       }
       for (
         let current = /** @type {Node | null} */ (node);
@@ -232,6 +239,9 @@ export function getReflowContext(node) {
         if (currentRecord) {
           sum += 1;
           sum += currentRecord.reflow.get();
+          if (outOfFlow && current !== node) {
+            sum += currentRecord.moved.get();
+          }
         }
         if (isPortalRoot(current)) {
           break;

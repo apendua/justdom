@@ -562,7 +562,7 @@ const lineBoxCopyCache = nodeCache();
  *   (`readRestyledFromAbove`), or its size. Between them they cover a
  *   stylesheet, a font, the viewport and an ancestor's attributes, and
  *   nothing a text in the box would not be re-measured for: a box moved by
- *   its siblings, or out of flow and so told of every layout in the panel,
+ *   its siblings, or out of flow and so told of every move above it,
  *   keeps its copy.
  *   The portal's presentational flags, hover and press, change none of them
  *   (`PRESENTATIONAL_ATTRIBUTES`), just as they re-measure no text. Nor does
@@ -622,9 +622,9 @@ function getLineBoxCopy(lineBox) {
  * epochs a stylesheet, a font and the viewport bump.
  *
  * A narrower read than `getReflowContext(lineBox)`, which also follows the
- * box's `moved` signal and, for a box out of flow, every settling in the
- * panel. Both say where the box is, not what is in it, and its texts are
- * measured relative to it.
+ * box's `moved` signal and, for a box out of flow, every ancestor's. Both
+ * say where the box is, not what is in it, and its texts are measured
+ * relative to it.
  *
  * @param {HTMLElement} lineBox
  * @returns {void}

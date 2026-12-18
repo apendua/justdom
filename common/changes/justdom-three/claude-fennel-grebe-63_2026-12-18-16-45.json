@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text run drawn again at its size writes its pixels into the layer it has, rather than rebuilding the panel's batch",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

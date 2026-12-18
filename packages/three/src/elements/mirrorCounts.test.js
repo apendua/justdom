@@ -63,7 +63,14 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * with it. Their layout reads stay where they were: a settle whose climb
  * stops below the root reads the root's border box once, to learn whether
  * the root changed size above where the climb stopped, in place of the read
- * the out-of-flow signal used to cause.
+ * the out-of-flow signal used to cause. The level a climb stops at reads
+ * up to three more: its parent's rect, its own and the next element's,
+ * to learn whether anything leaked out of it (`leaked`); the parent's is
+ * the root's in these cases, and the root check reuses it. "app attr" and
+ * "text edit" rose by one and the full log by three.
+ * "text edit" came down again when a level's size was checked against what
+ * its size signal last returned rather than a record of the climb's own
+ * (`resized`): its one settle no longer reads the row as never seen.
  */
 const CEILINGS = {
   list: {
@@ -71,9 +78,9 @@ const CEILINGS = {
     "+1 row": { evaluations: 243, rectReads: 5, marked: 6718, checks: 6713 },
     "insert top": { evaluations: 4413, rectReads: 106, marked: 17284, checks: 16878 },
     hover: { evaluations: 35, rectReads: 0, marked: 171, checks: 168 },
-    "app attr": { evaluations: 377, rectReads: 106, marked: 6939, checks: 6832 },
+    "app attr": { evaluations: 377, rectReads: 107, marked: 6939, checks: 6832 },
     transform: { evaluations: 78, rectReads: 3, marked: 172, checks: 166 },
-    "text edit": { evaluations: 51, rectReads: 6, marked: 69, checks: 65 },
+    "text edit": { evaluations: 48, rectReads: 6, marked: 60, checks: 57 },
   },
   board: {
     "move first": { evaluations: 183, rectReads: 3, marked: 973, checks: 967 },
@@ -81,7 +88,7 @@ const CEILINGS = {
     "slide on": { evaluations: 79, rectReads: 3, marked: 973, checks: 967 },
   },
   fullLog: {
-    "next row": { evaluations: 3473, rectReads: 47, marked: 12308, checks: 11689 },
+    "next row": { evaluations: 3473, rectReads: 50, marked: 12308, checks: 11689 },
   },
 };
 

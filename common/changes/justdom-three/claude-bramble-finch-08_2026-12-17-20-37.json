@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A layout change that settles below a box whose size the clock or a font changed in between now compares against the size the panel last showed.",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

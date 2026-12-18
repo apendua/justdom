@@ -26,6 +26,7 @@ import { getPaintLayer } from "./paint/elevation.js";
 import { UNCLIPPED } from "./clip.js";
 import { SVG_NAMESPACE } from "./plugins.js";
 import { stagedRoot } from "../test/stagedRoot.js";
+import { countMarking } from "../test/evaluations.js";
 import { watchDocumentStyles } from "./css/documentStyles.js";
 
 /**
@@ -3012,7 +3013,9 @@ describe("layout boundaries", () => {
       // row was disturbed, so nothing outside the row is measured.
       labelText.data = "third";
       mirror.characterDataChanged(labelText);
-      assert.equal(reads.rowB, before.rowB, "the next row was not measured");
+      // One read of the next row is the climb asking whether anything
+      // leaked out of the row (`leaked`); a re-measure would be a second.
+      assert.equal(reads.rowB, before.rowB + 1, "the next row was not re-measured");
 
       // Now the row grows. Its neighbour moves and re-measures — and stops
       // there, its own box being what it was.
@@ -3257,6 +3260,314 @@ describe("layout boundaries", () => {
       toggle(0);
       assert.equal(panel.get().height, 40, "the settle saw the root shrink back");
 
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  test("a box a collapsing margin moves without resizing it is told it moved", () => {
+    // root > wrapper (no padding or border) > heading, then a footer after
+    // the wrapper. The heading's top margin collapses through the wrapper,
+    // so when it opens the wrapper moves down by it and keeps its border
+    // box, and so does the footer. The climb from the heading stops at a
+    // box that kept its size unless it also asks whether the box moved.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    container.style.position = "absolute";
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    const footer = document.createElement("p");
+    wrapper.appendChild(heading);
+    container.appendChild(wrapper);
+    container.appendChild(footer);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, wrapper, heading, footer]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, margin + 60]);
+    layout(wrapper, () => [0, margin, 200, margin + 40]);
+    layout(heading, () => [0, margin, 200, margin + 40]);
+    layout(footer, () => [0, margin + 40, 200, margin + 60]);
+
+    try {
+      const places = new Derived(() => [
+        getContentPosition(wrapper).y,
+        getContentPosition(footer).y,
+      ]);
+      const holder = new Effect(() => places.get());
+      assert.deepEqual(places.get(), [0, 40]);
+
+      const seen = [];
+      for (const next of [20, 0, 20]) {
+        margin = next;
+        heading.className = next ? "spaced" : "";
+        mirror.ingest([
+          /** @type {MutationRecord} */ (
+            /** @type {unknown} */ ({
+              type: "attributes",
+              target: heading,
+              attributeName: "class",
+              oldValue: null,
+              addedNodes: [],
+              removedNodes: [],
+            })
+          ),
+        ]);
+        seen.push(places.get());
+      }
+      assert.deepEqual(seen, [
+        [20, 60],
+        [0, 40],
+        [20, 60],
+      ]);
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  for (const withFooter of [true, false]) {
+    const name = withFooter
+      ? "a margin leaking out of a box's bottom moves the element after it"
+      : "a margin leaking out of the last box grows its parent";
+    test(name, () => {
+      // root > section > wrapper > heading, and a footer after the wrapper
+      // or none. The heading's bottom margin collapses through the wrapper,
+      // as a float hanging out of it does, so the wrapper keeps its size
+      // and its place, and what moves is the footer and the section's
+      // height. The climb from the heading stops at the wrapper unless it
+      // asks about those as well (`leaked`).
+      let margin = 0;
+
+      const container = document.createElement("div");
+      container.setAttribute(PORTAL_ATTRIBUTE, "");
+      container.style.position = "absolute";
+      const section = document.createElement("section");
+      const wrapper = document.createElement("div");
+      const heading = document.createElement("h1");
+      const footer = document.createElement("p");
+      wrapper.appendChild(heading);
+      section.appendChild(wrapper);
+      if (withFooter) {
+        section.appendChild(footer);
+      }
+      container.appendChild(section);
+      document.body.appendChild(container);
+
+      const mirror = createMirror();
+      for (const node of [container, section, wrapper, heading, ...(withFooter ? [footer] : [])]) {
+        mirror.adopt(node);
+      }
+
+      const tail = withFooter ? 20 : 0;
+      layout(container, () => [0, 0, 200, 40 + margin + tail + 100]);
+      layout(section, () => [0, 0, 200, 40 + margin + tail]);
+      layout(wrapper, () => [0, 0, 200, 40]);
+      layout(heading, () => [0, 0, 200, 40]);
+      layout(footer, () => [0, 40 + margin, 200, 60 + margin]);
+
+      try {
+        const seen = new Derived(() =>
+          withFooter
+            ? getContentPosition(footer).y
+            : getBorderBoxSize(/** @type {HTMLElement} */ (section)).height,
+        );
+        const holder = new Effect(() => seen.get());
+        const values = [seen.get()];
+        for (const next of [20, 0, 20]) {
+          margin = next;
+          heading.className = next ? "spaced" : "";
+          mirror.ingest([
+            /** @type {MutationRecord} */ (
+              /** @type {unknown} */ ({
+                type: "attributes",
+                target: heading,
+                attributeName: "class",
+                oldValue: null,
+                addedNodes: [],
+                removedNodes: [],
+              })
+            ),
+          ]);
+          values.push(seen.get());
+        }
+        assert.deepEqual(values, [40, 60, 40, 60]);
+
+        holder.dispose();
+      } finally {
+        container.remove();
+      }
+    });
+  }
+
+  test("a text edit under a transformed card marks as little as one under a plain card", () => {
+    // A transformed chain measures a box's size off its layout offsets
+    // (`getBorderBoxSize`), and the climb's leak check has to measure the
+    // parent the same way: compared with a client rect, the list under a
+    // rotated card read as resized on every settle, and every edit climbed
+    // to the card and marked the whole list.
+    /** @param {string} transform @returns {number} */
+    const marksFor = (transform) => {
+      const container = document.createElement("div");
+      container.setAttribute(PORTAL_ATTRIBUTE, "");
+      const card = document.createElement("div");
+      card.style.transform = transform;
+      const list = document.createElement("div");
+      /** @type {Text[]} */
+      const texts = [];
+      for (let i = 0; i < 20; i++) {
+        const row = document.createElement("div");
+        const text = document.createTextNode(`row ${i}`);
+        row.appendChild(text);
+        list.appendChild(row);
+        texts.push(text);
+      }
+      card.appendChild(list);
+      container.appendChild(card);
+      document.body.appendChild(container);
+      const mirror = createMirror();
+      for (const node of [container, card, list, ...list.childNodes, ...texts]) {
+        mirror.adopt(node);
+      }
+      layout(container, () => [0, 0, 300.5, 500]);
+      layout(card, () => [0, 0, 300.5, 400]);
+      layout(list, () => [0, 0, 300.5, 400]);
+      list.childNodes.forEach((row, i) =>
+        layout(/** @type {HTMLElement} */ (row), () => [0, i * 20, 300.5, i * 20 + 20]),
+      );
+      const reads = new Derived(() => [
+        getBorderBoxSize(list),
+        ...[...list.children].map((row) => getContentPosition(row)),
+      ]);
+      const holder = new Effect(() => reads.get());
+      const counter = countMarking();
+      try {
+        // Twice, so the ledger has seen the row before anything is counted.
+        for (const data of ["edited", "edited again"]) {
+          counter.marked = 0;
+          texts[10].data = data;
+          mirror.characterDataChanged(texts[10]);
+          reads.get();
+        }
+        return counter.marked;
+      } finally {
+        counter.restore();
+        holder.dispose();
+        container.remove();
+      }
+    };
+    // A computed transform reads back as a matrix, as a browser gives it.
+    assert.equal(marksFor("matrix(0.996, 0.087, -0.087, 0.996, 0, 0)"), marksFor("none"));
+  });
+
+  test("a size the clock changed and a settle changed back is the size a climb checks", () => {
+    // root (a fixed size) > section > wrapper > heading. A margin opens
+    // below the wrapper by a transition, which the clock reports with no
+    // settle, and closes at once by a class. The section grew and shrank
+    // back while the climb's own record of it said 40 both times, so a
+    // check against that record stopped the climb at the section and left
+    // the panel showing it at 60.
+    let margin = 0;
+
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    const section = document.createElement("section");
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    wrapper.appendChild(heading);
+    section.appendChild(wrapper);
+    container.appendChild(section);
+    document.body.appendChild(container);
+
+    const mirror = createMirror();
+    for (const node of [container, section, wrapper, heading]) {
+      mirror.adopt(node);
+    }
+
+    layout(container, () => [0, 0, 200, 200]);
+    layout(section, () => [0, 0, 200, 40 + margin]);
+    layout(wrapper, () => [0, 0, 200, 40]);
+    layout(heading, () => [0, 0, 200, 40]);
+
+    /** @param {number} next */
+    const toggle = (next) => {
+      margin = next;
+      heading.className = next ? "spaced" : "";
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "attributes",
+            target: heading,
+            attributeName: "class",
+            oldValue: null,
+            addedNodes: [],
+            removedNodes: [],
+          })
+        ),
+      ]);
+    };
+
+    try {
+      const height = new Derived(
+        () => getBorderBoxSize(/** @type {HTMLElement} */ (section)).height,
+      );
+      const holder = new Effect(() => height.get());
+      toggle(20);
+      toggle(0);
+      assert.equal(height.get(), 40);
+
+      margin = 20;
+      mirror.reflowed(null);
+      assert.equal(height.get(), 60, "the clock re-measured the section");
+
+      toggle(0);
+      assert.equal(height.get(), 40, "the settle saw the section shrink back");
+
+      holder.dispose();
+    } finally {
+      container.remove();
+    }
+  });
+
+  test("a container that leaves the panel in the flush it changed in settles quietly", () => {
+    // A list measured at 0 x 0, as a closed menu is, gets a row and leaves
+    // the panel in one flush. It kept its size, so the climb asks whether
+    // anything leaked out of it, and it has no parent left to ask about.
+    const container = document.createElement("div");
+    container.setAttribute(PORTAL_ATTRIBUTE, "");
+    const list = document.createElement("div");
+    container.appendChild(list);
+    document.body.appendChild(container);
+    const mirror = createMirror();
+    for (const node of [container, list]) {
+      mirror.adopt(node);
+    }
+    layout(container, () => [0, 0, 200, 40]);
+    layout(list, () => [0, 0, 0, 0]);
+    try {
+      const place = new Derived(() => getContentPosition(list));
+      const holder = new Effect(() => place.get());
+      const first = document.createElement("div");
+      list.appendChild(first);
+      mirror.adopt(first);
+      mirror.ingest([childListRecord(list, null, [first], [])]);
+      place.get();
+      const row = document.createElement("div");
+      list.appendChild(row);
+      list.remove();
+      assert.doesNotThrow(() =>
+        mirror.ingest([
+          childListRecord(list, first, [row], []),
+          childListRecord(container, null, [], [list]),
+        ]),
+      );
       holder.dispose();
     } finally {
       container.remove();
@@ -3655,7 +3966,11 @@ describe("layout boundaries", () => {
           text.data = String(value);
           mirror.characterDataChanged(text);
         }
-        assert.equal(reads, before, "what follows the gauge was not measured");
+        // At most one read a rewrite: the climb asking whether anything
+        // leaked out of the box it stopped at (`leaked`), when that box is
+        // the gauge and the next element is this one. A re-measure would be
+        // a second.
+        assert.ok(reads - before <= 4, "what follows the gauge was not re-measured");
 
         subscription.unsubscribe();
       } finally {

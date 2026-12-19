@@ -3,7 +3,12 @@ import * as THREE from "three";
 import { $, children, Nothing } from "../../operators.js";
 import { box } from "./div.js";
 import { getFirstLine } from "../mirror/textLayout.js";
-import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import {
+  getBorderBoxSize,
+  getScrollOffset,
+  getStyleFeatures,
+  LIST_ITEM,
+} from "../mirror/geometryReads.js";
 import { getInteriorClipBox } from "../mirror/placementReads.js";
 import {
   getAttributeCached,
@@ -214,24 +219,17 @@ function parseInteger(value) {
   return Number.isNaN(parsed) ? null : parsed;
 }
 
-/** @type {WeakMap<Element, Derived<boolean>>} */
-const listItemCache = nodeCache();
-
 /**
  * Whether the element is laid out as a list item, and so is counted by its
- * list and draws a marker. Behind a gate of its own, so that a hover on one
- * item, which restyles it, tells the item after it nothing.
+ * list and draws a marker. One of its style features (`getStyleFeatures`),
+ * so that a hover on one item, which restyles it, tells the item after it
+ * nothing.
  *
  * @param {Element} element
  * @returns {boolean}
  */
 function isListItem(element) {
-  let signal = listItemCache.get(element);
-  if (!signal) {
-    signal = nodeDerived(element, () => getComputedStyleCached(element).display === "list-item");
-    listItemCache.set(element, signal);
-  }
-  return signal.get();
+  return (getStyleFeatures(element) & LIST_ITEM) !== 0;
 }
 
 /**
@@ -460,7 +458,8 @@ export function markedBox(ctx, element) {
       // elements' (`KIND_BITS`). So a list item whose ::after comes and goes
       // builds its marker again, which is rare. No equality gate between the
       // two: `Derived` already stops a recomputation that lands on the value
-      // it held.
+      // it held. A box that is no list item never asks for its marker, so
+      // the marker's node is never run for it (`getStyleFeatures`).
       flatMap((/** @type {number} */ drawn) => {
         if (drawn === 0) {
           return Nothing();
@@ -474,7 +473,11 @@ export function markedBox(ctx, element) {
           ),
         ]);
       })(
-        observable(() => (marker.get() !== null ? MARKER_BIT : 0) | (generatedRules(element) << 1)),
+        observable(
+          () =>
+            (isListItem(element) && marker.get() !== null ? MARKER_BIT : 0) |
+            (generatedRules(element) << 1),
+        ),
       ),
     ],
   });

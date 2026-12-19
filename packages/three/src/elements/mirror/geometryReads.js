@@ -540,6 +540,9 @@ export function getContentPosition(element) {
 
 const ZERO_SCROLL = Object.freeze({ left: 0, top: 0 });
 
+/** Where an element with no parent sits (`getObjectPosition`). */
+const ORIGIN = Object.freeze({ x: 0, y: 0 });
+
 /**
  * How far the element is scrolled, as a dependency. For an element no portal
  * adopted this is a DOM read that follows the element's adoption, as every
@@ -685,6 +688,14 @@ const objectPositionCache = nodeCache();
  * @returns {ContentPosition}
  */
 export function getObjectPosition(element) {
+  // An element in the flow, nearly every one, takes its content position
+  // as it is, so it builds no node of its own for it: the position style
+  // and the content position are nodes already. Asked again inside, for
+  // the reason `getClearedSiblings` asks its gate again.
+  const position = getPositionStyle(element);
+  if (position !== "absolute" && position !== "fixed") {
+    return getParentElement(element) ? getContentPosition(element) : ORIGIN;
+  }
   let signal = objectPositionCache.get(element);
   if (!signal) {
     signal = probedRead(
@@ -692,7 +703,7 @@ export function getObjectPosition(element) {
       () => {
         const parent = getParentElement(element);
         if (!parent) {
-          return { x: 0, y: 0 };
+          return ORIGIN;
         }
         // The position style gates the whole anchored branch, so the
         // overwhelmingly common in-flow element never builds the anchoring
@@ -879,6 +890,70 @@ export function hidesOverflow(style, axis) {
  */
 export function clipsOverflow(style) {
   return hidesOverflow(style, "overflowX") || hidesOverflow(style, "overflowY");
+}
+
+/** The element is laid out as a list item, and so draws a marker. */
+export const LIST_ITEM = 1;
+/**
+ * The element is positioned with a positive `z-index`, and so floats
+ * above what it overlaps (`isOverlay` in `elevation.js`).
+ */
+export const OVERLAY = 2;
+/** The element clips what overflows it (`clipsOverflow`). */
+export const CLIPS = 4;
+/** The element's `background-image` has a `url()` layer. */
+export const BACKGROUND_URL = 8;
+
+/** @type {WeakMap<Element, Derived<number>>} */
+const styleFeaturesCache = nodeCache();
+
+/**
+ * Which of the rare features its style asks for the element has, as bits:
+ * `LIST_ITEM`, `OVERLAY`, `CLIPS` and `BACKGROUND_URL`. Nearly every box
+ * on a page has none of them, and each of them builds nodes of its own
+ * for the boxes that do (a marker, a blocker, a scroll check, a picture).
+ * One node per element answers for all of them, so a box with none runs
+ * none of those and reads its computed style once for the lot, where each
+ * read it before. Compared by value, so a restyle that leaves every
+ * answer alone, which is nearly every restyle, stops here: the computed
+ * style tells its readers every time (`getComputedStyleCached`). The
+ * value is one number, so a reader of one bit hears a flip of any other:
+ * read a bit from a `Derived` of its own where a re-run would cost more
+ * than the read, as the scroll check in `div.js` and the blocker's gate
+ * do.
+ *
+ * A bit says only that the feature may be there. What a feature's own
+ * node reads behind it decides the rest: a list that clips may still fit,
+ * and a `url()` may not parse.
+ *
+ * @param {Element} element
+ * @returns {number}
+ */
+export function getStyleFeatures(element) {
+  let signal = styleFeaturesCache.get(element);
+  if (!signal) {
+    signal = nodeDerived(element, () => {
+      const style = getComputedStyleCached(element);
+      let features = 0;
+      if (style.display === "list-item") {
+        features |= LIST_ITEM;
+      }
+      // "auto", the overwhelmingly common `z-index`, parses to NaN, which
+      // is the answer wanted anyway.
+      if (style.position && style.position !== "static" && parseInt(style.zIndex, 10) > 0) {
+        features |= OVERLAY;
+      }
+      if (clipsOverflow(style)) {
+        features |= CLIPS;
+      }
+      if ((style.backgroundImage || "none").includes("url(")) {
+        features |= BACKGROUND_URL;
+      }
+      return features;
+    });
+    styleFeaturesCache.set(element, signal);
+  }
+  return signal.get();
 }
 
 /**

@@ -16,7 +16,13 @@ import { backgroundImage, contentImage, isImageElement } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
 import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
-import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
+import {
+  BACKGROUND_URL,
+  CLIPS,
+  getBorderBoxSize,
+  getScrollOffset,
+  getStyleFeatures,
+} from "../mirror/geometryReads.js";
 import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
 import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
@@ -420,12 +426,14 @@ export function box(ctx, element, options = {}) {
   const clickable = new Derived(() => isTarget(element));
 
   /**
-   * Whether this element floats above what it overlaps, as its own signal for
-   * the same reason `clickable` is one: the blocker below is attached and
-   * detached with it, and the computed style it reads is invalidated by every
-   * attribute mutation in the portal.
+   * Whether this element floats above what it overlaps, one of its style
+   * features (`getStyleFeatures`). Read through that node rather than the
+   * computed style, which every attribute mutation in the portal
+   * invalidates. The node changes when any feature does, so what keeps the
+   * blocker below from being rebuilt when another one flips is the
+   * `Derived` inside the `observable` that mounts it.
    */
-  const overlay = new Derived(() => isOverlay(element));
+  const overlay = () => isOverlay(element);
 
   /**
    * Whether this element is a list with more in it than fits — and so
@@ -433,7 +441,12 @@ export function box(ctx, element, options = {}) {
    * the handlers below come and go with it, and a list becomes draggable the
    * moment a row overflows it, without anything being told.
    */
-  const scrollable = new Derived(() => isScrollable(element));
+  const scrollable = new Derived(
+    // Behind the `CLIPS` feature, which few boxes have: the rest read no
+    // computed style or size here, only the features, so a restyle that
+    // leaves those alone does not run this.
+    () => (getStyleFeatures(element) & CLIPS) !== 0 && isScrollable(element),
+  );
 
   /**
    * Whether `visibility` hides this element. What that hides is the
@@ -473,9 +486,20 @@ export function box(ctx, element, options = {}) {
    * @type {Derived<import('./image.js').ContentImage | null> | null}
    */
   let background = null;
-  /** Whether this box draws a `url()` background now. */
-  const drawsBackgroundPicture = () =>
-    backgroundPicture && properties.backgroundPictureUrl !== null;
+  /**
+   * Whether this box draws a `url()` background now. Its own `Derived`,
+   * because what reads it rebuilds things (the quad's material, the box's
+   * place in its batch), and the style features it is gated on change when
+   * any feature does. A box with no `url()` reads only the features
+   * (`BACKGROUND_URL`), not the background's own memo.
+   */
+  const backgroundPictureShown = new Derived(
+    () =>
+      backgroundPicture &&
+      (getStyleFeatures(element) & BACKGROUND_URL) !== 0 &&
+      properties.backgroundPictureUrl !== null,
+  );
+  const drawsBackgroundPicture = () => backgroundPictureShown.get();
   /** @returns {import('./image.js').ContentImage | null} */
   const shownPicture = () => {
     if (image) {
@@ -677,7 +701,7 @@ export function box(ctx, element, options = {}) {
       // and everything else is level with its parent's content. An
       // overlay's subtree is positioned against the overlay, so it comes
       // along.
-      const z = overlay.get() ? -OVERLAY_LIFT : 0;
+      const z = overlay() ? -OVERLAY_LIFT : 0;
       const offset = getBoxOffset(element);
       const size = getBorderBoxSize(element);
       const layer = getLayer(element) === element;
@@ -1117,9 +1141,10 @@ export function box(ctx, element, options = {}) {
       // that lands between two menu rows carries on through the menu and hits
       // a panel button behind it — which is not merely a miss, it is a click
       // on something the menu is covering.
-      // No `distinctUntilChanged` between the two: `overlay` is a `Derived`,
-      // and a recomputation that lands on the value it already held stops
-      // there and tells nobody.
+      // No `distinctUntilChanged` between the two: the `observable` is a
+      // `Derived`, and a recomputation that lands on the value it already
+      // held, as one after another feature flipped does, stops there and
+      // tells nobody.
       flatMap((/** @type {boolean} */ isElevated) =>
         isElevated
           ? overlayBlocker(
@@ -1127,7 +1152,7 @@ export function box(ctx, element, options = {}) {
               hidden,
             )
           : Nothing(),
-      )(observable(() => overlay.get())),
+      )(observable(overlay)),
       // The whole box — background and border ring both — is one quad and a
       // distance field. Geometry is shared and never rebuilt: a resize is a
       // scale write, everything else a uniform write, which is what makes a

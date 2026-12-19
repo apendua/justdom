@@ -44,3 +44,75 @@ describe("marking instance buffers that changed", () => {
     assert.equal(attribute.version, 2);
   });
 });
+
+describe("sending only what changed", () => {
+  /** @param {THREE.BufferAttribute} attribute */
+  const spans = (attribute) => attribute.updateRanges.map(({ start, count }) => [start, count]);
+  /** As the renderer does once it has uploaded the buffer. */
+  const upload = (/** @type {THREE.BufferAttribute} */ attribute) => attribute.clearUpdateRanges();
+
+  test("the first mark sends the whole buffer", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[0, 8]]);
+  });
+
+  test("a change sends the numbers from the first changed to the last", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    upload(attribute);
+    attribute.array[3] = 40;
+    attribute.array[5] = 60;
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[3, 3]]);
+    assert.equal(attribute.version, 2);
+  });
+
+  test("marks before an upload send one span that covers them", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    upload(attribute);
+    attribute.array[6] = 70;
+    markChanged(attribute, 4);
+    attribute.array[1] = 20;
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[1, 6]]);
+  });
+
+  test("a later mark above the first widens the span upwards", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    upload(attribute);
+    attribute.array[1] = 20;
+    markChanged(attribute, 4);
+    attribute.array[6] = 70;
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[1, 6]]);
+  });
+
+  test("a mark after the first, before an upload, still sends everything", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    attribute.array[2] = 30;
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), [[0, 8]]);
+  });
+
+  test("a mark that finds no change sends nothing", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    upload(attribute);
+    markChanged(attribute, 4);
+    assert.deepEqual(spans(attribute), []);
+  });
+
+  test("the span is the same object from mark to mark", () => {
+    const attribute = buffer();
+    markChanged(attribute, 4);
+    const [span] = attribute.updateRanges;
+    upload(attribute);
+    attribute.array[0] = 10;
+    markChanged(attribute, 4);
+    assert.equal(attribute.updateRanges[0], span);
+  });
+});

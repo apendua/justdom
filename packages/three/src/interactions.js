@@ -22,6 +22,7 @@ import { noteMatrixChange } from "./matrixEpoch.js";
 /**
  * @import { Source, Subscribable } from "justdom-signal";
  * @import { XREventMap, InteractionEvent, InteractionEventType, InteractionEventMap, InputEvent } from "./core.js";
+ * @import { HitIndex } from "./elements/paint/hitIndex.js";
  */
 
 /**
@@ -60,6 +61,12 @@ export class InteractionManager {
   #controllers;
   /** @type {Pointers} */
   #pointers;
+  /**
+   * The panels that answer a cast for themselves, by their containers.
+   *
+   * @type {Map<THREE.Object3D, HitIndex>}
+   */
+  #indexes = new Map();
 
   constructor() {
     this.#objects = new Set();
@@ -128,6 +135,28 @@ export class InteractionManager {
     for (const invalidate of this.#invalidate) {
       invalidate();
     }
+  }
+
+  /**
+   * A panel's hit index, which a cast asks for the panel's hits in place
+   * of walking the objects under its container (`hitIndex.js`).
+   *
+   * @param {THREE.Object3D} container
+   * @param {HitIndex} index
+   */
+  addIndex(container, index) {
+    this.#indexes.set(container, index);
+  }
+
+  /**
+   * @param {THREE.Object3D} container
+   * @returns {HitIndex | undefined} The index it had, which a test hands
+   *   back to compare a cast with it and without it.
+   */
+  removeIndex(container) {
+    const index = this.#indexes.get(container);
+    this.#indexes.delete(container);
+    return index;
   }
 
   /**
@@ -672,7 +701,11 @@ export class InteractionManager {
       if (!this.#castsOwnWalk(object)) {
         continue;
       }
-      intersectVisible(raycaster, object, intersections);
+      intersectVisible(raycaster, object, intersections, this.#indexes);
+    }
+    // Each panel once, whatever is registered in it or above it.
+    for (const index of this.#indexes.values()) {
+      index.cast(raycaster, this.#isRegistered, intersections);
     }
     intersections.sort(byDistance);
     const hit = onTop(intersections);
@@ -703,15 +736,23 @@ export class InteractionManager {
    */
   #castsOwnWalk(object) {
     for (let node = object.parent; node; node = node.parent) {
-      if (!node.visible || this.#objects.has(/** @type {THREE.Object3D<XREventMap>} */ (node))) {
+      if (
+        !node.visible ||
+        this.#objects.has(/** @type {THREE.Object3D<XREventMap>} */ (node)) ||
+        this.#indexes.has(node)
+      ) {
         return false;
       }
     }
     return true;
   }
 
+  /** @param {THREE.Object3D} object */
+  #isRegistered = (object) => this.#objects.has(/** @type {THREE.Object3D<XREventMap>} */ (object));
+
   cleanup() {
     this.#objects.clear();
+    this.#indexes.clear();
     this.#pointers.clear();
   }
 }
@@ -809,17 +850,25 @@ function onTop(sorted) {
  * @param {THREE.Raycaster} raycaster
  * @param {THREE.Object3D<XREventMap>} object
  * @param {THREE.Intersection<THREE.Object3D<XREventMap>>[]} intersections
+ * @param {ReadonlyMap<THREE.Object3D, unknown>} [indexed] Containers whose
+ *   panels answer for themselves (`InteractionManager.addIndex`): the walk
+ *   steps over them.
  * @returns {void}
  */
-export function intersectVisible(raycaster, object, intersections) {
-  if (!object.visible) {
+export function intersectVisible(raycaster, object, intersections, indexed) {
+  if (!object.visible || indexed?.has(object)) {
     return;
   }
   if (object.layers.test(raycaster.layers) || object.layers.isEnabled(RAY_ONLY_LAYER)) {
     object.raycast(raycaster, intersections);
   }
   for (const child of object.children) {
-    intersectVisible(raycaster, /** @type {THREE.Object3D<XREventMap>} */ (child), intersections);
+    intersectVisible(
+      raycaster,
+      /** @type {THREE.Object3D<XREventMap>} */ (child),
+      intersections,
+      indexed,
+    );
   }
 }
 

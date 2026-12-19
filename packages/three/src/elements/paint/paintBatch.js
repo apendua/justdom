@@ -30,6 +30,8 @@ import {
 import { TextBatch } from "./textBatch.js";
 import { isProxy, slotOf } from "./layerOrder.js";
 import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
+import { HitIndex } from "./hitIndex.js";
+import { RAY_ONLY_LAYER } from "../../rayOnly.js";
 
 /**
  * @import {Object3D} from 'three';
@@ -633,6 +635,19 @@ export class PaintBatch {
   #drawAt = [];
   /** @type {number[]} */
   #indexAt = [];
+  /**
+   * The hit index's entry for the box or run recorded at an index, or -1.
+   *
+   * @type {number[]}
+   */
+  #hitAt = [];
+  /**
+   * The hit index's entries for the meshes on the ray-only layer the batch
+   * does not draw: a quad that paints nothing, kept to stop rays.
+   *
+   * @type {Map<Object3D, number>}
+   */
+  #hitOnly = new Map();
   /** The draws a patch writes to, to mark for upload. @type {Draw[]} */
   #touched = [];
 
@@ -734,6 +749,8 @@ export class PaintBatch {
     this.boxes = new BoxBatch(this);
     /** And its runs. */
     this.runs = new TextBatch(this);
+    /** What a ray can hit on the panel, kept by the walks below (`hitIndex.js`). */
+    this.hits = new HitIndex(container);
   }
 
   /**
@@ -1003,8 +1020,15 @@ export class PaintBatch {
       return true;
     }
     const matrix = stackAt(depth).multiplyMatrices(parentMatrix, object.matrix);
+    const hitOnly = this.#hitOnly.get(object);
+    if (hitOnly !== undefined) {
+      this.hits.move(hitOnly, matrix);
+    }
     const first = this.#slots.get(object);
     if (first !== undefined) {
+      if (this.#hitAt[first] >= 0) {
+        this.hits.move(this.#hitAt[first], matrix);
+      }
       const box = this.#boxes[first];
       const end = box ? this.#boxes.length : first + 1;
       for (let i = first; i < end && (i === first || this.#boxes[i] === box); i++) {
@@ -1283,6 +1307,8 @@ export class PaintBatch {
     }
     this.boxes.beginWalk();
     this.runs.beginWalk();
+    this.hits.begin();
+    this.#hitOnly.clear();
     const root = stackAt(0).identity();
     const children = this.#container.children;
     for (let i = 0; i < children.length; i++) {
@@ -1343,6 +1369,7 @@ export class PaintBatch {
     const run = box ? null : this.runs.take(mesh);
     if (box || run) {
       this.#slots.set(mesh, this.#orders.length);
+      this.#hitAt[this.#orders.length] = this.hits.take(mesh, matrix);
       const order = box ? mesh.renderOrder + BOX_BUCKET_BIAS : mesh.renderOrder;
       this.#take(order, box, run, 0, 0, matrix);
       if (box) {
@@ -1352,6 +1379,13 @@ export class PaintBatch {
       this.#breaks.push(object.renderOrder);
       if (this.#keepsInk) {
         this.#selfDrawn.add(bandBase(object.renderOrder));
+      }
+    } else if (mesh.isMesh && object.layers.isEnabled(RAY_ONLY_LAYER)) {
+      // Drawn by nothing and kept for rays: the index tests it as it tests
+      // a box, rather than casting at the mesh.
+      const entry = this.hits.take(mesh, matrix);
+      if (entry >= 0) {
+        this.#hitOnly.set(mesh, entry);
       }
     }
     const children = object.children;

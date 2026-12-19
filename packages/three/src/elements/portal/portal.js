@@ -406,6 +406,9 @@ function buildPortal(ctx, ownOptions = {}) {
    * down.
    */
   state.paintBatch = new PaintBatch(state.containerObject);
+  // A cast asks the panel's index for its hits, and walks nothing under the
+  // container (`InteractionManager.getIntersection`).
+  interactionManager.addIndex(state.containerObject, state.paintBatch.hits);
 
   /**
    * The boxes of this panel, which the one batch takes from. Kept apart from

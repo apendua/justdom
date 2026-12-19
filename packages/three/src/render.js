@@ -225,6 +225,10 @@ export function frameLoop(renderer, drawFrame) {
  * @param {THREE.Camera} camera
  * @returns {() => void}
  */
+/** Counter branch only: the meshes hidden for the draw. @type {THREE.Object3D[]} */
+const rayOnlyMeshes = [];
+let frameCount = 0;
+
 export function resizeDraw(renderer, scene, camera) {
   return holdThroughLoss(renderer.getContext(), () => renderer.render(scene, camera));
 }
@@ -404,9 +408,21 @@ export function render(fn, options = {}) {
         }
         runLateFrame(renderer, time, frame);
       }
+      // Counter branch only (never merge): the ray-only meshes hidden for
+      // the draw alone, to measure what the renderer's walk over them costs.
+      if (frameCount++ % 120 === 0) {
+        rayOnlyMeshes.length = 0;
+        scene.traverse((object) => {
+          if (object.visible && object.layers.isEnabled(31) && !object.layers.isEnabled(0)) {
+            rayOnlyMeshes.push(object);
+          }
+        });
+      }
+      for (const object of rayOnlyMeshes) object.visible = false;
       sceneHost.beginDraw();
       renderer.render(scene, camera);
       sceneHost.endDraw();
+      for (const object of rayOnlyMeshes) object.visible = true;
       options.onAfterRender?.(renderer);
       sceneHost.endFrame();
     }

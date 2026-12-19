@@ -1,6 +1,33 @@
 # Change Log - justdom-three
 
-This log was last generated on Mon, 14 Dec 2026 21:51:51 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 13:39:24 GMT and should not be manually modified.
+
+## 0.45.0
+Sat, 19 Dec 2026 13:39:24 GMT
+
+### Minor changes
+
+- Rays are cast after every panel's batch has flushed in the frame, and a panel flushes again for what a cast's handlers changed.
+- A panel follows a transition or an animation that runs on an element above its root and moves something the panel inherits, such as a colour fading on <body> under a theme class
+- An animation above a panel's root is sampled only when it moves what the panel reads, not while the panel is still building the last sample, and every fourth frame once it has run for 72 frames
+- An attribute change above a panel's root restyles it only when a rule can see the change
+- Rays are cast at a panel's hit index, kept by its paint batch, instead of walking every object under the panel
+- Panels restyle when an attribute above their root changes, such as a theme class on <html>
+
+### Patches
+
+- A text node reads its layout as a plain value behind an equality, not through a selector proxy, so a restyle marks about half as many nodes
+- A layout change that settles below a box whose size the clock or a font changed in between now compares against the size the panel last showed.
+- A box whose size stays the same but whose place in its parent changes, as when a child's margin collapses through it, now tells the boxes after it that they moved.
+- A row that a child-list change moves is restyled without its subtree when the document's position rules only paint the row.
+- A text node's computed style is one reactive node of the keys it is drawn from, not two nodes a key
+- Instance buffers upload only the span of numbers that changed, not the whole buffer
+- Meshes a panel's batch draws sit on a ray-only layer, so the renderer no longer projects and updates them every frame
+- A change inside a panel no longer marks every node in it through the portal root's out-of-flow signal
+- Per-instance box varyings are flat, so the GPU no longer interpolates values that are the same at every vertex.
+- Text arrays store coverage as one byte a texel and start one layer deep, cutting their memory and uploads
+- A positioned box re-measures only when a box above it moved, not on every settle in the panel
+- A box builds and runs the nodes for rare style features (list marker, overlay, scrolling, url() background, positioned place, cleared siblings) only when its style asks for them
 
 ## 0.44.0
 Mon, 14 Dec 2026 21:51:51 GMT

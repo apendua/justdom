@@ -3010,8 +3010,8 @@ describe("a panel drawn in paint order", () => {
     // last place but one the card is cut; past it, it is drawn whole. Its
     // base is the same either way. A guard: the picture's place moves too,
     // and its effects ask for the rebuild in the same walk as the order
-    // does (`LayerCut.find`). A move that changes what is cut and no base takes
-    // two cut layers whose further pieces swap at the slot's edge.
+    // does (`LayerCut.find`). A move that changes what is cut and no base
+    // takes two cut layers whose further pieces swap at the slot's edge.
     /** @type {PageSpec[]} */
     const far = Array.from({ length: 251 }, (_, i) => ({
       id: `far${i}`,

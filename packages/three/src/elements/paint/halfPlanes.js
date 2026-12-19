@@ -136,7 +136,7 @@ const plane = new THREE.Plane();
  * Write a piece's half-planes into a material's uniforms, in world space:
  * the ones given in the panel's frame through `panelToWorld`, then the ones
  * already in world space, which cut the piece of a panel crossed by
- * another out of the panel (`sortPanels` in `layerOrder.js`). Past
+ * another out of the panel (`sortPanels` in `panelOrder.js`). Past
  * `MAX_HALF_PLANES`, the rest are left out.
  *
  * @param {HalfPlaneUniforms} uniforms
@@ -182,10 +182,10 @@ export function clearHalfPlanes(uniforms) {
 
 /**
  * What a crossing panel's piece does to a layer of the panel it cuts, by
- * the layer's ink (`Ink.inkOf`) against the piece's half-planes,
- * with the shader's sides (above): every corner of the ink
- * dropped by one of them, skipped in the piece's slot; every corner kept by
- * all, drawn whole there; anything else, cut there.
+ * the layer's ink (`Ink.inkOf`) against the piece's half-planes, with the
+ * shader's sides (above): every corner of the ink dropped by one of them,
+ * skipped in the piece's slot; every corner kept by all, drawn whole there;
+ * anything else, cut there.
  */
 export const SKIP = 0;
 export const WHOLE = 1;

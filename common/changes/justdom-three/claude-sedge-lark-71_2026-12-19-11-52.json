@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Rays are cast at a panel's hit index, kept by its paint batch, instead of walking every object under the panel",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

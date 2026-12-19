@@ -622,6 +622,26 @@ describe("the portal's keyboard", () => {
     }
   });
 
+  test("the caret is one of the meshes the panel's hit index casts", async () => {
+    // Goes red without the mount telling the panel (`structureChanges.js`): focus
+    // mounts the caret and nothing the batch hears of changes, so the
+    // index's list would not be collected again.
+    const panel = keyboardPanel();
+    try {
+      await settle();
+      const container = panel.parent.children[0];
+      const index = panel.manager.removeIndex(container);
+      assert.ok(index, "the panel keeps an index");
+      panel.manager.addIndex(container, index);
+      const before = index.liveCount;
+      panel.press(panel.fieldObject());
+      await settle();
+      assert.equal(index.liveCount, before + 1, "the caret");
+    } finally {
+      panel.cleanup();
+    }
+  });
+
   test("the caret is faded with the field and what it is in", async () => {
     const panel = keyboardPanel();
     panel.root.style.opacity = "0.5";

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { Derived, each, flatMap, fromEvent, just, Stream, use, useEffect } from "justdom-signal";
 import { addDependency } from "justdom-signal";
 import { noteMatrixChange } from "./matrixEpoch.js";
+import { noteStructureChange } from "./structureChanges.js";
 
 /**
  * @import { EntityEffect, Subscribable, Source } from 'justdom-signal';
@@ -114,8 +115,10 @@ function toComponent() {
                 addTo: (parent) => {
                   parent.add(entity);
                   noteMatrixChange();
+                  noteStructureChange(parent);
                   return () => {
                     parent.remove(entity);
+                    noteStructureChange(parent);
                   };
                 },
               });

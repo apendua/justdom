@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { noteStructureChange } from "../../structureChanges.js";
 import { batch, Effect, Signal, UpdateChannel, withChannel, withComputation } from "justdom-signal";
 import { MotionChannelContext, PortalReadyContext } from "../controls/div.js";
 import { InputFocusContext } from "../controls/textInput.js";
@@ -406,6 +407,9 @@ function buildPortal(ctx, ownOptions = {}) {
    * down.
    */
   state.paintBatch = new PaintBatch(state.containerObject);
+  // A cast asks the panel's index for its hits, and walks nothing under the
+  // container (`InteractionManager.getIntersection`).
+  interactionManager.addIndex(state.containerObject, state.paintBatch.hits);
 
   /**
    * The boxes of this panel, which the one batch takes from. Kept apart from
@@ -760,6 +764,7 @@ function buildPortal(ctx, ownOptions = {}) {
         return;
       }
       state.containerObject.add(loadingFrameObject.object);
+      noteStructureChange(state.containerObject);
       markMoved(loadingFrameObject.object);
       loadingFrameObject.show(now);
       markDrawn(state);

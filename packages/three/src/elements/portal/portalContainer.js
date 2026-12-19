@@ -221,6 +221,7 @@ function takeDownContainer(state, unlinked) {
   // After the observer, so nothing can ask for a rebuild on the way out.
   state.stopFlushing();
   state.layerOrder.dispose();
+  state.interactionManager.removeIndex(state.containerObject);
   state.paintBatch.dispose();
   state.depthQuad.material.dispose();
   state.boxBatch.dispose();

@@ -320,3 +320,92 @@ export const HIDDEN_SCENES = [
     },
   },
 ];
+
+/**
+ * A box of a given size and place, with a background so that it draws, and
+ * no text: the stand-in layout measures every run from the page's corner. A
+ * `left` or `top` makes it absolutely positioned.
+ *
+ * @param {HTMLElement} parent
+ * @param {{ width: number, height: number, left?: number, top?: number }} box
+ * @returns {HTMLElement}
+ */
+export function addBox(parent, { width, height, left, top }) {
+  const box = document.createElement("div");
+  box.style.width = `${width}px`;
+  box.style.height = `${height}px`;
+  box.style.background = "rgb(255, 255, 255)";
+  if (left !== undefined || top !== undefined) {
+    box.style.position = "absolute";
+    box.style.left = `${left ?? 0}px`;
+    box.style.top = `${top ?? 0}px`;
+  }
+  parent.appendChild(box);
+  return box;
+}
+
+/**
+ * A scroller of three 20 px rows on a positioned board, 30 px tall, so
+ * that it cuts its second row and culls its third.
+ *
+ * @param {HTMLElement} root
+ * @returns {{ board: HTMLElement, scroller: HTMLElement, rows: HTMLElement[] }}
+ */
+function addScroller(root) {
+  const board = addBox(root, { width: 200, height: 120 });
+  board.style.position = "relative";
+  const scroller = addBox(board, { width: 120, height: 30 });
+  scroller.style.overflow = "hidden";
+  const rows = [0, 1, 2].map(() => addBox(scroller, { width: 120, height: 20 }));
+  return { board, scroller, rows };
+}
+
+/**
+ * Scenes where tree order, the clip or culling decides the hit, which the
+ * paint order scenes have none of: in each of those, the later element in
+ * tree order is also the one drawn last, and no ray lands where a clip cuts
+ * a box. Each fails on a hit test that ignores the rule its comment names
+ * (`hitTest.test.js`, `hitIndex.test.js`).
+ *
+ * @type {Scene[]}
+ */
+export const RULE_SCENES = [
+  {
+    // Draw order: positioned, the badge draws over the rows after it.
+    name: "a positioned badge over later flow siblings",
+    build(root) {
+      const board = addBox(root, { width: 200, height: 60 });
+      addBox(board, { width: 100, height: 30, left: 20, top: 10 });
+      addBox(board, { width: 200, height: 20 });
+      addBox(board, { width: 200, height: 20 });
+    },
+  },
+  {
+    // The clip: the second row runs past the scroller's bottom edge.
+    name: "a row cut by its scroller's edge",
+    build(root) {
+      addScroller(root);
+    },
+  },
+  {
+    // The clip's corners: the scroller rounds what it clips, not its own box.
+    name: "rows under a rounded scroller corner",
+    build(root) {
+      const { scroller } = addScroller(root);
+      scroller.style.height = "60px";
+      for (const corner of ["top-left", "top-right", "bottom-left", "bottom-right"]) {
+        scroller.style.setProperty(`border-${corner}-radius`, "30px");
+      }
+    },
+  },
+  {
+    // Culling: the menu escapes the scroller's clip to the board, its
+    // containing block, but the row it is in is culled, and takes the menu
+    // with it (see `shown` in `controls/div.js`).
+    name: "a menu in a culled row",
+    build(root) {
+      const { rows } = addScroller(root);
+      addBox(rows[2], { width: 60, height: 40, left: 130, top: 0 });
+    },
+  },
+];

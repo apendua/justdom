@@ -1,6 +1,13 @@
 # Change Log - justdom-signal
 
-This log was last generated on Sun, 13 Dec 2026 22:46:19 GMT and should not be manually modified.
+This log was last generated on Sat, 19 Dec 2026 20:44:30 GMT and should not be manually modified.
+
+## 1.5.1
+Sat, 19 Dec 2026 20:44:30 GMT
+
+### Patches
+
+- Signals allocate less: a write allocates nothing of its own, a node carries no options object, and a Derived's evaluation context makes its functions only when read.
 
 ## 1.5.0
 Sun, 13 Dec 2026 22:46:19 GMT

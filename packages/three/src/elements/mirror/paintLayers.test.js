@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Effect } from "justdom-signal";
 import {
-  bandBase,
+  comparePaintOrder,
   getContentRenderOrder,
   getDrawLevel,
   getElevation,
@@ -10,9 +10,9 @@ import {
   getLayerBase,
   getRenderBand,
   isOverlay,
-  PIECE_BAND,
   setLayerBase,
-} from "./elevation.js";
+} from "./paintLayers.js";
+import { bandBase, PIECE_BAND } from "../../drawOrder.js";
 import { createMirror } from "../mirror.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { clientRect } from "../../test/clientRect.js";
@@ -481,5 +481,42 @@ describe("a panel's layers and levels", () => {
     assert.equal(bandBase(PIECE_BAND - 1), 0);
     assert.equal(bandBase(PIECE_BAND), PIECE_BAND);
     assert.equal(bandBase(2 * PIECE_BAND + 7.5), 2 * PIECE_BAND);
+  });
+});
+
+describe("comparePaintOrder", () => {
+  test("paints a layer before the layers inside it", () => {
+    const outer = element("");
+    const inner = element("", outer);
+    assert.ok(comparePaintOrder(outer, inner) < 0);
+    assert.ok(comparePaintOrder(inner, outer) > 0);
+    assert.equal(comparePaintOrder(outer, outer), 0);
+  });
+
+  test("paints siblings in tree order within a stacking layer", () => {
+    const parent = element("");
+    const a = element("position: absolute", parent);
+    const b = element("position: absolute", parent);
+    assert.ok(comparePaintOrder(a, b) < 0);
+    assert.ok(comparePaintOrder(b, a) > 0);
+  });
+
+  test("paints a negative z-index first and a positive one last, whatever the tree order", () => {
+    const parent = element("");
+    const over = element("position: absolute; z-index: 3", parent);
+    const flat = element("position: absolute", parent);
+    const under = element("position: absolute; z-index: -2", parent);
+    assert.ok(comparePaintOrder(under, flat) < 0);
+    assert.ok(comparePaintOrder(flat, over) < 0);
+    assert.ok(comparePaintOrder(under, over) < 0);
+  });
+
+  test("compares layers in different boxes by the boxes' children that hold them", () => {
+    const parent = element("");
+    const first = element("position: absolute; z-index: 1", parent);
+    const second = element("position: absolute", parent);
+    const early = element("", first);
+    const late = element("", second);
+    assert.ok(comparePaintOrder(late, early) < 0, "the overlay's subtree paints last");
   });
 });

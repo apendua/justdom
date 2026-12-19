@@ -1,19 +1,19 @@
 import * as THREE from "three";
-import { PIECE_BAND } from "./elevation.js";
 import { LayerTree } from "./layerTree.js";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
 import {
   HUD_PANEL_ORDER,
   LAYER_RANK,
   markLayer,
   OVERLAY_PANEL_ORDER,
   PANEL_PIECES,
+  PIECE_BAND,
 } from "../../drawOrder.js";
 import { createDepthClear } from "../blocker.js";
 
 /**
  * @import {Polygon} from './layerTree.js';
  * @import {PanelLayer} from '../../drawOrder.js';
+ * @import {LayerReads} from './layerReads.js';
  */
 
 /*
@@ -242,6 +242,8 @@ export class PanelSlots {
   #container;
   /** @type {Element} */
   #root;
+  /** The root's size (`LayerReads.sizeOf`). @type {LayerReads["sizeOf"]} */
+  #sizeOf;
   /** @type {THREE.Mesh | null} */
   #depthQuad;
   /**
@@ -301,13 +303,16 @@ export class PanelSlots {
    * @param {THREE.Object3D} options.container The portal's container, the
    *   panel's frame.
    * @param {Element} options.root The portal's root element.
+   * @param {LayerReads["sizeOf"]} options.sizeOf How the root's size is
+   *   read (`LayerReads`).
    * @param {THREE.Mesh | null} options.depthQuad
    * @param {PanelLayer} [options.layer] The layer the panel draws in
    *   (`PortalOptions.layer`).
    */
-  constructor({ container, root, depthQuad, layer = "world" }) {
+  constructor({ container, root, sizeOf, depthQuad, layer = "world" }) {
     this.#container = container;
     this.#root = root;
+    this.#sizeOf = sizeOf;
     this.#depthQuad = depthQuad;
     panels.set(root, this);
     if (layer !== "world") {
@@ -409,7 +414,7 @@ export class PanelSlots {
    * @returns {number}
    */
   distanceTo(from) {
-    const { width, height } = getBorderBoxSize(/** @type {HTMLElement} */ (this.#root));
+    const { width, height } = this.#sizeOf(this.#root);
     this.#container.updateWorldMatrix(true, false);
     return middle
       .set(width / 2, height / 2, 0)
@@ -446,7 +451,7 @@ export class PanelSlots {
    * @returns {boolean}
    */
   movedInScene() {
-    const { width, height } = getBorderBoxSize(/** @type {HTMLElement} */ (this.#root));
+    const { width, height } = this.#sizeOf(this.#root);
     this.#container.updateWorldMatrix(true, false);
     const shown = isShown(this.#container);
     const placed = this.#inScene;

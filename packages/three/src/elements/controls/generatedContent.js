@@ -17,7 +17,7 @@ import {
   getContentRenderOrder,
   getLayer,
   OVERLAY_LIFT,
-} from "../paint/elevation.js";
+} from "../mirror/paintLayers.js";
 import { LayerOrderContext } from "../paint/layerOrder.js";
 import { placeAndScale } from "../place.js";
 import { BoxBatchContext, UNBATCHED_BOX_BIAS } from "../paint/boxBatch.js";
@@ -41,7 +41,7 @@ import { generatedObjects, setBoxMesh } from "../../drawOrder.js";
  * generates and where it is laid out are read once, in `pseudoElements.js`,
  * and shared with the paint order.
  *
- * Each is drawn where the paint order puts it (`elevation.js`), which orders
+ * Each is drawn where the paint order puts it (`paintLayers.js`), which orders
  * it as a child of its element in its place would be: a `::before` first, an
  * `::after` last, and either over the siblings it covers when it is
  * positioned. One positioned with a positive `z-index` is an overlay: a

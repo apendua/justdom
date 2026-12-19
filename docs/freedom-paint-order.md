@@ -25,13 +25,13 @@ draws is depth-tested, so an opaque hand drawn before the panel hides it.
 
 ## Layers
 
-`getLayer(element)` in `elevation.js` is the element itself when it is the portal's root, an overlay
-(`isOverlay`) or transformed out of its parent's plane (`hasDepthTransform`), a `translateZ` as much
-as a `rotateY`, and its parent's layer otherwise. A box that clears a sibling is not a layer; it is
-painted in order after that sibling. An SVG element is never a layer: what is inside an `<svg>` is
-drawn within the `<svg>`'s content level. An element's `::before` or `::after` is drawn in its
-element's layer and ordered as its first or last child would be, unless it is positioned with a
-positive `z-index`. Then it is an overlay and a layer of its own.
+`getLayer(element)` in `paintLayers.js` is the element itself when it is the portal's root, an
+overlay (`isOverlay`) or transformed out of its parent's plane (`hasDepthTransform`), a `translateZ`
+as much as a `rotateY`, and its parent's layer otherwise. A box that clears a sibling is not a
+layer; it is painted in order after that sibling. An SVG element is never a layer: what is inside an
+`<svg>` is drawn within the `<svg>`'s content level. An element's `::before` or `::after` is drawn
+in its element's layer and ordered as its first or last child would be, unless it is positioned with
+a positive `z-index`. Then it is an overlay and a layer of its own.
 
 Inside a layer, `getDrawLevel` counts from the layer's root, which is level 0. A box is one level
 past its parent, its content one past the box, and an element that clears siblings
@@ -43,7 +43,7 @@ sibling clears it. A cleared sibling in another layer and a child that is a laye
 the count. Where one of two things whose painted bounds overlap clears the other, they do not share
 a level, and the one painted later has the higher level. Two flow siblings are not ordered against
 each other, and a box with a negative `z-index` is level with the flow siblings it covers. Both are
-among the limits the `elevation.js` header lists. Within one level, any order is correct. There is
+among the limits the `paintLayers.js` header lists. Within one level, any order is correct. There is
 no exception for an opaque box: an opaque card climbs past what it covers as a translucent one does.
 
 Every element is placed flat on its layer's plane. An overlay stands `OVERLAY_LIFT` in front of its
@@ -54,7 +54,7 @@ its content in the same plane.
 A painted bound is the border box, grown by the element's own text's shadow (`getPaintedBounds`).
 With a transform of the element's own it is the axis-aligned box around the four transformed
 corners. A pseudo-element's is what its quad covers. The 2 px a run's glyphs can come out wider than
-their box is not in it, which is one of the limits the `elevation.js` header lists.
+their box is not in it, which is one of the limits the `paintLayers.js` header lists.
 
 ## Bases and the band
 

@@ -3,7 +3,6 @@ import { GRADIENT_GLSL, rectGeometry, SDF_GLSL } from "./sdfRect.js";
 import { rampUniforms } from "./gradient.js";
 import { markChanged } from "./instanceUploads.js";
 import { keepProgram } from "./programKeeper.js";
-import { bandBase, PIECE_BAND } from "./elevation.js";
 import { markMoved } from "../place.js";
 import {
   createHalfPlaneUniforms,
@@ -28,7 +27,7 @@ import {
   writeShadowInstance,
 } from "./boxBatch.js";
 import { TextBatch } from "./textBatch.js";
-import { isDraw, isProxy, markDraw, slotOf } from "../../drawOrder.js";
+import { bandBase, isDraw, isProxy, markDraw, PIECE_BAND, slotOf } from "../../drawOrder.js";
 import { Ink, KEEP_INK, REBUILD } from "./paintPlan.js";
 import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
 import { HitIndex } from "./hitIndex.js";

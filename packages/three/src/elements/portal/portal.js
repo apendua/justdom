@@ -10,6 +10,7 @@ import { releaseImagesWithScene } from "../controls/image.js";
 import { sceneService } from "../../sceneServices.js";
 import { createMirror } from "../mirror.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
+import { createLayerReads } from "../mirror/paintLayers.js";
 import { createAnimationClock } from "./animationClock.js";
 import { watchDocumentStyles } from "../css/documentStyles.js";
 import { watchAncestorAnimations } from "./ancestorAnimations.js";
@@ -601,7 +602,7 @@ function buildPortal(ctx, ownOptions = {}) {
   state.layerOrder = new LayerOrder({
     container: state.containerObject,
     root: state.containerElement,
-    objectOf: (node) => state.nodeToObject.get(node),
+    reads: createLayerReads((node) => state.nodeToObject.get(node)),
     cutPlan,
     ink: state.paintBatch.ink,
     draws: state.paintBatch.draws,

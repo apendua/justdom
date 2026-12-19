@@ -5,8 +5,8 @@ import {
   getStyleFeatures,
   movesAgainstScroll,
   OVERLAY,
-} from "../mirror/geometryReads.js";
-import { getBoxOffset } from "../mirror/placementReads.js";
+} from "./geometryReads.js";
+import { getBoxOffset } from "./placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -15,10 +15,10 @@ import {
   getTransformStyle,
   hasTransform,
   isTransformed,
-} from "../mirror/styleReads.js";
-import { nodeDerived } from "../mirror/records.js";
+} from "./styleReads.js";
+import { nodeDerived } from "./records.js";
 import { bandBase, PIECE_BAND } from "../../drawOrder.js";
-import { nodeCache } from "../mirror/nodeCaches.js";
+import { nodeCache } from "./nodeCaches.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { composeTransform, getOwnTransform, hasDepthTransform } from "../css/cssTransform.js";
 import { isSvgElement } from "../plugins.js";
@@ -29,14 +29,7 @@ import { getPaintChildren, isGenerated } from "../pseudoElements.js";
 /**
  * @import {Derived} from 'justdom-signal';
  * @import {Generated} from '../pseudoElements.js';
- */
-
-/**
- * What the paint order orders: an element, or an element's `::before` or
- * `::after`, which stands among its element's children where a page paints
- * it (`getPaintChildren`).
- *
- * @typedef {Element | Generated} PaintNode
+ * @import {LayerReads, PaintNode} from '../paint/layerReads.js';
  */
 
 /*
@@ -78,7 +71,7 @@ import { getPaintChildren, isGenerated } from "../pseudoElements.js";
  * - Both eyes draw the order walked from the midpoint between them, so a
  *   layer seen edge-on, mid-flip, can be out of order for one eye.
  * - Two layers in one plane are ordered as siblings are, by the sign of
- *   `z-index` (`comparePaintOrder` in `layerTree.js`).
+ *   `z-index` (`comparePaintOrder`).
  * - A `z-index` inside a box that forms no stacking context is read where
  *   the box is, among its siblings, and not let out of it as a page does.
  * - The pieces past a panel's slot (`PANEL_PIECES` in `drawOrder.js`)
@@ -221,10 +214,6 @@ export function getBoxRenderOrder(element) {
 export function getContentRenderOrder(element) {
   return getBoxRenderOrder(element) + 1;
 }
-
-// The band's size and its base live with the draw order, which the hit test
-// reads them in (`toHitOrder`).
-export { bandBase, PIECE_BAND };
 
 /** @type {WeakMap<PaintNode, Signal<number | null>>} */
 // Not a nodeCache: keyed by a layer and set by the panel's walk, which writes
@@ -844,4 +833,108 @@ function getDrawReach(element) {
     drawReachCache.set(element, signal);
   }
   return signal.get();
+}
+
+/**
+ * What a node is painted inside of: a pseudo-element's element, or an
+ * element's parent.
+ *
+ * @param {PaintNode} node
+ * @returns {PaintNode | null}
+ */
+function paintParent(node) {
+  return isGenerated(node) ? node.element : node.parentElement;
+}
+
+/**
+ * Whether `node` is painted inside `ancestor`, at any depth.
+ *
+ * @param {PaintNode} ancestor
+ * @param {PaintNode} node
+ * @returns {boolean}
+ */
+function paintsInside(ancestor, node) {
+  if (isGenerated(ancestor)) {
+    return false;
+  }
+  const inner = isGenerated(node) ? node.element : node;
+  return ancestor === inner ? isGenerated(node) : ancestor.contains(inner);
+}
+
+/**
+ * Which of two children of one element is first in tree order, negative
+ * for `a`: a `::before` before the child nodes and an `::after` after
+ * them (`getPaintChildren`).
+ *
+ * @param {PaintNode} a
+ * @param {PaintNode} b
+ * @returns {number}
+ */
+function compareTreeOrder(a, b) {
+  /** @param {PaintNode} node */
+  const end = (node) => (isGenerated(node) ? (node.kind === "before" ? -1 : 1) : 0);
+  const ends = end(a) - end(b);
+  if (ends !== 0) {
+    return ends;
+  }
+  const following = /** @type {Element} */ (a).compareDocumentPosition(/** @type {Element} */ (b));
+  return following & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
+}
+
+/**
+ * Which of two layers' roots a page paints first, negative for `a`. Two
+ * roots are compared where their paths from the root split, by the two
+ * children of their nearest common ancestor that hold them: by
+ * `getPaintLayer`, a negative `z-index` before the rest and a positive one
+ * after, and tree order within each. A box in the flow counts as the rest:
+ * it forms no stacking context, so the roots inside it are painted with
+ * the positioned boxes around it, in tree order, not at its own step. A
+ * root paints before the layers inside it. A pseudo-element is a child of
+ * its element, its first or its last.
+ *
+ * @param {PaintNode} a
+ * @param {PaintNode} b
+ * @returns {number}
+ */
+export function comparePaintOrder(a, b) {
+  if (a === b) {
+    return 0;
+  }
+  if (paintsInside(a, b)) {
+    return -1;
+  }
+  if (paintsInside(b, a)) {
+    return 1;
+  }
+  let left = a;
+  while (!paintsInside(/** @type {PaintNode} */ (paintParent(left)), b)) {
+    left = /** @type {PaintNode} */ (paintParent(left));
+  }
+  let right = b;
+  while (paintParent(right) !== paintParent(left)) {
+    right = /** @type {PaintNode} */ (paintParent(right));
+  }
+  return (getPaintLayer(left) ?? 0) - (getPaintLayer(right) ?? 0) || compareTreeOrder(left, right);
+}
+
+/**
+ * The reads a panel's layer order and its tree make of the page
+ * (`LayerReads`), for the portal to hand them.
+ *
+ * @param {(node: Element) => THREE.Object3D | undefined} objectOf The
+ *   portal's object for an element.
+ * @returns {LayerReads}
+ */
+export function createLayerReads(objectOf) {
+  return {
+    // A lifted pseudo-element is no node the portal holds an object for;
+    // it says itself which object it is drawn under.
+    objectOf: (layer) => (isGenerated(layer) ? (layer.layerObject ?? undefined) : objectOf(layer)),
+    sizeOf: (layer) =>
+      isGenerated(layer) ? layer.quad() : getBorderBoxSize(/** @type {HTMLElement} */ (layer)),
+    elevationOf: getElevation,
+    setBase: setLayerBase,
+    holds: (root, layer) => root.contains(isGenerated(layer) ? layer.element : layer),
+    comparePaintOrder,
+  };
 }

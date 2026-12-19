@@ -18,7 +18,7 @@ import { getDrawnBorderColor } from "./borderColor.js";
  * An element's `::before` and `::after` as things a panel knows about: which
  * ones a rule gives it, what each generates, where each is laid out, and
  * where each stands among the element's children. Read by what draws them
- * (`generatedContent.js`) and by what orders them (`elevation.js`), which
+ * (`generatedContent.js`) and by what orders them (`paintLayers.js`), which
  * share each read.
  *
  * A pseudo-element is no node, so the mirror has nothing to build one from.
@@ -466,7 +466,7 @@ const paintChildrenCache = nodeCache();
  * What an element paints inside it, in the order a page paints it before
  * any `z-index` or positioning reorders it: its `::before` while it draws,
  * its child nodes, and its `::after` while it draws. What orders an element
- * against its siblings (`elevation.js`) walks this rather than the child
+ * against its siblings (`paintLayers.js`) walks this rather than the child
  * nodes, so a pseudo-element is ordered as a child in its place would be.
  * An element that no rule gives either has its child nodes alone, behind
  * the one signal that says so (`generatedRules`), and while no rule styles

@@ -10,19 +10,19 @@ import { resetMeasuringRangeForTests } from "../mirror/textLayout.js";
 import { batchedBoxMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { getGenerated, parseGeneratedContent } from "../pseudoElements.js";
 import {
+  comparePaintOrder,
   getDrawLevel,
   getElevation,
   getLayer,
   getLayerBase,
   getRenderBand,
   OVERLAY_LIFT,
-  PIECE_BAND,
-} from "../paint/elevation.js";
+} from "../mirror/paintLayers.js";
+import { PIECE_BAND } from "../../drawOrder.js";
 import { isBlocker } from "../blocker.js";
 import { getLayerOrder } from "../paint/layerOrder.js";
 import { PaintBatch } from "../paint/paintBatch.js";
 import { buffers, watchBatch } from "../../test/batchBuffers.js";
-import { comparePaintOrder } from "../paint/layerTree.js";
 import { fakeClock } from "../../test/clock.js";
 import { countEvaluations } from "../../test/evaluations.js";
 import { flicker, reportTransform, shifted, transformTransition } from "../../test/motion.js";

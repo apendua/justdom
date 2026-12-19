@@ -95,8 +95,9 @@ through the motion effect, and the motion effect never reads a layout the channe
 
 - whether the element is transformed (`isTransformed`), a chain answer;
 - whether it has a transform of its own, which decides its painting layer when it is not positioned
-  (`getPaintLayer` in `elevation.js`). `isTransformed` does not stand in for it: under a transformed
-  ancestor it is true already and does not flip when the element's own transform appears or goes;
+  (`getPaintLayer` in `paintLayers.js`). `isTransformed` does not stand in for it: under a
+  transformed ancestor it is true already and does not flip when the element's own transform appears
+  or goes;
 - whether it is a layer (`hasDepthTransform`);
 - its painted bounds.
 

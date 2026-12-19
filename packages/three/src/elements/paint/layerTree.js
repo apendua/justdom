@@ -1,9 +1,7 @@
 import * as THREE from "three";
-import { getPaintLayer } from "./elevation.js";
-import { isGenerated } from "../pseudoElements.js";
 
 /**
- * @import {PaintNode} from './elevation.js';
+ * @import {PaintNode} from './layerReads.js';
  */
 
 /*
@@ -18,8 +16,9 @@ import { isGenerated } from "../pseudoElements.js";
  *   in the fewest layers, then of those the one that splits the fewest
  *   others, and of equal ones the first added, which is tree order.
  * - Two layers are coplanar when every corner of one is within `COPLANAR`
- *   px of the other's plane. They share a node and draw in paint order
- *   (`comparePaintOrder`), or the tie the tree was made with.
+ *   px of the other's plane. They share a node and draw in the order of
+ *   the tie the tree was made with: paint order in a panel's own tree
+ *   (`paintOrderTie`).
  * - A polygon that crosses a splitter's plane is cut in two along it, and
  *   each piece carries the plane and the side it keeps, a half-plane its
  *   draw tests. The two pieces of one cut keep `>= 0` and `< 0` of one
@@ -117,94 +116,15 @@ class TreeNode {
 }
 
 /**
- * What a node is painted inside of: a pseudo-element's element, or an
- * element's parent.
+ * The tie of a panel's own tree: its layers in the order a page paints
+ * them (`LayerReads.comparePaintOrder`), and two pieces of one layer in the
+ * order they were made.
  *
- * @param {PaintNode} node
- * @returns {PaintNode | null}
+ * @param {(a: PaintNode, b: PaintNode) => number} comparePaintOrder
+ * @returns {(a: Polygon, b: Polygon) => number}
  */
-function paintParent(node) {
-  return isGenerated(node) ? node.element : node.parentElement;
-}
-
-/**
- * Whether `node` is painted inside `ancestor`, at any depth.
- *
- * @param {PaintNode} ancestor
- * @param {PaintNode} node
- * @returns {boolean}
- */
-function paintsInside(ancestor, node) {
-  if (isGenerated(ancestor)) {
-    return false;
-  }
-  const inner = isGenerated(node) ? node.element : node;
-  return ancestor === inner ? isGenerated(node) : ancestor.contains(inner);
-}
-
-/**
- * Which of two children of one element is first in tree order, negative
- * for `a`: a `::before` before the child nodes and an `::after` after
- * them (`getPaintChildren`).
- *
- * @param {PaintNode} a
- * @param {PaintNode} b
- * @returns {number}
- */
-function compareTreeOrder(a, b) {
-  /** @param {PaintNode} node */
-  const end = (node) => (isGenerated(node) ? (node.kind === "before" ? -1 : 1) : 0);
-  const ends = end(a) - end(b);
-  if (ends !== 0) {
-    return ends;
-  }
-  const following = /** @type {Element} */ (a).compareDocumentPosition(/** @type {Element} */ (b));
-  return following & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1;
-}
-
-/**
- * Which of two layers' roots a page paints first, negative for `a`. Two
- * roots are compared where their paths from the root split, by the two
- * children of their nearest common ancestor that hold them: by
- * `getPaintLayer`, a negative `z-index` before the rest and a positive one
- * after, and tree order within each. A box in the flow counts as the rest:
- * it forms no stacking context, so the roots inside it are painted with
- * the positioned boxes around it, in tree order, not at its own step. A
- * root paints before the layers inside it. A pseudo-element is a child of
- * its element, its first or its last.
- *
- * @param {PaintNode} a
- * @param {PaintNode} b
- * @returns {number}
- */
-export function comparePaintOrder(a, b) {
-  if (a === b) {
-    return 0;
-  }
-  if (paintsInside(a, b)) {
-    return -1;
-  }
-  if (paintsInside(b, a)) {
-    return 1;
-  }
-  let left = a;
-  while (!paintsInside(/** @type {PaintNode} */ (paintParent(left)), b)) {
-    left = /** @type {PaintNode} */ (paintParent(left));
-  }
-  let right = b;
-  while (paintParent(right) !== paintParent(left)) {
-    right = /** @type {PaintNode} */ (paintParent(right));
-  }
-  return (getPaintLayer(left) ?? 0) - (getPaintLayer(right) ?? 0) || compareTreeOrder(left, right);
-}
-
-/**
- * @param {Polygon} a
- * @param {Polygon} b
- * @returns {number}
- */
-function byPaintOrder(a, b) {
-  return comparePaintOrder(a.layer, b.layer) || a.index - b.index;
+export function paintOrderTie(comparePaintOrder) {
+  return (a, b) => comparePaintOrder(a.layer, b.layer) || a.index - b.index;
 }
 
 /**
@@ -304,15 +224,16 @@ export class LayerTree {
   nodes = 0;
 
   /**
-   * @param {object} [options]
+   * @param {object} options
    * @param {number} [options.coplanar] How far apart, in the tree's units,
    *   two planes may be and still share a node: `COPLANAR` px by default.
-   * @param {(a: Polygon, b: Polygon) => number} [options.tie] The order of
-   *   the polygons in one node: paint order by default.
+   * @param {(a: Polygon, b: Polygon) => number} options.tie The order of
+   *   the polygons in one node: paint order for a panel's own tree
+   *   (`paintOrderTie`).
    * @param {boolean} [options.onlyWhereMet] Cut a polygon only where it
    *   meets the splitter's polygon, not wherever it crosses its plane.
    */
-  constructor({ coplanar = COPLANAR, tie = byPaintOrder, onlyWhereMet = false } = {}) {
+  constructor({ coplanar = COPLANAR, tie, onlyWhereMet = false }) {
     this.#coplanar = coplanar;
     this.#tie = tie;
     this.#onlyWhereMet = onlyWhereMet;

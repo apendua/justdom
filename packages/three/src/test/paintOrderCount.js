@@ -86,10 +86,16 @@ import * as THREE from "three";
 /**
  * @import {TextLine} from "../elements/textLines.js";
  * @import {Polygon} from "../elements/paint/layerTree.js";
- * @import {PaintNode} from "../elements/paint/elevation.js";
+ * @import {PaintNode} from "../elements/paint/layerReads.js";
  * @import {Generated} from "../elements/pseudoElements.js";
  */
-import { getDrawLevel, getLayer, isOverlay, OVERLAY_LIFT } from "../elements/paint/elevation.js";
+import {
+  comparePaintOrder,
+  getDrawLevel,
+  getLayer,
+  isOverlay,
+  OVERLAY_LIFT,
+} from "../elements/mirror/paintLayers.js";
 import {
   composeTransform,
   getOwnTransform,
@@ -106,7 +112,7 @@ import {
   getTextDataCached,
   isVisibilityHidden,
 } from "../elements/mirror/styleReads.js";
-import { comparePaintOrder, LayerTree, sameHalfPlanes } from "../elements/paint/layerTree.js";
+import { LayerTree, paintOrderTie, sameHalfPlanes } from "../elements/paint/layerTree.js";
 import { findSvgElement, isSvgElement } from "../elements/plugins.js";
 import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
 import { parseAlpha } from "../elements/css/cssColor.js";
@@ -683,7 +689,7 @@ export function countPanel(root) {
 
   /** @type {Map<Element, THREE.Matrix4>} */
   const frames = new Map();
-  const tree = new LayerTree();
+  const tree = new LayerTree({ tie: paintOrderTie(comparePaintOrder) });
   tree.begin();
   /** @type {Set<PaintNode>} */
   const planed = new Set();

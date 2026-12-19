@@ -54,7 +54,7 @@ export const BoxBatchContext = createProperty(
  *
  * The scheme makes that collision structural rather than unlucky. An
  * element's box carries its layer's base plus its draw level from
- * elevation.js, and its text carries `getContentRenderOrder`, which is one
+ * paintLayers.js, and its text carries `getContentRenderOrder`, which is one
  * level more. That is the same integer as the box of anything nested one
  * level inside it, and the text is the one that goes first. The one batch
  * lays a box at `renderOrder + BOX_BUCKET_BIAS` (`#walk` in `paintBatch.js`),

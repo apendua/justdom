@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { bandBase } from "./elevation.js";
 import { markMoved } from "../place.js";
 import {
   carryHalfPlanes,
@@ -11,12 +10,12 @@ import {
   writeHalfPlanes,
 } from "./halfPlanes.js";
 import { OVERFLOW, slotBase } from "./panelOrder.js";
-import { isDraw, isProxy, markProxy } from "../../drawOrder.js";
+import { bandBase, isDraw, isProxy, markProxy } from "../../drawOrder.js";
 
 /**
  * @import {Polygon} from './layerTree.js';
  * @import {HalfPlaneUniforms} from './halfPlanes.js';
- * @import {PaintNode} from './elevation.js';
+ * @import {PaintNode} from './layerReads.js';
  * @import {CutPlan} from './paintPlan.js';
  * @import {PanelSlots} from './panelOrder.js';
  */

@@ -663,6 +663,8 @@ export class InteractionManager {
     if (!controller.visible) {
       return undefined;
     }
+    const __h = globalThis.__hit;
+    const __t0 = __h ? performance.now() : 0;
     // One ray and one list for every cast, since a cast runs every frame a
     // hand moves; only the hit handed back is new.
     const raycaster = _raycaster.setFromXRController(controller);
@@ -677,6 +679,10 @@ export class InteractionManager {
     intersections.sort(byDistance);
     const hit = onTop(intersections);
     intersections.length = 0;
+    if (__h) {
+      __h.casts++;
+      __h.ms += performance.now() - __t0;
+    }
     return hit;
   }
 

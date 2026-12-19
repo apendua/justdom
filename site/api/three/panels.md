@@ -1112,7 +1112,7 @@ Drawing a panel's text again at a new step is work, and a panel does it without 
 
 - **A step is drawn before it is shown.** Once the measurement comes within 0.85 of the step a panel
   shows, the panel draws every run at the step above, a run at a time, in whatever frame time the
-  panels' own work leaves, and then sends what it drew to the GPU, at most 512 kB of arrays a frame.
+  panels' own work leaves, and then sends what it drew to the GPU, at most 128 kB of arrays a frame.
   When the measurement passes the shown step, the panel shows the new one as soon as all of that is
   done, which swaps textures and draws nothing. Until then it shows the step it had, a little soft.
   A panel whose own work leaves no frame time shows the new step after two seconds regardless, and

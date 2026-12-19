@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Text arrays store coverage as one byte a texel and start one layer deep, cutting their memory and uploads",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

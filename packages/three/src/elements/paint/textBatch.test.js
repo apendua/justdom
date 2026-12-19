@@ -520,6 +520,33 @@ function sendShown(container) {
   }
 }
 
+/**
+ * Leave free layers in a class, as runs that came and went do: an
+ * array starts one layer deep and doubles, so a test of writing into the
+ * array already there needs room in it first.
+ *
+ * @param {THREE.Object3D} container
+ * @param {import("./textBatch.js").TextBatch} batch
+ * @param {{ flush(): void }} draws
+ * @param {number} count
+ * @param {number} [width] The class's, 24 x 12 unless named.
+ * @param {number} [height]
+ */
+function makeRoom(container, batch, draws, count, width = 24, height = 12) {
+  const fillers = Array.from({ length: count }, () => run(width, height));
+  for (const mesh of fillers) {
+    container.add(mesh);
+    batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    show(mesh, countedCanvas(width, height));
+  }
+  draws.flush();
+  for (const mesh of fillers.reverse()) {
+    batch.remove(mesh);
+    container.remove(mesh);
+  }
+  draws.flush();
+}
+
 describe("text batch held steps", () => {
   test("a run gone back to a raster the batch has copies nothing and builds no array", () => {
     const container = new THREE.Group();
@@ -624,7 +651,8 @@ describe("text batch prepared steps", () => {
    * A panel of one run at its shown size, flushed, with an `upload` that
    * records what it was given.
    */
-  function prepared() {
+  /** @param {number} [room] Free layers to leave in the run's class. */
+  function prepared(room = 0) {
     const container = new THREE.Group();
     place(container, 0, 0, 0);
     const draws = paintBatch(container);
@@ -634,6 +662,9 @@ describe("text batch prepared steps", () => {
     batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
     show(mesh, countedCanvas(24, 12));
     draws.flush();
+    if (room > 0) {
+      makeRoom(container, batch, draws, room);
+    }
     /** @type {THREE.Texture[]} */
     const uploaded = [];
     /** @param {THREE.Texture} texture */
@@ -714,7 +745,7 @@ describe("text batch prepared steps", () => {
   });
 
   test("a staged layer goes up alone, into the array the draw already samples", () => {
-    const p = prepared();
+    const p = prepared(1);
     const [before] = shownArrays(p.container);
     let disposed = false;
     before.addEventListener("dispose", () => {
@@ -732,13 +763,14 @@ describe("text batch prepared steps", () => {
   });
 
   test("the pump counts a class by the layers it would send, not its whole array", () => {
-    const p = prepared();
-    const layerBytes = 24 * 12 * 4;
+    const p = prepared(1);
+    const layerBytes = 24 * 12;
     const other = run(34, 17);
     p.container.add(other);
     p.batch.add(other, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
     show(other, countedCanvas(34, 17));
     p.draws.flush();
+    makeRoom(p.container, p.batch, p.draws, 1, 34, 17);
     sendShown(p.container);
     // One layer into each of two classes whose arrays are already up.
     for (const [mesh, width, height] of /** @type {const} */ ([
@@ -751,12 +783,11 @@ describe("text batch prepared steps", () => {
       );
     }
     assert.equal(
-      p.batch.commitStaged(layerBytes + 34 * 17 * 4, p.upload),
+      p.batch.commitStaged(layerBytes + 34 * 17, p.upload),
       false,
       "both layers fit the bytes, though either array would not",
     );
     assert.equal(p.uploaded.length, 2);
-    assert.ok(layerBytes + 34 * 17 * 4 < 8 * layerBytes);
   });
 
   test("a staged raster shown before the pump built its class is built by the rebuild", () => {
@@ -817,7 +848,7 @@ describe("text batch upload budget", () => {
     batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
     show(mesh, countedCanvas(24, 12));
     draws.flush();
-    // Two classes of 8 layers each: 34 * 17 * 4 * 8 and 48 * 24 * 4 * 8 bytes.
+    // Two classes of one layer each: 34 * 17 and 48 * 24 bytes.
     for (const [width, height] of [
       [34, 17],
       [48, 24],
@@ -831,7 +862,7 @@ describe("text batch upload budget", () => {
     const upload = () => {
       uploads += 1;
     };
-    const first = 34 * 17 * 4 * 8;
+    const first = 34 * 17;
     assert.equal(batch.commitStaged(first + 1, upload), true);
     assert.equal(uploads, 1, "the second class would have gone past the bytes");
   });
@@ -888,6 +919,7 @@ describe("text batch layer uploads", () => {
       show(mesh, countedCanvas(24, 12));
     }
     draws.flush();
+    makeRoom(container, batch, draws, 2);
     sendShown(container);
     const [before] = shownArrays(container);
     const version = before.version;
@@ -939,6 +971,7 @@ describe("text batch layer uploads", () => {
       show(mesh, countedCanvas(24, 12));
     }
     draws.flush();
+    makeRoom(container, batch, draws, 4);
     const [array] = shownArrays(container);
 
     // A second build before any render: a panel the renderer is not
@@ -966,6 +999,7 @@ describe("text batch layer uploads", () => {
     batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
     show(mesh, countedCanvas(24, 12));
     draws.flush();
+    makeRoom(container, batch, draws, 1);
     const [array] = shownArrays(container);
     batch.stage(
       mesh,
@@ -974,7 +1008,8 @@ describe("text batch layer uploads", () => {
 
     /** @type {THREE.Texture[]} */
     const uploaded = [];
-    const layerBytes = 24 * 12 * 4;
+    // The whole array of two layers, a byte a texel.
+    const layerBytes = 24 * 12 * 2;
     assert.equal(
       batch.commitStaged(layerBytes, (texture) => {
         uploaded.push(texture);
@@ -983,5 +1018,40 @@ describe("text batch layer uploads", () => {
     );
     assert.deepEqual(uploaded, [array]);
     assert.equal(array.layerUpdates.size, 0, "the whole array, not the staged layer alone");
+  });
+});
+
+describe("text batch array storage", () => {
+  test("an array holds a byte a texel, the mask's green, and starts one layer deep", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const mesh = run(5, 3);
+    container.add(mesh);
+    batch.add(mesh, { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    const canvas = countedCanvas(5, 3);
+    // Each texel's channels apart, so the one copied shows.
+    canvas.getContext = () => ({
+      getImageData: (
+        /** @type {number} */ _x,
+        /** @type {number} */ _y,
+        /** @type {number} */ w,
+        /** @type {number} */ h,
+      ) => ({
+        data: Uint8ClampedArray.from({ length: w * h * 4 }, (_, i) => (i % 4) * 10 + (i >> 2)),
+      }),
+    });
+    show(mesh, canvas);
+    draws.flush();
+    const [array] = shownArrays(container);
+    assert.equal(array.format, THREE.RedFormat);
+    assert.equal(array.image.depth, 1, "room for the one run");
+    assert.equal(array.unpackAlignment, 1, "rows of 5 bytes go up unpadded");
+    assert.deepEqual(
+      [.../** @type {Uint8Array} */ (array.image.data)],
+      Array.from({ length: 15 }, (_, texel) => 10 + texel),
+      "the green of each texel",
+    );
   });
 });

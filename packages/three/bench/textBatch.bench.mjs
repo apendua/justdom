@@ -11,8 +11,9 @@
  * once; `per flush` is what a change sends after it. For a while every
  * change built a new array and sent it whole, as a workaround for a Quest
  * driver that left the mips of an existing array stale; on the row of two
- * hundred 128x24 labels that was the 3 MB of the `mounting` column for
- * every change, where the layer is 12 kB.
+ * hundred 128x24 labels that was the whole array of the `mounting` column
+ * for every change, 768 kB now that a texel is one byte (3 MB when it was
+ * four), where the layer is 3 kB.
  *
  * **The mip chain is the same either way.** Three regenerates mipmaps in
  * `uploadTexture`, after whichever upload branch it took, and for a
@@ -120,7 +121,8 @@ function uploadedBytes(arrays, seen, versions) {
   let fresh = 0;
   for (const texture of arrays) {
     const { width, height, depth } = texture.image;
-    const layerBytes = width * height * 4;
+    // The array's own texel size: a byte for `RedFormat`, four for RGBA.
+    const layerBytes = width * height * (texture.format === THREE.RedFormat ? 1 : 4);
     if (!seen.has(texture)) {
       // Storage three has never allocated: texStorage3D, then the whole array.
       seen.add(texture);

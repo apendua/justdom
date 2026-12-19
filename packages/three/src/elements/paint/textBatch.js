@@ -54,8 +54,13 @@ export const TextBatchContext = createProperty(
   () => null,
 );
 
-/** How many runs of a size an array has room for before it is grown. */
-const MINIMUM_LAYERS = 8;
+/**
+ * How many runs of a size an array has room for when it is first made. One:
+ * most sizes on a panel are one label's, and an array grows by doubling
+ * (`grownCapacity`), so a size many labels share reaches its depth in a few
+ * builds.
+ */
+const MINIMUM_LAYERS = 1;
 
 /**
  * How deep an array is allowed to get.
@@ -170,9 +175,14 @@ class SizeClass {
     return this.#sent && this.texture !== null && this.texture.image.data === this.data;
   }
 
-  /** @returns {number} */
+  /**
+   * A byte a texel: the array holds coverage alone (`RedFormat`), the green
+   * channel of the run's white-on-black mask, which is all the draw reads.
+   *
+   * @returns {number}
+   */
   get layerBytes() {
-    return this.width * this.height * 4;
+    return this.width * this.height;
   }
 
   /**
@@ -217,10 +227,11 @@ class SizeClass {
    * went up, so a label read right at arm's length and showed its old value
    * as the player stepped back and the smaller levels took over. Tried again
    * on a Quest on 2026-12-12 with layer uploads, it no longer shows. What the
-   * workaround cost was the upload: a change sent the whole array, 3 MB on a
-   * class of two hundred 128x24 labels where the layer that changed is
-   * 12 kB. `bench/textBatch.bench.mjs` prints both: the array going up whole
-   * when it is made, and the layers each flush sends.
+   * workaround cost was the upload: a change sent the whole array, 768 kB
+   * on a class of two hundred 128x24 labels where the layer that changed is
+   * 3 kB (a texel is one byte). `bench/textBatch.bench.mjs` prints both:
+   * the array going up whole when it is made, and the layers each flush
+   * sends.
    *
    * Called between the writes of a rebuild and the draws' rebind, which is
    * the one order that works: a draw reads the texture off its class when
@@ -283,8 +294,10 @@ class SizeClass {
       this.texture.dispose();
     }
     const texture = new THREE.DataArrayTexture(this.data, this.width, this.height, this.capacity);
-    texture.format = THREE.RGBAFormat;
+    texture.format = THREE.RedFormat;
     texture.type = THREE.UnsignedByteType;
+    // A row is `width` bytes, which need not be a multiple of four.
+    texture.unpackAlignment = 1;
     // Coverage, not colour: tagged sRGB the hardware would linearize every
     // sample and the glyph edges would collapse to a thin rim -- the same
     // reason the per-run mask texture is untagged.
@@ -355,7 +368,7 @@ class SizeClass {
    * is what a change of device pixel ratio does to every one of them at once —
    * left the array behind it allocated at its high-water mark, on the device
    * and again in the mirror of it kept here, for as long as the panel was
-   * open. At a layer per label and `width * height * 4` bytes a layer, twice,
+   * open. At a layer per label and `width * height` bytes a layer, twice,
    * that is worth tens of megabytes on a panel that has since moved on.
    *
    * The instance stays in the map. A draw holds the size classes it samples
@@ -393,7 +406,12 @@ class SizeClass {
       return;
     }
     const pixels = context.getImageData(0, 0, this.width, this.height).data;
-    this.data.set(pixels, layer * this.layerBytes);
+    const data = this.data;
+    const start = layer * this.layerBytes;
+    const texels = this.layerBytes;
+    for (let i = 0; i < texels; i++) {
+      data[start + i] = pixels[i * 4 + 1];
+    }
     this.#written.add(layer);
     if (staged) {
       this.#staged.add(layer);

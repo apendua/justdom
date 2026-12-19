@@ -297,7 +297,7 @@ void main() {
  */
 const sampleRuns = Array.from(
   { length: ARRAYS_PER_DRAW },
-  (_, i) => `    case ${i}: coverage = textureGrad(uRuns[${i}], at, dx, dy).g; break;`,
+  (_, i) => `    case ${i}: coverage = textureGrad(uRuns[${i}], at, dx, dy).r; break;`,
 ).join("\n");
 
 const fragmentShader = /* glsl */ `

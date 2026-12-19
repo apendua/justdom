@@ -34,9 +34,10 @@ import { watchStructure } from "../../structureChanges.js";
  * events, and at no other time: the batch rebuilt, which can change which
  * meshes are drawn entries, or an object was mounted or unmounted under
  * the container through justdom's own mount, which the index hears of
- * through `watchStructure` (`structureChanges.js`). The element objects a portal attaches itself come with a
- * rebuild (`place` and the commit in `portalNodes.js`). A mesh hidden or
- * shown stays in the list, as its visibility is read at the cast.
+ * through `watchStructure` (`structureChanges.js`). The element objects a
+ * portal attaches itself come with a rebuild (`place` and the commit in
+ * `portalNodes.js`). A mesh hidden or shown stays in the list, as its
+ * visibility is read at the cast.
  *
  * Which hits count is decided at the cast, never stored: a hit counts when
  * everything from it up to the scene is visible and a registered object

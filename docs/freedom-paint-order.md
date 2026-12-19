@@ -183,7 +183,7 @@ Every other material on the panel tests depth and writes none.
 ## Panels and their slots
 
 Each frame, the first panel to walk orders its renderer's panels by a tree of their own
-(`sortPanels` in `layerOrder.js`): one `LayerTree` over the ordinary panels' roots, in world space,
+(`sortPanels` in `panelOrder.js`): one `LayerTree` over the ordinary panels' roots, in world space,
 walked back to front from the same viewpoint as the panels' own walks. A slot is `PANEL_PIECES`
 (256) places of a `PIECE_BAND` each, 2^20 orders, and the last place is the depth quad's. Each piece
 of a panel the walk visits takes the next slot, from 0, and the panel draws its whole walk once in

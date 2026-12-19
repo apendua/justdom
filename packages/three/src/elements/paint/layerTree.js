@@ -11,7 +11,7 @@ import { isGenerated } from "../pseudoElements.js";
  * space partition over their planes, in the panel's frame, as Chromium's
  * compositor orders a `preserve-3d` context (`cc/trees/bsp_tree.cc`). The
  * renderer's panels are ordered among themselves by one too, over their
- * roots' planes in world space (`sortPanels` in `layerOrder.js`), which
+ * roots' planes in world space (`sortPanels` in `panelOrder.js`), which
  * gives it its own tie and its own distance for coplanar. By these rules:
  *
  * - Splitters are chosen parent first: of the polygons left, the ones nested

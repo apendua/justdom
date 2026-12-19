@@ -42,7 +42,7 @@ export const LAYER_RANK = { world: 0, overlay: 1, hud: 2 };
  * (1e8), past any order a scene gives its own objects short of this, and
  * short of an overlay's strips at `OVERLAY_HANDLE_RENDER_ORDER` (3e8), the
  * HUD and the cursor. The depth buffer is cleared once before the first
- * overlay (`layerOrder.js`), so nothing drawn before the overlays hides
+ * overlay (`panelOrder.js`), so nothing drawn before the overlays hides
  * them, and they hide one another as panels do.
  */
 export const OVERLAY_PANEL_ORDER = 2e8;
@@ -334,7 +334,7 @@ export function bandBase(order) {
  * panel's depth quad. A panel whose walk has more pieces draws the rest at
  * the last place before the quad's, whole: a layer with a piece there is
  * not cut, since its pieces would share a band with other layers', and
- * the cut is found by band (`LayerOrder`'s `#meshesOf`).
+ * the cut is found by band (`LayerCut`'s `#meshesOf`).
  */
 export const PANEL_PIECES = 256;
 
@@ -355,7 +355,7 @@ const proxies = new WeakSet();
 
 /**
  * Mark `mesh` as a proxy of another mesh, which the cut made for a further
- * piece of a layer cut in pieces (`layerOrder.js`).
+ * piece of a layer cut in pieces (`layerCut.js`).
  *
  * @param {Object3D} mesh
  */

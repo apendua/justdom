@@ -276,7 +276,7 @@ function clearHook(layer) {
  * the draw order, once for each render, camera and layer (`clearDepth`):
  * what the panels of `layer` start with, so that what was drawn before
  * them, the scene and the panels of lower layers, hides none of them
- * (`LayerOrder`). In a session with no multiview three draws the eyes one
+ * (`PanelSlots`). In a session with no multiview three draws the eyes one
  * after the other, and the clear takes both eyes' depth; the eye drawn
  * first has drawn everything by then, so only its depth goes, which no
  * later draw reads. Shared, as a blocker's is: nothing in it is a panel's.

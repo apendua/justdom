@@ -22,7 +22,7 @@ import { panelName } from "./paintOrderCount.js";
  * instance matrices, or an instanced attribute of its geometry, marked for
  * upload since the frame before (`markChanged` in `instanceUploads.js`
  * marks only what changed). It counts the instances it draws, once a
- * frame, to its panel. A proxy of a layer cut in pieces (`layerOrder.js`)
+ * frame, to its panel. A proxy of a layer cut in pieces (`layerCut.js`)
  * shares its mesh's buffers and is not counted again, nor is a spare taken
  * back onto another mesh's, which uploads nothing. That is the figure the
  * plan's moving transform row reads: a clock whose hands move re-packs the

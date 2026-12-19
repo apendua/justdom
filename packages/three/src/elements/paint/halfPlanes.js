@@ -1,5 +1,7 @@
 import * as THREE from "three";
 
+/** @import {Polygon} from './layerTree.js'; */
+
 /*
  * The half-plane test every material that draws panel content carries
  * (`docs/freedom-paint-order.md`, _The cut_). A layer that crosses another
@@ -134,7 +136,7 @@ const plane = new THREE.Plane();
  * Write a piece's half-planes into a material's uniforms, in world space:
  * the ones given in the panel's frame through `panelToWorld`, then the ones
  * already in world space, which cut the piece of a panel crossed by
- * another out of the panel (`sortPanels` in `layerOrder.js`). Past
+ * another out of the panel (`sortPanels` in `panelOrder.js`). Past
  * `MAX_HALF_PLANES`, the rest are left out.
  *
  * @param {HalfPlaneUniforms} uniforms
@@ -176,4 +178,57 @@ function writeOne(uniforms, i, world, side) {
  */
 export function clearHalfPlanes(uniforms) {
   uniforms.uHalfPlaneCount.value = 0;
+}
+
+/**
+ * What a crossing panel's piece does to a layer of the panel it cuts, by
+ * the layer's ink (`Ink.inkOf`) against the piece's half-planes, with the
+ * shader's sides (above): every corner of the ink dropped by one of them,
+ * skipped in the piece's slot; every corner kept by all, drawn whole there;
+ * anything else, cut there.
+ */
+export const SKIP = 0;
+export const WHOLE = 1;
+export const CUT = 2;
+
+/** Scratch for the corners of a layer's ink, in world space. */
+const inkCorners = Array.from({ length: 8 }, () => new THREE.Vector3());
+
+/**
+ * What a crossing panel's piece does to a layer's ink, a box in the panel's
+ * frame (`Ink.inkOf`): `SKIP`, `WHOLE` or `CUT`, by the sides the
+ * shader keeps, at or in front of a plane for a side of 1 and behind it for
+ * -1, with no tolerance. So an ink lying in the piece's plane is whole on
+ * the side that keeps it and skipped on the other.
+ *
+ * @param {THREE.Box3} ink
+ * @param {THREE.Matrix4} panelToWorld
+ * @param {Pick<Polygon, "halfPlanes" | "sides">} piece
+ * @returns {number}
+ */
+export function inkOutcome(ink, panelToWorld, piece) {
+  const { min, max } = ink;
+  for (let corner = 0; corner < 8; corner += 1) {
+    inkCorners[corner]
+      .set(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z)
+      .applyMatrix4(panelToWorld);
+  }
+  const { halfPlanes, sides } = piece;
+  let whole = true;
+  for (let index = 0; index < halfPlanes.length; index += 1) {
+    const plane = halfPlanes[index];
+    const front = sides[index] > 0;
+    let kept = 0;
+    for (let corner = 0; corner < 8; corner += 1) {
+      const distance = plane.distanceToPoint(inkCorners[corner]);
+      if (front ? distance >= 0 : distance < 0) {
+        kept += 1;
+      }
+    }
+    if (kept === 0) {
+      return SKIP;
+    }
+    whole &&= kept === 8;
+  }
+  return whole ? WHOLE : CUT;
 }

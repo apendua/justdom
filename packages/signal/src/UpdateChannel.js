@@ -41,9 +41,12 @@ import { Subject } from "./subscribable.js";
  * frame boundary and within a frame's worth of time, rather than the instant
  * its inputs move.
  *
- * Only effects belong to channels. A `Derived` has no channel because it has
- * no schedule: it produces a value when somebody asks, and deferring it would
- * mean handing that somebody a stale one.
+ * Effects belong to channels, and gates. A plain `Derived` has no channel
+ * because it has no schedule: it produces a value when somebody asks, and
+ * deferring it would mean handing that somebody a stale one. A gate (the
+ * `gate` option of `Derived`) is the exception made on purpose: it holds
+ * the mark a write sends it until its channel's pass, and a reader outside
+ * that pass is handed its last value.
  *
  * ### Atomic channels
  *

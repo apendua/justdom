@@ -24,6 +24,23 @@ import { runCleanups } from "./Node.js";
  */
 
 /**
+ * A `Derived` built with a `gate`, as the queue sees it. `Derived` is the
+ * only implementation.
+ *
+ * A gate holds the mark that reaches it instead of passing it on, and waits
+ * in its channel's lane until the channel's pass resolves it; see the
+ * `gate` option of `Derived` for the rules.
+ *
+ * @typedef {object} Gate
+ * @property {boolean} gatePending
+ * @property {() => number} levelOfGates how many gates sit above it,
+ *   itself included
+ * @property {(call: number) => number} countResolution count one more
+ *   resolution in the queue's call `call`, and answer how many it has had
+ * @property {() => void} resolveGate
+ */
+
+/**
  * One channel's pending work.
  *
  * A plain FIFO, which is the entire data structure — and the clearest sign
@@ -37,6 +54,11 @@ import { runCleanups } from "./Node.js";
  *
  * What is left is dedup — the same effect invalidated ten times in a batch
  * runs once — and that is a flag on the task.
+ *
+ * Gates brought a little of the grid back, for gates alone (`gates` below):
+ * a gate holds the mark that pull would have used to order it, so the lane
+ * has to resolve gates above before gates below itself, by a level each
+ * gate learns when it evaluates.
  */
 class Lane {
   /** @type {UpdateChannel} */
@@ -91,6 +113,23 @@ class Lane {
   running = 0;
 
   /**
+   * The channel's pending gates, a bucket per level: a gate's level less
+   * one is its bucket. Resolved lowest bucket first, so a gate resolves after
+   * every pending gate above it whose level is current. Entries are skipped
+   * rather than taken out when a gate leaves early (pulled, or let go of),
+   * and the arrays are reset once no gate is left, as `queue` is.
+   *
+   * @type {Gate[][]}
+   */
+  gates = [];
+
+  /** A read cursor per bucket of `gates`. @type {number[]} */
+  gateHeads = [];
+
+  /** How many gates are still pending. */
+  gateCount = 0;
+
+  /**
    * @param {UpdateChannel} channel
    */
   constructor(channel) {
@@ -117,6 +156,25 @@ const MAX_CORRECTIONS_PER_PASS = 32;
  * once, because that is what the queue's dedup is for.
  */
 const MAX_RUNS_PER_PASS = 200;
+
+/**
+ * How many times one gate may resolve in one `warmChannel` or `flushChannel`
+ * call before the call is called a loop. A gate resolves again when a gate
+ * above it moves after it resolved, which levels learned at evaluation allow
+ * once or twice; dozens means something keeps moving it.
+ */
+const MAX_GATE_RESOLUTIONS_PER_CALL = 64;
+
+/**
+ * The bucket of a lane a pending gate waits in: its level less one, since a
+ * gate counts itself, so a gate with no gate above it is in the first.
+ *
+ * @param {Gate} gate
+ * @returns {number}
+ */
+function bucketOf(gate) {
+  return Math.max(gate.levelOfGates() - 1, 0);
+}
 
 /**
  * The pending effects, by channel.
@@ -243,6 +301,19 @@ export default class UpdateQueue {
   #deferrals = 0;
 
   /**
+   * The lane whose gates may resolve right now: set while the lane's gate
+   * phase runs, while its effects are warmed, and while the sweep runs one
+   * of its tasks. A pending gate of any other lane, or one read with none of
+   * these on the stack, answers with its last value and stays pending.
+   *
+   * @type {Lane | null}
+   */
+  #gateLane = null;
+
+  /** Counts `#resolveGates` calls, for `MAX_GATE_RESOLUTIONS_PER_CALL`. */
+  #gateCall = 0;
+
+  /**
    * @param {UpdateChannel} defaultChannel
    */
   constructor(defaultChannel) {
@@ -339,6 +410,134 @@ export default class UpdateQueue {
 
   get isBatching() {
     return this.#isBatching;
+  }
+
+  /**
+   * A clean gate was marked: it waits in its channel's lane, in the bucket
+   * of its level, until the channel's pass resolves it.
+   *
+   * @param {Gate} gate
+   * @param {UpdateChannel} channel
+   * @returns {void}
+   */
+  enqueueGate(gate, channel) {
+    const lane = this.#laneOf(channel);
+    if (this.#isFlushing && this.#currentLane && this.#currentLane !== lane) {
+      // Marked from another lane of the pass: as for a task (`enqueue`), a
+      // gate's lane that comes before the lane marking it moves after it,
+      // or warns that it cannot, so that the pass still reaches it.
+      this.#checkOrder(lane);
+    }
+    const bucket = bucketOf(gate);
+    while (lane.gates.length <= bucket) {
+      lane.gates.push([]);
+      lane.gateHeads.push(0);
+    }
+    lane.gates[bucket].push(gate);
+    lane.gateCount += 1;
+    if (lane.size + lane.gateCount === 1) {
+      this.#reportPending(lane);
+    }
+  }
+
+  /**
+   * A pending gate is no longer pending: resolved, or let go of. Its entry
+   * stays in the bucket and is skipped when reached.
+   *
+   * @param {UpdateChannel} channel
+   * @returns {void}
+   */
+  gateLeft(channel) {
+    const lane = this.#lanes.get(channel);
+    if (!lane) {
+      return;
+    }
+    lane.gateCount -= 1;
+    if (lane.gateCount === 0) {
+      for (let index = 0; index < lane.gates.length; index += 1) {
+        lane.gates[index].length = 0;
+        lane.gateHeads[index] = 0;
+      }
+      if (lane.size === 0) {
+        this.#reportPending(lane);
+      }
+    }
+  }
+
+  /**
+   * Whether a pending gate of `channel` may resolve now, rather than answer
+   * with its last value: see `#gateLane`.
+   *
+   * @param {UpdateChannel} channel
+   * @returns {boolean}
+   */
+  mayResolveGate(channel) {
+    return this.#gateLane !== null && this.#gateLane.channel === channel;
+  }
+
+  /**
+   * The gate phase of a lane's pass: resolve its pending gates, lowest
+   * bucket first, until none is left or the clock says stop.
+   *
+   * The lowest non-empty bucket is looked for afresh before every gate,
+   * because a gate can be marked into a bucket the phase has already passed:
+   * one whose level went stale, below a gate that just moved.
+   *
+   * @param {Lane} lane
+   * @param {(() => number) | null} now
+   * @param {number} startedAt
+   * @param {number} budget
+   * @returns {boolean} whether no gate of the lane is pending any more
+   */
+  #resolveGates(lane, now, startedAt, budget) {
+    if (lane.gateCount === 0) {
+      return true;
+    }
+    const previous = this.#gateLane;
+    this.#gateLane = lane;
+    const call = (this.#gateCall += 1);
+    try {
+      while (lane.gateCount > 0) {
+        const gate = this.#nextGate(lane);
+        if (!gate) {
+          break;
+        }
+        if (gate.countResolution(call) > MAX_GATE_RESOLUTIONS_PER_CALL) {
+          throw new CircularDependencyError(
+            `A gate in update channel "${lane.channel.name}" has resolved ` +
+              `${MAX_GATE_RESOLUTIONS_PER_CALL} times in one warm or flush without settling. ` +
+              `Something it reads keeps moving it.`,
+          );
+        }
+        gate.resolveGate();
+        if (now && now() - startedAt >= budget) {
+          break;
+        }
+      }
+    } finally {
+      this.#gateLane = previous;
+    }
+    return lane.gateCount === 0;
+  }
+
+  /**
+   * The first pending gate in the lowest bucket that has one.
+   *
+   * @param {Lane} lane
+   * @returns {Gate | null}
+   */
+  #nextGate(lane) {
+    for (let index = 0; index < lane.gates.length; index += 1) {
+      const bucket = lane.gates[index];
+      while (lane.gateHeads[index] < bucket.length) {
+        const gate = bucket[lane.gateHeads[index]];
+        lane.gateHeads[index] += 1;
+        if (gate.gatePending) {
+          return gate;
+        }
+      }
+    }
+    return null;
   }
 
   get isFlushing() {
@@ -442,19 +641,27 @@ export default class UpdateQueue {
    *
    * @param {Lane | null} lane
    * @param {Task} task
+   * @param {boolean} [inPass] run by the lane's own pass, so that the lane's
+   *   gates may resolve under it (`#gateLane`). A task run out of turn reads
+   *   their last values, and is marked again once they move.
    * @returns {void}
    */
-  #runTask(lane, task) {
+  #runTask(lane, task, inPass = false) {
     if (!lane) {
       task.runFromQueue();
       return;
     }
     lane.running += 1;
+    const previousGateLane = this.#gateLane;
+    if (inPass) {
+      this.#gateLane = lane;
+    }
     let threw = true;
     try {
       task.runFromQueue();
       threw = false;
     } finally {
+      this.#gateLane = previousGateLane;
       lane.running -= 1;
       // Released after the run whether or not it threw: a run that failed
       // outside any drain — `Effect.flush()` — has no reset coming to release
@@ -565,7 +772,7 @@ export default class UpdateQueue {
   #reportPending(lane) {
     this.#announcing += 1;
     try {
-      lane.channel.reportPending(this, lane.size);
+      lane.channel.reportPending(this, lane.size + lane.gateCount);
     } finally {
       this.#announcing -= 1;
     }
@@ -612,7 +819,7 @@ export default class UpdateQueue {
       return false;
     }
     const lane = this.#lanes.get(channel);
-    if (!lane || lane.size === 0) {
+    if (!lane || (lane.size === 0 && lane.gateCount === 0)) {
       return true;
     }
     if (lane.stalePasses >= channel.maxStalePasses) {
@@ -626,7 +833,14 @@ export default class UpdateQueue {
     try {
       this.#isFlushing = true;
       const before = this.#enqueued;
-      const warm = this.#warmLane(lane, now, now ? now() : 0, budget);
+      const startedAt = now ? now() : 0;
+      // Gates first: what they tell is what queues the effects the warm then
+      // resolves for, and an effect queued after its warm would go into the
+      // sweep cold.
+      const warm =
+        this.#resolveGates(lane, now, startedAt, budget) &&
+        this.#warmLane(lane, now, startedAt, budget) &&
+        lane.gateCount === 0;
       lane.stalePasses = warm ? 0 : lane.stalePasses + 1;
       if (this.#enqueued !== before) {
         // Resolving a node can mark an effect — a `Derived` that attaches a
@@ -663,7 +877,8 @@ export default class UpdateQueue {
    * @returns {number}
    */
   pendingCountOf(channel) {
-    return this.#lanes.get(channel)?.size ?? 0;
+    const lane = this.#lanes.get(channel);
+    return lane ? lane.size + lane.gateCount : 0;
   }
 
   /**
@@ -685,9 +900,13 @@ export default class UpdateQueue {
    * @returns {void}
    */
   #drain(target, budget) {
-    if (this.#size === 0 && this.#requested.size === 0) {
+    if (
+      this.#size === 0 &&
+      this.#requested.size === 0 &&
+      (target === null || !this.#lanes.get(target)?.gateCount)
+    ) {
       // By far the commonest call: a write whose effects have all already
-      // run, or none.
+      // run, or none, and no gate of the target waiting.
       return;
     }
     if (this.#isBatching || this.#isFlushing || this.#deferrals > 0) {
@@ -798,12 +1017,23 @@ export default class UpdateQueue {
       // all of them are resolved does the sweep below run them. A pass that
       // could not finish the reading runs nothing of the target's, and only
       // takes the channels that drain of their own accord with it.
-      if (this.#warmLane(targetLane, now, startedAt, budget)) {
+      if (
+        this.#resolveGates(targetLane, now, startedAt, budget) &&
+        this.#warmLane(targetLane, now, startedAt, budget) &&
+        targetLane.gateCount === 0
+      ) {
         unbudgeted = targetLane;
       } else {
         ranOut = true;
         target = null;
       }
+    } else if (targetLane && !this.#resolveGates(targetLane, now, startedAt, budget)) {
+      // Not atomic, but no effect of the lane runs while one of its gates is
+      // pending either: it would read the gate's last value and run again
+      // once the gate moved. The budget ran out on the gates, so the lane
+      // waits for the next pass, as an atomic one does.
+      ranOut = true;
+      target = null;
     }
 
     const previousLane = this.#currentLane;
@@ -816,7 +1046,18 @@ export default class UpdateQueue {
         }
         this.#currentLane = lane;
         this.#restart = false;
-        while (lane.size > 0 && !this.#restart) {
+        while (!this.#restart) {
+          if (lane.gateCount > 0) {
+            // Something marked a gate of this lane since its gate phase: a
+            // task of this lane, or one of an earlier lane the pass ran in
+            // between. Resolved before the lane's next task, whole, so that
+            // no task of the lane reads a gate's last value, and the readers
+            // the gate tells join the lane and run in this pass.
+            this.#resolveGates(lane, null, 0, Infinity);
+          }
+          if (lane.size === 0) {
+            break;
+          }
           const queue = lane.queue;
           if (lane.head >= queue.length) {
             break;
@@ -849,7 +1090,7 @@ export default class UpdateQueue {
           // Released after the run, not at `#emptied` above: the task that
           // emptied the lane is the last one still holding what a warm
           // replaced, until it has run and been handed the new value.
-          this.#runTask(lane, task);
+          this.#runTask(lane, task, true);
           if (now && lane !== unbudgeted && now() - startedAt >= budget) {
             ranOut = true;
             break outer;
@@ -869,7 +1110,8 @@ export default class UpdateQueue {
     }
 
     if (targetLane) {
-      targetLane.stalePasses = ranOut && targetLane.size > 0 ? targetLane.stalePasses + 1 : 0;
+      targetLane.stalePasses =
+        ranOut && targetLane.size + targetLane.gateCount > 0 ? targetLane.stalePasses + 1 : 0;
     }
   }
 
@@ -898,20 +1140,26 @@ export default class UpdateQueue {
    */
   #warmLane(lane, now, startedAt, budget) {
     const queue = lane.queue;
+    const previousGateLane = this.#gateLane;
+    this.#gateLane = lane;
     // What a warm replaces, its effects are still holding: set aside, for
     // `#release` once the lane is through.
-    withHeldCleanups(lane.held, () => {
-      for (let index = lane.head; index < queue.length; index += 1) {
-        const task = queue[index];
-        if (!task.queued || task.warmed) {
-          continue;
+    try {
+      withHeldCleanups(lane.held, () => {
+        for (let index = lane.head; index < queue.length; index += 1) {
+          const task = queue[index];
+          if (!task.queued || task.warmed) {
+            continue;
+          }
+          task.warm();
+          if (now && now() - startedAt >= budget) {
+            break;
+          }
         }
-        task.warm();
-        if (now && now() - startedAt >= budget) {
-          break;
-        }
-      }
-    });
+      });
+    } finally {
+      this.#gateLane = previousGateLane;
+    }
     // The warm may have disposed every effect it was resolving for — the lane
     // released at that dequeue, and whatever the warm set aside after it is
     // still here. No sweep is coming for an empty lane, and a lane nothing
@@ -1020,7 +1268,7 @@ export default class UpdateQueue {
   #nextLane(target, from) {
     for (let i = from; i < this.#ordered.length; i++) {
       const lane = this.#ordered[i];
-      if (lane.size === 0) {
+      if (lane.size + lane.gateCount === 0) {
         continue;
       }
       // A channel that drains on demand never drains because something was

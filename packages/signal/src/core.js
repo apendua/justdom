@@ -493,3 +493,17 @@ export function valueOf(dependency, getDefaultValue) {
   }
   return observed.value;
 }
+
+/**
+ * Counters for gates (`Derived`'s `gate` option), for tests and harnesses.
+ * `crossings` counts the times a gate that moved told an observer, or an
+ * effect in a channel other than its own, while `counting` is on: readers
+ * the gate's channel does not order, which read its last value until the
+ * channel's pass and are told only then. Off by default, since counting
+ * walks the gate's dependents each time it moves.
+ */
+export const gateStats = {
+  counting: false,
+  crossings: 0,
+  resolutions: 0,
+};

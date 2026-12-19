@@ -288,9 +288,10 @@ const castListeners = new WeakMap();
 
 /**
  * Callbacks that run after the casts: a panel flushing again what a cast's
- * own handlers left for its batch, such as a scrollbar thumb held by a hand,
- * which scrolls from inside the forwarded `pointermove`. Without them the
- * batched rows of a list would draw a frame behind its pictures and carets.
+ * own handlers left for its batch. A page's handler of the `pointermove` a
+ * ray forwards can scroll (`scrollElementByHand`), and the scroll moves the
+ * rows from inside the cast. Without them the batched rows of that list
+ * would draw a frame behind its pictures and carets.
  *
  * @type {WeakMap<THREE.WebGLRenderer, Set<XRFrameRequestCallback>>}
  */
@@ -328,7 +329,12 @@ const PHASES = [lateListeners, castListeners, settleListeners];
  * @returns {boolean}
  */
 export function hasLateFrame(renderer) {
-  return PHASES.some((registry) => registry.has(renderer));
+  for (const registry of PHASES) {
+    if (registry.has(renderer)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 /**

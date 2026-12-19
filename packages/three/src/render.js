@@ -3,7 +3,7 @@ import { observable, Signal, Stream, withComputation } from "justdom-signal";
 import { InteractionManager, InteractionContext } from "./interactions.js";
 import { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 import { createSceneHost } from "./sceneServices.js";
-import { chargedFrame } from "./frameTiming.js";
+import { castFrames } from "./frameTiming.js";
 import { fitRayToHit } from "./pointers.js";
 import { createRay } from "./ray.js";
 import { reportCrash } from "./crash.js";
@@ -16,7 +16,6 @@ import {
   ControllersContext,
   createControllerHandle,
   hasLateFrame,
-  onCastFrame,
   runLateFrame,
   RendererContext,
   RendererSizeContext,
@@ -326,7 +325,7 @@ export function render(fn, options = {}) {
             controller,
             // Charged to the scene's frame timing, which this context,
             // made before the scene's host, finds by the renderer.
-            (fn) => onCastFrame(ctx, chargedFrame(ctx, "input", fn)),
+            castFrames(ctx),
             // The handle's signal is the one record of what drives the
             // slot. Read untracked: the manager asks from the frame loop,
             // inside whatever computation is running there.

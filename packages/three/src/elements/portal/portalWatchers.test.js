@@ -1161,10 +1161,11 @@ describe("createPortal", () => {
 describe("a panel's flush after the casts", () => {
   test("a scroll a cast's handler makes is drawn in the frame of the cast", async () => {
     // Goes red without the portal's settle callback: the casts run after
-    // the panels' late flushes, so a scrollbar thumb a hand holds scrolls
-    // the rows from inside the cast, and the batched rows would draw where
-    // they were while the content group has moved. The microtask that
-    // would flush them runs after the frame is drawn.
+    // the panels' late flushes, so a page's handler of a forwarded
+    // `pointermove` that scrolls moves the rows from inside the cast, and
+    // the batched rows would draw where they were while the content group
+    // has moved. The microtask that would flush them runs after the frame
+    // is drawn.
     const style = paintEveryBox();
     const renderer = /** @type {any} */ ({
       xr: { isPresenting: false },

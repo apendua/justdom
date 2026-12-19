@@ -2,10 +2,10 @@ import * as THREE from "three";
 import { Derived, effects, Signal } from "justdom-signal";
 import { $ } from "./operators.js";
 import { InteractionContext } from "./interactions.js";
-import { getCamera, getXRSession, onCastFrame, RendererContext } from "./scene.js";
+import { getCamera, getXRSession, RendererContext } from "./scene.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
 import { isRayOnKey } from "./flags.js";
-import { chargedFrame } from "./frameTiming.js";
+import { castFrames } from "./frameTiming.js";
 
 /**
  * @import { XREventMap } from './core.js';
@@ -79,7 +79,9 @@ export const MIN_REACH = 0.2;
 /**
  * Frames after a finger lands before `pointsAtKey` is asked: one for the
  * manager to cast the ray where the finger landed, which it does in the
- * cast phase of a frame (`onCastFrame`), and one more as margin.
+ * cast phase of the renderer's frame, and one more so that the cast has
+ * run whichever order the page's animation frame callbacks run in: the
+ * probe is one of them, and so is the renderer's loop outside a session.
  */
 export const KEY_PROBE_FRAMES = 2;
 
@@ -798,7 +800,7 @@ export function mouse(ctx, options = {}) {
       const registration = manager
         .addController(
           /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (pointer)),
-          (fn) => onCastFrame(ctx, chargedFrame(ctx, "input", fn)),
+          castFrames(ctx),
         )
         .subscribe();
       const stop = followMouse(pointer, camera, renderer.domElement, window, {

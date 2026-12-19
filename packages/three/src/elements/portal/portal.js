@@ -502,9 +502,9 @@ function buildPortal(ctx, ownOptions = {}) {
       flushBatches(state, time);
       state.work.stop(started);
     });
-    // Again after the casts, for what their handlers left: a scroll drag
-    // moves the rows from inside the cast. A panel no cast touched owes
-    // nothing and is passed over.
+    // Again after the casts, for what their handlers left: a page's handler
+    // of a forwarded `pointermove` that scrolls moves the rows from inside
+    // the cast. A panel no cast touched owes nothing and is passed over.
     const stopSettle = onSettleFrame(state.ctx, (time) => {
       if (!state.paintBatch.pending) {
         return;

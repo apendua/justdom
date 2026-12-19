@@ -53,7 +53,7 @@
  *   what it needs inside its own frame callback, which runs after the
  *   previous frame ended and before this one does. No frame allocates.
  */
-import { RendererContext } from "./scene.js";
+import { onCastFrame, RendererContext } from "./scene.js";
 import { sceneHostOf, sceneHostOfRenderer } from "./sceneServices.js";
 
 /** How many GPU timer queries can be in flight at once. */
@@ -462,4 +462,17 @@ export function chargedFrame(ctx, account, fn) {
       work.stop(started);
     }
   };
+}
+
+/**
+ * How the interaction manager puts a pointer's casts on the frame loop
+ * (`InteractionManager.addController`): in the cast phase, after every
+ * panel has flushed (`onCastFrame`), and charged to the input account.
+ * `render()` hands it in for each hand and `mouse()` for the mouse.
+ *
+ * @param {WeakKey} ctx
+ * @returns {(fn: XRFrameRequestCallback) => () => void}
+ */
+export function castFrames(ctx) {
+  return (fn) => onCastFrame(ctx, chargedFrame(ctx, "input", fn));
 }

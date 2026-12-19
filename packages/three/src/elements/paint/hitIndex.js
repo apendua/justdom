@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { RAY_ONLY_LAYER } from "../../rayOnly.js";
-import { structureEpoch } from "../../structureEpoch.js";
+import { watchStructure } from "../../structureChanges.js";
 
 /**
  * @import { Object3D } from 'three';
@@ -32,9 +32,9 @@ import { structureEpoch } from "../../structureEpoch.js";
  *
  * The list is collected again at the first cast after either of two
  * events, and at no other time: the batch rebuilt, which can change which
- * meshes are drawn entries, or an object was mounted or unmounted anywhere
- * on the page through justdom's own mount, which `structureEpoch.js`
- * counts. The element objects a portal attaches itself come with a
+ * meshes are drawn entries, or an object was mounted or unmounted under
+ * the container through justdom's own mount, which the index hears of
+ * through `watchStructure` (`structureChanges.js`). The element objects a portal attaches itself come with a
  * rebuild (`place` and the commit in `portalNodes.js`). A mesh hidden or
  * shown stays in the list, as its visibility is read at the cast.
  *
@@ -63,14 +63,15 @@ export class HitIndex {
   #drawn = new Set();
   /** @type {Object3D[]} */
   #live = [];
-  /** Whether a rebuild has run since the last collect. */
+  /** Whether a rebuild, a mount or an unmount has come since the last collect. */
   #liveStale = true;
-  /** The `structureEpoch` the last collect ran at. */
-  #collectedAt = -1;
 
   /** @param {Object3D} container */
   constructor(container) {
     this.#container = container;
+    watchStructure(container, () => {
+      this.#liveStale = true;
+    });
   }
 
   /** How many drawn entries the last rebuild took. For tests. */
@@ -283,9 +284,8 @@ export class HitIndex {
    * @returns {void}
    */
   #refresh() {
-    if (this.#liveStale || this.#collectedAt !== structureEpoch()) {
+    if (this.#liveStale) {
       this.#liveStale = false;
-      this.#collectedAt = structureEpoch();
       this.#live.length = 0;
       const children = this.#container.children;
       for (let i = 0; i < children.length; i++) {

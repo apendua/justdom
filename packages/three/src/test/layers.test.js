@@ -57,7 +57,7 @@ const LAYERS = {
   "lostContext.js": "base",
   "matrixEpoch.js": "base",
   "rayOnly.js": "base",
-  "structureEpoch.js": "base",
+  "structureChanges.js": "base",
   "pageHud.js": "base",
   "operators.js": "base",
   "viewport.js": "base",

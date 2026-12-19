@@ -623,7 +623,7 @@ describe("the portal's keyboard", () => {
   });
 
   test("the caret is one of the meshes the panel's hit index casts", async () => {
-    // Goes red without the mount counting in `structureEpoch.js`: focus
+    // Goes red without the mount telling the panel (`structureChanges.js`): focus
     // mounts the caret and nothing the batch hears of changes, so the
     // index's list would not be collected again.
     const panel = keyboardPanel();

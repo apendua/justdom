@@ -267,16 +267,69 @@ const listeners = new WeakMap();
 
 /**
  * Callbacks that run after every ordinary frame callback, once the scene has
- * settled and its world matrices have been brought up to date. Raycasting
- * lives here: a ray cast any earlier is cast against where things were on the
- * previous frame, which is exactly one frame of lag in whatever is drawn at
- * the hit. So does a panel's batch rebuild, for the same reason from the other
- * end — a rebuild any earlier copies down a panel that the rest of this frame
- * is still moving.
+ * settled and its world matrices have been brought up to date. A panel's
+ * batch flush lives here: a flush any earlier copies down a panel that the
+ * rest of this frame is still moving.
  *
  * @type {WeakMap<THREE.WebGLRenderer, Set<XRFrameRequestCallback>>}
  */
 export const lateListeners = new WeakMap();
+
+/**
+ * Callbacks that run after the late ones: the rays. A ray cast any earlier
+ * is cast against where things were on the previous frame, which is one
+ * frame of lag in whatever is drawn at the hit, and a ray cast before the
+ * panels flush would meet what their batches drew last frame. A cast runs
+ * after every flush of the frame, whatever order the two were asked for in.
+ *
+ * @type {WeakMap<THREE.WebGLRenderer, Set<XRFrameRequestCallback>>}
+ */
+const castListeners = new WeakMap();
+
+/**
+ * Callbacks that run after the casts: a panel flushing again what a cast's
+ * own handlers left for its batch, such as a scrollbar thumb held by a hand,
+ * which scrolls from inside the forwarded `pointermove`. Without them the
+ * batched rows of a list would draw a frame behind its pictures and carets.
+ *
+ * @type {WeakMap<THREE.WebGLRenderer, Set<XRFrameRequestCallback>>}
+ */
+const settleListeners = new WeakMap();
+
+/**
+ * Run the end of a frame, after the scene's world matrices are current and
+ * before it is drawn: the late callbacks, then the casts, then the settle
+ * callbacks. `render()` runs it once a frame, and so does a test that
+ * drives frames by hand.
+ *
+ * @param {THREE.WebGLRenderer} renderer
+ * @param {number} time
+ * @param {XRFrame} frame
+ * @returns {void}
+ */
+export function runLateFrame(renderer, time, frame) {
+  for (const registry of PHASES) {
+    const set = registry.get(renderer);
+    if (set) {
+      for (const fn of set) {
+        fn(time, frame);
+      }
+    }
+  }
+}
+
+/** The phases `runLateFrame` runs, in order. */
+const PHASES = [lateListeners, castListeners, settleListeners];
+
+/**
+ * Whether a renderer has anything for `runLateFrame` to run.
+ *
+ * @param {THREE.WebGLRenderer} renderer
+ * @returns {boolean}
+ */
+export function hasLateFrame(renderer) {
+  return PHASES.some((registry) => registry.has(renderer));
+}
 
 /**
  * Put `fn` on a renderer's frame callbacks and hand back the way off again.
@@ -445,13 +498,50 @@ export function useFrame(ctx, fn) {
  *   more than once, and after a failure has already taken it off.
  */
 export function onLateFrame(ctx, fn, onError = reportListenerError) {
+  return onPhase(ctx, fn, onError, lateListeners);
+}
+
+/**
+ * Like `onLateFrame`, for a cast: after every late callback of the frame,
+ * so a ray meets what the panels' batches flushed in it.
+ *
+ * @param {WeakKey} ctx
+ * @param {XRFrameRequestCallback} fn
+ * @param {(err: unknown) => void} [onError] As `onLateFrame`'s.
+ * @return {() => void} As `onLateFrame`'s.
+ */
+export function onCastFrame(ctx, fn, onError = reportListenerError) {
+  return onPhase(ctx, fn, onError, castListeners);
+}
+
+/**
+ * Like `onLateFrame`, after the casts: for a panel to flush what a cast's
+ * handlers left for its batch.
+ *
+ * @param {WeakKey} ctx
+ * @param {XRFrameRequestCallback} fn
+ * @param {(err: unknown) => void} [onError] As `onLateFrame`'s.
+ * @return {() => void} As `onLateFrame`'s.
+ */
+export function onSettleFrame(ctx, fn, onError = reportListenerError) {
+  return onPhase(ctx, fn, onError, settleListeners);
+}
+
+/**
+ * @param {WeakKey} ctx
+ * @param {XRFrameRequestCallback} fn
+ * @param {(err: unknown) => void} onError
+ * @param {WeakMap<THREE.WebGLRenderer, Set<XRFrameRequestCallback>>} registry
+ * @return {() => void}
+ */
+function onPhase(ctx, fn, onError, registry) {
   const renderer = RendererContext.get(ctx);
   // Declared before it is assigned so the handler below can close over it. A
   // callback cannot fail before it has run and cannot run before this has
   // returned, so by the time the handler wants it, it is there.
   /** @type {(() => void) | undefined} */
   let stop;
-  stop = registerListener(renderer, fn, lateListeners, (err) => {
+  stop = registerListener(renderer, fn, registry, (err) => {
     // A failure is terminal — there is no value left to draw with — so the
     // callback comes off the loop, which is where the observable form ended up
     // too once its subscriber was told. The teardown is idempotent, so the

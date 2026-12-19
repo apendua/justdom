@@ -34,7 +34,7 @@ import { PanelOptionsContext, PortalPluginsContext } from "../../panelContexts.j
 import { createHaptics, HapticsContext } from "../input/haptics.js";
 import { createPanelForwarder, PointerForwarderContext } from "../input/pointerForwarding.js";
 import { createPanelHandles, HANDLE_RENDER_ORDER } from "../panelHandles.js";
-import { CameraContext, frames, onLateFrame, RendererContext } from "../../scene.js";
+import { CameraContext, frames, onLateFrame, onSettleFrame, RendererContext } from "../../scene.js";
 import { InteractionContext } from "../../interactions.js";
 import { objectNodes } from "../../drawOrder.js";
 import { registerOutlineHost } from "../dev/outlines.js";
@@ -497,11 +497,26 @@ function buildPortal(ctx, ownOptions = {}) {
 
   state.stopFlushing = () => {};
   try {
-    state.stopFlushing = onLateFrame(state.ctx, (time) => {
+    const stopLate = onLateFrame(state.ctx, (time) => {
       const started = state.work.start();
       flushBatches(state, time);
       state.work.stop(started);
     });
+    // Again after the casts, for what their handlers left: a scroll drag
+    // moves the rows from inside the cast. A panel no cast touched owes
+    // nothing and is passed over.
+    const stopSettle = onSettleFrame(state.ctx, (time) => {
+      if (!state.paintBatch.pending) {
+        return;
+      }
+      const started = state.work.start();
+      flushBatches(state, time);
+      state.work.stop(started);
+    });
+    state.stopFlushing = () => {
+      stopLate();
+      stopSettle();
+    };
   } catch {
     // No renderer to take frames from — a portal on a plain page, or under a
     // test runner. Nothing invalidates a batch from inside a frame there,

@@ -19,7 +19,7 @@ import { deferredLoader } from "../test/deferredLoader.js";
 import { stubCanvas } from "../test/stubCanvas.js";
 import { parsePoints } from "./style.js";
 import { BOX_BUCKET_BIAS } from "../elements/paint/boxBatch.js";
-import { getContentRenderOrder } from "../elements/paint/elevation.js";
+import { getContentRenderOrder } from "../elements/mirror/paintLayers.js";
 import { LayerOrderContext } from "../elements/paint/layerOrder.js";
 
 /**

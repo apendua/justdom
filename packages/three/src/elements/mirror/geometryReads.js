@@ -896,7 +896,7 @@ export function clipsOverflow(style) {
 export const LIST_ITEM = 1;
 /**
  * The element is positioned with a positive `z-index`, and so floats
- * above what it overlaps (`isOverlay` in `elevation.js`).
+ * above what it overlaps (`isOverlay` in `paintLayers.js`).
  */
 export const OVERLAY = 2;
 /** The element clips what overflows it (`clipsOverflow`). */

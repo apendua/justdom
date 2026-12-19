@@ -22,7 +22,7 @@ import {
 import { PortalReadyContext } from "../elements/controls/div.js";
 import { forwardPointerEvents, isClickable } from "../elements/input/pointerForwarding.js";
 import { markMoved, place } from "../elements/place.js";
-import { getContentRenderOrder } from "../elements/paint/elevation.js";
+import { getContentRenderOrder } from "../elements/mirror/paintLayers.js";
 import { BOX_BUCKET_BIAS } from "../elements/paint/boxBatch.js";
 import { MARK_MATERIAL_SETTINGS } from "../elements/textHelpers.js";
 import { RampSlot } from "../elements/paint/gradient.js";

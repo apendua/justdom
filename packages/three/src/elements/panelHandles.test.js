@@ -5,7 +5,7 @@ import { OVERLAY_RENDER_ORDER, PANEL_PIECES } from "../drawOrder.js";
 import { RendererContext } from "../scene.js";
 import { countingManager } from "../test/portalHarness.js";
 import { withStart } from "../test/rays.js";
-import { PIECE_BAND } from "./paint/elevation.js";
+import { PIECE_BAND } from "./mirror/paintLayers.js";
 import { createPanelHandles, DEFAULT_HANDLE_WIDTH } from "./panelHandles.js";
 
 /**

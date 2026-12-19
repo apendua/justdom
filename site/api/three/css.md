@@ -319,7 +319,7 @@ still one.
 Followed:
 
 - A panel is a set of layers: its root, every overlay, and every element whose transform takes it
-  out of its parent's plane (`getLayer` in `elevation.js`). A `::before` or `::after` with a
+  out of its parent's plane (`getLayer` in `paintLayers.js`). A `::before` or `::after` with a
   positive `z-index` is an overlay too ([Before and after](#before-and-after)). A transformed layer
   sits where its transform puts it; nothing but an overlay is lifted.
 - Within a layer, the draw order is the paint order. Every element that a page paints over a sibling

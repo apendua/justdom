@@ -1,18 +1,15 @@
 import * as THREE from "three";
 import { createProperty } from "justdom-signal";
-import { bandBase, getElevation, setLayerBase } from "./elevation.js";
 import { inkOutcome, CUT, SKIP, WHOLE } from "./halfPlanes.js";
-import { LayerTree } from "./layerTree.js";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { isGenerated } from "../pseudoElements.js";
-import { clearHitShift, HitShift, isDraw, setHitShift } from "../../drawOrder.js";
+import { LayerTree, paintOrderTie } from "./layerTree.js";
+import { bandBase, clearHitShift, HitShift, isDraw, setHitShift } from "../../drawOrder.js";
 import { KEEP_INK, REBUILD } from "./paintPlan.js";
 import { OVERFLOW, PanelOrder, PanelSlots, slotBase } from "./panelOrder.js";
 import { eachMesh, LayerCut, LayerOutcomes, Outcome } from "./layerCut.js";
 
 /**
  * @import {Polygon} from './layerTree.js';
- * @import {PaintNode} from './elevation.js';
+ * @import {LayerReads, PaintNode} from './layerReads.js';
  * @import {PanelLayer} from '../../drawOrder.js';
  * @import {CutPlan, Ink} from './paintPlan.js';
  * @import {Placed} from './panelOrder.js';
@@ -96,8 +93,8 @@ export class LayerOrder {
   #container;
   /** @type {Element} */
   #root;
-  /** @type {(layer: PaintNode) => THREE.Object3D | undefined} */
-  #objectOf;
+  /** What the walk reads of the page. @type {LayerReads} */
+  #reads;
   /**
    * Each band's ink, as the batch's flushes leave it, which the walk reads
    * while another panel crosses this one.
@@ -120,7 +117,8 @@ export class LayerOrder {
   #placed = new Map();
   /** Whether a layer came or went since the last build. */
   #changed = true;
-  #tree = new LayerTree();
+  /** @type {LayerTree} */
+  #tree;
 
   /** The pieces of the last walk, in order. @type {Polygon[]} */
   #order = [];
@@ -202,7 +200,8 @@ export class LayerOrder {
    * @param {THREE.Object3D} options.container The portal's container, the
    *   panel's frame.
    * @param {Element} options.root The portal's root element.
-   * @param {(node: Element) => THREE.Object3D | undefined} options.objectOf
+   * @param {LayerReads} options.reads What the walk and its tree read of
+   *   the page (`createLayerReads`).
    * @param {CutPlan} options.cutPlan Where the walk writes its cut, for the
    *   panel's batch to read (`paintPlan.js`).
    * @param {Ink} options.ink The batch's ink (`PaintBatch.ink`).
@@ -212,17 +211,15 @@ export class LayerOrder {
    * @param {PanelLayer} [options.layer] The layer the panel draws in
    *   (`PortalOptions.layer`).
    */
-  constructor({ container, root, objectOf, cutPlan, ink, draws, depthQuad, layer = "world" }) {
+  constructor({ container, root, reads, cutPlan, ink, draws, depthQuad, layer = "world" }) {
     this.#container = container;
     this.#root = root;
-    // A lifted pseudo-element is no node the portal holds an object for;
-    // it says itself which object it is drawn under.
-    this.#objectOf = (layer) =>
-      isGenerated(layer) ? (layer.layerObject ?? undefined) : objectOf(layer);
+    this.#reads = reads;
+    this.#tree = new LayerTree({ tie: paintOrderTie(reads.comparePaintOrder) });
     this.#ink = ink;
     this.#layers.add(root);
     orders.set(root, this);
-    this.#panelSlots = new PanelSlots({ container, root, depthQuad, layer });
+    this.#panelSlots = new PanelSlots({ container, root, sizeOf: reads.sizeOf, depthQuad, layer });
     /** @type {Walked} */
     const walked = {
       order: this.#order,
@@ -236,7 +233,7 @@ export class LayerOrder {
       walked,
       container,
       root,
-      objectOf: this.#objectOf,
+      objectOf: reads.objectOf,
       draws,
       cutPlan,
     });
@@ -400,22 +397,20 @@ export class LayerOrder {
       // reaches its removal, which its budget can leave for a later frame.
       // It has no place meanwhile: out of the tree from the walk that finds
       // it gone, and keeping the base it had (`#place`).
-      if (!this.#root.contains(nodeOf(layer))) {
+      if (!this.#reads.holds(this.#root, layer)) {
         if (this.#placed.delete(layer)) {
           moved = true;
         }
         continue;
       }
-      const object = this.#objectOf(layer);
+      const object = this.#reads.objectOf(layer);
       if (!object) {
         continue;
       }
       if (!inPanel(object, this.#container, layerToPanel)) {
         continue;
       }
-      const { width, height } = isGenerated(layer)
-        ? layer.quad()
-        : getBorderBoxSize(/** @type {HTMLElement} */ (layer));
+      const { width, height } = this.#reads.sizeOf(layer);
       let placed = this.#placed.get(layer);
       if (!placed) {
         placed = { matrix: new THREE.Matrix4(), width: Number.NaN, height: 0 };
@@ -442,7 +437,7 @@ export class LayerOrder {
     for (const layer of this.#layers) {
       const placed = this.#placed.get(layer);
       if (placed) {
-        const depth = getElevation(layer);
+        const depth = this.#reads.elevationOf(layer);
         tree.add(layer, depth, placed.matrix, placed.width, placed.height);
       }
     }
@@ -512,7 +507,7 @@ export class LayerOrder {
     // the base it had, so that it does not draw over the rest until the
     // mirror takes it down.
     for (const layer of this.#layers) {
-      if (!this.#hasBase(layer) && this.#root.contains(nodeOf(layer))) {
+      if (!this.#hasBase(layer) && this.#reads.holds(this.#root, layer)) {
         this.#giveBase(layer, place);
         place += 1;
       }
@@ -521,7 +516,7 @@ export class LayerOrder {
     let moved = false;
     for (let index = 0; index < bases.length; index += 1) {
       const { layer, base, was } = bases[index];
-      setLayerBase(layer, base);
+      this.#reads.setBase(layer, base);
       moved ||= was !== base;
     }
     this.#shiftHits();
@@ -726,7 +721,7 @@ export class LayerOrder {
     const bases = this.#bases;
     for (let index = 0; index < bases.length; index += 1) {
       const { layer, base, was } = bases[index];
-      const object = this.#objectOf(layer);
+      const object = this.#reads.objectOf(layer);
       if (was === base || !object) {
         continue;
       }
@@ -744,12 +739,12 @@ export class LayerOrder {
   #mapLayers() {
     const layerOf = this.#layerOf;
     for (const [object, layer] of layerOf) {
-      if (!this.#layers.has(layer) || this.#objectOf(layer) !== object) {
+      if (!this.#layers.has(layer) || this.#reads.objectOf(layer) !== object) {
         layerOf.delete(object);
       }
     }
     for (const layer of this.#layers) {
-      const object = this.#objectOf(layer);
+      const object = this.#reads.objectOf(layer);
       if (object) {
         layerOf.set(object, layer);
       }
@@ -788,14 +783,4 @@ function inPanel(object, container, out) {
     each = parent;
   }
   return true;
-}
-
-/**
- * The node a layer is on the page: its element, or a pseudo-element's.
- *
- * @param {PaintNode} layer
- * @returns {Element}
- */
-function nodeOf(layer) {
-  return isGenerated(layer) ? layer.element : layer;
 }

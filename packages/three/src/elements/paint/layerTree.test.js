@@ -1,7 +1,11 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { comparePaintOrder, LayerTree, sameHalfPlanes } from "./layerTree.js";
+import { LayerTree, paintOrderTie, sameHalfPlanes } from "./layerTree.js";
+import { comparePaintOrder } from "../mirror/paintLayers.js";
+
+/** A panel's own tie, as its layer order makes it. */
+const byPaintOrder = paintOrderTie(comparePaintOrder);
 
 /**
  * Elements to stand for layers, under one parent, with the styles given.
@@ -40,10 +44,10 @@ function placed(z, angle = 0) {
  *
  * @param {LayerTree} tree
  * @param {THREE.Vector3} viewpoint
- * @returns {import("./elevation.js").PaintNode[]}
+ * @returns {import("./layerReads.js").PaintNode[]}
  */
 function walked(tree, viewpoint) {
-  /** @type {import("./elevation.js").PaintNode[]} */
+  /** @type {import("./layerReads.js").PaintNode[]} */
   const order = [];
   tree.walk(viewpoint, (piece) => order.push(piece.layer));
   return order;
@@ -92,7 +96,7 @@ describe("comparePaintOrder", () => {
 describe("LayerTree", () => {
   test("walks parallel layers back to front from either side", () => {
     const [near, far] = siblings("", "");
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     tree.add(near, 1, placed(10), 100, 100);
     tree.add(far, 1, placed(-10), 100, 100);
@@ -106,7 +110,7 @@ describe("LayerTree", () => {
     const a = document.createElement("div");
     const b = document.createElement("div");
     root.append(a, b);
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     // Added out of paint order, and a hair apart, within `COPLANAR`.
     tree.add(b, 1, placed(0.001), 100, 100);
@@ -122,7 +126,7 @@ describe("LayerTree", () => {
     const [root] = siblings("");
     const door = document.createElement("div");
     root.appendChild(door);
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     tree.add(root, 0, placed(0), 100, 100);
     tree.add(door, 1, placed(0, Math.PI / 3), 100, 100);
@@ -218,7 +222,7 @@ describe("LayerTree", () => {
   test("still sends a polygon whole when it passes through nothing across the plane", () => {
     // Two panels that straddle each other's planes apart.
     const [a, b] = siblings("", "");
-    const tree = new LayerTree({ coplanar: 1e-6, onlyWhereMet: true });
+    const tree = new LayerTree({ coplanar: 1e-6, tie: byPaintOrder, onlyWhereMet: true });
     tree.begin();
     tree.add(a, 0, placed(0), 100, 100);
     // Turned a third of a turn and lifted clear of `a`.
@@ -237,7 +241,7 @@ describe("LayerTree", () => {
     // The renderer's tree of panels outlives its panels. Goes red with a
     // pooled polygon still holding a gone panel's root.
     const [root] = siblings("");
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     tree.add(root, 0, placed(0), 100, 100);
     tree.build();
@@ -251,7 +255,7 @@ describe("LayerTree", () => {
     const [root] = siblings("");
     const door = document.createElement("div");
     root.appendChild(door);
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     // The door is added first, but the root is nested in fewer layers.
     tree.add(door, 1, placed(0, Math.PI / 3), 100, 100);
@@ -264,7 +268,7 @@ describe("LayerTree", () => {
   test("leaves out a layer with no area, and one a perspective takes behind the eye", () => {
     const [flat, gone] = siblings("", "");
     const behindEye = new THREE.Matrix4().set(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, -1);
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     tree.begin();
     assert.equal(tree.add(flat, 0, placed(0), 0, 100), false);
     assert.equal(tree.add(gone, 0, behindEye, 100, 100), false);
@@ -277,7 +281,7 @@ describe("LayerTree", () => {
     const [root] = siblings("");
     const door = document.createElement("div");
     root.appendChild(door);
-    const tree = new LayerTree();
+    const tree = new LayerTree({ tie: byPaintOrder });
     const build = () => {
       tree.begin();
       tree.add(root, 0, placed(0), 100, 100);

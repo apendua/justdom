@@ -43,7 +43,7 @@ import {
   overlapOrders,
   overlaps,
   paintedBoundsInto,
-} from "../paint/elevation.js";
+} from "../mirror/paintLayers.js";
 import { LayerOrderContext } from "../paint/layerOrder.js";
 import { registerDrawOrder, setBoxMesh } from "../../drawOrder.js";
 import { isScrollable } from "../input/scroll.js";
@@ -109,7 +109,7 @@ export const MotionChannelContext = createProperty(
 /**
  * @import {Component, XREventMap} from '../../core.js';
  * @import {ClipBox} from '../clip.js';
- * @import {PaintedBounds, PaintLayer} from '../paint/elevation.js';
+ * @import {PaintedBounds, PaintLayer} from '../mirror/paintLayers.js';
  * @import {EntityEffect, Source, Subscribable} from 'justdom-signal';
  */
 

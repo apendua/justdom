@@ -21,7 +21,7 @@ import { clipBoxContains } from "../clip.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
-import { getBoxRenderOrder } from "../paint/elevation.js";
+import { getBoxRenderOrder } from "../mirror/paintLayers.js";
 import { snapshotsFor } from "./ghostSnapshot.js";
 import { getMountedGenerated } from "../pseudoElements.js";
 

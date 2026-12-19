@@ -6,7 +6,7 @@
 /**
  * Where what goes over everything draws: the cursor and a drag's ghost.
  * Panels draw at a layer's base plus its level (see `getRenderBand` in
- * elevation.js), and a draggable panel's strips at `HANDLE_RENDER_ORDER`,
+ * paintLayers.js), and a draggable panel's strips at `HANDLE_RENDER_ORDER`,
  * past them; this is past both, with a margin for a scene that orders
  * something of its own.
  */

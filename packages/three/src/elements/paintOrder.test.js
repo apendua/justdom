@@ -24,7 +24,7 @@ import {
   getLayer,
   getLayerBase,
   PIECE_BAND,
-} from "./paint/elevation.js";
+} from "./mirror/paintLayers.js";
 import { isProxy, PANEL_PIECES, slotOf, toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
 import { getLayerOrder } from "./paint/layerOrder.js";

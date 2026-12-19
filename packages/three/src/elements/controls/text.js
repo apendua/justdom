@@ -19,7 +19,7 @@ import {
   getParentElement,
   hidesVisibility,
 } from "../mirror/styleReads.js";
-import { getContentRenderOrder } from "../paint/elevation.js";
+import { getContentRenderOrder } from "../mirror/paintLayers.js";
 import {
   clipBoxEqual,
   toLocalClipBox,

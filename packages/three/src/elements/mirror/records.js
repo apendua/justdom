@@ -399,7 +399,7 @@ function keptWhileAway(node, evaluate, isEqual) {
  * A `Derived` cached for a node, which keeps its value once the node is
  * away from its panel (`keptWhileAway`). Every cache of a node read builds
  * through here or through `probedRead`, the mirror's and the ones beside it
- * (`elevation.js`, `listMarker.js`), so that the rules hold for each of them.
+ * (`paintLayers.js`, `listMarker.js`), so that the rules hold for each of them.
  *
  * So does a read held by one object that holds the mirror's reads up
  * against the document itself, as an SVG `<text>`'s runs are measured in a

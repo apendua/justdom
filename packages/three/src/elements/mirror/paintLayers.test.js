@@ -12,7 +12,7 @@ import {
   isOverlay,
   PIECE_BAND,
   setLayerBase,
-} from "./elevation.js";
+} from "./paintLayers.js";
 import { createMirror } from "../mirror.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { clientRect } from "../../test/clientRect.js";

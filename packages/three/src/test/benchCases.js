@@ -190,7 +190,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
  * "piled" puts every card within a few px of the first, so each covers all
  * the cards before it. That is the worst case, where every comparison finds
  * an overlap. Each card also draws after every card under it
- * (`getDrawLevel` in elevation.js), a level of its own per card.
+ * (`getDrawLevel` in paintLayers.js), a level of its own per card.
  * "translucent" is the same pile with a half-transparent background on
  * every card, which draws in the same order.
  *

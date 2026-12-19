@@ -120,8 +120,9 @@ class CutPiece {
  * @property {number} hit The base the hit test reads the layer at: its
  *   place's in the panel's first slot (`toHitOrder`).
  * @property {number} first In a panel another crosses, the index in
- *   `PanelSlots.slots` of the first slot the layer is drawn in, its meshes' own;
- *   -1 when it is cut in every slot. 0 in a panel nothing crosses.
+ *   `PanelSlots.slots` of the first slot the layer is drawn in, its
+ *   meshes' own; -1 when it is cut in every slot. 0 in a panel nothing
+ *   crosses.
  * @property {number} whole The index of the one slot the layer falls in
  *   whole, or -1.
  */

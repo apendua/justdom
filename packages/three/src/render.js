@@ -22,6 +22,22 @@ import {
   runFrame,
   SceneContext,
 } from "./scene.js";
+import { RAY_ONLY_LAYER } from "./rayOnly.js";
+
+/** How many frames the ray-only list is kept before it is collected again. */
+const RAY_ONLY_REFRESH = 120;
+/** PROTOTYPE: the objects on the ray-only layer alone. @type {THREE.Object3D[]} */
+const rayOnlyMeshes = [];
+/** PROTOTYPE: the ones this draw hid, to show again after it. @type {THREE.Object3D[]} */
+const hiddenForDraw = [];
+let rayOnlyFrames = 0;
+
+/** @param {THREE.Object3D} object */
+function collectRayOnly(object) {
+  if (object.layers.isEnabled(RAY_ONLY_LAYER) && !object.layers.isEnabled(0)) {
+    rayOnlyMeshes.push(object);
+  }
+}
 
 /**
  * @import { Source, Subscribable } from "justdom-signal";
@@ -404,9 +420,34 @@ export function render(fn, options = {}) {
         }
         runLateFrame(renderer, time, frame);
       }
+      // PROTOTYPE (plan step 3.5 PR 2, never merge): hide the meshes on the
+      // ray-only layer alone for the draw, so three's projection skips them
+      // and their subtrees instead of testing each one's layers. The list
+      // is collected every `RAY_ONLY_REFRESH` frames. Set
+      // `globalThis.__drawRayOnly = true` to draw as develop does, for an
+      // A/B in one build.
+      const skipRayOnly = !(/** @type {any} */ (globalThis).__drawRayOnly);
+      if (skipRayOnly) {
+        if (rayOnlyFrames++ % RAY_ONLY_REFRESH === 0) {
+          rayOnlyMeshes.length = 0;
+          scene.traverse(collectRayOnly);
+        }
+        hiddenForDraw.length = 0;
+        for (const object of rayOnlyMeshes) {
+          if (object.visible && object.parent) {
+            object.visible = false;
+            hiddenForDraw.push(object);
+          }
+        }
+      }
       sceneHost.beginDraw();
       renderer.render(scene, camera);
       sceneHost.endDraw();
+      if (skipRayOnly) {
+        for (const object of hiddenForDraw) {
+          object.visible = true;
+        }
+      }
       options.onAfterRender?.(renderer);
       sceneHost.endFrame();
     }

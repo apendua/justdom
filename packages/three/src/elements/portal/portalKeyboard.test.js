@@ -623,9 +623,9 @@ describe("the portal's keyboard", () => {
   });
 
   test("the caret is one of the meshes the panel's hit index casts", async () => {
-    // Goes red without the caret telling the batch it came: focus mounts
-    // it and changes nothing else the batch hears of, so the index, which
-    // finds what a ray can hit in the batch's walk, would miss it.
+    // Goes red without the mount counting in `structureEpoch.js`: focus
+    // mounts the caret and nothing the batch hears of changes, so the
+    // index's list would not be collected again.
     const panel = keyboardPanel();
     try {
       await settle();

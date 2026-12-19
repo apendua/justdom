@@ -70,7 +70,14 @@ async function disagreements(build, { targets = true, above = false, then } = {}
   if (above && panel.parent) {
     manager.add(/** @type {THREE.Object3D<any>} */ (panel.parent));
   }
+  const controller = /** @type {THREE.XRTargetRaySpace} */ (
+    /** @type {unknown} */ (new THREE.Object3D())
+  );
   if (then) {
+    // A cast before the change, so that what the index lists is what it
+    // collected before it, as in a page.
+    controller.updateMatrixWorld(true);
+    manager.getIntersection(controller);
     then(root);
     // The tasks the change is taken in at, and the flush it asked for.
     for (let task = 0; task < 4; task += 1) {
@@ -84,9 +91,6 @@ async function disagreements(build, { targets = true, above = false, then } = {}
     width = Math.max(width, rect.right);
     height = Math.max(height, rect.bottom);
   }
-  const controller = /** @type {THREE.XRTargetRaySpace} */ (
-    /** @type {unknown} */ (new THREE.Object3D())
-  );
   /** @type {string[]} */
   const odd = [];
   let compared = 0;

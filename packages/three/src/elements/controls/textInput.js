@@ -25,7 +25,6 @@ import {
 import { parseColor } from "../VisualProperties.js";
 import { applyClip, clipBoxEqual, intersectClipBoxes, toLocalClipBox } from "../clip.js";
 import { rectGeometry } from "../paint/sdfRect.js";
-import { BoxBatchContext } from "../paint/boxBatch.js";
 import { placeAndScale } from "../place.js";
 import { registerDrawOrder } from "../../drawOrder.js";
 import { surfaceRun } from "../surfaceRun.js";
@@ -537,21 +536,12 @@ function fieldContent(ctx, element, surface, focus, locator) {
     ],
   );
 
-  // The panel's batch, told when a caret comes: its walk is what finds the
-  // meshes a ray can hit (`hitIndex.js`), and focus mounts the caret
-  // without changing anything else the batch hears of. One that goes is
-  // passed over by the casts until the next walk, being out of the panel.
-  const boxBatch = BoxBatchContext.get(ctx);
-
   const caret = () => {
     const caretMesh = new THREE.Mesh(rectGeometry);
     surface.clipMesh(caretMesh);
     registerDrawOrder(caretMesh);
     const caretClipUniform = { value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) };
     return $(caretMesh, [
-      effects(() => {
-        boxBatch?.invalidate();
-      }),
       set("material", () => {
         const material = createMarkMaterial();
         applyClip(material, caretClipUniform);

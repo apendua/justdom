@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { RAY_ONLY_LAYER } from "../../rayOnly.js";
+import { structureEpoch } from "../../structureEpoch.js";
 
 /**
  * @import { Object3D } from 'three';
@@ -23,13 +24,19 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * an edge the way the walk did.
  *
  * A live entry is every other object under the container that a ray can
- * hit: a quad that paints nothing, a picture, a mesh that draws itself, a
- * run the text batch declined, a caret, an app's own mesh. They are
- * collected by a walk of the whole container, hidden subtrees included, at
- * the first cast after a rebuild, and each is cast as the manager's walk
- * casts it, with its own `raycast`, after a walk up to the container that
- * reads its visibility then. A mesh mounted under the panel after the last
- * rebuild is not in the list until the next rebuild.
+ * hit: a picture, a mesh that draws itself, a run the text batch declined,
+ * a caret, a checkbox's tick, an overlay's blocker, an app's own mesh. They
+ * are collected by a walk of the whole container, hidden subtrees included,
+ * and each is cast as the manager's walk casts it, with its own `raycast`,
+ * after a walk up to the container that reads its visibility then.
+ *
+ * The list is collected again at the first cast after either of two
+ * events, and at no other time: the batch rebuilt, which can change which
+ * meshes are drawn entries, or an object was mounted or unmounted anywhere
+ * on the page through justdom's own mount, which `structureEpoch.js`
+ * counts. The element objects a portal attaches itself come with a
+ * rebuild (`place` and the commit in `portalNodes.js`). A mesh hidden or
+ * shown stays in the list, as its visibility is read at the cast.
  *
  * Which hits count is decided at the cast, never stored: a hit counts when
  * everything from it up to the scene is visible and a registered object
@@ -56,7 +63,10 @@ export class HitIndex {
   #drawn = new Set();
   /** @type {Object3D[]} */
   #live = [];
+  /** Whether a rebuild has run since the last collect. */
   #liveStale = true;
+  /** The `structureEpoch` the last collect ran at. */
+  #collectedAt = -1;
 
   /** @param {Object3D} container */
   constructor(container) {
@@ -70,9 +80,7 @@ export class HitIndex {
 
   /** How many live entries the last collect found. For tests. */
   get liveCount() {
-    if (this.#liveStale) {
-      this.#collect();
-    }
+    this.#refresh();
     return this.#live.length;
   }
 
@@ -160,9 +168,7 @@ export class HitIndex {
       above ||= isRegistered(node);
     }
     above ||= isRegistered(container);
-    if (this.#liveStale) {
-      this.#collect();
-    }
+    this.#refresh();
     toPanel.copy(container.matrixWorld).invert();
     origin.copy(raycaster.ray.origin).applyMatrix4(toPanel);
     direction.copy(raycaster.ray.direction).transformDirection(toPanel);
@@ -270,27 +276,32 @@ export class HitIndex {
   }
 
   /**
-   * Find every object under the container a ray can hit, hidden or not,
-   * that is not a drawn entry.
+   * Collect the live entries again if the list may be stale, by the two
+   * events the class names: every object under the container a ray can
+   * hit, hidden or not, that is not a drawn entry.
    *
    * @returns {void}
    */
-  #collect() {
-    this.#liveStale = false;
-    const live = this.#live;
-    live.length = 0;
-    const visit = (/** @type {Object3D} */ object) => {
-      if (!this.#drawn.has(object) && object.raycast !== THREE.Object3D.prototype.raycast) {
-        live.push(object);
-      }
-      const children = object.children;
+  #refresh() {
+    if (this.#liveStale || this.#collectedAt !== structureEpoch()) {
+      this.#liveStale = false;
+      this.#collectedAt = structureEpoch();
+      this.#live.length = 0;
+      const children = this.#container.children;
       for (let i = 0; i < children.length; i++) {
-        visit(children[i]);
+        this.#collect(children[i]);
       }
-    };
-    const children = this.#container.children;
+    }
+  }
+
+  /** @param {Object3D} object */
+  #collect(object) {
+    if (!this.#drawn.has(object) && object.raycast !== THREE.Object3D.prototype.raycast) {
+      this.#live.push(object);
+    }
+    const children = object.children;
     for (let i = 0; i < children.length; i++) {
-      visit(children[i]);
+      this.#collect(children[i]);
     }
   }
 }

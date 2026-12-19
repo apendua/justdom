@@ -9,9 +9,10 @@
  * (`objects.update`) every frame, only for its invisible material to leave
  * it out of the draw. On the Desk that is most of the meshes in the scene.
  * A mesh on this layer alone is skipped by the cameras, an XR session's
- * included, and the hit test still casts at it (`intersectVisible`). The
- * renderer goes on walking its children, which the layer test does not
- * stop.
+ * included, and the hit test still meets it: inside a panel the panel's
+ * hit index tests it (`hitIndex.js`), and outside one the manager's walk
+ * casts at it (`intersectVisible`). The renderer goes on walking its
+ * children, which the layer test does not stop.
  *
  * The highest of three's 32 layers, far from 0, where everything starts,
  * and from 1 and 2, which an XR session's eyes use. An app should leave it

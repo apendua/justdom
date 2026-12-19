@@ -13,6 +13,7 @@ import { CARET_ORDER_BIAS } from "../controls/textInput.js";
 import { place } from "../place.js";
 import { instanceVersions } from "../../test/instanceVersions.js";
 import { paintBatch } from "../../test/textRuns.js";
+import { CutPlan } from "./paintPlan.js";
 
 /**
  * A box as a portal builds one for a batch: the shared invisible material
@@ -534,17 +535,14 @@ const DECORATION_LABELS = new Map([
  * A panel of boxes at the given orders, decorated as named, flushed.
  *
  * @param {DecoratedSpec[]} specs
- * @param {(order: number) => boolean} [isCut]
+ * @param {number[]} [cut] The bases of the layers cut in pieces.
  */
-function decoratedPanel(specs, isCut = () => false) {
+function decoratedPanel(specs, cut = []) {
   const container = new THREE.Group();
   place(container, 0, 0, 0);
-  const draws = paintBatch(container);
-  draws.orderBy(
-    /** @type {import('./layerOrder.js').LayerOrder} */ (
-      /** @type {unknown} */ ({ isCut, cutPieceBases: () => [] })
-    ),
-  );
+  const plan = new CutPlan();
+  plan.cutBases = new Set(cut);
+  const draws = paintBatch(container, plan);
   for (const { order, x, outline, shadows } of specs) {
     const { mesh, uniforms } = makeBox();
     place(mesh, x, 0, 0);
@@ -634,7 +632,7 @@ describe("outline rings", () => {
         { order: 9, x: 2 },
         { order: 4096 + 2, x: 4 },
       ],
-      (order) => order < 4096,
+      [0],
     );
     assert.deepEqual(laid, [["1", "2", "1 ring"], ["4"]]);
   });
@@ -734,7 +732,7 @@ describe("box shadows", () => {
         { order: 4096 + 9, x: 2 },
         { order: 2, x: 4 },
       ],
-      (order) => order >= 4096,
+      [4096],
     );
     // A layer root's shadow too, though it falls on the layers behind.
     assert.deepEqual(laid, [["4"], ["1 shadow", "1", "2"]]);
@@ -757,5 +755,51 @@ describe("box shadows", () => {
     );
     // An outer shadow is cut out where its own box is.
     assert.match(material.fragmentShader, /return shape \* \(1\.0 - own\) \*/);
+  });
+});
+
+describe("ink", () => {
+  /** A batch over one box at order 7, flushed with no ink kept. */
+  function inkPanel() {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const batch = paintBatch(container);
+    const { mesh, uniforms } = makeBox();
+    place(mesh, 1, 0, 0);
+    mesh.renderOrder = 7;
+    uniforms.uSize.value.set(20, 10);
+    container.add(mesh);
+    batch.boxes.add(mesh, uniforms);
+    batch.flush();
+    return { batch, mesh };
+  }
+
+  test("is laid by the flush after it is kept, with nothing else changed", () => {
+    // Goes red with `keepInk` not asking for a rebuild: the flush finds
+    // nothing to do, and no ink is laid.
+    const { batch } = inkPanel();
+    assert.equal(batch.ink.inkOf(0), null, "none while none is kept");
+    batch.keepInk(true);
+    batch.flush();
+    assert.ok(batch.ink.inkOf(0), "laid by the next flush");
+    assert.deepEqual(batch.ink.marks, [0], "and marked new");
+  });
+
+  test("kept before a stop is not read after a start", () => {
+    // Goes red with `keepInk` not starting the ink over: the box's ink from
+    // before the stop is read where it no longer is.
+    const { batch, mesh } = inkPanel();
+    batch.keepInk(true);
+    batch.flush();
+    const before = /** @type {THREE.Box3} */ (batch.ink.inkOf(0)).clone();
+    batch.keepInk(false);
+    place(mesh, 50, 0, 0);
+    batch.invalidate();
+    batch.flush();
+    batch.keepInk(true);
+    assert.equal(batch.ink.inkOf(0), null, "none until a flush lays it again");
+    batch.flush();
+    const after = /** @type {THREE.Box3} */ (batch.ink.inkOf(0));
+    assert.ok(after && !after.equals(before), "laid where the box is now");
   });
 });

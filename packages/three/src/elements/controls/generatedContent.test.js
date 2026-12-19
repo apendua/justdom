@@ -31,6 +31,7 @@ import { layerDepth, listPaintOrder } from "../../test/paintOrderCount.js";
 import { getGeneratedSelectors } from "../css/documentStyles.js";
 import { generatedHost, splitSelectorList } from "../css/styleRules.js";
 import { HOVER_ATTRIBUTE } from "../portal/portalRoot.js";
+import { walkPanel } from "../../test/walkPanel.js";
 
 /**
  * @import { Panel } from "../input/dragAndDrop.js";
@@ -984,7 +985,7 @@ describe("an element's ::before and ::after in the paint order", () => {
       getLayerOrder(panel.root)
     );
     panel.parent.updateWorldMatrix(true, true);
-    order.walk(new THREE.Vector3(100, -50, 2000));
+    walkPanel(order, panel.parent.children[0], new THREE.Vector3(100, -50, 2000));
     await pump();
     order.cut();
     return order;

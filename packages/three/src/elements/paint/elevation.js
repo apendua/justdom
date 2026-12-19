@@ -81,7 +81,7 @@ import { getPaintChildren, isGenerated } from "../pseudoElements.js";
  *   `z-index` (`comparePaintOrder` in `layerTree.js`).
  * - A `z-index` inside a box that forms no stacking context is read where
  *   the box is, among its siblings, and not let out of it as a page does.
- * - The pieces past a panel's slot (`PANEL_PIECES` in `layerOrder.js`)
+ * - The pieces past a panel's slot (`PANEL_PIECES` in `drawOrder.js`)
  *   share one place, in no order among them, and a layer with a piece
  *   there is drawn whole.
  * - An element's painted bounds take in its own text's shadow but not the

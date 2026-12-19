@@ -4,7 +4,7 @@
  * a rebuild writes. And a watch on what the batch is told.
  */
 import * as THREE from "three";
-import { isProxy } from "../elements/paint/layerOrder.js";
+import { isProxy } from "../drawOrder.js";
 import { PaintBatch } from "../elements/paint/paintBatch.js";
 
 /**

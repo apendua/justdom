@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { getPanel } from "../elements/input/dragAndDrop.js";
-import { isProxy } from "../elements/paint/layerOrder.js";
+import { isProxy } from "../drawOrder.js";
 import { panelName } from "./paintOrderCount.js";
 
 /**

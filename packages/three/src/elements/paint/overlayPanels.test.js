@@ -6,6 +6,7 @@ import { pagePanel } from "../../test/pagePanel.js";
 import { settle } from "../../test/portalHarness.js";
 import { stubGlRenderer } from "../../test/stubGl.js";
 import { getLayerOrder } from "./layerOrder.js";
+import { framePanel } from "../../test/walkPanel.js";
 
 // No frame source, so a portal mounts synchronously.
 globalThis.requestAnimationFrame = /** @type {never} */ (undefined);
@@ -67,7 +68,7 @@ describe("overlay and HUD panels", () => {
     // Two frames: the first sorts before the second panel has joined.
     for (const time of [1, 2]) {
       for (const each of [menu, board]) {
-        each.order.frame(time, /** @type {any} */ (renderer), camera);
+        framePanel(each.order, each.panel, time, /** @type {any} */ (renderer), camera);
       }
     }
     for (const each of [menu, board]) {
@@ -125,7 +126,7 @@ describe("overlay and HUD panels", () => {
     const panels = [readout, menu, board];
     for (const time of [1, 2]) {
       for (const each of panels) {
-        each.order.frame(time, /** @type {any} */ (renderer), camera);
+        framePanel(each.order, each.panel, time, /** @type {any} */ (renderer), camera);
       }
     }
     for (const each of panels) {
@@ -187,7 +188,7 @@ describe("overlay and HUD panels", () => {
     const far = await panelAt(scene, 2, "overlay");
     for (const time of [1, 2]) {
       for (const each of [near, far]) {
-        each.order.frame(time, /** @type {any} */ (renderer), camera);
+        framePanel(each.order, each.panel, time, /** @type {any} */ (renderer), camera);
       }
     }
     for (const each of [near, far]) {
@@ -264,7 +265,7 @@ describe("overlay and HUD panels", () => {
 
     for (const time of [1, 2]) {
       for (const each of [card, readout]) {
-        each.order.frame(time, /** @type {any} */ (renderer), camera);
+        framePanel(each.order, each.panel, time, /** @type {any} */ (renderer), camera);
       }
     }
     for (const each of [card, readout]) {

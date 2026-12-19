@@ -43,7 +43,9 @@ export function flushBatches(state, time) {
   const renderer = RendererContext.get(state.ctx);
   const camera = CameraContext.get(state.ctx);
   if (renderer && camera) {
-    state.layerOrder.frame(time, renderer, camera);
+    // What the walk answers the batch: keep ink while another panel
+    // crosses this one, and rebuild when a base moved or the cut changed.
+    state.paintBatch.followWalk(state.layerOrder.frame(time, renderer, camera));
   }
   // First, so that a step the panel shows from this frame is one the runs
   // swap to in it rather than one they find out about next frame. The step

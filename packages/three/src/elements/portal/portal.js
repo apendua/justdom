@@ -21,6 +21,7 @@ import { watchPageGeometry } from "../panelFrame.js";
 import { BoxBatchContext } from "../paint/boxBatch.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { PaintBatch } from "../paint/paintBatch.js";
+import { CutPlan } from "../paint/paintPlan.js";
 import { TextScaleContext, createTextScale } from "../textScale.js";
 import { createTextPreparer, TextPrepareContext } from "../textPrepare.js";
 import { textWork } from "../textWork.js";
@@ -403,10 +404,11 @@ function buildPortal(ctx, ownOptions = {}) {
    * order the page paints them (`paintBatch.js`). Its own, not shared with
    * other portals: its draws hang off this container, so their instance
    * matrices are in its frame, and a panel is the unit that comes and goes.
-   * It keeps a layer cut in pieces apart, by the panel's order, made further
-   * down.
+   * It keeps a layer cut in pieces apart, by the cut plan the panel's order,
+   * made further down, writes (`paintPlan.js`).
    */
-  state.paintBatch = new PaintBatch(state.containerObject);
+  const cutPlan = new CutPlan();
+  state.paintBatch = new PaintBatch(state.containerObject, cutPlan);
   // A cast asks the panel's index for its hits, and walks nothing under the
   // container (`InteractionManager.getIntersection`).
   interactionManager.addIndex(state.containerObject, state.paintBatch.hits);
@@ -600,7 +602,9 @@ function buildPortal(ctx, ownOptions = {}) {
     container: state.containerObject,
     root: state.containerElement,
     objectOf: (node) => state.nodeToObject.get(node),
-    batch: state.paintBatch,
+    cutPlan,
+    ink: state.paintBatch.ink,
+    draws: state.paintBatch.draws,
     depthQuad: state.depthQuad,
     layer,
   });

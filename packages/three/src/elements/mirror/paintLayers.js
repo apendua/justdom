@@ -215,10 +215,6 @@ export function getContentRenderOrder(element) {
   return getBoxRenderOrder(element) + 1;
 }
 
-// The band's size and its base live with the draw order, which the hit test
-// reads them in (`toHitOrder`).
-export { bandBase, PIECE_BAND };
-
 /** @type {WeakMap<PaintNode, Signal<number | null>>} */
 // Not a nodeCache: keyed by a layer and set by the panel's walk, which writes
 // it whole each time.

@@ -17,15 +17,8 @@ import { stubCanvas } from "../test/stubCanvas.js";
 import { installRange } from "../test/textRange.js";
 import "../test/layoutOffsets.js";
 import { matrix3d } from "../test/matrix3d.js";
-import {
-  bandBase,
-  getDrawLevel,
-  getElevation,
-  getLayer,
-  getLayerBase,
-  PIECE_BAND,
-} from "./mirror/paintLayers.js";
-import { isProxy, PANEL_PIECES, slotOf, toHitOrder } from "../drawOrder.js";
+import { getDrawLevel, getElevation, getLayer, getLayerBase } from "./mirror/paintLayers.js";
+import { bandBase, isProxy, PANEL_PIECES, PIECE_BAND, slotOf, toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
 import { getLayerOrder } from "./paint/layerOrder.js";
 import { CUT, halfPlanesOf, inkOutcome, SKIP, WHOLE } from "./paint/halfPlanes.js";
@@ -604,6 +597,26 @@ describe("a panel drawn in paint order", () => {
       `${getLayerBase(second)} after ${getLayerBase(first)}`,
     );
     assert.equal(g.press(75, 75), "second");
+    g.teardown();
+  });
+
+  test("draws two layers lifted to one plane in paint order, not in the order they came", async () => {
+    // The later sibling paints first by its negative z-index, so the order
+    // the walk met the layers in is the wrong one. Goes red with the tree's
+    // tie in the order the layers were added (`paintOrderTie(() => 0)`).
+    const lift = `transform: ${matrix3d(["translateZ", 10])}; transform-origin: 50px 50px 0px`;
+    const g = await page([
+      { id: "first", style: `${CARD}; ${lift}`, at: [0, 0, 100, 100] },
+      { id: "second", style: `${CARD}; ${lift}; z-index: -1`, at: [50, 50, 100, 100] },
+    ]);
+    await g.walk();
+    const first = g.get("first");
+    const second = g.get("second");
+    assert.ok(
+      getLayerBase(first) >= getLayerBase(second) + PIECE_BAND,
+      `${getLayerBase(first)} after ${getLayerBase(second)}`,
+    );
+    assert.equal(g.press(75, 75), "first");
     g.teardown();
   });
 

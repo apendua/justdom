@@ -24,8 +24,9 @@
  *   the one a lifted pseudo-element says it is drawn under.
  * @property {(layer: PaintNode) => { width: number, height: number }} sizeOf
  *   A layer's size: an element's border box, a pseudo-element's quad.
- * @property {(layer: PaintNode) => number} elevationOf How far in front
- *   of its parent's plane a layer stands (`getElevation`).
+ * @property {(layer: PaintNode) => number} elevationOf How many layers a
+ *   layer sits inside, the panel's root at 0 (`getElevation`): a count,
+ *   not a distance, which the tree takes as the layer's depth.
  * @property {(layer: PaintNode, base: number) => void} setBase Give a
  *   layer the base its draws count from (`setLayerBase`).
  * @property {(root: Element, layer: PaintNode) => boolean} holds Whether a

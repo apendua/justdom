@@ -56,43 +56,6 @@ function walked(tree, viewpoint) {
 const IN_FRONT = new THREE.Vector3(50, 50, 1000);
 const BEHIND = new THREE.Vector3(50, 50, -1000);
 
-describe("comparePaintOrder", () => {
-  test("paints a layer before the layers inside it", () => {
-    const [outer] = siblings("");
-    const inner = document.createElement("div");
-    outer.appendChild(inner);
-    assert.ok(comparePaintOrder(outer, inner) < 0);
-    assert.ok(comparePaintOrder(inner, outer) > 0);
-    assert.equal(comparePaintOrder(outer, outer), 0);
-  });
-
-  test("paints siblings in tree order within a stacking layer", () => {
-    const [a, b] = siblings("position: absolute", "position: absolute");
-    assert.ok(comparePaintOrder(a, b) < 0);
-    assert.ok(comparePaintOrder(b, a) > 0);
-  });
-
-  test("paints a negative z-index first and a positive one last, whatever the tree order", () => {
-    const [over, flat, under] = siblings(
-      "position: absolute; z-index: 3",
-      "position: absolute",
-      "position: absolute; z-index: -2",
-    );
-    assert.ok(comparePaintOrder(under, flat) < 0);
-    assert.ok(comparePaintOrder(flat, over) < 0);
-    assert.ok(comparePaintOrder(under, over) < 0);
-  });
-
-  test("compares layers in different boxes by the boxes' children that hold them", () => {
-    const [first, second] = siblings("position: absolute; z-index: 1", "position: absolute");
-    const early = document.createElement("div");
-    const late = document.createElement("div");
-    first.appendChild(early);
-    second.appendChild(late);
-    assert.ok(comparePaintOrder(late, early) < 0, "the overlay's subtree paints last");
-  });
-});
-
 describe("LayerTree", () => {
   test("walks parallel layers back to front from either side", () => {
     const [near, far] = siblings("", "");

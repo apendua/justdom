@@ -847,6 +847,16 @@ export class PaintBatch {
     this.#schedule();
   }
 
+  /**
+   * Whether a flush is owed: something was invalidated, changed or moved
+   * since the last one.
+   *
+   * @returns {boolean}
+   */
+  get pending() {
+    return this.#dirty;
+  }
+
   /** @returns {void} */
   #schedule() {
     if (this.#dirty || this.#disposed) {

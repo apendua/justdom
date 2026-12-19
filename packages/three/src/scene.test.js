@@ -8,8 +8,12 @@ import {
   frames,
   getCamera,
   getScene,
+  hasLateFrame,
+  onCastFrame,
   onLateFrame,
+  onSettleFrame,
   RendererContext,
+  runLateFrame,
   SceneContext,
 } from "./scene.js";
 
@@ -76,6 +80,33 @@ describe("onLateFrame", () => {
     // inside a frame where there are no frames, so that is the whole mechanism
     // there — but only because this says so rather than quietly doing nothing.
     assert.throws(() => onLateFrame({}, () => {}), /RendererContext not set/);
+  });
+});
+
+describe("runLateFrame", () => {
+  test("runs the late callbacks, then the casts, then the settle callbacks", () => {
+    // A cast reads what the panels' batches flushed, so it runs after every
+    // flush of the frame, whatever order the two were asked for in: the
+    // controllers ask before any panel exists. A panel asks for its flush
+    // and its settle at once, and the settle comes after every cast.
+    const renderer = /** @type {any} */ ({});
+    const ctx = RendererContext.set({}, renderer);
+    /** @type {string[]} */
+    const ran = [];
+    const stops = [
+      onSettleFrame(ctx, () => ran.push("settle")),
+      onCastFrame(ctx, () => ran.push("cast")),
+      onLateFrame(ctx, () => ran.push("late")),
+    ];
+    assert.ok(hasLateFrame(renderer));
+
+    runLateFrame(renderer, 0, /** @type {any} */ ({}));
+
+    assert.deepEqual(ran, ["late", "cast", "settle"]);
+    for (const stop of stops) {
+      stop();
+    }
+    assert.ok(!hasLateFrame(renderer));
   });
 });
 

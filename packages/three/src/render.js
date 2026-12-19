@@ -3,7 +3,7 @@ import { observable, Signal, Stream, withComputation } from "justdom-signal";
 import { InteractionManager, InteractionContext } from "./interactions.js";
 import { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 import { createSceneHost } from "./sceneServices.js";
-import { chargedFrame } from "./frameTiming.js";
+import { castFrames } from "./frameTiming.js";
 import { fitRayToHit } from "./pointers.js";
 import { createRay } from "./ray.js";
 import { reportCrash } from "./crash.js";
@@ -15,8 +15,8 @@ import {
   CameraContext,
   ControllersContext,
   createControllerHandle,
-  lateListeners,
-  onLateFrame,
+  hasLateFrame,
+  runLateFrame,
   RendererContext,
   RendererSizeContext,
   runFrame,
@@ -325,7 +325,7 @@ export function render(fn, options = {}) {
             controller,
             // Charged to the scene's frame timing, which this context,
             // made before the scene's host, finds by the renderer.
-            (fn) => onLateFrame(ctx, chargedFrame(ctx, "input", fn)),
+            castFrames(ctx),
             // The handle's signal is the one record of what drives the
             // slot. Read untracked: the manager asks from the frame loop,
             // inside whatever computation is running there.
@@ -390,21 +390,19 @@ export function render(fn, options = {}) {
       sceneHost.beginApp();
       runFrame(renderer, time, frame);
       sceneHost.endApp();
-      const lateSet = lateListeners.get(renderer);
-      if (lateSet) {
+      if (hasLateFrame(renderer)) {
         // Everything that moves this frame has now moved — three.js has written
         // the controllers' new poses and the callbacks above have had their
         // say — but all of it is still sitting in local matrices. Flushing them
-        // here means the late callbacks, which is where rays are cast, see the
-        // scene as it is about to be drawn rather than as it was last frame.
-        // What those callbacks move in turn (a cursor following its hit) is
-        // picked up by the renderer's own flush, a few lines down.
+        // here means the late callbacks, the panels' flushes and then the
+        // casts, see the scene as it is about to be drawn rather than as it
+        // was last frame. What those callbacks move in turn (a cursor
+        // following its hit) is picked up by the renderer's own flush, a few
+        // lines down.
         if (scene.matrixWorldAutoUpdate === true) {
           scene.updateMatrixWorld();
         }
-        for (const fn of lateSet) {
-          fn(time, frame);
-        }
+        runLateFrame(renderer, time, frame);
       }
       sceneHost.beginDraw();
       renderer.render(scene, camera);

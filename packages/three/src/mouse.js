@@ -2,10 +2,10 @@ import * as THREE from "three";
 import { Derived, effects, Signal } from "justdom-signal";
 import { $ } from "./operators.js";
 import { InteractionContext } from "./interactions.js";
-import { getCamera, getXRSession, onLateFrame, RendererContext } from "./scene.js";
+import { getCamera, getXRSession, RendererContext } from "./scene.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
 import { isRayOnKey } from "./flags.js";
-import { chargedFrame } from "./frameTiming.js";
+import { castFrames } from "./frameTiming.js";
 
 /**
  * @import { XREventMap } from './core.js';
@@ -79,8 +79,9 @@ export const MIN_REACH = 0.2;
 /**
  * Frames after a finger lands before `pointsAtKey` is asked: one for the
  * manager to cast the ray where the finger landed, which it does in the
- * late phase of a frame, and one more so that the cast has run whichever
- * order the frame's callbacks run in.
+ * cast phase of the renderer's frame, and one more so that the cast has
+ * run whichever order the page's animation frame callbacks run in: the
+ * probe is one of them, and so is the renderer's loop outside a session.
  */
 export const KEY_PROBE_FRAMES = 2;
 
@@ -751,7 +752,7 @@ function buttonOf(event) {
  * too, which is the hover.
  *
  * The manager reads a controller's ray off its world matrix, so the group is
- * posed on every mouse move and the ray is cast in the late phase of the next
+ * posed on every mouse move and the ray is cast in the cast phase of the next
  * frame, as a controller's is, after everything that moves the scene has
  * moved it. While the mouse is off the canvas, and until it first moves onto
  * it, the group is hidden (`followMouse`), which is how the manager is told
@@ -791,14 +792,15 @@ export function mouse(ctx, options = {}) {
       }
       const camera = getCamera(ctx);
       const manager = InteractionContext.get(ctx);
-      // The manager casts in the late phase, as it does for a controller
+      // The manager casts in the cast phase, as it does for a controller
       // `render()` registers: after everything that moves the scene this
-      // frame has moved it, so the hover and the cursor land on where things
-      // are drawn rather than where they were a frame ago.
+      // frame has moved it and the panels have flushed, so the hover and the
+      // cursor land on where things are drawn rather than where they were a
+      // frame ago.
       const registration = manager
         .addController(
           /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (pointer)),
-          (fn) => onLateFrame(ctx, chargedFrame(ctx, "input", fn)),
+          castFrames(ctx),
         )
         .subscribe();
       const stop = followMouse(pointer, camera, renderer.domElement, window, {

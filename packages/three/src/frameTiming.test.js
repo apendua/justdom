@@ -1,13 +1,14 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  castFrames,
   chargedFrame,
   createFrameTiming,
   frameTimingOf,
   frameWork,
   GPU_QUERY_COUNT,
 } from "./frameTiming.js";
-import { RendererContext } from "./scene.js";
+import { onLateFrame, RendererContext, runLateFrame } from "./scene.js";
 import { createSceneHost, panelDraws } from "./sceneServices.js";
 import { testScene } from "./test/sceneHost.js";
 
@@ -466,6 +467,24 @@ describe("frameTimingOf and frameWork", () => {
     early(0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
     assert.deepEqual(accounts, ["input"]);
     driver.dispose();
+  });
+
+  test("puts a pointer's casts after every late callback of the frame", () => {
+    // `render()` and `mouse()` hand this to the manager, and both register
+    // before any panel registers its flush. Goes red with the casts on the
+    // late callbacks, which run in the order they were asked for.
+    const renderer = /** @type {import('three').WebGLRenderer} */ (
+      /** @type {unknown} */ ({ xr: {} })
+    );
+    const ctx = RendererContext.set({}, renderer);
+    /** @type {string[]} */
+    const ran = [];
+    const stopCast = castFrames(ctx)(() => ran.push("cast"));
+    const stopFlush = onLateFrame(ctx, () => ran.push("flush"));
+    runLateFrame(renderer, 0, /** @type {XRFrame} */ (/** @type {unknown} */ (null)));
+    assert.deepEqual(ran, ["flush", "cast"]);
+    stopCast();
+    stopFlush();
   });
 
   test("is null outside a scene", () => {

@@ -1055,7 +1055,7 @@ function countPointerDown(canvas) {
 }
 
 describe("mouse(ctx)", () => {
-  test("casts in the late phase, after what moves the scene in useFrame", () => {
+  test("casts in the cast phase, after what moves the scene in useFrame", () => {
     const canvas = pageCanvas();
     const { ctx, manager, renderer } = pageContext(canvas);
     const events = modelAhead(manager);

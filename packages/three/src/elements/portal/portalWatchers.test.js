@@ -23,7 +23,7 @@ import { syntheticEvent } from "../../test/events.js";
  */
 
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
-import { CameraContext, lateListeners, RendererContext } from "../../scene.js";
+import { CameraContext, onCastFrame, RendererContext, runLateFrame } from "../../scene.js";
 import { placeAndScale } from "../place.js";
 import { createSceneHost } from "../../sceneServices.js";
 import { textWork } from "../textWork.js";
@@ -33,6 +33,7 @@ import {
   drain,
   flushFrame,
   nextMacrotask,
+  paintEveryBox,
   pump,
   settle,
 } from "../../test/portalHarness.js";
@@ -1157,6 +1158,97 @@ describe("createPortal", () => {
   });
 });
 
+describe("a panel's flush after the casts", () => {
+  test("a scroll a cast's handler makes is drawn in the frame of the cast", async () => {
+    // Goes red without the portal's settle callback: the casts run after
+    // the panels' late flushes, so a page's handler of a forwarded
+    // `pointermove` that scrolls moves the rows from inside the cast, and
+    // the batched rows would draw where they were while the content group
+    // has moved. The microtask that would flush them runs after the frame
+    // is drawn.
+    const style = paintEveryBox();
+    const renderer = /** @type {any} */ ({
+      xr: { isPresenting: false },
+      getDrawingBufferSize: (/** @type {THREE.Vector2} */ target) => target.set(1000, 1000),
+      initTexture: () => {},
+    });
+    const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 100);
+    camera.updateMatrixWorld();
+    const ctx = CameraContext.set(
+      RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer),
+      camera,
+    );
+    const portal = createPortal(ctx);
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    /** @type {import("justdom-core").Mountable | undefined} */
+    let mountable;
+    const subscription = $("div", [
+      children(
+        $("div", [
+          attr("class", () => "list"),
+          attr("style", () => "overflow: hidden"),
+          children($("div"), $("div"), $("div")),
+        ]),
+      ),
+    ]).subscribe((value) => {
+      mountable = value;
+    });
+    assert.ok(mountable);
+    portal.mount(mountable);
+    try {
+      await settle(portal, renderer);
+      const containers = document.querySelectorAll("[data-xr-portal]");
+      const scroller = /** @type {HTMLElement} */ (
+        containers[containers.length - 1].querySelector(".list")
+      );
+      let scrollTop = 0;
+      Object.defineProperty(scroller, "scrollTop", {
+        configurable: true,
+        get: () => scrollTop,
+        set: (value) => {
+          scrollTop = Math.max(0, Math.min(value, 300));
+        },
+      });
+      runLateFrame(renderer, 0, /** @type {any} */ ({}));
+      await nextMacrotask();
+
+      /** @type {THREE.InstancedMesh[]} */
+      const draws = [];
+      parent.traverse((object) => {
+        if (/** @type {THREE.InstancedMesh} */ (object).isInstancedMesh) {
+          draws.push(/** @type {THREE.InstancedMesh} */ (object));
+        }
+      });
+      const rows = () =>
+        draws.flatMap((draw) =>
+          Array.from(
+            { length: draw.count },
+            (_, index) => draw.instanceMatrix.array[index * 16 + 13],
+          ),
+        );
+      const before = rows();
+      assert.ok(before.length >= 4, "the list and its rows are batched");
+
+      announceScrollsForTests(true);
+      const stop = onCastFrame(ctx, () => {
+        stop();
+        scrollElementByHand(scroller, 0, 40);
+      });
+      runLateFrame(renderer, 0, /** @type {any} */ ({}));
+
+      const after = rows();
+      const slid = after.filter((y, index) => Math.abs(y - before[index] + 40) < 1e-6);
+      assert.equal(slid.length, 3, "the three rows draw 40 px up in the frame of the cast");
+    } finally {
+      subscription.unsubscribe();
+      portal.disconnect();
+      style.remove();
+      resetRenderingUpdatesForTests();
+    }
+  });
+});
+
 describe("a panel's text step, measured every frame", () => {
   test("a step the measurement passes into is shown after the pump has sent it up", async () => {
     // Goes red with `flushBatches` measuring without the pump's `ready`:
@@ -1196,13 +1288,11 @@ describe("a panel's text step, measured every frame", () => {
       assert.ok(mountable);
       portal.mount(mountable);
       await settle(portal, renderer);
-      // A frame as `render()` runs one: the pumps, and then the late phase,
+      // A frame as `render()` runs one: the pumps, and then the late phases,
       // which is where the panel measures.
       const frame = async () => {
         flushFrame(renderer);
-        for (const late of lateListeners.get(renderer) ?? []) {
-          late(0, /** @type {any} */ ({}));
-        }
+        runLateFrame(renderer, 0, /** @type {any} */ ({}));
         await nextMacrotask();
       };
       await frame();
@@ -1465,13 +1555,11 @@ describe("a panel's prepare pump and the scene's text account", () => {
       assert.ok(mountable);
       portal.mount(mountable);
       await settle(portal, renderer);
-      // A frame as `render()` runs one: the pumps, and then the late phase,
+      // A frame as `render()` runs one: the pumps, and then the late phases,
       // which is where the panel measures.
       const frame = async () => {
         flushFrame(renderer);
-        for (const late of lateListeners.get(renderer) ?? []) {
-          late(0, /** @type {any} */ ({}));
-        }
+        runLateFrame(renderer, 0, /** @type {any} */ ({}));
         await nextMacrotask();
       };
       await frame();

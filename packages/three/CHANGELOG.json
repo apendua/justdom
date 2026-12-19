@@ -2,6 +2,102 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.45.0",
+      "tag": "justdom-three_v0.45.0",
+      "date": "Sat, 19 Dec 2026 20:44:30 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "A text node reads its layout as a plain value behind an equality, not through a selector proxy, so a restyle marks about half as many nodes"
+          },
+          {
+            "comment": "A layout change that settles below a box whose size the clock or a font changed in between now compares against the size the panel last showed."
+          },
+          {
+            "comment": "A box whose size stays the same but whose place in its parent changes, as when a child's margin collapses through it, now tells the boxes after it that they moved."
+          },
+          {
+            "comment": "A row that a child-list change moves is restyled without its subtree when the document's position rules only paint the row."
+          },
+          {
+            "comment": "A text node's computed style is one reactive node of the keys it is drawn from, not two nodes a key"
+          },
+          {
+            "comment": "Instance buffers upload only the span of numbers that changed, not the whole buffer"
+          },
+          {
+            "comment": "Meshes a panel's batch draws sit on a ray-only layer, so the renderer no longer projects and updates them every frame"
+          },
+          {
+            "comment": "A change inside a panel no longer marks every node in it through the portal root's out-of-flow signal"
+          },
+          {
+            "comment": "Per-instance box varyings are flat, so the GPU no longer interpolates values that are the same at every vertex."
+          },
+          {
+            "comment": "Text arrays store coverage as one byte a texel and start one layer deep, cutting their memory and uploads"
+          },
+          {
+            "comment": "A positioned box re-measures only when a box above it moved, not on every settle in the panel"
+          },
+          {
+            "comment": "A box builds and runs the nodes for rare style features (list marker, overlay, scrolling, url() background, positioned place, cleared siblings) only when its style asks for them"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "Rays are cast after every panel's batch has flushed in the frame, and a panel flushes again for what a cast's handlers changed."
+          },
+          {
+            "comment": "The layer order reads the page through one LayerReads object the portal builds; elevation.js moves to mirror/paintLayers.js"
+          },
+          {
+            "comment": "A panel follows a transition or an animation that runs on an element above its root and moves something the panel inherits, such as a colour fading on <body> under a theme class"
+          },
+          {
+            "comment": "An animation above a panel's root is sampled only when it moves what the panel reads, not while the panel is still building the last sample, and every fourth frame once it has run for 72 frames"
+          },
+          {
+            "comment": "An attribute change above a panel's root restyles it only when a rule can see the change"
+          },
+          {
+            "comment": "Rays are cast at a panel's hit index, kept by its paint batch, instead of walking every object under the panel"
+          },
+          {
+            "comment": "The paint batch and the panel's layer order share a cut plan, the batch's ink and its draws instead of holding each other; PANEL_PIECES, slotOf and isProxy move to drawOrder.js"
+          },
+          {
+            "comment": "Split the layer order into a panel order, a layer walk and a layer cut, with no change to what is drawn"
+          },
+          {
+            "comment": "Panels restyle when an attribute above their root changes, such as a theme class on <html>"
+          }
+        ],
+        "none": [
+          {
+            "comment": "Test only: the every-frame fade test no longer depends on machine speed"
+          },
+          {
+            "comment": "The mirror bench counts nodes marked stale and staleness checks and measures a full log, and the count gate holds both"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-core\" to `0.9.3`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.5.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.9`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.5.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.44.0",
       "tag": "justdom-three_v0.44.0",
       "date": "Mon, 14 Dec 2026 21:51:51 GMT",

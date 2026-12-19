@@ -1345,10 +1345,10 @@ export class LayerOrder {
 
   /**
    * Which layers the walk found cut, and their pieces in the walk's order,
-   * into `#cut`, and their bases into `#cutBases`. A layer is cut by the
-   * walk when it has a piece with half-planes, short of the slot's last
-   * place, and, in a panel another crosses, in each slot it is not skipped
-   * in, unless one slot holds it whole (`#readOutcomes`).
+   * into `#cut`, and their bases into the plan (`CutPlan.cutBases`). A
+   * layer is cut by the walk when it has a piece with half-planes, short of
+   * the slot's last place, and, in a panel another crosses, in each slot it
+   * is not skipped in, unless one slot holds it whole (`#readOutcomes`).
    */
   #findCut() {
     const overflowing = this.#overflowing;
@@ -1994,7 +1994,6 @@ function eachMesh(object, stop, visit) {
   }
 }
 
-/** @type {WeakSet<THREE.Object3D>} */
 /**
  * A copy of `mesh` for another piece of its layer: the same geometry and,
  * for an instanced mesh, the same instances, drawn with a material of its

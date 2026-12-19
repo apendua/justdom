@@ -28,7 +28,7 @@ import {
   writeShadowInstance,
 } from "./boxBatch.js";
 import { TextBatch } from "./textBatch.js";
-import { isProxy, markDraw, slotOf } from "../../drawOrder.js";
+import { isDraw, isProxy, markDraw, slotOf } from "../../drawOrder.js";
 import { Ink, KEEP_INK, REBUILD } from "./paintPlan.js";
 import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
 import { HitIndex } from "./hitIndex.js";
@@ -140,9 +140,9 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * is visible, and draws at the order the record has. Every writer of those
  * calls `invalidate` today (`BoxNumbers.show` and `order`, `BoxBatch.add`
  * and `remove`, and `flushBatches` when the order's walk rebased a mesh),
- * so these checks fail only
- * for a writer that forgot to: a second guard, which turns that writer's
- * mistake into a rebuild rather than a box drawn as it was.
+ * so these checks fail only for a writer that forgot to: a second guard,
+ * which turns that writer's mistake into a rebuild rather than a box drawn
+ * as it was.
  *
  * A run marked changed is checked and passed over the same way: it has to
  * be visible, still a member, and at its recorded order (`textRun.js`
@@ -418,7 +418,6 @@ const ATTRIBUTES = [
   ["aGradientTile", 4],
 ];
 
-/** One draw: a stretch of the panel's instances, and the arrays it samples. */
 /**
  * Each portal's batch, by the container its draws hang off, for tests that
  * walk a panel's order by hand (`getPaintBatch`).
@@ -437,6 +436,7 @@ export function getPaintBatch(container) {
   return batches.get(container);
 }
 
+/** One draw: a stretch of the panel's instances, and the arrays it samples. */
 class Draw {
   /** @type {THREE.InstancedMesh | null} */
   mesh = null;
@@ -612,8 +612,6 @@ export class PaintBatch {
   #container;
   /** @type {Draw[]} */
   #draws = [];
-  /** The draws' meshes, which the walk steps over. @type {Set<Object3D>} */
-  #drawMeshes = new Set();
   /** A flush is queued. */
   #dirty = false;
   /** Something structural is pending, so the flush rebuilds. */
@@ -986,7 +984,7 @@ export class PaintBatch {
         parent === null ||
         !parent.visible ||
         this.#movedSet.has(parent) ||
-        this.#drawMeshes.has(parent) ||
+        isDraw(parent) ||
         isProxy(parent)
       ) {
         return true;
@@ -1014,7 +1012,7 @@ export class PaintBatch {
    * @returns {boolean}
    */
   #place(object, parentMatrix, depth) {
-    if (!object.visible || this.#drawMeshes.has(object) || isProxy(object)) {
+    if (!object.visible || isDraw(object) || isProxy(object)) {
       return true;
     }
     const matrix = stackAt(depth).multiplyMatrices(parentMatrix, object.matrix);
@@ -1268,12 +1266,6 @@ export class PaintBatch {
     if (this.#disposed) {
       return;
     }
-    this.#drawMeshes.clear();
-    for (const draw of this.#draws) {
-      if (draw.mesh) {
-        this.#drawMeshes.add(draw.mesh);
-      }
-    }
     this.#structural = false;
     this.#clearChanged();
     this.#slots.clear();
@@ -1347,7 +1339,7 @@ export class PaintBatch {
    * @param {number} depth
    */
   #walk(object, parentMatrix, depth) {
-    if (!object.visible || this.#drawMeshes.has(object) || isProxy(object)) {
+    if (!object.visible || isDraw(object) || isProxy(object)) {
       return;
     }
     const matrix = stackAt(depth).multiplyMatrices(parentMatrix, object.matrix);
@@ -1550,7 +1542,6 @@ export class PaintBatch {
     }
     this.#draws.length = 0;
     this.draws.length = 0;
-    this.#drawMeshes.clear();
   }
 }
 

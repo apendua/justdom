@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setRayOnly } from "../../rayOnly.js";
 import { createProperty, Effect, onCleanup, Signal } from "justdom-signal";
 import { Derived, effects, flatMap, just, on, set, observable, useEffects } from "justdom-signal";
 import { $, children, Nothing } from "../../operators.js";
@@ -285,17 +286,17 @@ export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
       // that draws itself. It follows the draw the box is in now, from the
       // first run at mount on.
       registerDrawOrder(mesh, drawnBy ? BOX_BUCKET_BIAS : 0);
-      // A mesh that will not be drawn has no business being tested against
-      // the frustum for it. Three asks that question, a bounding-sphere
-      // transform per mesh per frame, before it looks at whether the
-      // material is visible, so this is the difference between a box that is
-      // not drawn and a box that costs nothing. It goes with the material
-      // and not with a place in the batch, which a box that paints nothing
-      // does not take. It is safe by the same token: nothing consults the
-      // answer. (What remains is three's per-mesh geometry bookkeeping,
-      // which only leaving the mesh out of the scene avoids, as `box` does
-      // for a box that is no ray target either.)
-      mesh.frustumCulled = !drawnBy;
+      // A mesh that will not be drawn has no business in the cameras' walk.
+      // Three tests a mesh's layers before anything else, and one that
+      // passes is tested against the frustum, a bounding-sphere transform,
+      // and has its geometry brought up to date, every frame, before three
+      // looks at whether the material is visible. Drawn by its batch, the
+      // box is on the ray-only layer alone, which no camera sees, so it
+      // costs the walk nothing and still takes a press (`rayOnly.js`). It
+      // goes with the material and not with a place in the batch, which a
+      // box that paints nothing does not take, and back to layer 0 with a
+      // material of its own.
+      setRayOnly(mesh, !!drawnBy);
       if (drawnBy) {
         // Shared, invisible, and never disposed — see `batchedBoxMaterial`.
         // The numbers live in `uniforms` instead, which is what the batch

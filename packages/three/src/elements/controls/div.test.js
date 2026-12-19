@@ -2194,6 +2194,10 @@ describe("a box's background-image: url()", () => {
     };
     try {
       assert.equal(drawn.batched(), true, "a box with no picture is batched");
+      // Drawn by the batch, it is off every camera's layer, and back on one
+      // whenever it draws itself.
+      const camera = new THREE.PerspectiveCamera();
+      assert.equal(drawn.box.layers.test(camera.layers), false);
       // The order the box's level gives it, which the batch draws past.
       const level = drawn.box.renderOrder;
       assert.equal(getObjectDrawOrder(drawn.box), level + BOX_BUCKET_BIAS);
@@ -2207,8 +2211,10 @@ describe("a box's background-image: url()", () => {
         assert.equal(drawn.box.material.uniforms.uImageOpacity.value, 1);
         assert.equal(drawn.box.renderOrder, level + UNBATCHED_BOX_BIAS);
         assert.equal(getObjectDrawOrder(drawn.box), level + UNBATCHED_BOX_BIAS);
+        assert.equal(drawn.box.layers.test(camera.layers), true, `${url} draws itself, seen`);
         restyle("none");
         assert.equal(drawn.batched(), true);
+        assert.equal(drawn.box.layers.test(camera.layers), false);
         assert.equal(drawn.box.material.uniforms.uImageOpacity.value, 0);
         assert.equal(drawn.box.renderOrder, level);
         assert.equal(getObjectDrawOrder(drawn.box), level + BOX_BUCKET_BIAS);

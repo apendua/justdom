@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { RAY_ONLY_LAYER } from "./rayOnly.js";
 import {
   createProperty,
   Derived,
@@ -801,7 +802,9 @@ function onTop(sorted) {
  * other half of the same contract, for what hangs over a registered object
  * rather than under it. A mesh whose material is not visible is left out of
  * the draw and stays a ray target, which is how a blocker and a batched box
- * are drawn by nothing, or by their batch, and still hit.
+ * are drawn by nothing, or by their batch, and still hit. A mesh its batch
+ * draws is also off the cameras' layers, on `RAY_ONLY_LAYER`, which every
+ * cast here takes in whatever layers its raycaster names.
  *
  * @param {THREE.Raycaster} raycaster
  * @param {THREE.Object3D<XREventMap>} object
@@ -812,7 +815,7 @@ export function intersectVisible(raycaster, object, intersections) {
   if (!object.visible) {
     return;
   }
-  if (object.layers.test(raycaster.layers)) {
+  if (object.layers.test(raycaster.layers) || object.layers.isEnabled(RAY_ONLY_LAYER)) {
     object.raycast(raycaster, intersections);
   }
   for (const child of object.children) {

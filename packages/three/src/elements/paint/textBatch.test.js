@@ -293,7 +293,17 @@ describe("text batch array limits", () => {
     assert.equal(declined(p.container).length, 1, "expected the odd run to draw itself");
 
     const odd = /** @type {THREE.Mesh} */ (declined(p.container)[0]);
-    assert.equal(odd.frustumCulled, true, "a run that draws itself is culled like any mesh");
+    const camera = new THREE.PerspectiveCamera();
+    assert.equal(
+      odd.layers.test(camera.layers),
+      true,
+      "a run that draws itself is seen by the camera",
+    );
+    assert.equal(
+      batched(p.container).some((run) => run.layers.test(camera.layers)),
+      false,
+      "a run the batch draws is on no layer a camera sees",
+    );
   });
 
   test("a declined run joins the batch once a layer comes free", () => {
@@ -304,6 +314,10 @@ describe("text batch array limits", () => {
     // Any batched run leaving hands its layer back, and `remove` invalidates.
     const leaving = /** @type {THREE.Mesh} */ (batched(p.container)[0]);
     p.batch.remove(leaving);
+    // A run handed back, as one that gains a reveal is, draws itself again
+    // and is back where the cameras see it.
+    const camera = new THREE.PerspectiveCamera();
+    assert.equal(leaving.layers.test(camera.layers), true, "the run that left is seen again");
     p.container.remove(leaving);
     p.draws.flush();
 

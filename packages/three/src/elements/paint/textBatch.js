@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { setRayOnly } from "../../rayOnly.js";
 import { createProperty } from "justdom-signal";
 import { TEXT_ANISOTROPY } from "../textHelpers.js";
 import { grownCapacity } from "./instancing.js";
@@ -35,8 +36,9 @@ import { grownCapacity } from "./instancing.js";
  * Two things stay out. A run whose colours are baked into its texture — text
  * with a shadow or a decoration the mirror cannot tint — is sRGB where a mask
  * is raw coverage, and one array cannot be both. And a run keeps its mesh, so
- * a ray still finds the label it is pointing at; only `material.visible` goes
- * false, exactly as a batched box's does.
+ * a ray still finds the label it is pointing at; its `material.visible` goes
+ * false and it moves to the ray-only layer, which no camera sees, exactly as
+ * a batched box's does (`rayOnly.js`).
  */
 
 /**
@@ -510,7 +512,7 @@ export class TextBatch {
     member.shown = this.#settle(member);
     const batched = member.shown !== null;
     /** @type {THREE.Material} */ (mesh.material).visible = !batched;
-    mesh.frustumCulled = !batched;
+    setRayOnly(mesh, batched);
     if (!batched) {
       return null;
     }
@@ -598,7 +600,7 @@ export class TextBatch {
     if (mesh.material) {
       /** @type {THREE.Material} */ (mesh.material).visible = true;
     }
-    mesh.frustumCulled = true;
+    setRayOnly(mesh, false);
     if (this.#drawn.delete(mesh) || this.#declined) {
       this.invalidate();
     }

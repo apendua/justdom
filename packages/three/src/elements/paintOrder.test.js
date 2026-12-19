@@ -27,8 +27,8 @@ import {
 } from "./paint/elevation.js";
 import { isProxy, PANEL_PIECES, slotOf, toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
-import { halfPlanesOf } from "./paint/halfPlanes.js";
-import { CUT, getLayerOrder, inkOutcome, SKIP, WHOLE } from "./paint/layerOrder.js";
+import { getLayerOrder } from "./paint/layerOrder.js";
+import { CUT, halfPlanesOf, inkOutcome, SKIP, WHOLE } from "./paint/halfPlanes.js";
 import { framePanel, walkPanel } from "../test/walkPanel.js";
 import { ARRAYS_PER_DRAW, PaintBatch } from "./paint/paintBatch.js";
 import { LayerTree } from "./paint/layerTree.js";
@@ -60,8 +60,8 @@ const CARD = `position: absolute; background: rgb(255, 255, 255); ${POINTER}`;
  * @param {number} slot
  */
 function inSlot(order, slot) {
-  order.clearSlots();
-  order.addSlot(slot, null);
+  order.panelSlots.clearSlots();
+  order.panelSlots.addSlot(slot, null);
 }
 
 /**
@@ -193,7 +193,7 @@ function depthAt(g, x, y) {
 }
 
 /**
- * The proxies drawing a panel's further pieces (`layerOrder.js`).
+ * The proxies drawing a panel's further pieces (`layerCut.js`).
  *
  * @param {THREE.Object3D} panel
  * @returns {THREE.Mesh[]}
@@ -3010,7 +3010,7 @@ describe("a panel drawn in paint order", () => {
     // last place but one the card is cut; past it, it is drawn whole. Its
     // base is the same either way. A guard: the picture's place moves too,
     // and its effects ask for the rebuild in the same walk as the order
-    // does (`#findCut`). A move that changes what is cut and no base takes
+    // does (`LayerCut.find`). A move that changes what is cut and no base takes
     // two cut layers whose further pieces swap at the slot's edge.
     /** @type {PageSpec[]} */
     const far = Array.from({ length: 251 }, (_, i) => ({

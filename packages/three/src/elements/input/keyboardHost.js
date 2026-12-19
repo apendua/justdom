@@ -190,7 +190,7 @@ function headOf(camera) {
  * the world either: the board opens a forearm from the eyes, at the height
  * of whatever is on the desk or table in front of the player, and a board
  * in the world that passes through another panel there has both panels cut
- * by each other's planes (`sortPanels` in `layerOrder.js`) and every layer
+ * by each other's planes (`sortPanels` in `panelOrder.js`) and every layer
  * of both cut with them, each key of the board one of those layers. On the
  * desk that was four times the draws, and the cut walked again each frame
  * the head moved. In front of the world, nothing there cuts it, and its

@@ -1,39 +1,22 @@
 import * as THREE from "three";
 import { createProperty } from "justdom-signal";
-import { bandBase, getElevation, PIECE_BAND, setLayerBase } from "./elevation.js";
-import { markMoved } from "../place.js";
-import {
-  carryHalfPlanes,
-  clearHalfPlanes,
-  createHalfPlaneUniforms,
-  halfPlanesOf,
-  writeHalfPlanes,
-} from "./halfPlanes.js";
+import { bandBase, getElevation, setLayerBase } from "./elevation.js";
+import { inkOutcome, CUT, SKIP, WHOLE } from "./halfPlanes.js";
 import { LayerTree } from "./layerTree.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
 import { isGenerated } from "../pseudoElements.js";
-import {
-  clearHitShift,
-  HitShift,
-  HUD_PANEL_ORDER,
-  isDraw,
-  isProxy,
-  LAYER_RANK,
-  markLayer,
-  markProxy,
-  OVERLAY_PANEL_ORDER,
-  PANEL_PIECES,
-  setHitShift,
-} from "../../drawOrder.js";
-import { createDepthClear } from "../blocker.js";
+import { clearHitShift, HitShift, isDraw, setHitShift } from "../../drawOrder.js";
 import { KEEP_INK, REBUILD } from "./paintPlan.js";
+import { OVERFLOW, PanelOrder, PanelSlots, slotBase } from "./panelOrder.js";
+import { eachMesh, LayerCut, LayerOutcomes, Outcome } from "./layerCut.js";
 
 /**
  * @import {Polygon} from './layerTree.js';
- * @import {HalfPlaneUniforms} from './halfPlanes.js';
  * @import {PaintNode} from './elevation.js';
  * @import {PanelLayer} from '../../drawOrder.js';
  * @import {CutPlan, Ink} from './paintPlan.js';
+ * @import {Placed} from './panelOrder.js';
+ * @import {Based, Walked} from './layerCut.js';
  */
 
 /*
@@ -56,163 +39,24 @@ import { KEEP_INK, REBUILD } from "./paintPlan.js";
  *   the first time, the walk also moves the layer's meshes to it in that
  *   frame (`#rebase`), ahead of the mirror's effects, which the batch and
  *   the cut cannot wait for.
- * - A layer cut in pieces draws each further piece with copies of its
- *   meshes, proxies that share their geometry and instance buffers and
- *   draw with a material of their own, whose half-planes cut that piece out
- *   (`halfPlanes.js`). They hang under the mesh they copy, take no rays,
- *   and are kept in step with it each frame the layer stays cut. The planes
- *   are written in world space, so they follow the panel when it moves.
- * - The renderer's panels are ordered among themselves by a tree of their
- *   own (`sortPanels`): one `LayerTree` over the shown panels' roots, in
- *   world space, built when a panel joins, leaves, moves, changes size or
- *   is shown or hidden, and walked from the viewpoint every frame. Each
- *   piece of a panel the walk visits takes the next slot of `PANEL_PIECES`
- *   places, and the panel draws its whole walk once in each of its slots.
- *   The tree cuts a panel only where it passes through another's
- *   rectangle (`onlyWhereMet`), so a panel nothing passes through is one
- *   piece and one slot, drawn whole, back to front. Coplanar panels draw
- *   in the order they joined the renderer's, and a panel not in the tree,
- *   hidden or of no size, after the rest, far to near.
- * - A panel the tree cuts is cut as a layer is, a layer of it at a time,
- *   in the slots its ink reaches (`#readOutcomes`): a layer whose ink one
- *   slot's piece holds whole is drawn once, uncut, by its own meshes at
- *   that slot's base, and any other is cut in each slot whose piece does
- *   not skip it, by the panel piece's half-planes after its own
- *   (`#findCut`), the first such slot's piece drawn by the layer's meshes
- *   and the rest by proxies. Only the root's meshes in its own band and not
- *   the batch's are its own, since the depth quad, the blocker, the
- *   loading frame and the other layers' draws hang under the root's object
- *   too. The panel's depth quad draws last in its last slot, uncut: what
- *   it hides is drawn after the whole panel, in front of every piece of it
- *   the tree put before.
- * - The renderer's panels are in layers (`PortalOptions.layer`): the
- *   world, the overlays and the HUD, drawn in that order. Each layer's
- *   panels are ordered among themselves by a tree of their own, built and
- *   walked as above, and those not in it after them, far to near. The
- *   world's take the slots from 0, the overlays' those from
- *   `OVERLAY_SLOT` and the HUD's those from `HUD_SLOT`, or from the slot
- *   after the layer below's last when the layer below fills its range.
- *   Their middles alone do not order a layer's panels: a readout hung off
- *   to the side of the eye, in front of a menu card straight ahead, has the
- *   farther middle, and drawn first, its depth quad hid the card behind
- *   it. The depth buffer is cleared before each layer but the world's
- *   (`createDepthClear`), so what was drawn in a lower layer hides none of
- *   its panels. What an overlay or HUD panel draws outside its layers, its
- *   loading frame, is held in its first slot (`holdInSlot`), after the
- *   clear.
+ * - A layer the walk finds in pieces is cut by the panel's `LayerCut`
+ *   (`layerCut.js`), which draws each further piece with proxies.
+ * - The panel's place among the renderer's panels, its slots, comes from
+ *   the renderer's `PanelOrder` (`panelOrder.js`), which the panel's
+ *   `PanelSlots` joins at its first frame. A panel another crosses draws its
+ *   walk once in each of its slots, each layer in the slots its ink reaches
+ *   (`#readOutcomes`).
  *
  * Nothing is made a frame once the pools hold what the panel needs. The
  * tree's polygons and the walk's order come back at each build and grow
- * only when a layer appears. A proxy the cut no longer needs goes to a
- * spare list by the material it was copied from (`#spares`), holding no
- * geometry or texture while it waits, and the next piece of a mesh of its
- * kind drawn with that material takes it back. The record of a mesh's
- * proxies goes to a pool of its own (`#spareCopies`). So a card that flips
- * back and forth makes its proxies and their record once. A material's
- * spares go when it is disposed, and the rest with the panel.
+ * only when a layer appears.
  */
-
-/**
- * The first overlay panel's slot: the first that starts at
- * `OVERLAY_PANEL_ORDER` or later.
- */
-export const OVERLAY_SLOT = Math.ceil(OVERLAY_PANEL_ORDER / (PANEL_PIECES * PIECE_BAND));
-
-/**
- * The first HUD panel's slot: the first that starts at `HUD_PANEL_ORDER` or
- * later.
- */
-export const HUD_SLOT = Math.ceil(HUD_PANEL_ORDER / (PANEL_PIECES * PIECE_BAND));
-
-/** Each layer's first slot, by its rank (`LAYER_RANK`). */
-const FIRST_SLOTS = /** @type {readonly number[]} */ ([0, OVERLAY_SLOT, HUD_SLOT]);
-
-/** The place the pieces past a slot share, the last before the quad's. */
-const OVERFLOW = PANEL_PIECES - 2;
 
 /**
  * What `#rebase` moves a layer's meshes from when the walk places it for
  * the first time: no band, since a band is never below 0.
  */
 const FIRST_BASE = -1;
-
-/** The half-planes of a piece cut by none, and their sides. */
-const NO_PLANES = /** @type {readonly THREE.Plane[]} */ ([]);
-const NO_SIDES = /** @type {readonly number[]} */ ([]);
-
-/**
- * What a crossing panel's piece does to a layer of the panel it cuts, by
- * the layer's ink (`Ink.inkOf`) against the piece's half-planes,
- * with the shader's sides (`halfPlanes.js`): every corner of the ink
- * dropped by one of them, skipped in the piece's slot; every corner kept by
- * all, drawn whole there; anything else, cut there.
- */
-export const SKIP = 0;
-export const WHOLE = 1;
-export const CUT = 2;
-
-/** An outcome kept for a layer and a piece, and the stamps it was made at. */
-class Outcome {
-  value = CUT;
-  epoch = -1;
-  marks = -1;
-}
-
-/**
- * A layer's outcomes, by the piece of the renderer's tree, and how many
- * times a flush has marked its ink: an outcome made at another count is
- * stale.
- */
-class LayerOutcomes {
-  marks = 0;
-  /** @type {Map<Polygon, Outcome>} */
-  byPiece = new Map();
-}
-
-/** Scratch for the corners of a layer's ink, in world space. */
-const inkCorners = Array.from({ length: 8 }, () => new THREE.Vector3());
-
-/**
- * The base of `place` in the slot that starts at `start`, both in pieces.
- *
- * @param {number} start
- * @param {number} place
- * @returns {number}
- */
-function slotBase(start, place) {
-  return (start + Math.min(place, OVERFLOW)) * PIECE_BAND;
-}
-
-/**
- * Write a cut piece's half-planes into a material's uniforms.
- *
- * @param {HalfPlaneUniforms} uniforms
- * @param {CutPiece} piece
- * @param {THREE.Matrix4} panelToWorld
- */
-function writePiece(uniforms, piece, panelToWorld) {
-  writeHalfPlanes(
-    uniforms,
-    piece.planes,
-    piece.sides,
-    panelToWorld,
-    piece.worldPlanes,
-    piece.worldSides,
-  );
-}
-
-/**
- * A piece a cut layer draws: the half-planes that cut it out of its layer,
- * in the panel's frame, those that cut its slot's piece out of the panel,
- * in world space, and the base it draws from.
- */
-class CutPiece {
-  planes = NO_PLANES;
-  sides = NO_SIDES;
-  worldPlanes = NO_PLANES;
-  worldSides = NO_SIDES;
-  base = 0;
-}
 
 /**
  * The panel's order, for its boxes to tell it which elements are layers.
@@ -241,147 +85,11 @@ export function getLayerOrder(root) {
   return orders.get(root);
 }
 
-/**
- * The panels under one renderer, the frame they were
- * last sorted in, and the array they are sorted in, kept.
- *
- * @typedef {object} Scene
- * @property {number} time
- * @property {Set<LayerOrder>} panels
- * @property {LayerOrder[]} sorted
- * @property {number[]} starts Each layer's first slot, by rank, as last
- *   sorted.
- * @property {LayerTree[]} trees Each layer's tree, by rank (`sortPanels`).
- * @property {boolean[]} build Whether each layer's tree is to be built
- *   again, by rank: written by each sort.
- * @property {boolean} changed Whether a panel joined or left since the
- *   trees were last built.
- * @property {number[]} builds How many times a sort has built each
- *   layer's tree, by rank, which tells a panel of that layer its outcomes
- *   are stale (`#freshenOutcomes`).
- * @property {number} slots How many slots its walk has given so far.
- * @property {(piece: Polygon) => void} visit Give a piece the next slot.
- */
-
-/**
- * How far apart, in world units, two panels' planes may be and still share
- * a node of the renderer's tree: ten micrometres for a scene in metres.
- */
-const PANELS_COPLANAR = 1e-5;
-
-/**
- * Of two coplanar panels, the one that joined the renderer's first, which
- * the tree keeps between builds whatever the viewer has done since.
- *
- * @param {Polygon} a
- * @param {Polygon} b
- * @returns {number}
- */
-function joinedFirst(a, b) {
-  return a.index - b.index;
-}
-
-/**
- * The panel a piece of the renderer's tree is of.
- *
- * @param {Polygon} piece
- * @returns {LayerOrder}
- */
-function panelOf(piece) {
-  return /** @type {LayerOrder} */ (orders.get(/** @type {Element} */ (piece.layer)));
-}
-
-/** @returns {Scene} */
-function createScene() {
-  /** @type {Scene} */
-  const scene = {
-    time: Number.NaN,
-    panels: new Set(),
-    sorted: [],
-    starts: [...FIRST_SLOTS],
-    trees: FIRST_SLOTS.map(
-      () => new LayerTree({ coplanar: PANELS_COPLANAR, tie: joinedFirst, onlyWhereMet: true }),
-    ),
-    build: FIRST_SLOTS.map(() => true),
-    changed: true,
-    builds: FIRST_SLOTS.map(() => 0),
-    slots: 0,
-    visit: (piece) => {
-      panelOf(piece).addSlot(scene.slots, piece);
-      scene.slots += 1;
-    },
-  };
-  return scene;
-}
-
-/** @type {WeakMap<object, Scene>} */
-const scenes = new WeakMap();
-
 /** Scratch, for one panel's walk at a time. */
 const panelFromWorld = new THREE.Matrix4();
 const layerToPanel = new THREE.Matrix4();
 const viewpoint = new THREE.Vector3();
 const middle = new THREE.Vector3();
-
-/**
- * Where a layer's plane was when the tree was last built.
- *
- * @typedef {object} Placed
- * @property {THREE.Matrix4} matrix
- * @property {number} width
- * @property {number} height
- */
-
-/**
- * A layer's base, where its first piece is put, and the walk that gave it.
- *
- * @typedef {object} Based
- * @property {PaintNode} layer
- * @property {number} base
- * @property {number} walk The walk that gave `base`.
- * @property {number} was The base the walk before that one gave, or NaN
- *   if that walk gave none.
- * @property {number} place The layer's place in the walk that gave `base`.
- * @property {number} hit The base the hit test reads the layer at: its
- *   place's in the panel's first slot (`toHitOrder`).
- * @property {number} first In a panel another crosses, the index in
- *   `#slots` of the first slot the layer is drawn in, its meshes' own;
- *   -1 when it is cut in every slot. 0 in a panel nothing crosses.
- * @property {number} whole The index of the one slot the layer falls in
- *   whole, or -1.
- */
-
-/**
- * A mesh of a layer cut in pieces, and its copies for the further pieces.
- *
- * @typedef {object} Copied
- * @property {THREE.Mesh[]} proxies
- * @property {THREE.Material} source The material the proxies were made
- *   from, to tell when the mesh changes it.
- */
-
-/**
- * The proxies a material's meshes gave back, and what forgets them when
- * the material is disposed.
- *
- * @typedef {object} Spare
- * @property {THREE.Mesh[]} proxies
- * @property {() => void} forget
- */
-
-/** What a spare proxy draws while it waits: nothing. */
-const NO_GEOMETRY = new THREE.BufferGeometry();
-const NO_INSTANCES = new THREE.InstancedBufferAttribute(new Float32Array(16), 16);
-/** The source of a spare record of proxies, none. */
-const NO_MATERIAL = new THREE.Material();
-
-/**
- * @param {THREE.Object3D} object
- * @returns {boolean}
- */
-function isInstanced(object) {
-  return object instanceof THREE.InstancedMesh;
-}
 
 export class LayerOrder {
   /** @type {THREE.Object3D} */
@@ -391,48 +99,20 @@ export class LayerOrder {
   /** @type {(layer: PaintNode) => THREE.Object3D | undefined} */
   #objectOf;
   /**
-   * Which layers the walk cut in pieces, which the walk writes and the
-   * panel's batch reads to lay its draws out (`paintPlan.js`).
-   *
-   * @type {CutPlan}
-   */
-  #cutPlan;
-  /**
    * Each band's ink, as the batch's flushes leave it, which the walk reads
    * while another panel crosses this one.
    *
    * @type {Ink}
    */
   #ink;
-  /**
-   * The meshes the batch draws with, as its last rebuild left them, which
-   * the cut finds a layer's draws among.
-   *
-   * @type {readonly THREE.Mesh[]}
-   */
-  #draws;
   /** Whether the walk answers that the batch keeps ink (`KEEP_INK`). */
   #keepsInk = false;
   /** Whether this walk moved a base or changed the cut (`REBUILD`). */
   #rebuild = false;
-  /** @type {THREE.Mesh | null} */
-  #depthQuad;
-  /**
-   * An overlay's or HUD panel's depth clear, first in its layer's slots;
-   * null for a world panel.
-   *
-   * @type {THREE.Mesh | null}
-   */
-  #depthClear = null;
-  /**
-   * The meshes held in the slot (`holdInSlot`), each with its order in it.
-   * @type {Map<THREE.Mesh, number>}
-   */
-  #held = new Map();
-  /** What takes the layer's mark off its container. @type {(() => void) | null} */
-  #removeLayer = null;
-  /** The rank of the panel's layer (`PortalOptions.layer`, `LAYER_RANK`). */
-  rank = LAYER_RANK.world;
+  /** The panel's place among the renderer's panels. @type {PanelSlots} */
+  #panelSlots;
+  /** The panel's cut. @type {LayerCut} */
+  #layerCut;
 
   /** @type {Set<PaintNode>} */
   #layers = new Set();
@@ -469,51 +149,6 @@ export class LayerOrder {
    */
   #from = 0;
   #to = 0;
-  /** The layers the last walk found cut. @type {Map<PaintNode, CutPiece[]>} */
-  #cut = new Map();
-  /** What `#cut`'s pieces are taken from, and how many are. @type {CutPiece[]} */
-  #cutPool = [];
-  #cutUsed = 0;
-  /**
-   * Scratch for the pieces of each layer the panel's own tree cuts.
-   * @type {Map<PaintNode, Polygon[]>}
-   */
-  #inner = new Map();
-  /** @type {Map<THREE.Mesh, Copied>} */
-  #copies = new Map();
-  /**
-   * The proxies the cut gave back, by the material they were copied from,
-   * for the next layer cut with a mesh drawn with it: a card that flips
-   * back and forth takes the same ones. A material has an entry from the
-   * frame the cut first meets it on a mesh, while it is known to be in
-   * use, to the one it is disposed in, when its spares go; a proxy given
-   * back with no entry for its material is disposed with it. The rest go
-   * with the panel.
-   *
-   * @type {Map<THREE.Material, Spare>}
-   */
-  #spares = new Map();
-  /** The records `#copies` let go of, for its next. @type {Copied[]} */
-  #spareCopies = [];
-  /** Scratch for the meshes of one layer. @type {THREE.Mesh[]} */
-  #meshes = [];
-  /** The panel's place among the panels, in pieces: its first slot's. */
-  #offset = 0;
-  /**
-   * Where each of the panel's slots starts, in pieces, in the order the
-   * renderer's tree walked them; one for a panel no other panel cuts.
-   *
-   * @type {number[]}
-   */
-  #slots = [0];
-  /**
-   * For each of `#slots`, the piece of the panel's root the renderer's tree
-   * drew there, whose half-planes, in world space, cut it out; or null for
-   * a panel the tree did not cut.
-   *
-   * @type {(Polygon | null)[]}
-   */
-  #slotPieces = [null];
   /**
    * In a panel another crosses, what each piece of the renderer's tree
    * does to each layer (`SKIP`, `WHOLE` or `CUT`), by the piece: the walk
@@ -532,89 +167,13 @@ export class LayerOrder {
    * is stale.
    */
   #epoch = 0;
-  /** The builds of that tree `#epoch` last counted (`Scene.builds`). */
+  /** The builds of that tree `#epoch` last counted (`PanelSlots.builds`). */
   #sceneBuilds = -1;
   /** The shifts this panel gave the hit test, the first `#shiftsUsed`. @type {HitShift[]} */
   #shifts = [];
   #shiftsUsed = 0;
-  /**
-   * The renderer's panels this one is among, once it has walked.
-   * @type {Scene | null}
-   */
-  #scene = null;
   /** How many outcomes the walks have made (`#readOutcomes`). For tests. */
   tested = 0;
-  /** Its distance from the viewpoint, as the panels were last sorted. */
-  distance = 0;
-  /** Whether the renderer's tree, as last built, holds the panel's root. */
-  inTree = false;
-  /**
-   * Where the panel's root stood, its size, and whether it was shown, when
-   * `movedInScene` last read them.
-   *
-   * @type {Placed & { shown: boolean }}
-   */
-  #inScene = { matrix: new THREE.Matrix4(), width: Number.NaN, height: 0, shown: false };
-  /** Scratch for the layers cut before this walk. @type {Set<PaintNode>} */
-  #wasCut = new Set();
-  /**
-   * The last walk's bases of the layers in `#cut`, swapped with the plan's
-   * (`CutPlan.cutBases`).
-   *
-   * @type {Set<number>}
-   */
-  #lastCutBases = new Set();
-  /**
-   * And of every piece in `#cut`, swapped with the plan's
-   * (`CutPlan.pieceBases`).
-   *
-   * @type {number[]}
-   */
-  #lastPieceBases = [];
-  /** Scratch for the layers with a piece past the slot. @type {Set<PaintNode>} */
-  #overflowing = new Set();
-  /** Scratch for the meshes drawn cut this walk. @type {Set<THREE.Mesh>} */
-  #seen = new Set();
-  /**
-   * The materials whose half-planes this walk wrote.
-   * A material the walk does not write stops cutting, whichever mesh it is
-   * on: a draw grows into a new mesh with the same material.
-   * @type {Set<THREE.Material>}
-   */
-  #written = new Set();
-  /**
-   * The last walk's, during a cut. Empty between cuts: the cut that swaps
-   * it in empties it at its end. @type {Set<THREE.Material>}
-   */
-  #wrote = new Set();
-  /**
-   * Gather into `#meshes` a mesh a layer cut in pieces draws with: one
-   * shown, with half-planes.
-   *
-   * @param {THREE.Mesh} mesh
-   */
-  #collect = (mesh) => {
-    const material = /** @type {THREE.Material} */ (mesh.material);
-    if (mesh.visible && material.visible && halfPlanesOf(material)) {
-      this.#meshes.push(mesh);
-    }
-  };
-  /** The root's base, for `#collectRoot`. */
-  #rootBase = 0;
-  /**
-   * Gather into `#meshes` a mesh the root draws, cut when another panel
-   * crosses it: one `#collect` takes, in the root's band and not one of the
-   * batch's draws, which `#meshesOf` finds apart. The rest under the root's
-   * object are the panel's own, the depth quad above all, which the cut
-   * leaves whole.
-   *
-   * @param {THREE.Mesh} mesh
-   */
-  #collectRoot = (mesh) => {
-    if (bandBase(mesh.renderOrder) === this.#rootBase && !isDraw(mesh)) {
-      this.#collect(mesh);
-    }
-  };
   /**
    * Move a mesh in `#from`'s band to the same level in `#to`'s, if it draws
    * colour and is not one of the batch's draws (`#rebase`). For a layer's
@@ -660,24 +219,27 @@ export class LayerOrder {
     // it says itself which object it is drawn under.
     this.#objectOf = (layer) =>
       isGenerated(layer) ? (layer.layerObject ?? undefined) : objectOf(layer);
-    this.#cutPlan = cutPlan;
     this.#ink = ink;
-    this.#draws = draws;
-    this.#depthQuad = depthQuad;
     this.#layers.add(root);
     orders.set(root, this);
-    if (layer !== "world") {
-      const rank = LAYER_RANK[layer];
-      this.rank = rank;
-      // In the layer's slots before the first sort too.
-      this.#offset = FIRST_SLOTS[rank] * PANEL_PIECES;
-      this.#depthClear = createDepthClear(layer);
-      // Placed now, not at the first walk: a clear left at 0 until then
-      // would clear before everything transparent.
-      this.#depthClear.renderOrder = clearOrder(FIRST_SLOTS[rank]);
-      container.add(this.#depthClear);
-      this.#removeLayer = markLayer(container, layer);
-    }
+    this.#panelSlots = new PanelSlots({ container, root, depthQuad, layer });
+    /** @type {Walked} */
+    const walked = {
+      order: this.#order,
+      bases: this.#bases,
+      based: this.#based,
+      outcomes: this.#outcomes,
+      layerOf: this.#layerOf,
+      slots: this.#panelSlots,
+    };
+    this.#layerCut = new LayerCut({
+      walked,
+      container,
+      root,
+      objectOf: this.#objectOf,
+      draws,
+      cutPlan,
+    });
   }
 
   /**
@@ -687,7 +249,17 @@ export class LayerOrder {
    * @returns {Readonly<CutPlan>}
    */
   get cutPlan() {
-    return this.#cutPlan;
+    return this.#layerCut.cutPlan;
+  }
+
+  /**
+   * The panel's place among the renderer's panels, for a test to put it in
+   * a slot.
+   *
+   * @returns {PanelSlots}
+   */
+  get panelSlots() {
+    return this.#panelSlots;
   }
 
   /**
@@ -731,22 +303,11 @@ export class LayerOrder {
   frame(time, renderer, camera) {
     const viewer = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
     viewpoint.setFromMatrixPosition(viewer.matrixWorld);
-    let scene = scenes.get(renderer);
-    if (!scene) {
-      scene = createScene();
-      scenes.set(renderer, scene);
-    }
-    if (this.#scene !== scene) {
-      this.#leaveScene();
-      this.#scene = scene;
+    const panels = PanelOrder.of(renderer);
+    if (panels.join(this.#panelSlots)) {
       this.#sceneBuilds = -1;
-      scene.panels.add(this);
-      scene.changed = true;
     }
-    if (scene.time !== time) {
-      scene.time = time;
-      sortPanels(scene, viewpoint);
-    }
+    panels.sort(time, viewpoint);
     return this.walk(viewpoint);
   }
 
@@ -776,45 +337,21 @@ export class LayerOrder {
     this.#order.length = 0;
     this.#tree.walk(local, this.#visit);
     this.#place();
-    this.#findCut();
-    if (this.#depthQuad) {
-      // Last in the panel's last slot, the only one it draws in.
-      const last = this.#slots[this.#slots.length - 1];
-      this.#depthQuad.renderOrder = (last + PANEL_PIECES - 1) * PIECE_BAND;
+    if (this.#layerCut.find()) {
+      this.#rebuild = true;
     }
-    if (this.#depthClear) {
-      // Before the layer's first slot, after the last slot of the layer
-      // below and its strips. Every clear of the layer is here, and the
-      // first drawn clears for all (`createDepthClear`).
-      this.#depthClear.renderOrder = clearOrder(
-        this.#scene?.starts[this.rank] ?? FIRST_SLOTS[this.rank],
-      );
-    }
-    // Only an overlay's or HUD panel's loading frame is held, so a panel
-    // with nothing held starts no iterator.
-    if (this.#held.size > 0) {
-      for (const [mesh, order] of this.#held) {
-        mesh.renderOrder = this.#offset * PIECE_BAND + order;
-      }
-    }
+    this.#panelSlots.place();
     return (this.#rebuild ? REBUILD : 0) | (this.#keepsInk ? KEEP_INK : 0);
   }
 
   /**
    * Hold the meshes under `object`, which the panel draws outside its
-   * layers, at their orders counted from the start of the panel's slot
-   * rather than from 0: an overlay's or HUD panel's loading frame, which
-   * would otherwise draw before its layer's depth clear and be hidden by
-   * what was drawn before.
+   * layers, in its first slot (`PanelSlots.holdInSlot`).
    *
    * @param {THREE.Object3D} object
    */
   holdInSlot(object) {
-    object.traverse((child) => {
-      if (child instanceof THREE.Mesh) {
-        this.#held.set(child, child.renderOrder);
-      }
-    });
+    this.#panelSlots.holdInSlot(object);
   }
 
   /**
@@ -823,98 +360,12 @@ export class LayerOrder {
    * flush, so that the draws cut are the ones this frame draws.
    */
   cut() {
-    this.#cutPieces();
-  }
-
-  /**
-   * The distance from `from` to the panel's middle.
-   *
-   * @param {THREE.Vector3} from
-   * @returns {number}
-   */
-  distanceTo(from) {
-    const { width, height } = getBorderBoxSize(/** @type {HTMLElement} */ (this.#root));
-    this.#container.updateWorldMatrix(true, false);
-    return middle
-      .set(width / 2, height / 2, 0)
-      .applyMatrix4(this.#container.matrixWorld)
-      .distanceTo(from);
-  }
-
-  /** Take the panel out of its slots, for `sortPanels` to give it new ones. */
-  clearSlots() {
-    this.#slots.length = 0;
-    this.#slotPieces.length = 0;
-  }
-
-  /**
-   * Give the panel its next slot among the panels, for one piece of it.
-   *
-   * @param {number} slot
-   * @param {Polygon | null} piece The piece of its root the renderer's tree
-   *   drew there, or null for the panel whole.
-   */
-  addSlot(slot, piece) {
-    if (this.#slots.length === 0) {
-      this.#offset = slot * PANEL_PIECES;
+    if (this.#layerCut.holdsAny) {
+      // What every cut layer's meshes are found among, gathered once a
+      // walk: the layers' objects, which stop a search at a nested layer.
+      this.#mapLayers();
     }
-    this.#slots.push(slot * PANEL_PIECES);
-    this.#slotPieces.push(piece);
-  }
-
-  /**
-   * Read where the panel's root stands in the world, its size, and whether
-   * it is shown, for the renderer's tree. Says whether any of them changed
-   * since the last read, which builds the tree again (`sortPanels`).
-   *
-   * @returns {boolean}
-   */
-  movedInScene() {
-    const { width, height } = getBorderBoxSize(/** @type {HTMLElement} */ (this.#root));
-    this.#container.updateWorldMatrix(true, false);
-    const shown = isShown(this.#container);
-    const placed = this.#inScene;
-    if (
-      placed.shown === shown &&
-      placed.width === width &&
-      placed.height === height &&
-      placed.matrix.equals(this.#container.matrixWorld)
-    ) {
-      return false;
-    }
-    placed.shown = shown;
-    placed.width = width;
-    placed.height = height;
-    // Not placed: a record of where the panel was, not an object.
-    placed.matrix.copy(this.#container.matrixWorld);
-    return true;
-  }
-
-  /**
-   * Add the panel's root to the renderer's tree, where `movedInScene` last
-   * read it, if it is shown.
-   *
-   * @param {LayerTree} tree
-   */
-  addTo(tree) {
-    const placed = this.#inScene;
-    this.inTree =
-      placed.shown && tree.add(this.#root, 0, placed.matrix, placed.width, placed.height);
-  }
-
-  /** Take the panel out of the renderer's panels, if it is among them. */
-  #leaveScene() {
-    const scene = this.#scene;
-    if (!scene?.panels.delete(this)) {
-      return;
-    }
-    scene.changed = true;
-    if (scene.panels.size === 0) {
-      // Nothing builds the trees again, and their polygons hold the roots.
-      for (const tree of scene.trees) {
-        tree.release();
-      }
-    }
+    this.#layerCut.apply();
   }
 
   /**
@@ -929,28 +380,10 @@ export class LayerOrder {
 
   /** The panel is going: forget it among the panels. */
   dispose() {
-    for (const copied of this.#copies.values()) {
-      for (const proxy of copied.proxies) {
-        disposeProxy(proxy);
-      }
-    }
-    this.#copies.clear();
-    for (const [source, spare] of this.#spares) {
-      source.removeEventListener("dispose", spare.forget);
-      for (const proxy of spare.proxies) {
-        disposeProxy(proxy);
-      }
-    }
-    this.#spares.clear();
+    this.#layerCut.dispose();
     orders.delete(this.#root);
-    this.#leaveScene();
-    this.#scene = null;
-    this.#held.clear();
+    this.#panelSlots.dispose();
     this.#clearShifts();
-    this.#depthClear?.removeFromParent();
-    this.#depthClear = null;
-    this.#removeLayer?.();
-    this.#removeLayer = null;
   }
 
   /**
@@ -1026,7 +459,7 @@ export class LayerOrder {
    * which is where the flush since drew it.
    */
   #freshenOutcomes() {
-    const builds = this.#scene?.builds[this.rank];
+    const builds = this.#panelSlots.builds;
     if (builds !== undefined && builds !== this.#sceneBuilds) {
       this.#sceneBuilds = builds;
       this.#epoch += 1;
@@ -1055,7 +488,7 @@ export class LayerOrder {
     // that reads it. The batch starts keeping it once the walk answers, so
     // a walk that turns it on reads none (`Ink.inkOf`), and every layer it
     // reaches comes out `CUT`.
-    this.#keepsInk = this.#slots.length > 1;
+    this.#keepsInk = this.#panelSlots.slots.length > 1;
     this.#freshenOutcomes();
     if (this.#forget) {
       this.#forget = false;
@@ -1183,7 +616,7 @@ export class LayerOrder {
     based.place = place;
     based.hit = this.#baseAt(place);
     this.#readOutcomes(based);
-    based.base = based.first > 0 ? slotBase(this.#slots[based.first], place) : based.hit;
+    based.base = based.first > 0 ? slotBase(this.#panelSlots.slots[based.first], place) : based.hit;
     based.walk = walk;
     this.#bases.push(based);
   }
@@ -1201,7 +634,7 @@ export class LayerOrder {
   #readOutcomes(based) {
     based.first = 0;
     based.whole = -1;
-    const slots = this.#slots;
+    const slots = this.#panelSlots.slots;
     if (slots.length <= 1) {
       return;
     }
@@ -1216,7 +649,7 @@ export class LayerOrder {
     }
     let first = -1;
     for (let slot = 0; slot < slots.length; slot += 1) {
-      const piece = this.#slotPieces[slot];
+      const piece = this.#panelSlots.slotPieces[slot];
       let outcome = CUT;
       if (piece) {
         let kept = outcomes.byPiece.get(piece);
@@ -1245,16 +678,6 @@ export class LayerOrder {
       }
     }
     based.first = first;
-  }
-
-  /**
-   * The base this walk gave a layer it gave one.
-   *
-   * @param {PaintNode} layer
-   * @returns {number}
-   */
-  #baseOf(layer) {
-    return /** @type {Based} */ (this.#based.get(layer)).base;
   }
 
   /**
@@ -1340,412 +763,7 @@ export class LayerOrder {
    * @returns {number}
    */
   #baseAt(place) {
-    return slotBase(this.#offset, place);
-  }
-
-  /**
-   * Which layers the walk found cut, and their pieces in the walk's order,
-   * into `#cut`, and their bases into the plan (`CutPlan.cutBases`). A
-   * layer is cut by the walk when it has a piece with half-planes, short of
-   * the slot's last place, and, in a panel another crosses, in each slot it
-   * is not skipped in, unless one slot holds it whole (`#readOutcomes`).
-   */
-  #findCut() {
-    const overflowing = this.#overflowing;
-    clearIfAny(overflowing);
-    const before = this.#wasCut;
-    clearIfAny(before);
-    for (const [layer, pieces] of this.#cut) {
-      before.add(layer);
-      pieces.length = 0;
-    }
-    this.#cutUsed = 0;
-    const inner = this.#inner;
-    for (const pieces of inner.values()) {
-      pieces.length = 0;
-    }
-    const order = this.#order;
-    for (let index = 0; index < order.length; index += 1) {
-      const piece = order[index];
-      if (piece.halfPlanes.length === 0) {
-        continue;
-      }
-      if (piece.place >= OVERFLOW) {
-        // Its layer is drawn whole; see `PANEL_PIECES`.
-        overflowing.add(piece.layer);
-        continue;
-      }
-      let pieces = inner.get(piece.layer);
-      if (!pieces) {
-        pieces = [];
-        inner.set(piece.layer, pieces);
-      }
-      pieces.push(piece);
-    }
-    for (const [layer, pieces] of inner) {
-      if (pieces.length === 0 || overflowing.has(layer)) {
-        inner.delete(layer);
-      }
-    }
-    if (this.#slots.length > 1) {
-      // Crossed by another panel: each layer in the slots it is not skipped
-      // in, cut by their pieces' planes, or in the one it falls in whole.
-      const bases = this.#bases;
-      for (let index = 0; index < bases.length; index += 1) {
-        const { layer, place, first, whole } = bases[index];
-        const own = inner.get(layer);
-        if (whole >= 0 && !own) {
-          // Drawn once, uncut, by its own meshes at its base.
-          continue;
-        }
-        const pieces = this.#cutOf(layer, before);
-        const outcomes = this.#outcomes.get(layer);
-        for (let slot = 0; slot < this.#slots.length; slot += 1) {
-          const start = this.#slots[slot];
-          const panelPiece = this.#slotPieces[slot];
-          if (
-            whole >= 0
-              ? slot !== whole
-              : first >= 0 && panelPiece && outcomes?.byPiece.get(panelPiece)?.value === SKIP
-          ) {
-            continue;
-          }
-          const worldPlanes = (whole < 0 && panelPiece?.halfPlanes) || NO_PLANES;
-          const worldSides = (whole < 0 && panelPiece?.sides) || NO_SIDES;
-          if (!own) {
-            pieces.push(
-              this.#cutPiece(NO_PLANES, NO_SIDES, worldPlanes, worldSides, slotBase(start, place)),
-            );
-            continue;
-          }
-          for (const piece of own) {
-            pieces.push(
-              this.#cutPiece(
-                piece.halfPlanes,
-                piece.sides,
-                worldPlanes,
-                worldSides,
-                slotBase(start, piece.place),
-              ),
-            );
-          }
-        }
-      }
-    } else {
-      for (const [layer, own] of inner) {
-        const pieces = this.#cutOf(layer, before);
-        for (const piece of own) {
-          pieces.push(
-            this.#cutPiece(
-              piece.halfPlanes,
-              piece.sides,
-              NO_PLANES,
-              NO_SIDES,
-              this.#baseAt(piece.place),
-            ),
-          );
-        }
-      }
-    }
-    for (const layer of before) {
-      this.#cut.delete(layer);
-    }
-    const plan = this.#cutPlan;
-    const last = plan.cutBases;
-    const cutBases = this.#lastCutBases;
-    plan.cutBases = cutBases;
-    this.#lastCutBases = last;
-    clearIfAny(cutBases);
-    let changed = false;
-    for (const layer of this.#cut.keys()) {
-      const base = this.#baseOf(layer);
-      cutBases.add(base);
-      changed ||= !last.has(base);
-    }
-    const lastPieces = plan.pieceBases;
-    const pieceBases = this.#lastPieceBases;
-    plan.pieceBases = pieceBases;
-    this.#lastPieceBases = lastPieces;
-    pieceBases.length = 0;
-    for (const pieces of this.#cut.values()) {
-      for (let index = 0; index < pieces.length; index += 1) {
-        pieceBases.push(pieces[index].base);
-      }
-    }
-    // Unsorted: `#cut` and its pieces come out in the same order on a walk
-    // that changed nothing, and a sort would copy the list every frame. A
-    // layer that leaves `#cut` and comes back moves to the map's end, which
-    // costs one rebuild.
-    changed ||= !sameNumbers(pieceBases, lastPieces);
-    // The batch keeps a cut layer's draws apart from the rest (`isCut`),
-    // and a layer can be cut or not with nothing it draws changing: a
-    // viewer who moves carries a piece past the slot or back. So the batch
-    // lays its draws out again when the cut layers change. Their bases
-    // stand in for them, since the batch knows a layer by its band: one
-    // layer cut at a base another stopped being cut at has moved its first
-    // piece there, which `#place` writes and `#rebase` asks a rebuild for.
-    // The batch also breaks its draws at every piece's band
-    // (`pieceBases`), so it lays them out again when any piece moves,
-    // as a viewer who moves round a crossed panel moves its further ones.
-    if (changed || cutBases.size !== last.size) {
-      this.#rebuild = true;
-    }
-  }
-
-  /**
-   * The list of a layer's pieces in `#cut`, made if it has none, and the
-   * layer taken out of the ones no longer cut.
-   *
-   * @param {PaintNode} layer
-   * @param {Set<PaintNode>} before
-   * @returns {CutPiece[]}
-   */
-  #cutOf(layer, before) {
-    before.delete(layer);
-    let pieces = this.#cut.get(layer);
-    if (!pieces) {
-      pieces = [];
-      this.#cut.set(layer, pieces);
-    }
-    return pieces;
-  }
-
-  /**
-   * A piece from the pool, filled.
-   *
-   * @param {readonly THREE.Plane[]} planes
-   * @param {readonly number[]} sides
-   * @param {readonly THREE.Plane[]} worldPlanes
-   * @param {readonly number[]} worldSides
-   * @param {number} base
-   * @returns {CutPiece}
-   */
-  #cutPiece(planes, sides, worldPlanes, worldSides, base) {
-    if (this.#cutUsed === this.#cutPool.length) {
-      this.#cutPool.push(new CutPiece());
-    }
-    const piece = this.#cutPool[this.#cutUsed];
-    this.#cutUsed += 1;
-    piece.planes = planes;
-    piece.sides = sides;
-    piece.worldPlanes = worldPlanes;
-    piece.worldSides = worldSides;
-    piece.base = base;
-    return piece;
-  }
-
-  /**
-   * Draw each layer the walk found cut: its meshes as its first piece, and
-   * a proxy of each for every further one. A layer no longer cut has its
-   * proxies taken away and its half-planes cleared.
-   */
-  #cutPieces() {
-    const seen = this.#seen;
-    clearIfAny(seen);
-    const wrote = this.#written;
-    const written = this.#wrote;
-    this.#written = written;
-    this.#wrote = wrote;
-    if (this.#cut.size > 0) {
-      // What every cut layer's meshes are found among, gathered once a
-      // walk: the layers' objects, which stop a search at a nested layer.
-      // The batch's meshes are its draws, as its flush left them.
-      this.#mapLayers();
-      for (const [layer, pieces] of this.#cut) {
-        this.#cutLayer(layer, pieces, seen, written);
-      }
-      this.#meshes.length = 0;
-    }
-    for (const [mesh, copied] of this.#copies) {
-      if (!seen.has(mesh)) {
-        for (const proxy of copied.proxies) {
-          this.#putProxy(proxy, copied.source);
-        }
-        copied.proxies.length = 0;
-        // Its material may be one just disposed, with an image's texture.
-        copied.source = NO_MATERIAL;
-        this.#spareCopies.push(copied);
-        this.#copies.delete(mesh);
-      }
-    }
-    for (const material of wrote) {
-      const uniforms = halfPlanesOf(material);
-      if (uniforms && !written.has(material)) {
-        clearHalfPlanes(uniforms);
-      }
-    }
-    clearIfAny(wrote);
-  }
-
-  /**
-   * A proxy of `mesh` for a further piece: one a piece of a mesh of its
-   * kind with the same material gave back, if there is one, hung under
-   * `mesh` with its geometry and instances, or a new one.
-   *
-   * @param {THREE.Mesh} mesh
-   * @returns {THREE.Mesh}
-   */
-  #takeProxy(mesh) {
-    const spare = this.#spares.get(/** @type {THREE.Material} */ (mesh.material));
-    const instanced = isInstanced(mesh);
-    let at = -1;
-    if (spare) {
-      for (let i = spare.proxies.length - 1; i >= 0 && at < 0; i -= 1) {
-        if (isInstanced(spare.proxies[i]) === instanced) {
-          at = i;
-        }
-      }
-    }
-    if (!spare || at < 0) {
-      return createProxy(mesh);
-    }
-    const proxy = spare.proxies[at];
-    spare.proxies[at] = spare.proxies[spare.proxies.length - 1];
-    spare.proxies.pop();
-    proxy.geometry = mesh.geometry;
-    if (proxy instanceof THREE.InstancedMesh && mesh instanceof THREE.InstancedMesh) {
-      proxy.instanceMatrix = mesh.instanceMatrix;
-    }
-    mesh.add(proxy);
-    // Its world matrix is the last mesh's until it is told: it updates its
-    // matrix only when asked, and a parent passes the force down only in a
-    // frame it moved itself.
-    markMoved(proxy);
-    return proxy;
-  }
-
-  /**
-   * Take a proxy out of the panel and keep it for the next piece of a mesh
-   * drawn with `source`, the material it was copied from, holding none of
-   * what it drew while it waits; or dispose of it, if `source` has been.
-   *
-   * @param {THREE.Mesh} proxy
-   * @param {THREE.Material} source
-   */
-  #putProxy(proxy, source) {
-    const spare = this.#spares.get(source);
-    if (!spare) {
-      disposeProxy(proxy);
-      return;
-    }
-    proxy.removeFromParent();
-    proxy.geometry = NO_GEOMETRY;
-    if (proxy instanceof THREE.InstancedMesh) {
-      proxy.instanceMatrix = NO_INSTANCES;
-      proxy.count = 0;
-    }
-    const material = /** @type {THREE.MeshBasicMaterial} */ (proxy.material);
-    if (material.isMeshBasicMaterial) {
-      material.map = null;
-      material.alphaMap = null;
-      material.needsUpdate = true;
-    }
-    spare.proxies.push(proxy);
-  }
-
-  /**
-   * Give `material` its entry in `#spares`, if it has none, and listen for
-   * its disposal, which disposes its spares and drops the entry.
-   *
-   * @param {THREE.Material} material A material the cut met on a mesh this
-   *   frame, so not yet disposed.
-   */
-  #keepSpares(material) {
-    if (this.#spares.has(material)) {
-      return;
-    }
-    /** @type {Spare} */
-    const spare = {
-      proxies: [],
-      forget: () => {
-        material.removeEventListener("dispose", spare.forget);
-        for (const proxy of spare.proxies) {
-          disposeProxy(proxy);
-        }
-        this.#spares.delete(material);
-      },
-    };
-    this.#spares.set(material, spare);
-    material.addEventListener("dispose", spare.forget);
-  }
-
-  /**
-   * @param {PaintNode} layer
-   * @param {CutPiece[]} pieces In the walk's order, slot by slot.
-   * @param {Set<THREE.Mesh>} seen The meshes drawn cut this frame.
-   * @param {Set<THREE.Material>} written Their materials.
-   */
-  #cutLayer(layer, pieces, seen, written) {
-    const base = this.#baseOf(layer);
-    const toWorld = this.#container.matrixWorld;
-    for (const mesh of this.#meshesOf(layer, base)) {
-      seen.add(mesh);
-      const material = /** @type {THREE.Material} */ (mesh.material);
-      const own = halfPlanesOf(material);
-      if (!own) {
-        continue;
-      }
-      writePiece(own, pieces[0], toWorld);
-      written.add(material);
-      let copied = this.#copies.get(mesh);
-      if (copied?.source !== material) {
-        if (copied) {
-          for (const proxy of copied.proxies) {
-            this.#putProxy(proxy, copied.source);
-          }
-          copied.proxies.length = 0;
-        } else {
-          copied = this.#spareCopies.pop() ?? { proxies: [], source: material };
-          this.#copies.set(mesh, copied);
-        }
-        copied.source = material;
-        this.#keepSpares(material);
-      }
-      while (copied.proxies.length < pieces.length - 1) {
-        copied.proxies.push(this.#takeProxy(mesh));
-      }
-      while (copied.proxies.length > pieces.length - 1) {
-        this.#putProxy(/** @type {THREE.Mesh} */ (copied.proxies.pop()), material);
-      }
-      const local = mesh.renderOrder - base;
-      for (let i = 1; i < pieces.length; i += 1) {
-        const proxy = copied.proxies[i - 1];
-        follow(proxy, mesh);
-        const uniforms = /** @type {HalfPlaneUniforms} */ (
-          halfPlanesOf(/** @type {THREE.Material} */ (proxy.material))
-        );
-        writePiece(uniforms, pieces[i], toWorld);
-        proxy.renderOrder = pieces[i].base + local;
-      }
-    }
-  }
-
-  /**
-   * The meshes that draw a layer: those under its object, short of the
-   * layers nested in it, and the batches' meshes whose order is in its
-   * first piece's band. For the root, only those in its band
-   * (`#collectRoot`).
-   *
-   * @param {PaintNode} layer
-   * @param {number} base
-   * @returns {THREE.Mesh[]}
-   */
-  #meshesOf(layer, base) {
-    const meshes = this.#meshes;
-    meshes.length = 0;
-    const object = this.#objectOf(layer);
-    if (object && layer !== this.#root) {
-      eachMesh(object, this.#layerOf, this.#collect);
-    } else if (object) {
-      this.#rootBase = base;
-      eachMesh(object, this.#layerOf, this.#collectRoot);
-    }
-    for (const mesh of this.#draws) {
-      if (mesh.visible && bandBase(mesh.renderOrder) === base) {
-        meshes.push(mesh);
-      }
-    }
-    return meshes;
+    return slotBase(this.#panelSlots.offset, place);
   }
 }
 
@@ -1773,198 +791,6 @@ function inPanel(object, container, out) {
 }
 
 /**
- * Order a renderer's panels from `from`, a layer at a time from the world
- * up: each layer's panels by the walk of its tree, a slot a piece from the
- * layer's first slot (`FIRST_SLOTS`), or from the slot after the layer
- * below's last when the layer below fills its range, and those not in the
- * tree after them, far to near. A tree is built again when a panel joins
- * or leaves, or one of its panels moves, changes size, or is shown or
- * hidden, and walked every frame.
- *
- * @param {Scene} scene
- * @param {THREE.Vector3} from
- */
-function sortPanels(scene, from) {
-  const build = scene.build;
-  build.fill(scene.changed);
-  scene.changed = false;
-  for (const panel of scene.panels) {
-    panel.distance = panel.distanceTo(from);
-    panel.clearSlots();
-    if (panel.movedInScene()) {
-      build[panel.rank] = true;
-    }
-  }
-  for (let rank = 0; rank < FIRST_SLOTS.length; rank += 1) {
-    if (build[rank]) {
-      buildTree(scene, rank);
-      scene.builds[rank] += 1;
-    }
-  }
-  // What no tree holds, by layer, and each layer far to near.
-  const sorted = scene.sorted;
-  sorted.length = 0;
-  for (const panel of scene.panels) {
-    if (!panel.inTree) {
-      sorted.push(panel);
-    }
-  }
-  sorted.sort(lowerLayerFirst);
-  scene.slots = 0;
-  let next = 0;
-  for (let rank = 0; rank < FIRST_SLOTS.length; rank += 1) {
-    const start = Math.max(FIRST_SLOTS[rank], scene.slots);
-    scene.starts[rank] = start;
-    scene.slots = start;
-    scene.trees[rank].walk(from, scene.visit);
-    while (next < sorted.length && sorted[next].rank === rank) {
-      sorted[next].addSlot(scene.slots, null);
-      scene.slots += 1;
-      next += 1;
-    }
-  }
-}
-
-/**
- * Build one layer's tree again from its panels.
- *
- * @param {Scene} scene
- * @param {number} rank The layer's (`LAYER_RANK`).
- */
-function buildTree(scene, rank) {
-  const tree = scene.trees[rank];
-  tree.begin();
-  for (const panel of scene.panels) {
-    if (panel.rank === rank) {
-      panel.addTo(tree);
-    }
-  }
-  tree.build();
-}
-
-/**
- * Whether an object is drawn: shown, as every object above it is, up to a
- * scene.
- *
- * @param {THREE.Object3D} object
- * @returns {boolean}
- */
-function isShown(object) {
-  let each = object;
-  while (each.parent) {
-    if (!each.visible) {
-      return false;
-    }
-    each = each.parent;
-  }
-  return each.visible && /** @type {THREE.Scene} */ (each).isScene === true;
-}
-
-/**
- * What a crossing panel's piece does to a layer's ink, a box in the panel's
- * frame (`Ink.inkOf`): `SKIP`, `WHOLE` or `CUT`, by the sides the
- * shader keeps, at or in front of a plane for a side of 1 and behind it for
- * -1, with no tolerance. So an ink lying in the piece's plane is whole on
- * the side that keeps it and skipped on the other.
- *
- * @param {THREE.Box3} ink
- * @param {THREE.Matrix4} panelToWorld
- * @param {Pick<Polygon, "halfPlanes" | "sides">} piece
- * @returns {number}
- */
-export function inkOutcome(ink, panelToWorld, piece) {
-  const { min, max } = ink;
-  for (let corner = 0; corner < 8; corner += 1) {
-    inkCorners[corner]
-      .set(corner & 1 ? max.x : min.x, corner & 2 ? max.y : min.y, corner & 4 ? max.z : min.z)
-      .applyMatrix4(panelToWorld);
-  }
-  const { halfPlanes, sides } = piece;
-  let whole = true;
-  for (let index = 0; index < halfPlanes.length; index += 1) {
-    const plane = halfPlanes[index];
-    const front = sides[index] > 0;
-    let kept = 0;
-    for (let corner = 0; corner < 8; corner += 1) {
-      const distance = plane.distanceToPoint(inkCorners[corner]);
-      if (front ? distance >= 0 : distance < 0) {
-        kept += 1;
-      }
-    }
-    if (kept === 0) {
-      return SKIP;
-    }
-    whole &&= kept === 8;
-  }
-  return whole ? WHOLE : CUT;
-}
-
-/**
- * Where a layer's depth clear draws: half an order before the layer's
- * first slot.
- *
- * @param {number} start The layer's first slot.
- * @returns {number}
- */
-function clearOrder(start) {
-  return start * PANEL_PIECES * PIECE_BAND - 0.5;
-}
-
-/**
- * Far to near.
- *
- * @param {LayerOrder} a
- * @param {LayerOrder} b
- * @returns {number}
- */
-function fartherFirst(a, b) {
-  return b.distance - a.distance;
-}
-
-/**
- * The panels of lower layers first, and each layer far to near.
- *
- * @param {LayerOrder} a
- * @param {LayerOrder} b
- * @returns {number}
- */
-function lowerLayerFirst(a, b) {
-  return a.rank - b.rank || fartherFirst(a, b);
-}
-
-/**
- * Empty a map or set that holds anything. V8 gives a collection a new table
- * on every `clear`, even an empty one's, and the walk's scratch is cleared
- * every frame and empty in most.
- *
- * @param {{ size: number, clear(): void }} collection
- */
-function clearIfAny(collection) {
-  if (collection.size > 0) {
-    collection.clear();
-  }
-}
-
-/**
- * Whether two lists hold the same numbers in the same order.
- *
- * @param {readonly number[]} a
- * @param {readonly number[]} b
- * @returns {boolean}
- */
-function sameNumbers(a, b) {
-  if (a.length !== b.length) {
-    return false;
-  }
-  for (let index = 0; index < a.length; index += 1) {
-    if (a[index] !== b[index]) {
-      return false;
-    }
-  }
-  return true;
-}
-
-/**
  * The node a layer is on the page: its element, or a pseudo-element's.
  *
  * @param {PaintNode} layer
@@ -1972,126 +798,4 @@ function sameNumbers(a, b) {
  */
 function nodeOf(layer) {
   return isGenerated(layer) ? layer.element : layer;
-}
-
-/**
- * Visit every mesh under `object`, short of the objects in `stop`, which
- * are other layers', and of the proxies, which the cut stamps.
- *
- * @param {THREE.Object3D} object
- * @param {Map<THREE.Object3D, PaintNode>} stop
- * @param {(mesh: THREE.Mesh) => void} visit
- */
-function eachMesh(object, stop, visit) {
-  for (const child of object.children) {
-    if (stop.has(child) || isProxy(child)) {
-      continue;
-    }
-    if (child instanceof THREE.Mesh) {
-      visit(child);
-    }
-    eachMesh(child, stop, visit);
-  }
-}
-
-/**
- * A copy of `mesh` for another piece of its layer: the same geometry and,
- * for an instanced mesh, the same instances, drawn with a material of its
- * own made from the mesh's, so that its half-planes are its own. It hangs
- * under the mesh, at the mesh's place, and no ray meets it.
- *
- * @param {THREE.Mesh} mesh
- * @returns {THREE.Mesh}
- */
-function createProxy(mesh) {
-  const material = copyMaterial(/** @type {THREE.Material} */ (mesh.material));
-  /** @type {THREE.Mesh} */
-  let proxy;
-  if (mesh instanceof THREE.InstancedMesh) {
-    const instanced = new THREE.InstancedMesh(mesh.geometry, material, 0);
-    instanced.instanceMatrix = mesh.instanceMatrix;
-    proxy = instanced;
-  } else {
-    proxy = new THREE.Mesh(mesh.geometry, material);
-  }
-  proxy.raycast = () => {};
-  proxy.frustumCulled = false;
-  proxy.matrixAutoUpdate = false;
-  markMoved(proxy);
-  markProxy(proxy);
-  mesh.add(proxy);
-  return proxy;
-}
-
-/**
- * A material that draws as `material` does, with half-planes of its own: a
- * `ShaderMaterial`'s uniforms shared but those, a patched material's
- * patch carried over, which makes its own (`carryHalfPlanes`).
- *
- * A `ShaderMaterial` is copied without its uniforms. `clone` copies them
- * deep, and an array of textures slot by slot once its first slot holds
- * one, which throws on a slot that holds none: the one batch's draw has
- * one for each size class of runs it samples and none past them (`uRuns`
- * in `paintBatch.js`).
- *
- * @param {THREE.Material} material
- * @returns {THREE.Material}
- */
-function copyMaterial(material) {
-  const shader = /** @type {THREE.ShaderMaterial} */ (material);
-  if (shader.isShaderMaterial) {
-    const uniforms = shader.uniforms;
-    shader.uniforms = {};
-    /** @type {THREE.ShaderMaterial} */
-    let own;
-    try {
-      own = shader.clone();
-    } finally {
-      shader.uniforms = uniforms;
-    }
-    own.uniforms = { ...uniforms, ...createHalfPlaneUniforms() };
-    return own;
-  }
-  const copy = material.clone();
-  copy.onBeforeCompile = material.onBeforeCompile;
-  copy.customProgramCacheKey = material.customProgramCacheKey;
-  // Now, and not at its first compile, which comes after the walk has
-  // written them.
-  carryHalfPlanes(copy);
-  return copy;
-}
-
-/**
- * Keep a proxy drawing what its mesh draws: shown when it is, with as many
- * instances, and, for a material whose look is its properties rather than
- * shared uniforms, the same colour, opacity and textures.
- *
- * @param {THREE.Mesh} proxy
- * @param {THREE.Mesh} mesh
- */
-function follow(proxy, mesh) {
-  proxy.visible = mesh.visible;
-  if (proxy instanceof THREE.InstancedMesh && mesh instanceof THREE.InstancedMesh) {
-    proxy.count = mesh.count;
-  }
-  const from = /** @type {THREE.MeshBasicMaterial} */ (mesh.material);
-  const to = /** @type {THREE.MeshBasicMaterial} */ (proxy.material);
-  to.visible = from.visible;
-  if (from.isMeshBasicMaterial) {
-    to.color.copy(from.color);
-    to.opacity = from.opacity;
-    if (to.map !== from.map || to.alphaMap !== from.alphaMap) {
-      to.map = from.map;
-      to.alphaMap = from.alphaMap;
-      to.needsUpdate = true;
-    }
-  }
-}
-
-/**
- * @param {THREE.Mesh} proxy
- */
-function disposeProxy(proxy) {
-  proxy.removeFromParent();
-  /** @type {THREE.Material} */ (proxy.material).dispose();
 }

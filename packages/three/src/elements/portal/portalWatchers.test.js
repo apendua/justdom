@@ -25,6 +25,9 @@ import { syntheticEvent } from "../../test/events.js";
 import { enableOutlinesMode, outlinesReport } from "../dev/outlines.js";
 import { CameraContext, onCastFrame, RendererContext, runLateFrame } from "../../scene.js";
 import { placeAndScale } from "../place.js";
+import { flushBatches } from "./portalWatchers.js";
+import { KEEP_INK, REBUILD } from "../paint/paintPlan.js";
+import { paintBatch } from "../../test/textRuns.js";
 import { createSceneHost } from "../../sceneServices.js";
 import { textWork } from "../textWork.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
@@ -1584,5 +1587,45 @@ describe("a panel's prepare pump and the scene's text account", () => {
       restoreRange();
       canvas.restore();
     }
+  });
+});
+
+describe("a panel's walk, answered at the flush", () => {
+  test("hands what the walk answers to the batch before it flushes", () => {
+    // `flushBatches` is the one place the order's walk reaches the batch.
+    // Goes red with the answer dropped: the batch keeps no ink while
+    // another panel crosses, and lays nothing again for a base that moved.
+    const renderer = /** @type {any} */ ({ xr: { isPresenting: false } });
+    const camera = new THREE.PerspectiveCamera();
+    const ctx = CameraContext.set(RendererContext.set({}, renderer), camera);
+    const batch = paintBatch(new THREE.Group());
+    let rebuilt = 0;
+    const rebuild = batch.rebuild.bind(batch);
+    batch.rebuild = () => {
+      rebuilt += 1;
+      rebuild();
+    };
+    let answer = KEEP_INK;
+    let cuts = 0;
+    const layerOrder = {
+      frame: () => answer,
+      cut: () => {
+        cuts += 1;
+      },
+    };
+    const state = /** @type {import("./portalState.js").PortalState} */ (
+      /** @type {unknown} */ ({ ctx, paintBatch: batch, layerOrder })
+    );
+    flushBatches(state, 1);
+    assert.ok(batch.ink.kept, "ink kept while the walk says a panel crosses");
+    assert.equal(rebuilt, 1, "and laid by this frame's flush");
+    answer = 0;
+    flushBatches(state, 2);
+    assert.ok(!batch.ink.kept, "and dropped once none does");
+    assert.equal(rebuilt, 1, "with nothing laid again");
+    answer = REBUILD;
+    flushBatches(state, 3);
+    assert.equal(rebuilt, 2, "a base that moved lays the draws again");
+    assert.equal(cuts, 3, "the cut follows every flush");
   });
 });

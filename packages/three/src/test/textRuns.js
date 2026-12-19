@@ -1,8 +1,7 @@
 import * as THREE from "three";
 import { place } from "../elements/place.js";
 import { PaintBatch } from "../elements/paint/paintBatch.js";
-
-/** @import {LayerOrder} from "../elements/paint/layerOrder.js"; */
+import { CutPlan } from "../elements/paint/paintPlan.js";
 
 /**
  * A rasterized run, as the batch reads one: a mask in the material's alpha
@@ -36,20 +35,16 @@ export function run(width, height) {
 }
 
 /**
- * A panel's one batch over `container`, with an order that cuts no layer,
- * as a panel's is when nothing in it crosses another layer's plane.
+ * A panel's one batch over `container`, with a cut plan that cuts no layer
+ * unless one is given, as a panel's is when nothing in it crosses another
+ * layer's plane.
  *
  * @param {THREE.Object3D} container
+ * @param {CutPlan} [cutPlan]
  * @returns {PaintBatch}
  */
-export function paintBatch(container) {
-  const batch = new PaintBatch(container);
-  batch.orderBy(
-    /** @type {LayerOrder} */ (
-      /** @type {unknown} */ ({ isCut: () => false, cutPieceBases: () => [] })
-    ),
-  );
-  return batch;
+export function paintBatch(container, cutPlan = new CutPlan()) {
+  return new PaintBatch(container, cutPlan);
 }
 
 /**

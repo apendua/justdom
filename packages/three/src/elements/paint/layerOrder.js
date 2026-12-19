@@ -16,18 +16,24 @@ import {
   clearHitShift,
   HitShift,
   HUD_PANEL_ORDER,
+  isDraw,
+  isProxy,
   LAYER_RANK,
   markLayer,
+  markProxy,
   OVERLAY_PANEL_ORDER,
+  PANEL_PIECES,
   setHitShift,
 } from "../../drawOrder.js";
 import { createDepthClear } from "../blocker.js";
+import { KEEP_INK, REBUILD } from "./paintPlan.js";
 
 /**
  * @import {Polygon} from './layerTree.js';
  * @import {HalfPlaneUniforms} from './halfPlanes.js';
  * @import {PaintNode} from './elevation.js';
  * @import {PanelLayer} from '../../drawOrder.js';
+ * @import {CutPlan, Ink} from './paintPlan.js';
  */
 
 /*
@@ -107,15 +113,6 @@ import { createDepthClear } from "../blocker.js";
  */
 
 /**
- * How many places a panel's slot holds: a piece each, and the last for the
- * panel's depth quad. A panel whose walk has more pieces draws the rest at
- * the last place before the quad's, whole: a layer with a piece there is
- * not cut, since its pieces would share a band with other layers', and
- * the cut is found by band (`#meshesOf`).
- */
-export const PANEL_PIECES = 256;
-
-/**
  * The first overlay panel's slot: the first that starts at
  * `OVERLAY_PANEL_ORDER` or later.
  */
@@ -145,7 +142,7 @@ const NO_SIDES = /** @type {readonly number[]} */ ([]);
 
 /**
  * What a crossing panel's piece does to a layer of the panel it cuts, by
- * the layer's ink (`PaintBatch.inkOf`) against the piece's half-planes,
+ * the layer's ink (`Ink.inkOf`) against the piece's half-planes,
  * with the shader's sides (`halfPlanes.js`): every corner of the ink
  * dropped by one of them, skipped in the piece's slot; every corner kept by
  * all, drawn whole there; anything else, cut there.
@@ -184,18 +181,6 @@ const inkCorners = Array.from({ length: 8 }, () => new THREE.Vector3());
  */
 function slotBase(start, place) {
   return (start + Math.min(place, OVERFLOW)) * PIECE_BAND;
-}
-
-/**
- * The slot an order is drawn in, counted from 0, for the batch to break a
- * draw where the slot changes: another panel's slot can come between two
- * of a crossed panel's.
- *
- * @param {number} order
- * @returns {number}
- */
-export function slotOf(order) {
-  return Math.floor(order / (PANEL_PIECES * PIECE_BAND));
 }
 
 /**
@@ -406,13 +391,30 @@ export class LayerOrder {
   /** @type {(layer: PaintNode) => THREE.Object3D | undefined} */
   #objectOf;
   /**
-   * The batch that draws the panel's boxes and runs, which the cut finds a
-   * layer's draws in and which lays its draws out again when the cut layers
-   * change.
+   * Which layers the walk cut in pieces, which the walk writes and the
+   * panel's batch reads to lay its draws out (`paintPlan.js`).
    *
-   * @type {import('./paintBatch.js').PaintBatch}
+   * @type {CutPlan}
    */
-  #batch;
+  #cutPlan;
+  /**
+   * Each band's ink, as the batch's flushes leave it, which the walk reads
+   * while another panel crosses this one.
+   *
+   * @type {Ink}
+   */
+  #ink;
+  /**
+   * The meshes the batch draws with, as its last rebuild left them, which
+   * the cut finds a layer's draws among.
+   *
+   * @type {readonly THREE.Mesh[]}
+   */
+  #draws;
+  /** Whether the walk answers that the batch keeps ink (`KEEP_INK`). */
+  #keepsInk = false;
+  /** Whether this walk moved a base or changed the cut (`REBUILD`). */
+  #rebuild = false;
   /** @type {THREE.Mesh | null} */
   #depthQuad;
   /**
@@ -555,17 +557,19 @@ export class LayerOrder {
   #inScene = { matrix: new THREE.Matrix4(), width: Number.NaN, height: 0, shown: false };
   /** Scratch for the layers cut before this walk. @type {Set<PaintNode>} */
   #wasCut = new Set();
-  /** The bases of the layers in `#cut`. @type {Set<number>} */
-  #cutBases = new Set();
-  /** And of the last walk's, swapped with them. @type {Set<number>} */
+  /**
+   * The last walk's bases of the layers in `#cut`, swapped with the plan's
+   * (`CutPlan.cutBases`).
+   *
+   * @type {Set<number>}
+   */
   #lastCutBases = new Set();
   /**
-   * The base of every piece in `#cut`, first or further, in the map's order.
+   * And of every piece in `#cut`, swapped with the plan's
+   * (`CutPlan.pieceBases`).
    *
    * @type {number[]}
    */
-  #pieceBases = [];
-  /** And of the last walk's, swapped with them. @type {number[]} */
   #lastPieceBases = [];
   /** Scratch for the layers with a piece past the slot. @type {Set<PaintNode>} */
   #overflowing = new Set();
@@ -583,8 +587,6 @@ export class LayerOrder {
    * it in empties it at its end. @type {Set<THREE.Material>}
    */
   #wrote = new Set();
-  /** Scratch for the batches' meshes. @type {THREE.Mesh[]} */
-  #batched = [];
   /**
    * Gather into `#meshes` a mesh a layer cut in pieces draws with: one
    * shown, with half-planes.
@@ -609,7 +611,7 @@ export class LayerOrder {
    * @param {THREE.Mesh} mesh
    */
   #collectRoot = (mesh) => {
-    if (bandBase(mesh.renderOrder) === this.#rootBase && !this.#batch.isDraw(mesh)) {
+    if (bandBase(mesh.renderOrder) === this.#rootBase && !isDraw(mesh)) {
       this.#collect(mesh);
     }
   };
@@ -622,7 +624,7 @@ export class LayerOrder {
    */
   #rebaseMesh = (mesh) => {
     const material = /** @type {THREE.Material} */ (mesh.material);
-    if (material.colorWrite === false || this.#batch.isDraw(mesh)) {
+    if (material.colorWrite === false || isDraw(mesh)) {
       return;
     }
     const band = bandBase(mesh.renderOrder);
@@ -642,21 +644,25 @@ export class LayerOrder {
    *   panel's frame.
    * @param {Element} options.root The portal's root element.
    * @param {(node: Element) => THREE.Object3D | undefined} options.objectOf
-   * @param {import('./paintBatch.js').PaintBatch} options.batch The batch
-   *   that makes this order (`paintBatch.js`).
+   * @param {CutPlan} options.cutPlan Where the walk writes its cut, for the
+   *   panel's batch to read (`paintPlan.js`).
+   * @param {Ink} options.ink The batch's ink (`PaintBatch.ink`).
+   * @param {readonly THREE.Mesh[]} options.draws The batch's draws
+   *   (`PaintBatch.draws`).
    * @param {THREE.Mesh | null} options.depthQuad
    * @param {PanelLayer} [options.layer] The layer the panel draws in
    *   (`PortalOptions.layer`).
    */
-  constructor({ container, root, objectOf, batch, depthQuad, layer = "world" }) {
+  constructor({ container, root, objectOf, cutPlan, ink, draws, depthQuad, layer = "world" }) {
     this.#container = container;
     this.#root = root;
     // A lifted pseudo-element is no node the portal holds an object for;
     // it says itself which object it is drawn under.
     this.#objectOf = (layer) =>
       isGenerated(layer) ? (layer.layerObject ?? undefined) : objectOf(layer);
-    this.#batch = batch;
-    batch.orderBy(this);
+    this.#cutPlan = cutPlan;
+    this.#ink = ink;
+    this.#draws = draws;
     this.#depthQuad = depthQuad;
     this.#layers.add(root);
     orders.set(root, this);
@@ -672,6 +678,16 @@ export class LayerOrder {
       container.add(this.#depthClear);
       this.#removeLayer = markLayer(container, layer);
     }
+  }
+
+  /**
+   * Which layers the last walk cut in pieces, as the panel's batch reads
+   * them (`paintPlan.js`).
+   *
+   * @returns {Readonly<CutPlan>}
+   */
+  get cutPlan() {
+    return this.#cutPlan;
   }
 
   /**
@@ -710,6 +726,7 @@ export class LayerOrder {
    *   panels have been sorted yet.
    * @param {THREE.WebGLRenderer} renderer
    * @param {THREE.Camera} camera
+   * @returns {number} What the walk answers the batch (`walk`).
    */
   frame(time, renderer, camera) {
     const viewer = renderer.xr.isPresenting ? renderer.xr.getCamera() : camera;
@@ -730,7 +747,7 @@ export class LayerOrder {
       scene.time = time;
       sortPanels(scene, viewpoint);
     }
-    this.walk(viewpoint);
+    return this.walk(viewpoint);
   }
 
   /**
@@ -740,9 +757,16 @@ export class LayerOrder {
    * and runs into draws by the orders the bases give them; `cut` comes
    * after.
    *
+   * Answers what the batch is to do before it flushes, which
+   * `flushBatches` does (`paintPlan.js`): `REBUILD` when a base moved or
+   * the cut changed, and `KEEP_INK` while another panel crosses this one,
+   * the one case that reads ink.
+   *
    * @param {THREE.Vector3} from
+   * @returns {number}
    */
   walk(from) {
+    this.#rebuild = false;
     this.#container.updateWorldMatrix(true, false);
     panelFromWorld.copy(this.#container.matrixWorld).invert();
     if (this.#moved()) {
@@ -773,6 +797,7 @@ export class LayerOrder {
         mesh.renderOrder = this.#offset * PIECE_BAND + order;
       }
     }
+    return (this.#rebuild ? REBUILD : 0) | (this.#keepsInk ? KEEP_INK : 0);
   }
 
   /**
@@ -799,32 +824,6 @@ export class LayerOrder {
    */
   cut() {
     this.#cutPieces();
-  }
-
-  /**
-   * Whether the layer drawn at `order` is cut in pieces by the last walk,
-   * for the batch to keep what it draws apart from every other layer's: a
-   * piece's proxies copy a whole draw (`paintBatch.js`).
-   *
-   * @param {number} order A render order in the layer's band.
-   * @returns {boolean}
-   */
-  isCut(order) {
-    return this.#cutBases.has(bandBase(order));
-  }
-
-  /**
-   * The base of every band a cut layer's piece draws in, the first piece's
-   * and every further one's, as the last walk found them, in no promised
-   * order: the batch sorts its breaks itself. The
-   * batch breaks a draw at each (`paintBatch.js`): a further piece is a
-   * proxy the batch does not walk, and a draw that ran on across its band
-   * would take the order of its first instance and draw before it.
-   *
-   * @returns {readonly number[]}
-   */
-  cutPieceBases() {
-    return this.#pieceBases;
   }
 
   /**
@@ -1032,7 +1031,7 @@ export class LayerOrder {
       this.#sceneBuilds = builds;
       this.#epoch += 1;
     }
-    const marks = this.#batch.inkMarks;
+    const marks = this.#ink.marks;
     if (marks.length === 0) {
       return;
     }
@@ -1053,8 +1052,10 @@ export class LayerOrder {
    */
   #place() {
     // Ink is kept only while another panel crosses this one, the one case
-    // that reads it.
-    this.#batch.keepInk(this.#slots.length > 1);
+    // that reads it. The batch starts keeping it once the walk answers, so
+    // a walk that turns it on reads none (`Ink.inkOf`), and every layer it
+    // reaches comes out `CUT`.
+    this.#keepsInk = this.#slots.length > 1;
     this.#freshenOutcomes();
     if (this.#forget) {
       this.#forget = false;
@@ -1224,7 +1225,7 @@ export class LayerOrder {
           outcomes.byPiece.set(piece, kept);
         }
         if (kept.epoch !== this.#epoch || kept.marks !== outcomes.marks) {
-          const ink = Number.isNaN(based.was) ? null : this.#batch.inkOf(based.was);
+          const ink = Number.isNaN(based.was) ? null : this.#ink.inkOf(based.was);
           kept.value = ink ? inkOutcome(ink, this.#container.matrixWorld, piece) : CUT;
           this.tested += 1;
           kept.epoch = this.#epoch;
@@ -1310,7 +1311,7 @@ export class LayerOrder {
       this.#to = base;
       eachMesh(object, this.#layerOf, this.#rebaseMesh);
     }
-    this.#batch.invalidate();
+    this.#rebuild = true;
   }
 
   /**
@@ -1344,10 +1345,10 @@ export class LayerOrder {
 
   /**
    * Which layers the walk found cut, and their pieces in the walk's order,
-   * into `#cut`, and their bases into `#cutBases`. A layer is cut by the
-   * walk when it has a piece with half-planes, short of the slot's last
-   * place, and, in a panel another crosses, in each slot it is not skipped
-   * in, unless one slot holds it whole (`#readOutcomes`).
+   * into `#cut`, and their bases into the plan (`CutPlan.cutBases`). A
+   * layer is cut by the walk when it has a piece with half-planes, short of
+   * the slot's last place, and, in a panel another crosses, in each slot it
+   * is not skipped in, unless one slot holds it whole (`#readOutcomes`).
    */
   #findCut() {
     const overflowing = this.#overflowing;
@@ -1449,9 +1450,10 @@ export class LayerOrder {
     for (const layer of before) {
       this.#cut.delete(layer);
     }
-    const last = this.#cutBases;
+    const plan = this.#cutPlan;
+    const last = plan.cutBases;
     const cutBases = this.#lastCutBases;
-    this.#cutBases = cutBases;
+    plan.cutBases = cutBases;
     this.#lastCutBases = last;
     clearIfAny(cutBases);
     let changed = false;
@@ -1460,9 +1462,9 @@ export class LayerOrder {
       cutBases.add(base);
       changed ||= !last.has(base);
     }
-    const lastPieces = this.#pieceBases;
+    const lastPieces = plan.pieceBases;
     const pieceBases = this.#lastPieceBases;
-    this.#pieceBases = pieceBases;
+    plan.pieceBases = pieceBases;
     this.#lastPieceBases = lastPieces;
     pieceBases.length = 0;
     for (const pieces of this.#cut.values()) {
@@ -1483,10 +1485,10 @@ export class LayerOrder {
     // layer cut at a base another stopped being cut at has moved its first
     // piece there, which `#place` writes and `#rebase` asks a rebuild for.
     // The batch also breaks its draws at every piece's band
-    // (`cutPieceBases`), so it lays them out again when any piece moves,
+    // (`pieceBases`), so it lays them out again when any piece moves,
     // as a viewer who moves round a crossed panel moves its further ones.
     if (changed || cutBases.size !== last.size) {
-      this.#batch.invalidate();
+      this.#rebuild = true;
     }
   }
 
@@ -1546,16 +1548,12 @@ export class LayerOrder {
     this.#wrote = wrote;
     if (this.#cut.size > 0) {
       // What every cut layer's meshes are found among, gathered once a
-      // walk: the layers' objects, which stop a search at a nested layer,
-      // and the batches' meshes.
+      // walk: the layers' objects, which stop a search at a nested layer.
+      // The batch's meshes are its draws, as its flush left them.
       this.#mapLayers();
-      const batched = this.#batched;
-      batched.length = 0;
-      this.#batch.collectMeshes(batched);
       for (const [layer, pieces] of this.#cut) {
         this.#cutLayer(layer, pieces, seen, written);
       }
-      batched.length = 0;
       this.#meshes.length = 0;
     }
     for (const [mesh, copied] of this.#copies) {
@@ -1742,7 +1740,7 @@ export class LayerOrder {
       this.#rootBase = base;
       eachMesh(object, this.#layerOf, this.#collectRoot);
     }
-    for (const mesh of this.#batched) {
+    for (const mesh of this.#draws) {
       if (mesh.visible && bandBase(mesh.renderOrder) === base) {
         meshes.push(mesh);
       }
@@ -1864,7 +1862,7 @@ function isShown(object) {
 
 /**
  * What a crossing panel's piece does to a layer's ink, a box in the panel's
- * frame (`PaintBatch.inkOf`): `SKIP`, `WHOLE` or `CUT`, by the sides the
+ * frame (`Ink.inkOf`): `SKIP`, `WHOLE` or `CUT`, by the sides the
  * shader keeps, at or in front of a plane for a side of 1 and behind it for
  * -1, with no tolerance. So an ink lying in the piece's plane is whole on
  * the side that keeps it and skipped on the other.
@@ -1996,20 +1994,6 @@ function eachMesh(object, stop, visit) {
   }
 }
 
-/** @type {WeakSet<THREE.Object3D>} */
-const proxies = new WeakSet();
-
-/**
- * Whether `object` is a proxy of a mesh, for a piece of a layer cut in
- * pieces, which the batches' walks step over.
- *
- * @param {THREE.Object3D} object
- * @returns {boolean}
- */
-export function isProxy(object) {
-  return proxies.has(object);
-}
-
 /**
  * A copy of `mesh` for another piece of its layer: the same geometry and,
  * for an instanced mesh, the same instances, drawn with a material of its
@@ -2034,7 +2018,7 @@ function createProxy(mesh) {
   proxy.frustumCulled = false;
   proxy.matrixAutoUpdate = false;
   markMoved(proxy);
-  proxies.add(proxy);
+  markProxy(proxy);
   mesh.add(proxy);
   return proxy;
 }

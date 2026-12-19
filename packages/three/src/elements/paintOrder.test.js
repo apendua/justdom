@@ -25,19 +25,11 @@ import {
   getLayerBase,
   PIECE_BAND,
 } from "./paint/elevation.js";
-import { toHitOrder } from "../drawOrder.js";
+import { isProxy, PANEL_PIECES, slotOf, toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
 import { halfPlanesOf } from "./paint/halfPlanes.js";
-import {
-  CUT,
-  getLayerOrder,
-  inkOutcome,
-  isProxy,
-  PANEL_PIECES,
-  SKIP,
-  slotOf,
-  WHOLE,
-} from "./paint/layerOrder.js";
+import { CUT, getLayerOrder, inkOutcome, SKIP, WHOLE } from "./paint/layerOrder.js";
+import { framePanel, walkPanel } from "../test/walkPanel.js";
 import { ARRAYS_PER_DRAW, PaintBatch } from "./paint/paintBatch.js";
 import { LayerTree } from "./paint/layerTree.js";
 import { createPortal } from "./portal/portal.js";
@@ -124,7 +116,7 @@ async function page(
       const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (getLayerOrder(root));
       panel.updateWorldMatrix(true, true);
       const from = panel.localToWorld(new THREE.Vector3(x, y, z));
-      order.walk(from);
+      walkPanel(order, panel, from);
       await settle(portal);
       order.cut();
       return order;
@@ -696,7 +688,7 @@ describe("a panel drawn in paint order", () => {
         order.addLayer(g.get("under"));
       }
       g.panel.updateWorldMatrix(true, true);
-      order.walk(g.panel.localToWorld(new THREE.Vector3(200, 150, -2000)));
+      walkPanel(order, g.panel, g.panel.localToWorld(new THREE.Vector3(200, 150, -2000)));
       assert.ok(
         order.pieces().every((piece) => piece.layer !== menu),
         "nothing drawn for the gone menu",
@@ -819,7 +811,7 @@ describe("a panel drawn in paint order", () => {
     };
     try {
       for (let i = 0; i < 3; i += 1) {
-        order.walk(from);
+        walkPanel(order, g.panel, from);
         order.cut();
       }
     } finally {
@@ -952,7 +944,7 @@ describe("a panel drawn in paint order", () => {
   test("starts a draw past a cut card's further piece, for a layer in front of it", async () => {
     // The walk goes card's back piece, root, card's front piece, top. The
     // front piece is a proxy the batch does not walk. Goes red without the
-    // batch's breaks at `cutPieceBases`: `top` shares one draw with the
+    // batch's breaks at the plan's `pieceBases`: `top` shares one draw with the
     // flat card before it, at the flat card's order, and the proxy paints
     // the card over `top`.
     const g = await page(
@@ -1156,7 +1148,7 @@ describe("a panel drawn in paint order", () => {
     let after = new Map();
     batch(() => {
       inSlot(order, 1);
-      order.walk(from);
+      walkPanel(order, g.panel, from);
       after = colourMeshes(g.panel);
     });
     const slot = PANEL_PIECES * PIECE_BAND;
@@ -1203,7 +1195,7 @@ describe("a panel drawn in paint order", () => {
     /** @type {Map<THREE.Mesh, number>} */
     let after = new Map();
     batch(() => {
-      order.walk(from);
+      walkPanel(order, g.panel, from);
       after = colourMeshes(g.panel);
     });
     const slot = PANEL_PIECES * PIECE_BAND;
@@ -1261,7 +1253,7 @@ describe("a panel drawn in paint order", () => {
     /** @type {Map<THREE.Mesh, number>} */
     let after = new Map();
     batch(() => {
-      order.walk(from);
+      walkPanel(order, g.panel, from);
       after = colourMeshes(g.panel);
     });
     const slot = PANEL_PIECES * PIECE_BAND;
@@ -1302,7 +1294,7 @@ describe("a panel drawn in paint order", () => {
     try {
       batch(() => {
         inSlot(order, 1);
-        order.walk(from);
+        walkPanel(order, g.panel, from);
         assert.ok(asked > 0, "the batch asked to lay its draws again");
       });
     } finally {
@@ -3115,7 +3107,9 @@ describe("a panel drawn in paint order", () => {
     // Two frames: the first is when each panel joins the renderer's.
     for (const time of [1, 2]) {
       for (const g of [near, far]) {
-        /** @type {import("./paint/layerOrder.js").LayerOrder} */ (getLayerOrder(g.root)).frame(
+        framePanel(
+          /** @type {import("./paint/layerOrder.js").LayerOrder} */ (getLayerOrder(g.root)),
+          g.panel,
           time,
           renderer,
           camera,
@@ -3243,7 +3237,7 @@ describe("panels that cross", () => {
           const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
             getLayerOrder(g.root)
           );
-          order.frame(time, renderer, camera);
+          framePanel(order, g.panel, time, renderer, camera);
           await g.settle();
           order.cut();
         }
@@ -3362,7 +3356,7 @@ describe("panels that cross", () => {
     await g.frame();
     await g.frame();
     const { crossed, order } = crossedOf(g);
-    const pieces = order.cutPieceBases();
+    const pieces = order.cutPlan.pieceBases;
     const base = (/** @type {string} */ id) => getLayerBase(crossed.get(id));
     for (const id of ["left", "right"]) {
       assert.equal(
@@ -3382,7 +3376,7 @@ describe("panels that cross", () => {
     // The card across the line is cut, a piece in each slot.
     const across = pieces.filter((piece) => placeOf(piece) === placeOf(base("across")));
     assert.equal(new Set(across.map(slotOf)).size, 2, `across is cut in both slots: ${pieces}`);
-    assert.ok(order.isCut(base("across")), "and drawn apart");
+    assert.ok(order.cutPlan.isCut(base("across")), "and drawn apart");
     g.teardown();
   });
 
@@ -3423,14 +3417,14 @@ describe("panels that cross", () => {
     await g.frame();
     const { crossed, order } = crossedOf(g);
     const left = () => getLayerBase(crossed.get("left"));
-    assert.ok(!order.cutPieceBases().includes(left()), "whole while its ink is to one side");
+    assert.ok(!order.cutPlan.pieceBases.includes(left()), "whole while its ink is to one side");
     const ink = crossed.get("ink");
     ink.getBoundingClientRect = () => clientRect(100, 180, 200, 40);
     ink.style.width = "200px";
     for (let frame = 0; frame < 3; frame += 1) {
       await g.frame();
     }
-    assert.ok(order.cutPieceBases().includes(left()), `cut: ${order.cutPieceBases()}`);
+    assert.ok(order.cutPlan.pieceBases.includes(left()), `cut: ${order.cutPlan.pieceBases}`);
     g.teardown();
   });
 
@@ -3532,9 +3526,9 @@ describe("panels that cross", () => {
       const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
         getLayerOrder(g.root)
       );
-      order.walk(new THREE.Vector3(0, 0, 1000));
+      walkPanel(order, g.panel, new THREE.Vector3(0, 0, 1000));
       await g.settle();
-      order.walk(new THREE.Vector3(0, 0, 1000));
+      walkPanel(order, g.panel, new THREE.Vector3(0, 0, 1000));
       assert.equal(grown, 0, "no ink grown");
       g.teardown();
     } finally {
@@ -3584,7 +3578,7 @@ describe("panels that cross", () => {
           const order = /** @type {import("./paint/layerOrder.js").LayerOrder} */ (
             getLayerOrder(g.root)
           );
-          order.frame(frameTime++, renderer, camera);
+          framePanel(order, g.panel, frameTime++, renderer, camera);
           await g.settle();
           order.cut();
         }
@@ -3600,8 +3594,12 @@ describe("panels that cross", () => {
     await frames(new THREE.Vector3(4000, 0, 0));
     const base = getLayerBase(card);
     const rootSlot = slotOf(getLayerBase(flat.root));
-    const pieces = order.cutPieceBases().filter((piece) => placeOf(piece) === placeOf(base));
-    assert.equal(new Set(order.cutPieceBases().map(slotOf)).size, 3, "the panel is cut in three");
+    const pieces = order.cutPlan.pieceBases.filter((piece) => placeOf(piece) === placeOf(base));
+    assert.equal(
+      new Set(order.cutPlan.pieceBases.map(slotOf)).size,
+      3,
+      "the panel is cut in three",
+    );
     assert.equal(new Set(pieces.map(slotOf)).size, 2, `the card is cut in two slots: ${pieces}`);
     assert.ok(pieces.includes(base), `its own meshes draw one of its pieces: ${base}, ${pieces}`);
     assert.notEqual(slotOf(base), rootSlot, "in a later slot than the panel's first");
@@ -3625,13 +3623,13 @@ describe("panels that cross", () => {
     await g.frame();
     const { crossed, order } = crossedOf(g);
     const base = (/** @type {string} */ id) => getLayerBase(crossed.get(id));
-    assert.ok(!order.isCut(base("left")), "the left card is not kept apart");
+    assert.ok(!order.cutPlan.isCut(base("left")), "the left card is not kept apart");
     assert.notEqual(slotOf(base("front")), slotOf(base("back")), "front and back in two slots");
     const starts = drawn(crossed.panel)
       .filter((mesh) => mesh instanceof THREE.InstancedMesh && !isProxy(mesh))
       .map((mesh) => mesh.renderOrder);
     for (const id of ["front", "back"]) {
-      assert.ok(!order.isCut(base(id)), `nor the ${id} card`);
+      assert.ok(!order.cutPlan.isCut(base(id)), `nor the ${id} card`);
       assert.ok(
         starts.some(
           (start) => slotOf(start) === slotOf(base(id)) && start <= base(id) + PIECE_BAND,
@@ -3642,7 +3640,7 @@ describe("panels that cross", () => {
     // The card beside the front one, whole and next to it in the order with
     // nothing cut between, shares its draw: no draw starts in the front
     // card's band.
-    assert.ok(!order.isCut(base("beside")), "the card beside is whole");
+    assert.ok(!order.cutPlan.isCut(base("beside")), "the card beside is whole");
     assert.ok(
       !starts.some((start) => bandBase(start) === base("front")),
       `the front card draws in the draw before it: ${starts}, front at ${base("front")}`,

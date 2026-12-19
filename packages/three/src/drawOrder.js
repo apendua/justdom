@@ -1,5 +1,6 @@
 /**
  * @import { Generated } from "./elements/pseudoElements.js";
+ * @import { Object3D } from "three";
  */
 
 /**
@@ -326,6 +327,75 @@ export const PIECE_BAND = 4096;
  */
 export function bandBase(order) {
   return Math.floor(order / PIECE_BAND) * PIECE_BAND;
+}
+
+/**
+ * How many places a panel's slot holds: a piece each, and the last for the
+ * panel's depth quad. A panel whose walk has more pieces draws the rest at
+ * the last place before the quad's, whole: a layer with a piece there is
+ * not cut, since its pieces would share a band with other layers', and
+ * the cut is found by band (`LayerOrder`'s `#meshesOf`).
+ */
+export const PANEL_PIECES = 256;
+
+/**
+ * The slot an order is drawn in, counted from 0, for the batch to break a
+ * draw where the slot changes: another panel's slot can come between two
+ * of a crossed panel's.
+ *
+ * @param {number} order
+ * @returns {number}
+ */
+export function slotOf(order) {
+  return Math.floor(order / (PANEL_PIECES * PIECE_BAND));
+}
+
+/** The meshes made as proxies, for a piece of a layer cut in pieces. */
+const proxies = new WeakSet();
+
+/**
+ * Mark `mesh` as a proxy of another mesh, which the cut made for a further
+ * piece of a layer cut in pieces (`layerOrder.js`).
+ *
+ * @param {Object3D} mesh
+ */
+export function markProxy(mesh) {
+  proxies.add(mesh);
+}
+
+/**
+ * Whether `object` is a proxy of a mesh, for a piece of a layer cut in
+ * pieces, which the batches' walks step over.
+ *
+ * @param {Object3D} object
+ * @returns {boolean}
+ */
+export function isProxy(object) {
+  return proxies.has(object);
+}
+
+/** The meshes a panel's batch draws its boxes and runs with. */
+const draws = new WeakSet();
+
+/**
+ * Mark `mesh` as one a panel's batch draws with (`paintBatch.js`), which
+ * the panel's order leaves to the batch when it moves a layer's meshes to
+ * a new base or finds the meshes the root draws itself.
+ *
+ * @param {Object3D} mesh
+ */
+export function markDraw(mesh) {
+  draws.add(mesh);
+}
+
+/**
+ * Whether `object` is one of the meshes a panel's batch draws with.
+ *
+ * @param {Object3D} object
+ * @returns {boolean}
+ */
+export function isDraw(object) {
+  return draws.has(object);
 }
 
 /**

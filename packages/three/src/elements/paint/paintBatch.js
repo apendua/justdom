@@ -28,7 +28,8 @@ import {
   writeShadowInstance,
 } from "./boxBatch.js";
 import { TextBatch } from "./textBatch.js";
-import { isProxy, slotOf } from "./layerOrder.js";
+import { isProxy, markDraw, slotOf } from "../../drawOrder.js";
+import { Ink, KEEP_INK, REBUILD } from "./paintPlan.js";
 import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
 import { HitIndex } from "./hitIndex.js";
 import { RAY_ONLY_LAYER } from "../../rayOnly.js";
@@ -37,7 +38,7 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * @import {Object3D} from 'three';
  * @import {ProgramKind} from './programKeeper.js';
  * @import {Member, Slot} from './textBatch.js';
- * @import {LayerOrder} from './layerOrder.js';
+ * @import {CutPlan} from './paintPlan.js';
  */
 
 /*
@@ -60,15 +61,16 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  *   The draw before it keeps the order up to it, the draw after the rest,
  *   and each draw takes the render order of its first instance, so three
  *   sorts the mesh between them.
- * - A layer the walk cuts in pieces (`LayerOrder.isCut`) is drawn by draws
+ * - A layer the walk cuts in pieces (`CutPlan.isCut`) is drawn by draws
  *   of its own. A further piece is a proxy of each of them, at the piece's
  *   place, and a proxy copies a whole draw. A draw also breaks at the band
- *   of every piece, first or further (`LayerOrder.cutPieceBases`), as at a
+ *   of every piece, first or further (`CutPlan.pieceBases`), as at a
  *   mesh that draws itself: a draw that ran on across a further piece's
  *   band would take the order of its first instance and draw under the
- *   piece what the panel paints over it. The walk asks for a rebuild when
- *   the layers it cuts or their pieces change, since a layer can be cut or
- *   not with nothing it draws changing.
+ *   piece what the panel paints over it. The walk answers that the batch
+ *   must rebuild when the layers it cuts or their pieces change, since a
+ *   layer can be cut or not with nothing it draws changing, and
+ *   `flushBatches` invalidates it.
  * - A draw ends where the slot changes (`slotOf`): another panel's slot can
  *   come between two of a crossed panel's, and a draw that ran on across
  *   would draw the later slot's layers at the earlier's order, under it.
@@ -78,7 +80,8 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * While another panel crosses the panel (`keepInk`), each rebuild also
  * keeps every band's ink, the box its instances draw in the container's
  * frame, for the walk to tell which slots of a crossed panel a layer
- * reaches (`inkOf`), and marks the bands whose ink changed (`inkMarks`).
+ * reaches (`Ink.inkOf`), and marks the bands whose ink changed
+ * (`Ink.marks`).
  * A patch grows the box, and never shrinks it.
  *
  * The draws are kept from rebuild to rebuild, the first for the first
@@ -136,7 +139,8 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * The check also asks that the box is still a member with the same numbers,
  * is visible, and draws at the order the record has. Every writer of those
  * calls `invalidate` today (`BoxNumbers.show` and `order`, `BoxBatch.add`
- * and `remove`, `LayerOrder` rebasing a mesh), so these checks fail only
+ * and `remove`, and `flushBatches` when the order's walk rebased a mesh),
+ * so these checks fail only
  * for a writer that forgot to: a second guard, which turns that writer's
  * mistake into a rebuild rather than a box drawn as it was.
  *
@@ -415,6 +419,24 @@ const ATTRIBUTES = [
 ];
 
 /** One draw: a stretch of the panel's instances, and the arrays it samples. */
+/**
+ * Each portal's batch, by the container its draws hang off, for tests that
+ * walk a panel's order by hand (`getPaintBatch`).
+ *
+ * @type {WeakMap<Object3D, PaintBatch>}
+ */
+const batches = new WeakMap();
+
+/**
+ * The batch whose draws hang off `container`, a portal's container.
+ *
+ * @param {Object3D} container
+ * @returns {PaintBatch | undefined}
+ */
+export function getPaintBatch(container) {
+  return batches.get(container);
+}
+
 class Draw {
   /** @type {THREE.InstancedMesh | null} */
   mesh = null;
@@ -475,6 +497,7 @@ class Draw {
     // row scrolls into view, would draw its instances at panel coordinates in
     // world space, somewhere off in the distance.
     markMoved(mesh);
+    markDraw(mesh);
     this.mesh = mesh;
     this.parent.add(mesh);
   }
@@ -687,33 +710,16 @@ export class PaintBatch {
   /** The orders of the meshes that draw themselves. @type {number[]} */
   #breaks = [];
   /**
-   * Each band's ink rectangle: what its instances draw, their shadows and
-   * rings with them, in the container's frame. Made afresh by each rebuild
-   * and grown by each patch (`inkOf`). Swapped with the last rebuild's,
+   * The last rebuild's ink rectangles, swapped with the ink's (`Ink.bands`),
    * which a rebuild compares its own against.
    *
    * @type {Map<number, THREE.Box3>}
    */
-  #ink = new Map();
-  /** @type {Map<number, THREE.Box3>} */
   #lastInk = new Map();
-  /** The rectangles the maps above let go of, for the next. @type {THREE.Box3[]} */
+  /** The rectangles the maps let go of, for the next. @type {THREE.Box3[]} */
   #spareInk = [];
-  /** The bands a mesh that draws itself is in, as the last rebuild met them. */
-  #selfDrawn = new Set();
-  /** And the rebuild's before, swapped with them. @type {Set<number>} */
+  /** And the bands a mesh drew itself in, swapped with the ink's. @type {Set<number>} */
   #lastSelfDrawn = new Set();
-  /**
-   * The bands whose ink a flush changed since the panel's order last read
-   * them, each once, for it to test their layers against a crossing
-   * panel's planes again (`inkOf`). The order empties it as it reads it. A
-   * list, which empties without a new table.
-   *
-   * @type {number[]}
-   */
-  inkMarks = [];
-  /** Whether ink is kept at all (`keepInk`). */
-  #keepsInk = false;
   /**
    * Where each draw starts in `#sorted`, and one past the last.
    *
@@ -730,65 +736,42 @@ export class PaintBatch {
     this.#orders[a] - this.#orders[b] || a - b;
 
   /**
-   * The order the panel's layers draw in, which says what this batch keeps
-   * apart and cuts what it lays out. Its own constructor hands it here
-   * (`orderBy`), before any rebuild can run: a rebuild runs in a microtask
-   * or a frame, and the portal makes the order in the same task as this.
+   * Which layers the panel's order cut in pieces, which this batch keeps
+   * apart and breaks its draws at (`paintPlan.js`).
    *
-   * @type {LayerOrder | null}
+   * @type {CutPlan}
    */
-  #order = null;
+  #cutPlan;
 
   /**
    * @param {Object3D} container The portal's container, which the draws
    *   hang off.
+   * @param {CutPlan} cutPlan The plan the panel's order writes its cut in.
    */
-  constructor(container) {
+  constructor(container, cutPlan) {
     this.#container = container;
+    this.#cutPlan = cutPlan;
+    batches.set(container, this);
+    /**
+     * Each band's ink: what its instances draw, their shadows and rings
+     * with them, in the container's frame. Made afresh by each rebuild and
+     * grown by each patch, while kept (`keepInk`). The panel's order reads
+     * it (`paintPlan.js`).
+     */
+    this.ink = new Ink();
+    /**
+     * The meshes the batch draws with, as the last rebuild left them, for
+     * the panel's order to find the ones of a layer it cuts in pieces.
+     *
+     * @type {THREE.InstancedMesh[]}
+     */
+    this.draws = [];
     /** The panel's boxes, which this batch draws. */
     this.boxes = new BoxBatch(this);
     /** And its runs. */
     this.runs = new TextBatch(this);
     /** What a ray can hit on the panel, kept by the walks below (`hitIndex.js`). */
     this.hits = new HitIndex(container);
-  }
-
-  /**
-   * The panel's order, made for this batch, says which layers it cuts.
-   *
-   * @param {LayerOrder} order
-   */
-  orderBy(order) {
-    this.#order = order;
-  }
-
-  /**
-   * Whether `object` is one of the meshes the batch draws with.
-   *
-   * @param {THREE.Object3D} object
-   * @returns {boolean}
-   */
-  isDraw(object) {
-    for (const draw of this.#draws) {
-      if (draw.mesh === object) {
-        return true;
-      }
-    }
-    return false;
-  }
-
-  /**
-   * Put the meshes the batch draws with in `out`, for the panel's order to
-   * find the ones of a layer it cuts in pieces.
-   *
-   * @param {THREE.Mesh[]} out
-   */
-  collectMeshes(out) {
-    for (const draw of this.#draws) {
-      if (draw.mesh) {
-        out.push(draw.mesh);
-      }
-    }
   }
 
   /**
@@ -872,6 +855,21 @@ export class PaintBatch {
    */
   get pending() {
     return this.#dirty;
+  }
+
+  /**
+   * Do what the panel's order's walk answered (`LayerOrder.walk`), before
+   * the flush that follows it: keep ink or stop (`KEEP_INK`), and rebuild
+   * when a base moved or the cut changed (`REBUILD`).
+   *
+   * @param {number} walked
+   * @returns {void}
+   */
+  followWalk(walked) {
+    this.keepInk((walked & KEEP_INK) !== 0);
+    if (walked & REBUILD) {
+      this.invalidate();
+    }
   }
 
   /** @returns {void} */
@@ -1100,30 +1098,11 @@ export class PaintBatch {
     return this.#boxes[at] !== box;
   }
 
-  /**
-   * The ink rectangle of the band that starts at `band`, in the container's
-   * frame, as the last flush left it: what a rebuild met there, grown by
-   * every patch since. Null for a band nothing was drawn in, or one a mesh
-   * that draws itself is in, which can change with no flush to say so: a
-   * picture, a shape moved by its position, a caret. A rectangle can be
-   * larger than the ink, never smaller: clips are not read, and a patch only
-   * grows it.
-   *
-   * @param {number} band
-   * @returns {THREE.Box3 | null}
-   */
-  inkOf(band) {
-    if (!this.#keepsInk) {
-      return null;
-    }
-    return this.#selfDrawn.has(band) ? null : (this.#ink.get(band) ?? null);
-  }
-
   /** Start a rebuild's rectangles, keeping the last rebuild's to compare. */
   #beginInk() {
     const ink = this.#lastInk;
-    this.#lastInk = this.#ink;
-    this.#ink = ink;
+    this.#lastInk = this.ink.bands;
+    this.ink.bands = ink;
     if (ink.size > 0) {
       for (const box of ink.values()) {
         this.#spareInk.push(box);
@@ -1131,8 +1110,8 @@ export class PaintBatch {
       ink.clear();
     }
     const selfDrawn = this.#lastSelfDrawn;
-    this.#lastSelfDrawn = this.#selfDrawn;
-    this.#selfDrawn = selfDrawn;
+    this.#lastSelfDrawn = this.ink.selfDrawn;
+    this.ink.selfDrawn = selfDrawn;
     if (selfDrawn.size > 0) {
       selfDrawn.clear();
     }
@@ -1143,21 +1122,21 @@ export class PaintBatch {
    * that gained or lost a mesh drawing itself.
    */
   #markInk() {
-    const marks = this.inkMarks;
     const last = this.#lastInk;
-    for (const [band, box] of this.#ink) {
+    const { bands, selfDrawn } = this.ink;
+    for (const [band, box] of bands) {
       const was = last.get(band);
       if (!was || !was.equals(box)) {
         this.#mark(band);
       }
     }
-    for (const band of this.#selfDrawn) {
+    for (const band of selfDrawn) {
       if (!this.#lastSelfDrawn.has(band)) {
         this.#mark(band);
       }
     }
     for (const band of this.#lastSelfDrawn) {
-      if (!this.#selfDrawn.has(band)) {
+      if (!selfDrawn.has(band)) {
         this.#mark(band);
       }
     }
@@ -1165,25 +1144,27 @@ export class PaintBatch {
 
   /** @param {number} band */
   #mark(band) {
-    if (!this.inkMarks.includes(band)) {
-      this.inkMarks.push(band);
+    const marks = this.ink.marks;
+    if (!marks.includes(band)) {
+      marks.push(band);
     }
   }
 
   /**
-   * Keep each band's ink, or stop: the panel's order keeps it while another
-   * panel crosses its panel, which is all that reads it, so a panel nothing
-   * crosses pays nothing for it. Ink starts afresh with a rebuild, asked for
-   * here, so no ink kept before a stop is read after a start.
+   * Keep each band's ink, or stop, as the panel's order's walk answers
+   * (`KEEP_INK`): it keeps it while another panel crosses its panel, which
+   * is all that reads it, so a panel nothing crosses pays nothing for it.
+   * Ink starts afresh with a rebuild, asked for here, so no ink kept before
+   * a stop is read after a start.
    *
    * @param {boolean} keep
    */
   keepInk(keep) {
-    if (keep === this.#keepsInk) {
+    if (keep === this.ink.kept) {
       return;
     }
-    this.#keepsInk = keep;
-    this.inkMarks.length = 0;
+    this.ink.kept = keep;
+    this.ink.marks.length = 0;
     if (keep) {
       // Twice, which empties the last rebuild's ink too, so the rebuild
       // marks every band it lays as new.
@@ -1208,15 +1189,16 @@ export class PaintBatch {
    *   for a patch; a rebuild compares the whole rectangle once it is done.
    */
   #growInk(i, draw, index, matrix, mark) {
-    if (!this.#keepsInk) {
+    if (!this.ink.kept) {
       return;
     }
     const band = bandBase(this.#orders[i]);
-    let box = this.#ink.get(band);
+    const bands = this.ink.bands;
+    let box = bands.get(band);
     if (!box) {
       box = this.#spareInk.pop() ?? new THREE.Box3();
       box.makeEmpty();
-      this.#ink.set(band, box);
+      bands.set(band, box);
     }
     if (!matrix) {
       /** @type {THREE.InstancedMesh} */ (draw.mesh).getMatrixAt(index, inkMatrix);
@@ -1302,7 +1284,7 @@ export class PaintBatch {
     this.#decorations.length = 0;
     this.#shadowLayers.length = 0;
     this.#breaks.length = 0;
-    if (this.#keepsInk) {
+    if (this.ink.kept) {
       this.#beginInk();
     }
     this.boxes.beginWalk();
@@ -1319,7 +1301,7 @@ export class PaintBatch {
     this.runs.commitClasses();
     // A cut layer's further pieces are proxies the walk steps over, so their
     // bands break the draws here, as the first piece's does.
-    const pieceBases = /** @type {LayerOrder} */ (this.#order).cutPieceBases();
+    const pieceBases = this.#cutPlan.pieceBases;
     for (let i = 0; i < pieceBases.length; i++) {
       this.#breaks.push(pieceBases[i]);
     }
@@ -1345,7 +1327,12 @@ export class PaintBatch {
     for (let d = 0; d < count; d++) {
       this.#lay(d, starts[d], starts[d + 1]);
     }
-    if (this.#keepsInk) {
+    const meshes = this.draws;
+    meshes.length = 0;
+    for (let d = 0; d < count; d++) {
+      meshes.push(/** @type {THREE.InstancedMesh} */ (draws[d].mesh));
+    }
+    if (this.ink.kept) {
       this.#markInk();
     }
     this.runs.releaseEmptyClasses();
@@ -1377,8 +1364,8 @@ export class PaintBatch {
       }
     } else if (drawsItself(object)) {
       this.#breaks.push(object.renderOrder);
-      if (this.#keepsInk) {
-        this.#selfDrawn.add(bandBase(object.renderOrder));
+      if (this.ink.kept) {
+        this.ink.selfDrawn.add(bandBase(object.renderOrder));
       }
     } else if (mesh.isMesh && object.layers.isEnabled(RAY_ONLY_LAYER)) {
       // Drawn by nothing and kept for rays: the index tests it as it tests
@@ -1515,7 +1502,7 @@ export class PaintBatch {
     const breaks = this.#breaks;
     const starts = this.#starts;
     const classes = this.#classes;
-    const layers = /** @type {LayerOrder} */ (this.#order);
+    const plan = this.#cutPlan;
     starts.length = 0;
     classes.length = 0;
     let first = 0;
@@ -1530,8 +1517,7 @@ export class PaintBatch {
       if (!starting) {
         starting =
           (next < breaks.length && breaks[next] < order) ||
-          (bandBase(order) !== bandBase(previous) &&
-            (layers.isCut(order) || layers.isCut(previous))) ||
+          (bandBase(order) !== bandBase(previous) && (plan.isCut(order) || plan.isCut(previous))) ||
           slotOf(order) !== slotOf(previous) ||
           (sizeClass !== undefined &&
             classes.length === ARRAYS_PER_DRAW &&
@@ -1563,6 +1549,7 @@ export class PaintBatch {
       draw.release();
     }
     this.#draws.length = 0;
+    this.draws.length = 0;
     this.#drawMeshes.clear();
   }
 }

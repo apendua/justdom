@@ -71,7 +71,7 @@ export const HANDLE_OPACITY_ACTIVE = 0.9;
 /**
  * Where a world panel's bars go in the draw: past the slots the
  * world panels draw in, each `PANEL_PIECES` bands of `PIECE_BAND`
- * (`layerOrder.js`), of which 95 fit below it, and short of the overlays at
+ * (`drawOrder.js`), of which 95 fit below it, and short of the overlays at
  * `OVERLAY_PANEL_ORDER` and the cursor and a drag's ghost at
  * `OVERLAY_RENDER_ORDER`, which go over everything.
  */

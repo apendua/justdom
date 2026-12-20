@@ -440,9 +440,18 @@ export function render(fn, options = {}) {
           }
         }
       }
+      // PROTOTYPE: set `globalThis.__rayOnlyStats = { frames: 0, ms: 0,
+      // hidden: 0 }` to sum the draw's CPU time and the meshes hidden.
+      const stats = /** @type {any} */ (globalThis).__rayOnlyStats;
+      const drawStart = stats ? performance.now() : 0;
       sceneHost.beginDraw();
       renderer.render(scene, camera);
       sceneHost.endDraw();
+      if (stats) {
+        stats.ms += performance.now() - drawStart;
+        stats.frames += 1;
+        stats.hidden += skipRayOnly ? hiddenForDraw.length : 0;
+      }
       if (skipRayOnly) {
         for (const object of hiddenForDraw) {
           object.visible = true;

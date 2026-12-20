@@ -842,7 +842,11 @@ function buildPortal(ctx, ownOptions = {}) {
         maxStalePasses: Infinity,
       })
     : null;
-  state.mirror.channel = state.channel;
+  // PROTOTYPE (never merge): `localStorage.noGates = "1"` and a reload
+  // mount every panel without gates, as develop reads, for an A/B in one
+  // build. `delete localStorage.noGates` and a reload put them back.
+  const noGates = globalThis.localStorage?.getItem("noGates") === "1";
+  state.mirror.channel = noGates ? null : state.channel;
 
   /**
    * Where each box writes its matrix from its own transform: a channel after

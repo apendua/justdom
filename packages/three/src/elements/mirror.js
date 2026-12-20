@@ -40,11 +40,8 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
 
 /**
  * @import {BorderBoxSize} from './mirror/geometryReads.js';
-<<<<<<< HEAD
  * @import {StructuralReach} from './css/documentStyles.js';
-=======
  * @import {FramedRect, PanelFrame} from './panelFrame.js';
->>>>>>> origin/develop
  */
 
 /**

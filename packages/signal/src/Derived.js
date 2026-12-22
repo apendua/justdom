@@ -118,6 +118,9 @@ function warnAboutRemovedOptions(options) {
  *   node a gate in that channel: see "Gates" on `Derived`. A function is
  *   asked each time the clean node is marked, and `null`, or a channel that
  *   drains of its own accord, means no gate that time.
+ * @property {string} [label] what a gate's resolutions are counted under in
+ *   `gateStats.byLabel`, while `gateStats.counting` is on. Kept only by a
+ *   gate, and only when given.
  */
 
 /**
@@ -132,6 +135,8 @@ function warnAboutRemovedOptions(options) {
  * @property {number} gateCall the update queue's call the count below is for
  * @property {number} gateResolutions resolutions in that call
  * @property {number} gateStep
+ * @property {string | undefined} gateLabel what `gateStats.byLabel` counts
+ *   it under
  * @property {(state: number) => void} markStale
  */
 
@@ -141,6 +146,27 @@ function warnAboutRemovedOptions(options) {
  */
 function fieldsOf(node) {
   return /** @type {GateFields} */ (node);
+}
+
+/**
+ * Count one resolution of a gate under its label in `gateStats.byLabel`,
+ * and whether its value moved.
+ *
+ * @param {string | undefined} label
+ * @param {boolean} moved
+ * @returns {void}
+ */
+function countResolution(label, moved) {
+  const key = label ?? "";
+  let counts = gateStats.byLabel.get(key);
+  if (!counts) {
+    counts = { resolved: 0, moved: 0 };
+    gateStats.byLabel.set(key, counts);
+  }
+  counts.resolved += 1;
+  if (moved) {
+    counts.moved += 1;
+  }
 }
 
 /**
@@ -296,7 +322,7 @@ export class Derived extends ReactiveNode {
     if (typeof options === "function") {
       this.#isEqual = options;
     } else {
-      const { isEqual = Object.is, cacheTTL = -1, gate } = options;
+      const { isEqual = Object.is, cacheTTL = -1, gate, label } = options;
       this.#isEqual = isEqual;
       this.#cacheTTL = cacheTTL;
       if (gate !== undefined) {
@@ -308,6 +334,9 @@ export class Derived extends ReactiveNode {
         fields.markStale = markGate;
         // Its own, over the prototype's zero (`gateStep` in `Node.js`).
         fields.gateStep = 1;
+        if (label !== undefined) {
+          fields.gateLabel = label;
+        }
       }
       warnAboutRemovedOptions(options);
     }
@@ -577,7 +606,11 @@ export class Derived extends ReactiveNode {
     updateQueue.deferDrain();
     try {
       this.#resolve();
-      if (this.version !== version && this.isConnected()) {
+      const moved = this.version !== version;
+      if (gateStats.counting) {
+        countResolution(fieldsOf(this).gateLabel, moved);
+      }
+      if (moved && this.isConnected()) {
         if (gateStats.counting) {
           gateStats.crossings += this.countOutside(gateChannel);
         }
@@ -957,4 +990,5 @@ export default Derived;
 
 // A node that is not a gate reads these, and pays no field for them.
 fieldsOf(Derived.prototype).gateOption = undefined;
+fieldsOf(Derived.prototype).gateLabel = undefined;
 fieldsOf(Derived.prototype).gateChannel = null;

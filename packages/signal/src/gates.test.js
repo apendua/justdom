@@ -484,6 +484,46 @@ describe("Derived with a gate", () => {
       outside.dispose();
     }
   });
+  it("counts each label's resolutions and the ones that moved, while counting is on", () => {
+    const { channel } = makeChannel();
+    const source = new Signal({ value: 1 });
+    const parity = new Derived(() => source.get() % 2, { gate: channel, label: "parity" });
+    const same = new Derived(() => source.get(), { gate: channel, label: "same" });
+    const plain = new Derived(() => -source.get(), { gate: channel });
+    const reader = new Effect(
+      () => {
+        parity.get();
+        same.get();
+        plain.get();
+      },
+      { channel },
+    );
+    channel.flush();
+    gateStats.counting = true;
+    gateStats.byLabel.clear();
+    try {
+      source.set(3);
+      channel.flush();
+      source.set(4);
+      channel.flush();
+      assert.deepEqual(Object.fromEntries(gateStats.byLabel), {
+        parity: { resolved: 2, moved: 1 },
+        same: { resolved: 2, moved: 2 },
+        "": { resolved: 2, moved: 2 },
+      });
+    } finally {
+      gateStats.counting = false;
+      gateStats.byLabel.clear();
+      reader.dispose();
+    }
+  });
+
+  it("keeps a label only on a gate", () => {
+    const source = new Signal({ value: 1 });
+    const plain = new Derived(() => source.get(), { label: "plain" });
+    assert.equal(Object.hasOwn(plain, "gateLabel"), false);
+  });
+
   /**
    * A panel effect wakes a default-channel effect, which writes what a gate
    * of the panel reads: the gate is marked from another lane after the

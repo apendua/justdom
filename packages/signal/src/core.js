@@ -502,11 +502,23 @@ export function valueOf(dependency, getDefaultValue) {
  * `crossings` counts the times a gate that moved told an observer, or an
  * effect in a channel other than its own, while `counting` is on: readers
  * the gate's channel does not order, which read its last value until the
- * channel's pass and are told only then. Off by default, since counting
- * walks the gate's dependents each time it moves.
+ * channel's pass and are told only then. `byLabel` counts, under each
+ * gate's `label` (`""` for a gate with none), how many times a gate was
+ * resolved and how many of those moved its value, while `counting` is on:
+ * a gate that moves on most resolutions holds its marks for nothing, and
+ * is better live. Off by default, since counting walks the gate's
+ * dependents each time it moves.
+ *
+ * @type {{
+ *   counting: boolean,
+ *   crossings: number,
+ *   resolutions: number,
+ *   byLabel: Map<string, { resolved: number, moved: number }>,
+ * }}
  */
 export const gateStats = {
   counting: false,
   crossings: 0,
   resolutions: 0,
+  byLabel: new Map(),
 };

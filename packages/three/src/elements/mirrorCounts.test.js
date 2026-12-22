@@ -23,6 +23,14 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js";
 
+// The ceilings are the counts without frames; `BENCH_FRAMES=1`, left in the
+// environment after a bench run, would put every case a little over them.
+if (process.env.BENCH_FRAMES === "1") {
+  throw new Error(
+    "mirrorCounts.test.js holds the counts without frames: run it without BENCH_FRAMES.",
+  );
+}
+
 /**
  * @typedef {object} Ceiling
  * @property {number} evaluations

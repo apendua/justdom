@@ -38,8 +38,10 @@ const marking = countMarking();
 // is built. It installs a `requestAnimationFrame`, so each panel has frames
 // and an update channel, as it has in a page; without it a panel flushes
 // with no channel. Each step is then driven frame by frame until no panel
-// asks for another. Only the counts compare between the two: the loop that
-// drives the frames is in the milliseconds.
+// asks for another. A change to a mounted panel counts within a few percent
+// either way; a mount does not, since with frames its slices land in
+// separate frames and mark differently. The milliseconds do not compare:
+// the loop that drives the frames is in them.
 const harness = process.env.BENCH_FRAMES === "1" ? await import("./portalHarness.js") : null;
 
 // --------------------------------------------------------------------------
@@ -49,10 +51,13 @@ export function nextMacrotask() {
   return new Promise((resolve) => setTimeout(resolve, 0));
 }
 
+/** More frames than any wait takes: the most measured is 418, a mount. */
+const MAX_QUIET_FRAMES = 5000;
+
 /**
  * Wait until the panels are quiet: a macrotask, and with frames on, every
- * frame a panel asks for, up to a bound that a panel asking for frames for
- * ever would hit.
+ * frame a panel asks for. A panel that is still asking after
+ * `MAX_QUIET_FRAMES` throws, rather than skew the sample it is in.
  *
  * @returns {Promise<void>}
  */
@@ -61,7 +66,10 @@ async function quiet() {
   if (!harness) {
     return;
   }
-  for (let round = 0; round < 5000 && harness.frameCallbacks.length > 0; round += 1) {
+  for (let round = 0; harness.frameCallbacks.length > 0; round += 1) {
+    if (round === MAX_QUIET_FRAMES) {
+      throw new Error(`A bench panel still asks for frames after ${MAX_QUIET_FRAMES}.`);
+    }
     harness.flushFrame();
     await nextMacrotask();
   }
@@ -457,7 +465,7 @@ function addStripeRule() {
       return;
     }
     let place = 1;
-    for (let sibling = element.previousElementSibling; sibling;) {
+    for (let sibling = element.previousElementSibling; sibling; ) {
       place += 1;
       sibling = sibling.previousElementSibling;
     }

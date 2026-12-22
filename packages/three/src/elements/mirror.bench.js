@@ -38,8 +38,11 @@
  *
  * With `BENCH_FRAMES=1` in the environment the panels get frames, and with
  * them an update channel, as in a page; without, they flush with none. The
- * counts stay within a few percent of each other, and only the counts
- * compare: driving the frames is in the milliseconds.
+ * columns of a change to a mounted panel stay within a few percent of each
+ * other. A mount does not: its slices land in separate frames and mark
+ * differently (a piled board of 200 cards marks twice as many nodes), and
+ * so does the reveal. The milliseconds do not compare either way, since
+ * driving the frames is in them.
  *
  * The list and board cases are built in `test/benchCases.js`, which
  * `mirrorCounts.test.js` shares: that test holds the counts at 100 rows and

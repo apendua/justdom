@@ -117,7 +117,11 @@ if (process.env.BENCH_FRAMES === "1") {
  * got taller marks nothing under its rows. Every case that tells children
  * they moved pays one `getRoom` a child: mount, "insert top" and "app
  * attr" rose by about 100 evaluations at 100 rows, and the full log's next
- * row by 41, with as many more nodes marked.
+ * row by 41, with as many more nodes marked. The room then came to follow
+ * what the size follows but `moved` (the epochs, the `reflow` chain, and an
+ * ancestor's `moved` for a positioned box), which re-evaluates the room of
+ * a box restyled or resized that way: "app attr" rose by 1, and
+ * "transform", "move first" and the slides by 2.
  */
 const CEILINGS = {
   list: {
@@ -125,15 +129,15 @@ const CEILINGS = {
     "+1 row": { evaluations: 150, rectReads: 6, marked: 85, checks: 82 },
     "insert top": { evaluations: 2055, rectReads: 107, marked: 7585, checks: 7282 },
     hover: { evaluations: 29, rectReads: 0, marked: 105, checks: 102 },
-    "app attr": { evaluations: 442, rectReads: 107, marked: 3439, checks: 3230 },
-    transform: { evaluations: 40, rectReads: 3, marked: 106, checks: 100 },
+    "app attr": { evaluations: 443, rectReads: 107, marked: 3439, checks: 3230 },
+    transform: { evaluations: 42, rectReads: 3, marked: 106, checks: 100 },
     "text edit": { evaluations: 23, rectReads: 6, marked: 27, checks: 23 },
   },
   board: {
     "+1 card": { evaluations: 248, rectReads: 6, marked: 871, checks: 869 },
-    "move first": { evaluations: 146, rectReads: 3, marked: 909, checks: 903 },
-    "slide off": { evaluations: 41, rectReads: 3, marked: 909, checks: 903 },
-    "slide on": { evaluations: 41, rectReads: 3, marked: 909, checks: 903 },
+    "move first": { evaluations: 148, rectReads: 3, marked: 909, checks: 903 },
+    "slide off": { evaluations: 43, rectReads: 3, marked: 909, checks: 903 },
+    "slide on": { evaluations: 43, rectReads: 3, marked: 909, checks: 903 },
   },
   fullLog: {
     "next row": { evaluations: 1279, rectReads: 48, marked: 4862, checks: 4448 },

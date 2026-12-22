@@ -193,66 +193,80 @@ const reflowContextCache = nodeCache();
 export function getReflowContext(node) {
   let signal = reflowContextCache.get(node);
   if (!signal) {
-    signal = nodeDerived(node, () => {
-      let sum = 0;
-      const record = readRecordOf(node);
-      // A box that hangs off a containing block is not laid out by its
-      // parent, so the walk that tells a parent's children they moved has
-      // nothing to say about it. It moves against its parent when any box
-      // between the two moves or changes size, so it reads the `moved` of
-      // every ancestor up to the portal (in the walk below), a superset of
-      // the chain up to its containing block. A box on that chain that
-      // changes size has its `moved` bumped by the climb, or is resized by
-      // an ancestor's, a restyle (`reflow`, read below for every box) or a
-      // portal-wide epoch, so the block's size needs no read of its own. A
-      // settle then costs only the positioned boxes on a chain that moved.
-      //
-      // One exception, which in-flow boxes share: a flex item that grows
-      // shrinks the items before it in its row without telling them (a
-      // text or child-list change keeps its `from`, so `#childrenMoved`
-      // tells only the items after the change). An earlier item
-      // keeps its stale size, and so does a box positioned off it. Before
-      // this read, such a box re-measured on every settle in the panel and
-      // came out right where its block did not.
-      // The gate is the position itself, so an in-flow element that is
-      // restyled without becoming positioned pays nothing.
-      //
-      // The portal root is the exception. It is positioned (the portal's
-      // own container is `position: absolute`), but its containing block
-      // is outside the panel, where no change the mirror routes can move
-      // it, and a change inside that resizes it reaches it by the climb
-      // (`moved`, bumped at the root by `#settleLayout`).
-      const outOfFlow =
-        node.nodeType === Node.ELEMENT_NODE &&
-        !isPortalRoot(node) &&
-        isPositioned(/** @type {Element} */ (node));
-      if (record) {
-        sum += record.moved.get();
-        sum += record.mirror.globalLayout.get();
-        sum += record.mirror.layout.get();
-      }
-      for (
-        let current = /** @type {Node | null} */ (node);
-        current;
-        current = getParentElement(current)
-      ) {
-        const currentRecord = readRecordOf(current);
-        if (currentRecord) {
-          sum += 1;
-          sum += currentRecord.reflow.get();
-          if (outOfFlow && current !== node) {
-            sum += currentRecord.moved.get();
-          }
-        }
-        if (isPortalRoot(current)) {
-          break;
-        }
-      }
-      return sum;
-    });
+    signal = nodeDerived(
+      node,
+      () => (readRecordOf(node)?.moved.get() ?? 0) + readLayoutInputs(node),
+    );
     reflowContextCache.set(node, signal);
   }
   return signal.get();
+}
+
+/**
+ * Everything in `getReflowContext` but the node's own `moved`: the
+ * epochs, the `reflow` of every ancestor-or-self, and for a positioned box
+ * the `moved` of every ancestor. Read inside the caller's computation, and
+ * shared with `getRoom`, which follows what a box's size follows except
+ * its own `moved`, for which `room` stands in.
+ *
+ * @param {Node} node
+ * @returns {number}
+ */
+function readLayoutInputs(node) {
+  let sum = 0;
+  const record = readRecordOf(node);
+  // A box that hangs off a containing block is not laid out by its
+  // parent, so the walk that tells a parent's children they moved has
+  // nothing to say about it. It moves against its parent when any box
+  // between the two moves or changes size, so it reads the `moved` of
+  // every ancestor up to the portal (in the walk below), a superset of
+  // the chain up to its containing block. A box on that chain that
+  // changes size has its `moved` bumped by the climb, or is resized by
+  // an ancestor's, a restyle (`reflow`, read below for every box) or a
+  // portal-wide epoch, so the block's size needs no read of its own. A
+  // settle then costs only the positioned boxes on a chain that moved.
+  //
+  // One exception, which in-flow boxes share: a flex item that grows
+  // shrinks the items before it in its row without telling them (a
+  // text or child-list change keeps its `from`, so `#childrenMoved`
+  // tells only the items after the change). An earlier item
+  // keeps its stale size, and so does a box positioned off it. Before
+  // this read, such a box re-measured on every settle in the panel and
+  // came out right where its block did not.
+  // The gate is the position itself, so an in-flow element that is
+  // restyled without becoming positioned pays nothing.
+  //
+  // The portal root is the exception. It is positioned (the portal's
+  // own container is `position: absolute`), but its containing block
+  // is outside the panel, where no change the mirror routes can move
+  // it, and a change inside that resizes it reaches it by the climb
+  // (`moved`, bumped at the root by `#settleLayout`).
+  const outOfFlow =
+    node.nodeType === Node.ELEMENT_NODE &&
+    !isPortalRoot(node) &&
+    isPositioned(/** @type {Element} */ (node));
+  if (record) {
+    sum += record.mirror.globalLayout.get();
+    sum += record.mirror.layout.get();
+  }
+  for (
+    let current = /** @type {Node | null} */ (node);
+    current;
+    current = getParentElement(current)
+  ) {
+    const currentRecord = readRecordOf(current);
+    if (currentRecord) {
+      sum += 1;
+      sum += currentRecord.reflow.get();
+      if (outOfFlow && current !== node) {
+        sum += currentRecord.moved.get();
+      }
+    }
+    if (isPortalRoot(current)) {
+      break;
+    }
+  }
+  return sum;
 }
 
 /**
@@ -309,19 +323,27 @@ const roomCache = nodeCache();
  * The room `element` gives its children: its width for a block container,
  * and both sizes for any other box (`readParentBox` says why).
  *
- * The rules. It is not a dependent of the element's `moved`, so the marks a
- * moved box gets stop at the box. It follows two things only: the element's
- * `room`, which the climb bumps when it measured the box and the axes its
- * children follow changed (`roomChanged`), and which a box told it moved
- * gets beside its `moved` since nobody measured it; and the room of the box
- * above, so that a width change two levels up still reaches a grandchild.
- * The size itself is read untracked.
+ * The rule. It follows everything the element's size follows except the
+ * element's own `moved`, for which its `room` stands in, so the marks a
+ * moved box gets stop at the box. That is three things, and the size
+ * itself is read untracked:
  *
- * That is sound only while every road that resizes a box bumps its `room`
- * or reaches its children by another read. A font, the layout epochs and an
- * ancestor's `reflow` reach them through `getReflowContext`, which each
- * child's own size reads. A road added later that resizes a box some other
- * way leaves its children stale.
+ * - the element's `room`, which the climb bumps when it measured the box
+ *   and the axes its children follow changed (`roomChanged`), and which a
+ *   box told it moved gets beside its `moved`, since nobody measured it;
+ * - `readLayoutInputs`: the two epochs, the `reflow` of every
+ *   ancestor-or-self, and for a positioned box the `moved` of every
+ *   ancestor, the road that resizes it without telling it;
+ * - the room of the box above, as the size reads it through
+ *   `readParentBox`, so that a width change two levels up still reaches a
+ *   grandchild.
+ *
+ * Following the same inputs as the size keeps the value this gate compares
+ * with the last size its children were laid out against. A road that
+ * resized the box without bumping `room` re-evaluates it too, so a later
+ * bump that finds the box back at an older size still counts as a change.
+ * A road added later that resizes a box by an input its size reads and
+ * this does not leaves its children stale.
  *
  * @param {Element} element
  * @returns {string | number}
@@ -331,12 +353,8 @@ function getRoom(element) {
   if (!signal) {
     signal = probedRead(element, () => {
       readRecordOf(element)?.room.get();
-      if (!isPortalRoot(element)) {
-        const parent = getParentElement(element);
-        if (parent && readRecordOf(parent)) {
-          getRoom(parent);
-        }
-      }
+      readLayoutInputs(element);
+      readParentBox(element);
       const block = getFlowMode(element) === "block";
       const size = withComputation(null, () =>
         getBorderBoxSize(/** @type {HTMLElement} */ (element)),

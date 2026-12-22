@@ -135,11 +135,11 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
  * Where it has not, as for a box that paints nothing and mounts no quad,
  * or an element inside an `<svg>`, there is no signal to ask, and the
  * answer comes from `lastSettledSize`, the sizes earlier settles saw: an
- * element never seen counts as changed on both axes, which is wrong toward doing too
- * much, and the one after the first stops the climb if the size held. Only
- * settles write that record, so such a box's size changed by another road
- * still drifts; nothing was told that size, so nothing drawn is stale by
- * it, and what it moves around the box `leaked` asks about.
+ * element never seen counts as changed on both axes, which is wrong toward
+ * doing too much, and the one after the first stops the climb if the size
+ * held. Only settles write that record, so such a box's size changed by
+ * another road still drifts; nothing was told that size, so nothing drawn
+ * is stale by it, and what it moves around the box `leaked` asks about.
  *
  * @param {Element} element
  * @returns {number}
@@ -1378,12 +1378,14 @@ export class DomMirror {
    * before it, so the news starts there and runs to the end. That is
    * what keeps the evaluations and layout reads of appending to a list the
    * same whether the list has ten rows or a thousand: the arriving row is the
-   * last child, and there is nothing after it to tell. Marking is not kept
-   * flat. Two writes each reach every node under the list: the list grew,
-   * so the climb tells its parent that the list itself may have moved, and
-   * the climb goes on to the portal root, whose own `moved` it bumps and
-   * every node under the root reads. Each node is marked, asks, and finds
-   * itself current; the marked column of `mirror.bench.js` counts it.
+   * last child, and there is nothing after it to tell. Marking stays flat
+   * too. The climb bumps the list's `moved` (the list grew, so its parent
+   * is told it may have moved) and the portal root's, and each of those
+   * marks stops at its box: a child follows its parent's `room`, not its
+   * `moved` (see `getRoom`). The list grew only taller, so its `room` is
+   * left alone and the rows under it hear nothing. A list that got wider
+   * bumps its `room` and marks every row, as a told child marks what is
+   * under it; the marked column of `mirror.bench.js` counts it.
    * Prepending still costs the whole list, which is right — everything in
    * it moved. A flex row does not keep the claim: an item that grows can
    * shrink and move the items before it. So an attribute change there names

@@ -2421,6 +2421,254 @@ describe("text layout as a dependency", () => {
       flex.remove();
     }
   });
+
+  test("a block box the climb measured wider re-measures the children before the change", () => {
+    // flex row > box > first, second. A child lands in second and box
+    // gets wider. The climb tells second and what follows it, measures box
+    // and finds it wider; first is told by nobody and hears through box's
+    // room.
+    const flex = document.createElement("div");
+    flex.style.display = "flex";
+    const box = document.createElement("div");
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    box.append(first, second);
+    flex.appendChild(box);
+    document.body.appendChild(flex);
+    let width = 100;
+    layout(flex, () => [0, 0, 400, 40]);
+    layout(box, () => [0, 0, width, 40]);
+    layout(first, () => [0, 0, width, 20]);
+    layout(second, () => [0, 20, width, 40]);
+    const mirror = createMirror();
+    for (const node of [flex, box, first, second]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const widths = [];
+    const holder = new Effect(() => {
+      widths.push(getBorderBoxSize(first).width);
+    });
+    const told = new Effect(() => {
+      getBorderBoxSize(flex);
+      getBorderBoxSize(box);
+      getBorderBoxSize(second);
+    });
+    try {
+      width = 160;
+      const arrival = document.createElement("span");
+      second.appendChild(arrival);
+      mirror.adopt(arrival);
+      mirror.childListChanged(second, arrival);
+      assert.deepEqual(widths, [100, 160]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      flex.remove();
+    }
+  });
+
+  test("a portal root the climb measured wider re-measures the children before the change", () => {
+    // root (absolute, so as wide as its content) > first, second. A child
+    // lands in second, which gets wider and widens the root. The climb
+    // reaches the root from second; first is told by nobody and hears
+    // through the root's room.
+    const root = document.createElement("div");
+    root.setAttribute(PORTAL_ATTRIBUTE, "");
+    root.style.position = "absolute";
+    const first = document.createElement("div");
+    const second = document.createElement("div");
+    root.append(first, second);
+    document.body.appendChild(root);
+    let width = 100;
+    layout(root, () => [0, 0, width, 40]);
+    layout(first, () => [0, 0, width, 20]);
+    layout(second, () => [0, 20, width, 40]);
+    const mirror = createMirror();
+    for (const node of [root, first, second]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const widths = [];
+    const holder = new Effect(() => {
+      widths.push(getBorderBoxSize(first).width);
+    });
+    const told = new Effect(() => {
+      getBorderBoxSize(root);
+      getBorderBoxSize(second);
+    });
+    try {
+      width = 160;
+      const arrival = document.createElement("span");
+      second.appendChild(arrival);
+      mirror.adopt(arrival);
+      mirror.childListChanged(second, arrival);
+      assert.deepEqual(widths, [100, 160]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      root.remove();
+    }
+  });
+
+  test("a portal root the root check found taller re-measures the items it stretches", () => {
+    // root (absolute flex row) > side, outer > wrapper > heading. The
+    // heading's class changes and the wrapper and outer keep their border
+    // boxes, so the climb stops at the wrapper, while the root grows by 20,
+    // as it does when a margin or a float reaches it past boxes that kept
+    // their size (see the margin test below). The root check finds it;
+    // side, which the root stretches, hears through the root's room.
+    let grown = 0;
+    const root = document.createElement("div");
+    root.setAttribute(PORTAL_ATTRIBUTE, "");
+    root.style.position = "absolute";
+    root.style.display = "flex";
+    const side = document.createElement("div");
+    const outer = document.createElement("div");
+    const wrapper = document.createElement("div");
+    const heading = document.createElement("h1");
+    wrapper.appendChild(heading);
+    outer.appendChild(wrapper);
+    root.append(side, outer);
+    document.body.appendChild(root);
+    layout(root, () => [0, 0, 200, 40 + grown]);
+    layout(side, () => [0, 0, 100, 40 + grown]);
+    layout(outer, () => [100, 0, 200, 40]);
+    layout(wrapper, () => [100, 0, 200, 40]);
+    layout(heading, () => [100, 0, 200, 40]);
+    const mirror = createMirror();
+    for (const node of [root, side, outer, wrapper, heading]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const heights = [];
+    const holder = new Effect(() => {
+      heights.push(getBorderBoxSize(side).height);
+    });
+    const told = new Effect(() => {
+      getBorderBoxSize(root);
+      getBorderBoxSize(outer);
+      getBorderBoxSize(wrapper);
+      getBorderBoxSize(heading);
+    });
+    try {
+      grown = 20;
+      heading.className = "spaced";
+      mirror.ingest([
+        /** @type {MutationRecord} */ (
+          /** @type {unknown} */ ({
+            type: "attributes",
+            target: heading,
+            attributeName: "class",
+            oldValue: null,
+            addedNodes: [],
+            removedNodes: [],
+          })
+        ),
+      ]);
+      assert.deepEqual(heights, [40, 60]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      root.remove();
+    }
+  });
+
+  test("a positioned box an ancestor's growth stretched re-measures its items", () => {
+    // list > rail (absolute flex, top and bottom 0), row. A row lands in
+    // the list, which gets taller. The rail is resized by the list's
+    // `moved`, which it reads as a positioned box, and is told by nobody;
+    // its item hears through the rail's room, which follows the same.
+    const list = document.createElement("div");
+    const rail = document.createElement("div");
+    rail.style.position = "absolute";
+    rail.style.display = "flex";
+    const thumb = document.createElement("div");
+    rail.appendChild(thumb);
+    const row = document.createElement("div");
+    list.append(rail, row);
+    document.body.appendChild(list);
+    let height = 100;
+    layout(list, () => [0, 0, 400, height]);
+    layout(rail, () => [0, 0, 20, height]);
+    layout(thumb, () => [0, 0, 20, height]);
+    layout(row, () => [0, 0, 400, 20]);
+    const mirror = createMirror();
+    for (const node of [list, rail, thumb, row]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const heights = [];
+    const holder = new Effect(() => {
+      heights.push(getBorderBoxSize(thumb).height);
+    });
+    const told = new Effect(() => {
+      getBorderBoxSize(list);
+      getBorderBoxSize(rail);
+      getBorderBoxSize(row);
+    });
+    try {
+      height = 140;
+      const arrival = document.createElement("div");
+      layout(arrival, () => [0, 100, 400, 140]);
+      list.appendChild(arrival);
+      mirror.adopt(arrival);
+      mirror.childListChanged(list, arrival);
+      assert.deepEqual(heights, [100, 140]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      list.remove();
+    }
+  });
+
+  test("a box resized by an epoch and back by a settle re-measures its children both times", () => {
+    // flex row > main > card, side. The side opens by a transition, which
+    // the clock reports as a portal-wide reflow, and main narrows with no
+    // settle. The side is then removed, and the settle tells main, which is
+    // back at its first width. The room main gives compares against the
+    // width it had last, not the one before the transition.
+    const flex = document.createElement("div");
+    flex.style.display = "flex";
+    const main = document.createElement("div");
+    const card = document.createElement("div");
+    main.appendChild(card);
+    const side = document.createElement("div");
+    flex.append(main, side);
+    document.body.appendChild(flex);
+    let split = 400;
+    layout(flex, () => [0, 0, 400, 100]);
+    layout(main, () => [0, 0, split, 100]);
+    layout(card, () => [0, 0, split, 50]);
+    layout(side, () => [split, 0, 400, 100]);
+    const mirror = createMirror();
+    for (const node of [flex, main, card, side]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const widths = [];
+    const holder = new Effect(() => {
+      widths.push(getBorderBoxSize(card).width);
+    });
+    const told = new Effect(() => {
+      getBorderBoxSize(flex);
+      getBorderBoxSize(main);
+      getBorderBoxSize(side);
+    });
+    try {
+      split = 300;
+      mirror.reflowed(null);
+      assert.deepEqual(widths, [400, 300]);
+      split = 400;
+      side.remove();
+      mirror.childListChanged(flex, null);
+      assert.deepEqual(widths, [400, 300, 400]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      flex.remove();
+    }
+  });
 });
 
 /**

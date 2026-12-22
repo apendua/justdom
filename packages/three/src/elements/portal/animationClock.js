@@ -22,6 +22,19 @@ import { documentTime, sampleRenderingUpdates } from "../renderingUpdates.js";
  * @typedef {object} MutationBatch
  * @property {Set<MutationType>} types
  * @property {Set<Node> | null} targets
+ * @property {SampledNames} [names] for an `animatedSelf` or `transformed`
+ *   batch: what each target's animations move, so that the mirror can
+ *   skip a sample that moved none of it (`DomMirror.animatedStyles`)
+ */
+
+/**
+ * Per target, every property its running animations move, kebab-case, or
+ * null when they cannot be read. `final` marks the last sample of an
+ * animation that just finished (`settle`), which the mirror takes whole.
+ *
+ * @typedef {object} SampledNames
+ * @property {Map<Node, string[] | null>} of
+ * @property {boolean} final
  */
 
 /**
@@ -212,7 +225,7 @@ export function isOwnPaintProperty(name) {
  * @param {string} name a CSS property name, camelCased or not
  * @returns {string}
  */
-function kebab(name) {
+export function kebab(name) {
   return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
@@ -350,6 +363,43 @@ export function animatedBy(animation) {
   return isTransition(animation)
     ? animatedProperty(animation.transitionProperty)
     : classifyKeyframes(animation.effect);
+}
+
+/**
+ * `animated` as the clock files it under its element. An animation of a
+ * `::before` or `::after` is filed there too, but what it moves is not the
+ * element's own style, which is all the mirror's ledger can read: its names
+ * are dropped, so that the ledger takes each of its samples whole. That
+ * restyles the element whole, unless the animation moves a transform alone:
+ * then the element is on the transform path, as for any such animation, and
+ * the sample bumps its transform alone, as it did before the ledger.
+ *
+ * @param {Animated} animated
+ * @param {string | null | undefined} pseudoElement
+ * @returns {Animated}
+ */
+function filedUnderElement(animated, pseudoElement) {
+  return pseudoElement ? { ...animated, names: null } : animated;
+}
+
+/** @type {WeakMap<Animation, number>} */
+const scriptAnimationIds = new WeakMap();
+let nextScriptAnimationId = 0;
+
+/**
+ * A key for an animation a script started, one of its own: an element can
+ * run several, and filed under one key the last would hide the rest.
+ *
+ * @param {Animation} animation
+ * @returns {number}
+ */
+function scriptAnimationId(animation) {
+  let id = scriptAnimationIds.get(animation);
+  if (id === undefined) {
+    id = nextScriptAnimationId++;
+    scriptAnimationIds.set(animation, id);
+  }
+  return id;
 }
 
 /**
@@ -614,19 +664,21 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
    * @param {Set<Node>} movedTargets whose transforms alone moved
    * @param {Set<Node>} transformTargets
    * @param {boolean} layout
+   * @param {SampledNames} names what each of `selfTargets` and
+   *   `movedTargets` animates
    * @returns {MutationBatch[]}
    */
-  function batchesFor(targets, selfTargets, movedTargets, transformTargets, layout) {
+  function batchesFor(targets, selfTargets, movedTargets, transformTargets, layout, names) {
     /** @type {MutationBatch[]} */
     const batches = [];
     if (targets.size) {
       batches.push({ types: new Set(["animated"]), targets });
     }
     if (selfTargets.size) {
-      batches.push({ types: new Set(["animatedSelf"]), targets: selfTargets });
+      batches.push({ types: new Set(["animatedSelf"]), targets: selfTargets, names });
     }
     if (movedTargets.size) {
-      batches.push({ types: new Set(["transformed"]), targets: movedTargets });
+      batches.push({ types: new Set(["transformed"]), targets: movedTargets, names });
     }
     if (layout) {
       batches.push({ types: new Set(["reflow"]), targets: null });
@@ -644,6 +696,8 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     const selfTargets = new Set();
     /** @type {Set<Node>} */
     const movedTargets = new Set();
+    /** @type {SampledNames} */
+    const names = { of: new Map(), final: false };
     let layout = false;
     for (const [element, keys] of animating) {
       const animated = combine(keys.values());
@@ -652,12 +706,13 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
         targets.add(element);
       } else {
         (movesOnlyTransform(element, animated) ? movedTargets : selfTargets).add(element);
+        names.of.set(element, animated.names);
       }
       if (cls === "layout") {
         layout = true;
       }
     }
-    return batchesFor(targets, selfTargets, movedTargets, new Set(), layout);
+    return batchesFor(targets, selfTargets, movedTargets, new Set(), layout, names);
   }
 
   /**
@@ -682,6 +737,7 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
         moved ? target : none,
         cls === "transform" ? target : none,
         cls === "layout",
+        { of: new Map([[element, animated.names]]), final: true },
       ),
     );
   }
@@ -871,12 +927,14 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
         keys = new Map();
         seen.set(target, keys);
       }
+      const pseudo = /** @type {KeyframeEffect} */ (effect).pseudoElement ?? "";
+      const animated = filedUnderElement(animatedBy(animation), pseudo);
       if (isTransition(animation)) {
-        keys.set(`transition:${animation.transitionProperty}`, animatedBy(animation));
+        keys.set(`transition:${pseudo}${animation.transitionProperty}`, animated);
       } else if (typeof CSSAnimation !== "undefined" && animation instanceof CSSAnimation) {
-        keys.set(`animation:${animation.animationName}`, animatedBy(animation));
+        keys.set(`animation:${pseudo}${animation.animationName}`, animated);
       } else {
-        keys.set("waapi", animatedBy(animation));
+        keys.set(`waapi:${scriptAnimationId(animation)}`, animated);
       }
     }
     // Anything that was running and no longer is has just landed on its final
@@ -990,8 +1048,12 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     if (!isElement(element)) {
       return;
     }
-    const { propertyName } = /** @type {TransitionEvent} */ (event);
-    add(element, `transition:${propertyName}`, animatedProperty(propertyName));
+    const { propertyName, pseudoElement = "" } = /** @type {TransitionEvent} */ (event);
+    add(
+      element,
+      `transition:${pseudoElement}${propertyName}`,
+      filedUnderElement(animatedProperty(propertyName), pseudoElement),
+    );
   }
 
   /** @param {Event} event */
@@ -1000,8 +1062,8 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     if (!isElement(element)) {
       return;
     }
-    const { propertyName } = /** @type {TransitionEvent} */ (event);
-    remove(element, `transition:${propertyName}`);
+    const { propertyName, pseudoElement = "" } = /** @type {TransitionEvent} */ (event);
+    remove(element, `transition:${pseudoElement}${propertyName}`);
   }
 
   /** @param {Event} event */
@@ -1010,10 +1072,10 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     if (!isElement(element)) {
       return;
     }
-    const { animationName } = /** @type {AnimationEvent} */ (event);
+    const { animationName, pseudoElement = "" } = /** @type {AnimationEvent} */ (event);
     // The event does not say which properties the keyframes animate, so
     // assume the worst; the sweep refines it right away where it can.
-    add(element, `animation:${animationName}`, {
+    add(element, `animation:${pseudoElement}${animationName}`, {
       cls: "layout",
       inherited: true,
       properties: [],
@@ -1028,8 +1090,8 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     if (!isElement(element)) {
       return;
     }
-    const { animationName } = /** @type {AnimationEvent} */ (event);
-    remove(element, `animation:${animationName}`);
+    const { animationName, pseudoElement = "" } = /** @type {AnimationEvent} */ (event);
+    remove(element, `animation:${pseudoElement}${animationName}`);
   }
 
   // `transitionrun` fires on creation, `transitionstart` after the delay;

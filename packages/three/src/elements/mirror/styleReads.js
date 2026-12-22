@@ -1,4 +1,5 @@
 import { addDependency, fromEvent, NoValueError, Subject } from "justdom-signal";
+import { isOwnPaintProperty, kebab } from "../portal/animationClock.js";
 import { holdShared, shadowAccessor } from "../shadowAccessor.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { nodeCache } from "./nodeCaches.js";
@@ -104,9 +105,10 @@ const styleContextCache = nodeCache();
  * The node's `own` signal is narrower still: only the node's own context
  * and its direct text nodes read it. It restyles the node and leaves what
  * is below it alone, for a change that can move no computed value there:
- * an animation of paint that does not inherit (`animatedStyles`), and a
- * row moved by a child-list change while every position rule it could be
- * the subject of paints only the row (`structuralReachOf`).
+ * an animation of the clock's that the ledger cannot weigh, or that moves
+ * more than paint (`animatedStyles`), and a row moved by a child-list
+ * change while every position rule it could be the subject of paints only
+ * the row (`structuralReachOf`).
  *
  * One more is added for every record the walk finds. A node read before any
  * portal adopted it (`readRecordOf`) is walked again once one does, and its
@@ -210,6 +212,111 @@ export function getTextDataCached(text) {
 const computedStyleCache = nodeCache();
 
 /**
+ * Read the paint signal that `getComputedStyleCached` follows for `node`:
+ * its own, or for a text node its parent element's, whose style it is.
+ *
+ * @param {Node} node
+ * @returns {void}
+ */
+function readOwnPaint(node) {
+  const holder = node.nodeType === Node.TEXT_NODE ? getParentElement(node) : node;
+  if (holder) {
+    readRecordOf(holder)?.paint.get();
+  }
+}
+
+/** @type {WeakMap<Element, Derived<CSSStyleDeclaration>>} */
+const layoutStyleCache = nodeCache();
+
+/** Whether the layout variant hands out its guarded proxy (tests only). */
+let guardLayoutStyles = false;
+
+/**
+ * For the tests: hand out the layout variant's declaration behind a proxy
+ * that throws on reading a property `isOwnPaintProperty` accepts, so that a
+ * read moved to `getLayoutStyleCached` which reads one fails the test that
+ * reaches it. Off outside the tests, where the declaration goes out as is.
+ *
+ * @param {boolean} on
+ * @returns {void}
+ */
+export function guardLayoutStylesForTests(on) {
+  guardLayoutStyles = on;
+}
+
+/** @type {WeakMap<CSSStyleDeclaration, CSSStyleDeclaration>} */
+const guarded = new WeakMap();
+
+/**
+ * @param {CSSStyleDeclaration} style
+ * @returns {CSSStyleDeclaration}
+ */
+function guard(style) {
+  let proxy = guarded.get(style);
+  if (!proxy) {
+    /** @param {string | symbol} name */
+    const refuse = (name) => {
+      if (typeof name === "string" && isOwnPaintProperty(kebab(name))) {
+        throw new Error(
+          `A read of the layout style read "${name}", an own paint property: ` +
+            `it does not hear a paint-only restyle. Read getComputedStyleCached.`,
+        );
+      }
+    };
+    proxy = new Proxy(style, {
+      get(target, name) {
+        refuse(name);
+        if (name === "getPropertyValue") {
+          return (/** @type {string} */ property) => {
+            refuse(property);
+            return target.getPropertyValue(property);
+          };
+        }
+        const value = Reflect.get(target, name, target);
+        return typeof value === "function" ? value.bind(target) : value;
+      },
+    });
+    guarded.set(style, proxy);
+  }
+  return proxy;
+}
+
+/**
+ * An element's computed style for a read of layout: the same live
+ * declaration as `getComputedStyleCached`, from a node that follows the
+ * style context and not the element's paint signal (`NodeRecord.paint`).
+ * A paint-only restyle, which bumps only that signal, re-runs none of its
+ * readers.
+ *
+ * A read may use it only if it reads no property `isOwnPaintProperty`
+ * accepts: paint that stays on the element. Inherited paint (`color`,
+ * `visibility`, SVG's `fill` and `stroke`) never moves by a paint bump, and
+ * may be read here. The tests hold every read to that
+ * (`guardLayoutStylesForTests`). A text node or a pseudo-element has no
+ * variant; it reads the full style.
+ *
+ * @param {Element} element
+ * @returns {CSSStyleDeclaration}
+ */
+export function getLayoutStyleCached(element) {
+  let signal = layoutStyleCache.get(element);
+  if (!signal) {
+    signal = nodeDerived(
+      element,
+      () => {
+        getStyleContext(element);
+        return window.getComputedStyle(element);
+      },
+      // Live, as `getComputedStyleCached` explains.
+      { isEqual: () => false },
+    );
+    layoutStyleCache.set(element, signal);
+  }
+  const style = signal.get();
+  return guardLayoutStyles ? guard(style) : style;
+}
+
+/**
  * @param {Element | Text} element
  * @param {string | null} [pseudoElement]
  * @returns {CSSStyleDeclaration}
@@ -226,6 +333,7 @@ export function getComputedStyleCached(element, pseudoElement = null) {
       element,
       () => {
         getStyleContext(element);
+        readOwnPaint(element);
         if (element.nodeType === Node.TEXT_NODE) {
           const parent = getParentElement(element);
           if (!parent) {
@@ -426,7 +534,7 @@ export function getPositionStyle(element) {
   let signal = positionCache.get(element);
   if (!signal) {
     signal = probedRead(element, () => {
-      return getComputedStyleCached(element).position || "static";
+      return getLayoutStyleCached(element).position || "static";
     });
     positionCache.set(element, signal);
   }
@@ -469,7 +577,14 @@ const hiddenCache = nodeCache();
 export function isVisibilityHidden(node) {
   let signal = hiddenCache.get(node);
   if (!signal) {
-    signal = probedRead(node, () => hidesVisibility(getComputedStyleCached(node).visibility));
+    signal = probedRead(node, () =>
+      hidesVisibility(
+        (node.nodeType === Node.ELEMENT_NODE
+          ? getLayoutStyleCached(/** @type {Element} */ (node))
+          : getComputedStyleCached(node)
+        ).visibility,
+      ),
+    );
     hiddenCache.set(node, signal);
   }
   return signal.get();

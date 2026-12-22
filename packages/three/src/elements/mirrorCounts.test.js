@@ -111,25 +111,32 @@ if (process.env.BENCH_FRAMES === "1") {
  * sample moved to the third step after the mount: the first step built 874
  * nodes a log that has been full for minutes already has, and the steady
  * step marks a little more (4,782 against 4,702).
+ *
+ * Every case rose by a node or two an element when the reads of an
+ * element's layout style got a cache of their own (`getLayoutStyleCached`),
+ * one that does not follow `paint`, so that an animation of its own paint
+ * alone leaves them be. Mount rose by 201 evaluations at 100 rows, and the
+ * full log's next row by 42. The bench has no clock, so what that saves
+ * does not show here.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12524, rectReads: 203, marked: 38, checks: 35 },
-    "+1 row": { evaluations: 150, rectReads: 5, marked: 3155, checks: 3152 },
-    "insert top": { evaluations: 1955, rectReads: 106, marked: 7486, checks: 7282 },
-    hover: { evaluations: 29, rectReads: 0, marked: 104, checks: 101 },
-    "app attr": { evaluations: 340, rectReads: 107, marked: 3337, checks: 3230 },
-    transform: { evaluations: 40, rectReads: 3, marked: 105, checks: 99 },
+    mount: { evaluations: 12725, rectReads: 203, marked: 39, checks: 36 },
+    "+1 row": { evaluations: 153, rectReads: 5, marked: 3156, checks: 3153 },
+    "insert top": { evaluations: 2058, rectReads: 106, marked: 7587, checks: 7383 },
+    hover: { evaluations: 31, rectReads: 0, marked: 106, checks: 103 },
+    "app attr": { evaluations: 342, rectReads: 107, marked: 3339, checks: 3232 },
+    transform: { evaluations: 42, rectReads: 3, marked: 107, checks: 101 },
     "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 247, rectReads: 6, marked: 870, checks: 868 },
-    "move first": { evaluations: 146, rectReads: 3, marked: 908, checks: 902 },
-    "slide off": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
-    "slide on": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
+    "+1 card": { evaluations: 250, rectReads: 6, marked: 871, checks: 869 },
+    "move first": { evaluations: 148, rectReads: 3, marked: 910, checks: 904 },
+    "slide off": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
+    "slide on": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
   },
   fullLog: {
-    "next row": { evaluations: 1238, rectReads: 48, marked: 4782, checks: 4409 },
+    "next row": { evaluations: 1280, rectReads: 48, marked: 4824, checks: 4448 },
   },
 };
 

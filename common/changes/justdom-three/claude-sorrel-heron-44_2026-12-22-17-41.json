@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An animation of an element's own paint alone (a background colour, an opacity) no longer re-runs its layout reads, and a sample that moved nothing it animates restyles nothing.",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

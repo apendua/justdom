@@ -55,16 +55,30 @@ export class NodeRecord {
 
   /**
    * This node's own computed style moved and nothing under it can have: an
-   * animation of a property that does not inherit — an opacity, a
-   * background, or a transform beside one of them or on an SVG element (a
-   * transform animating alone on an HTML element bumps `transform`
-   * instead). Read by this node's style context alone (and by its text
-   * children's, whose computed style *is* this node's), where `self` is
-   * read by every descendant's.
+   * animation of properties that do not inherit, when they are more than
+   * the element's own paint (which bumps `paint`) — a transform beside an
+   * opacity or a background, or a transform on an SVG element (a transform
+   * animating alone on an HTML element bumps `transform` instead) — or when
+   * the clock's ledger cannot weigh the sample. Read by this node's style
+   * context alone (and by its text children's, whose computed style *is*
+   * this node's), where `self` is read by every descendant's.
    *
    * @type {Signal<number>}
    */
   own = Signal.of(0);
+
+  /**
+   * Only this element's own paint moved: properties `isOwnPaintProperty`
+   * accepts, which paint the box they are set on and do not inherit. The
+   * full computed style follows it (`getComputedStyleCached`, a text node
+   * through its parent's); the layout variant does not
+   * (`getLayoutStyleCached`), so a paint-only change re-runs no read of
+   * layout. Bumped by the animation clock's ledger for a sample that moved
+   * only such properties (`DomMirror.animatedStyles`).
+   *
+   * @type {Signal<number>}
+   */
+  paint = Signal.of(0);
 
   /**
    * This node's own transform moved and nothing else about it can have: an

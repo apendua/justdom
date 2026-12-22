@@ -18,6 +18,7 @@ import {
   getPositionStyle,
   isPortalRoot,
   isTransformed,
+  getLayoutStyleCached,
 } from "./styleReads.js";
 import { getFirstFragmentShift } from "./textLayout.js";
 
@@ -156,7 +157,7 @@ function getOwnClipWindow(element) {
     signal = probedRead(
       element,
       () => {
-        const style = getComputedStyleCached(element);
+        const style = getLayoutStyleCached(element);
         const clipsX = hidesOverflow(style, "overflowX");
         const clipsY = hidesOverflow(style, "overflowY");
         if (!clipsX && !clipsY) {

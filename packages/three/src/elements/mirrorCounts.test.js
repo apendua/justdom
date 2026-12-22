@@ -112,35 +112,53 @@ if (process.env.BENCH_FRAMES === "1") {
  * nodes a log that has been full for minutes already has, and the steady
  * step marks a little more (4,782 against 4,702).
  *
- * "+1 row" fell from 3,155 nodes marked to 85 when a box's children began
+ * Every case rose by a node or two an element when the reads of an
+ * element's layout style got a cache of their own (`getLayoutStyleCached`),
+ * one that does not follow `paint`, so that an animation of its own paint
+ * alone leaves them be. Mount rose by 201 evaluations at 100 rows, and the
+ * full log's next row by 42. The bench has no clock, so what that saves
+ * does not show here.
+ * "insert top" and the full log came down when a row a child-list change
+ * moved, where the document's position rules only paint it, began to bump
+ * its `paint` in place of `own` (`#restyleMoved`), and the reads of what
+ * a ray may target (`isClickable`, `isDragSource`, `isScrollable`) moved
+ * to the layout style: its layout reads, the text layout under it and its
+ * ray-target reads no longer run. "insert top" went from 2,058 to 1,151
+ * evaluations, the full log's next row from 1,280 to 893 and from 4,824
+ * nodes marked to 3,033. The `url()` background left
+ * `getStyleFeatures` for a node of its own (`hasBackgroundUrl`), since the
+ * features now read the layout style: mount rose by one evaluation a box,
+ * and the cases that restyle a box by two.
+ *
+ * "+1 row" fell from 3,156 nodes marked to 24 when a box's children began
  * to follow its room (`getRoom`) in place of its size: a list that only
  * got taller marks nothing under its rows. Every case that tells children
  * they moved pays one `getRoom` a child: mount, "insert top" and "app
  * attr" rose by about 100 evaluations at 100 rows, and the full log's next
- * row by 41, with as many more nodes marked. The room then came to follow
- * what the size follows but `moved` (the epochs, the `reflow` chain, and an
- * ancestor's `moved` for a positioned box), which re-evaluates the room of
- * a box restyled or resized that way: "app attr" rose by 1, and
+ * row by 41, with 80 more nodes marked. The room follows what the size
+ * follows but `moved` (the epochs, the `reflow` chain, and an ancestor's
+ * `moved` for a positioned box), which re-evaluates the room of a box
+ * restyled or resized that way: "app attr" rose by 1, and
  * "transform", "move first" and the slides by 2.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12624, rectReads: 204, marked: 38, checks: 35 },
-    "+1 row": { evaluations: 150, rectReads: 6, marked: 85, checks: 82 },
-    "insert top": { evaluations: 2055, rectReads: 107, marked: 7585, checks: 7282 },
-    hover: { evaluations: 29, rectReads: 0, marked: 105, checks: 102 },
-    "app attr": { evaluations: 443, rectReads: 107, marked: 3439, checks: 3230 },
-    transform: { evaluations: 42, rectReads: 3, marked: 106, checks: 100 },
+    mount: { evaluations: 13026, rectReads: 204, marked: 39, checks: 36 },
+    "+1 row": { evaluations: 145, rectReads: 6, marked: 24, checks: 21 },
+    "insert top": { evaluations: 1251, rectReads: 107, marked: 4252, checks: 3947 },
+    hover: { evaluations: 33, rectReads: 0, marked: 109, checks: 106 },
+    "app attr": { evaluations: 447, rectReads: 107, marked: 3443, checks: 3233 },
+    transform: { evaluations: 46, rectReads: 3, marked: 110, checks: 102 },
     "text edit": { evaluations: 23, rectReads: 6, marked: 27, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 248, rectReads: 6, marked: 871, checks: 869 },
-    "move first": { evaluations: 148, rectReads: 3, marked: 909, checks: 903 },
-    "slide off": { evaluations: 43, rectReads: 3, marked: 909, checks: 903 },
-    "slide on": { evaluations: 43, rectReads: 3, marked: 909, checks: 903 },
+    "+1 card": { evaluations: 244, rectReads: 6, marked: 811, checks: 809 },
+    "move first": { evaluations: 152, rectReads: 3, marked: 913, checks: 905 },
+    "slide off": { evaluations: 47, rectReads: 3, marked: 913, checks: 905 },
+    "slide on": { evaluations: 47, rectReads: 3, marked: 913, checks: 905 },
   },
   fullLog: {
-    "next row": { evaluations: 1279, rectReads: 48, marked: 4862, checks: 4448 },
+    "next row": { evaluations: 934, rectReads: 48, marked: 3113, checks: 2693 },
   },
 };
 

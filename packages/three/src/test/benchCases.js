@@ -465,7 +465,7 @@ function addStripeRule() {
       return;
     }
     let place = 1;
-    for (let sibling = element.previousElementSibling; sibling; ) {
+    for (let sibling = element.previousElementSibling; sibling;) {
       place += 1;
       sibling = sibling.previousElementSibling;
     }

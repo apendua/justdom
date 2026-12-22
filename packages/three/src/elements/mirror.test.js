@@ -15,6 +15,8 @@ import { getBoxOffset, getInteriorClipBox, getLocalClipBox } from "./mirror/plac
 import {
   getChildNodes,
   getComputedStyleCached,
+  getLayoutStyleCached,
+  getPositionStyle,
   getTransformStyle,
   isTransformed,
   isVisibilityHidden,
@@ -28,6 +30,8 @@ import { SVG_NAMESPACE } from "./plugins.js";
 import { stagedRoot } from "../test/stagedRoot.js";
 import { countMarking } from "../test/evaluations.js";
 import { watchDocumentStyles } from "./css/documentStyles.js";
+
+/** @import {SampledNames} from "./portal/animationClock.js" */
 
 /**
  * @param {Element} element
@@ -583,6 +587,116 @@ describe("getComputedStyleCached", () => {
         true,
         "a logical inherit can take the stripe's border",
       );
+    } finally {
+      stop();
+      style.remove();
+    }
+  });
+
+  test("a row that moves under a stripe repaints, and reads no layout again", async () => {
+    // The stripe sets only the row's own paint, so the row's move is a
+    // `paint` bump: what reads its background, and its text's style, which
+    // is the row's (a `text-decoration-color` on the row repaints its
+    // text), run again; its layout reads do not.
+    globalThis.MutationObserver ??= window.MutationObserver;
+    const stop = watchDocumentStyles(() => {});
+    const style = document.createElement("style");
+    style.textContent =
+      ".row:nth-child(even) { background-color: rgb(34, 42, 36); text-decoration-color: red; }";
+    document.head.appendChild(style);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const list = document.createElement("div");
+    for (let i = 0; i < 3; i++) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.appendChild(document.createTextNode(`row ${i}`));
+      list.appendChild(row);
+    }
+    document.body.appendChild(list);
+    const mirror = createMirror();
+    mirror.adopt(list);
+    for (const row of list.children) {
+      mirror.adopt(row);
+      mirror.adopt(/** @type {Node} */ (row.firstChild));
+    }
+    const row = /** @type {HTMLElement} */ (list.children[1]);
+    const text = /** @type {Text} */ (row.firstChild);
+    const runs = { paint: 0, text: 0, layout: 0 };
+    const holders = [
+      new Effect(() => {
+        runs.paint += 1;
+        getComputedStyleCached(row).backgroundColor;
+      }),
+      new Effect(() => {
+        runs.text += 1;
+        getComputedStyleCached(text);
+      }),
+      new Effect(() => {
+        runs.layout += 1;
+        getLayoutStyleCached(row);
+        getPositionStyle(row);
+      }),
+    ];
+    try {
+      const first = /** @type {Element} */ (list.firstElementChild);
+      const next = first.nextSibling;
+      first.remove();
+      batch(() => mirror.ingest([childListRecord(list, null, [], [first], next)]));
+      assert.deepEqual(runs, { paint: 2, text: 2, layout: 1 });
+    } finally {
+      holders.forEach((effect) => effect.dispose());
+      list.remove();
+      stop();
+      style.remove();
+    }
+  });
+
+  test("a row whose own layout follows its place lays out again when it moves", async () => {
+    // No sheet tests position, so the reach is "own", and yet the row's
+    // layout values change with its place: through `sibling-index()` in a
+    // value, and through the UA's `details > summary:first-of-type`.
+    globalThis.MutationObserver ??= window.MutationObserver;
+    const stop = watchDocumentStyles(() => {});
+    const style = document.createElement("style");
+    style.textContent = ".row { position: relative; z-index: calc(2 - sibling-index()); }";
+    document.head.appendChild(style);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      for (const [parent, child] of [
+        ["div", "div"],
+        ["details", "summary"],
+      ]) {
+        const list = document.createElement(parent);
+        for (let i = 0; i < 3; i++) {
+          const row = document.createElement(child);
+          if (parent === "div") {
+            row.className = "row";
+          }
+          list.appendChild(row);
+        }
+        document.body.appendChild(list);
+        const mirror = createMirror();
+        mirror.adopt(list);
+        for (const row of list.children) {
+          mirror.adopt(row);
+        }
+        const row = /** @type {HTMLElement} */ (list.children[1]);
+        let runs = 0;
+        const holder = new Effect(() => {
+          runs += 1;
+          getLayoutStyleCached(row);
+        });
+        try {
+          const first = /** @type {Element} */ (list.firstElementChild);
+          const next = first.nextSibling;
+          first.remove();
+          batch(() => mirror.ingest([childListRecord(list, null, [], [first], next)]));
+          assert.equal(runs, 2, child);
+        } finally {
+          holder.dispose();
+          list.remove();
+        }
+      }
     } finally {
       stop();
       style.remove();
@@ -5989,5 +6103,230 @@ describe("a scroller the browser clamped", () => {
       holder.dispose();
       panel.remove();
     }
+  });
+});
+
+describe("the clock ledger", () => {
+  /**
+   * A card with a reader of its whole style, one of its layout style and
+   * one of its transform, and the clock's names for one sample of it.
+   */
+  function ledgerCard() {
+    const card = document.createElement("div");
+    document.body.appendChild(card);
+    const mirror = createMirror();
+    mirror.adopt(card);
+    const reads = { full: 0, layout: 0, transform: 0 };
+    const holders = [
+      new Effect(() => {
+        reads.full += 1;
+        getComputedStyleCached(card);
+      }),
+      new Effect(() => {
+        reads.layout += 1;
+        getLayoutStyleCached(card);
+      }),
+      new Effect(() => {
+        reads.transform += 1;
+        getTransformStyle(card);
+      }),
+    ];
+    /**
+     * @param {string[] | null} moved
+     * @param {boolean} [final]
+     */
+    const names = (moved, final = false) => ({ of: new Map([[card, moved]]), final });
+    return {
+      card,
+      mirror,
+      reads,
+      names,
+      dispose() {
+        holders.forEach((effect) => effect.dispose());
+        card.remove();
+      },
+    };
+  }
+
+  test("a sample that moved nothing it names re-reads nothing, and paint alone skips layout", () => {
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      card.style.opacity = "0";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 1 }, "the first sample is whole");
+
+      // A stepped animation between its steps.
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 1 }, "the same value, no bump");
+
+      card.style.opacity = "1";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.deepEqual(reads, { full: 3, layout: 2, transform: 1 });
+
+      // Something that is not own paint reaches the layout style too.
+      card.style.width = "10px";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity", "width"]) });
+      assert.deepEqual(reads, { full: 4, layout: 3, transform: 1 });
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a name that left the sample while another animation goes on counts as moved", () => {
+    // A hover transition of the background ends between two samples of a
+    // stepped opacity that did not step: no settle comes, since the element
+    // still animates, and the background's final value has to be read.
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      card.style.opacity = "0";
+      card.style.backgroundColor = "red";
+      mirror.animatedStyles([card], {
+        subtree: false,
+        names: names(["opacity", "background-color"]),
+      });
+      assert.equal(reads.full, 2);
+      card.style.backgroundColor = "blue";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.deepEqual(reads, { full: 3, layout: 2, transform: 1 });
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a name that left an element now on the transform path bumps its style, not its transform", () => {
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      card.style.opacity = "0";
+      card.style.transform = "translateX(1px)";
+      mirror.animatedStyles([card], {
+        subtree: false,
+        names: names(["opacity", "transform"]),
+      });
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 2 });
+      card.style.opacity = "1";
+      mirror.transformed([card], { names: names(["transform"]) });
+      assert.deepEqual(reads, { full: 3, layout: 2, transform: 2 });
+    } finally {
+      dispose();
+    }
+  });
+
+  test("a sample on the subtree path is not weighed, and the next narrow one starts afresh", () => {
+    // The element went wide for a while (a child holding the same value),
+    // and comes back to the narrow path at the value the ledger last held.
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      card.style.opacity = "0";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      card.style.opacity = "1";
+      mirror.animatedStyles([card]);
+      assert.equal(reads.full, 3);
+      card.style.opacity = "0";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.equal(reads.full, 4);
+    } finally {
+      dispose();
+    }
+  });
+
+  /**
+   * The first narrow sample after a run the ledger did not weigh: a
+   * transition of `visibility` and `position` ran beside a stepped opacity
+   * and ended, and the opacity goes on. Only `step` differs between cases.
+   *
+   * @param {(card: HTMLElement, mirror: ReturnType<typeof createMirror>,
+   *   names: (moved: string[] | null) => SampledNames) => void} step
+   */
+  function departedUnweighed(step) {
+    const { card, mirror, names, dispose } = ledgerCard();
+    let hidden = false;
+    let position = "";
+    const holder = new Effect(() => {
+      hidden = isVisibilityHidden(card);
+      position = getPositionStyle(card);
+    });
+    try {
+      card.style.opacity = "0";
+      card.style.visibility = "hidden";
+      card.style.position = "relative";
+      step(card, mirror, names);
+      assert.equal(hidden, true);
+      card.style.visibility = "visible";
+      card.style.position = "static";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.equal(hidden, false, "visibility is read again");
+      assert.equal(position, "static", "and the position");
+    } finally {
+      holder.dispose();
+      dispose();
+    }
+  }
+
+  test("a name that left during samples on the subtree path is read again", () => {
+    departedUnweighed((card, mirror) => mirror.animatedStyles([card]));
+  });
+
+  test("a name that left during samples of unreadable names is read again", () => {
+    departedUnweighed((card, mirror, names) =>
+      mirror.animatedStyles([card], { subtree: false, names: names(null) }),
+    );
+  });
+
+  test("a value that reads empty counts as moved on every sample", () => {
+    // A shorthand kept by `var()` keyframes, or a name the engine does not
+    // know, reads empty: there is nothing to compare.
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      mirror.animatedStyles([card], { subtree: false, names: names(["-x-unknown"]) });
+      mirror.animatedStyles([card], { subtree: false, names: names(["-x-unknown"]) });
+      assert.equal(reads.full, 3);
+    } finally {
+      dispose();
+    }
+  });
+
+  test("unreadable names and the final sample restyle the element whole", () => {
+    const { card, mirror, reads, names, dispose } = ledgerCard();
+    try {
+      mirror.animatedStyles([card], { subtree: false, names: names(null) });
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 1 });
+      card.style.opacity = "0";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      // The animation ends on the value it last sampled: the cascade's
+      // value takes over, and the final sample is taken whole.
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"], true) });
+      assert.deepEqual(reads, { full: 4, layout: 4, transform: 1 });
+      // The transform's reads hear the final sample of a transform, which
+      // the ledger would have weighed as unmoved.
+      card.style.transform = "translateX(1px)";
+      mirror.transformed([card], { names: names(["transform"]) });
+      assert.equal(reads.transform, 2);
+      mirror.transformed([card], { names: names(["transform"], true) });
+      assert.equal(reads.transform, 2, "an equal transform reads equal");
+      assert.equal(reads.full, 4, "and the rest of the style is not read again");
+    } finally {
+      dispose();
+    }
+  });
+});
+
+describe("the layout style", () => {
+  test("refuses, under the tests, a read of the element's own paint", () => {
+    const card = document.createElement("div");
+    document.body.appendChild(card);
+    const mirror = createMirror();
+    mirror.adopt(card);
+    const holder = new Effect(() => {
+      const style = getLayoutStyleCached(card);
+      assert.throws(() => style.opacity, /opacity/);
+      assert.throws(() => style.backgroundColor, /backgroundColor/);
+      assert.throws(() => style.getPropertyValue("border-top-color"), /border-top-color/);
+      // Layout, and paint that inherits, which never comes as a paint bump.
+      style.position;
+      style.color;
+      style.getPropertyValue("visibility");
+    });
+    holder.dispose();
+    card.remove();
   });
 });

@@ -10,6 +10,7 @@ import { getBoxOffset } from "./placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
+  getLayoutStyleCached,
   getParentElement,
   getTextDataCached,
   getTransformStyle,
@@ -380,7 +381,7 @@ export function getPaintLayer(element) {
   if (!signal) {
     const owner = isGenerated(element) ? element.element : element;
     signal = nodeDerived(owner, () => {
-      const style = isGenerated(element) ? element.style() : getComputedStyleCached(element);
+      const style = isGenerated(element) ? element.style() : getLayoutStyleCached(element);
       const positioned = !!style.position && style.position !== "static";
       if (!positioned) {
         return !isGenerated(element) && hasTransform(getTransformStyle(element).transform)

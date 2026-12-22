@@ -27,8 +27,9 @@ export function flicker(element) {
 /**
  * The computed transform of `element`, as a frame of an animation would
  * have the browser report it, by name and through `getPropertyValue`:
- * jsdom has no transitions, and writing the style would be a mutation. Set `value` for the next frame's sample, and
- * give `window.getComputedStyle` back with `restore`, in a `finally`.
+ * jsdom has no transitions, and writing the style would be a mutation. Set
+ * `value` for the next frame's sample, and give `window.getComputedStyle`
+ * back with `restore`, in a `finally`.
  *
  * @param {HTMLElement} element
  * @param {string} value The transform it starts at.

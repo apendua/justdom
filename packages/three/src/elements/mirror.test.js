@@ -16,6 +16,7 @@ import {
   getChildNodes,
   getComputedStyleCached,
   getLayoutStyleCached,
+  getPositionStyle,
   getTransformStyle,
   isTransformed,
   isVisibilityHidden,
@@ -29,6 +30,8 @@ import { SVG_NAMESPACE } from "./plugins.js";
 import { stagedRoot } from "../test/stagedRoot.js";
 import { countMarking } from "../test/evaluations.js";
 import { watchDocumentStyles } from "./css/documentStyles.js";
+
+/** @import {SampledNames} from "./portal/animationClock.js" */
 
 /**
  * @param {Element} element
@@ -5700,20 +5703,20 @@ describe("the clock ledger", () => {
     try {
       card.style.opacity = "0";
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
-      assert.deepEqual(reads, { full: 2, layout: 1, transform: 1 }, "the first sample moves");
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 1 }, "the first sample is whole");
 
       // A stepped animation between its steps.
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
-      assert.deepEqual(reads, { full: 2, layout: 1, transform: 1 }, "the same value, no bump");
+      assert.deepEqual(reads, { full: 2, layout: 2, transform: 1 }, "the same value, no bump");
 
       card.style.opacity = "1";
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
-      assert.deepEqual(reads, { full: 3, layout: 1, transform: 1 });
+      assert.deepEqual(reads, { full: 3, layout: 2, transform: 1 });
 
       // Something that is not own paint reaches the layout style too.
       card.style.width = "10px";
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity", "width"]) });
-      assert.deepEqual(reads, { full: 4, layout: 2, transform: 1 });
+      assert.deepEqual(reads, { full: 4, layout: 3, transform: 1 });
     } finally {
       dispose();
     }
@@ -5734,7 +5737,7 @@ describe("the clock ledger", () => {
       assert.equal(reads.full, 2);
       card.style.backgroundColor = "blue";
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
-      assert.deepEqual(reads, { full: 3, layout: 1, transform: 1 });
+      assert.deepEqual(reads, { full: 3, layout: 2, transform: 1 });
     } finally {
       dispose();
     }
@@ -5776,6 +5779,49 @@ describe("the clock ledger", () => {
     }
   });
 
+  /**
+   * The first narrow sample after a run the ledger did not weigh: a
+   * transition of `visibility` and `position` ran beside a stepped opacity
+   * and ended, and the opacity goes on. Only `step` differs between cases.
+   *
+   * @param {(card: HTMLElement, mirror: ReturnType<typeof createMirror>,
+   *   names: (moved: string[] | null) => SampledNames) => void} step
+   */
+  function departedUnweighed(step) {
+    const { card, mirror, names, dispose } = ledgerCard();
+    let hidden = false;
+    let position = "";
+    const holder = new Effect(() => {
+      hidden = isVisibilityHidden(card);
+      position = getPositionStyle(card);
+    });
+    try {
+      card.style.opacity = "0";
+      card.style.visibility = "hidden";
+      card.style.position = "relative";
+      step(card, mirror, names);
+      assert.equal(hidden, true);
+      card.style.visibility = "visible";
+      card.style.position = "static";
+      mirror.animatedStyles([card], { subtree: false, names: names(["opacity"]) });
+      assert.equal(hidden, false, "visibility is read again");
+      assert.equal(position, "static", "and the position");
+    } finally {
+      holder.dispose();
+      dispose();
+    }
+  }
+
+  test("a name that left during samples on the subtree path is read again", () => {
+    departedUnweighed((card, mirror) => mirror.animatedStyles([card]));
+  });
+
+  test("a name that left during samples of unreadable names is read again", () => {
+    departedUnweighed((card, mirror, names) =>
+      mirror.animatedStyles([card], { subtree: false, names: names(null) }),
+    );
+  });
+
   test("a value that reads empty counts as moved on every sample", () => {
     // A shorthand kept by `var()` keyframes, or a name the engine does not
     // know, reads empty: there is nothing to compare.
@@ -5799,7 +5845,7 @@ describe("the clock ledger", () => {
       // The animation ends on the value it last sampled: the cascade's
       // value takes over, and the final sample is taken whole.
       mirror.animatedStyles([card], { subtree: false, names: names(["opacity"], true) });
-      assert.deepEqual(reads, { full: 4, layout: 3, transform: 1 });
+      assert.deepEqual(reads, { full: 4, layout: 4, transform: 1 });
       // The transform's reads hear the final sample of a transform, which
       // the ledger would have weighed as unmoved.
       card.style.transform = "translateX(1px)";

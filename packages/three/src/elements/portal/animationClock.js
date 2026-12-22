@@ -225,7 +225,7 @@ export function isOwnPaintProperty(name) {
  * @param {string} name a CSS property name, camelCased or not
  * @returns {string}
  */
-function kebab(name) {
+export function kebab(name) {
   return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
@@ -369,7 +369,10 @@ export function animatedBy(animation) {
  * `animated` as the clock files it under its element. An animation of a
  * `::before` or `::after` is filed there too, but what it moves is not the
  * element's own style, which is all the mirror's ledger can read: its names
- * are dropped, so that each of its samples restyles the element whole.
+ * are dropped, so that the ledger takes each of its samples whole. That
+ * restyles the element whole, unless the animation moves a transform alone:
+ * then the element is on the transform path, as for any such animation, and
+ * the sample bumps its transform alone, as it did before the ledger.
  *
  * @param {Animated} animated
  * @param {string | null | undefined} pseudoElement

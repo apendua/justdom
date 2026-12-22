@@ -1,5 +1,5 @@
 import { addDependency, fromEvent, NoValueError, Subject } from "justdom-signal";
-import { isOwnPaintProperty } from "../portal/animationClock.js";
+import { isOwnPaintProperty, kebab } from "../portal/animationClock.js";
 import { holdShared, shadowAccessor } from "../shadowAccessor.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { nodeCache } from "./nodeCaches.js";
@@ -105,9 +105,10 @@ const styleContextCache = nodeCache();
  * The node's `own` signal is narrower still: only the node's own context
  * and its direct text nodes read it. It restyles the node and leaves what
  * is below it alone, for a change that can move no computed value there:
- * an animation of paint that does not inherit (`animatedStyles`), and a
- * row moved by a child-list change while every position rule it could be
- * the subject of paints only the row (`structuralReachOf`).
+ * an animation of the clock's that the ledger cannot weigh, or that moves
+ * more than paint (`animatedStyles`), and a row moved by a child-list
+ * change while every position rule it could be the subject of paints only
+ * the row (`structuralReachOf`).
  *
  * One more is added for every record the walk finds. A node read before any
  * portal adopted it (`readRecordOf`) is walked again once one does, and its
@@ -255,7 +256,7 @@ function guard(style) {
   if (!proxy) {
     /** @param {string | symbol} name */
     const refuse = (name) => {
-      if (typeof name === "string" && isOwnPaintProperty(kebabCase(name))) {
+      if (typeof name === "string" && isOwnPaintProperty(kebab(name))) {
         throw new Error(
           `A read of the layout style read "${name}", an own paint property: ` +
             `it does not hear a paint-only restyle. Read getComputedStyleCached.`,
@@ -278,14 +279,6 @@ function guard(style) {
     guarded.set(style, proxy);
   }
   return proxy;
-}
-
-/**
- * @param {string} name camelCase or kebab-case
- * @returns {string}
- */
-function kebabCase(name) {
-  return name.replace(/[A-Z]/g, (ch) => `-${ch.toLowerCase()}`);
 }
 
 /**

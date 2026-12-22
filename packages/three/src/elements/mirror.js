@@ -204,10 +204,15 @@ const LEFT_OTHER = 8;
  * 2. A sample on the subtree path is not weighed, and forgets the entry
  *    (`forgetSampled`): what the element went through meanwhile is not in
  *    it.
- * 3. A value moved when it differs from the last, when the name is new to
+ * 3. A target with no entry is taken whole, `MOVED_OTHER`, and its entry
+ *    starts from this sample. No entry means the ledger has not weighed
+ *    what came before: the first sample of an animation, but also one
+ *    after a run on the subtree path or of unreadable names, during which
+ *    a name can have left with nothing to record it.
+ * 4. A value moved when it differs from the last, when the name is new to
  *    the entry, and when it reads empty, as a shorthand or a name the
  *    engine does not know can: such a value cannot be compared.
- * 4. A name the entry holds that this sample does not name has left: an
+ * 5. A name the entry holds that this sample does not name has left: an
  *    animation of it ended while another goes on, and no settle comes for
  *    it, since the element still animates. Its value returns to the
  *    cascade's, so it counts as moved, under its own class, and whichever
@@ -227,10 +232,14 @@ function sampledChange(target, names) {
     return MOVED_OTHER;
   }
   const style = window.getComputedStyle(/** @type {Element} */ (target));
-  let last = lastSampled.get(target);
+  const last = lastSampled.get(target);
   if (!last) {
-    last = new Map();
-    lastSampled.set(target, last);
+    const first = new Map();
+    for (const name of moved) {
+      first.set(name, style.getPropertyValue(name));
+    }
+    lastSampled.set(target, first);
+    return MOVED_OTHER;
   }
   let change = 0;
   for (const name of last.keys()) {

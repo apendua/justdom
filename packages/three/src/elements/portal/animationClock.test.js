@@ -132,6 +132,78 @@ describe("animation clock", () => {
     }
   });
 
+  test("a pseudo-element's transition is removed apart from the element's", () => {
+    const { element, frames, cleanup } = setup();
+    try {
+      const before = { propertyName: "opacity", pseudoElement: "::before" };
+      element.dispatchEvent(syntheticEvent("transitionrun", before));
+      element.dispatchEvent(syntheticEvent("transitionrun", { propertyName: "opacity" }));
+      element.dispatchEvent(syntheticEvent("transitionend", before));
+      assert.equal(frames.running, true, "the element's own transition still runs");
+      element.dispatchEvent(syntheticEvent("transitionend", { propertyName: "opacity" }));
+      assert.equal(frames.running, false);
+    } finally {
+      cleanup();
+    }
+  });
+
+  for (const first of ["the element's", "the pseudo-element's"]) {
+    test(`a pseudo-element's CSS animation is filed apart, when ${first} ends first`, () => {
+      const { element, frames, cleanup } = setup();
+      const own = { animationName: "spin" };
+      const before = { animationName: "spin", pseudoElement: "::before" };
+      const [end, then] = first === "the element's" ? [own, before] : [before, own];
+      try {
+        element.dispatchEvent(syntheticEvent("animationstart", before));
+        element.dispatchEvent(syntheticEvent("animationstart", own));
+        element.dispatchEvent(syntheticEvent("animationend", end));
+        assert.equal(frames.running, true, "the other animation still runs");
+        element.dispatchEvent(syntheticEvent("animationend", then));
+        assert.equal(frames.running, false);
+      } finally {
+        cleanup();
+      }
+    });
+  }
+
+  for (const kind of ["transition", "CSS animation"]) {
+    test(`the sweep files a pseudo-element's ${kind} apart, with no names`, () => {
+      // Stand-ins for the two classes jsdom does not have, so that the
+      // sweep keys each animation by its kind.
+      class CSSTransition {}
+      class CSSAnimation {}
+      const globals = /** @type {Record<string, unknown>} */ (globalThis);
+      globals.CSSTransition = CSSTransition;
+      globals.CSSAnimation = CSSAnimation;
+      const { container, element, emitted, frames, clock, cleanup } = setup();
+      /** @param {string} [pseudoElement] */
+      const running = (pseudoElement) =>
+        Object.assign(
+          Object.create((kind === "transition" ? CSSTransition : CSSAnimation).prototype),
+          {
+            playState: "running",
+            pending: false,
+            transitionProperty: "opacity",
+            animationName: "fade",
+            effect: { target: element, pseudoElement, getKeyframes: () => [{ opacity: 0 }] },
+          },
+        );
+      try {
+        // The pseudo-element's comes first: under one key, the element's
+        // would take its place and keep its names.
+        const animations = [running("::before"), running()];
+        container.getAnimations = () => animations;
+        clock.sweep();
+        frames.step();
+        assert.deepEqual([...(emitted.at(-1)?.[0].names?.of ?? [])], [[element, null]]);
+      } finally {
+        cleanup();
+        delete globals.CSSTransition;
+        delete globals.CSSAnimation;
+      }
+    });
+  }
+
   test("every animation a script starts on an element is named", () => {
     const { container, element, emitted, frames, clock, cleanup } = setup();
     /** @param {Keyframe} frame */

@@ -1366,6 +1366,7 @@ export class PaintBatch {
     if (this.#disposed) {
       return;
     }
+    if (globalThis.__tb) globalThis.__tb.rebuilds++;
     this.#structural = false;
     this.#released = false;
     this.#clearChanged();

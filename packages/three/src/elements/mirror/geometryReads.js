@@ -274,8 +274,7 @@ const inlineSizeCache = nodeCache();
 function getBorderBoxInlineSize(element) {
   let signal = inlineSizeCache.get(element);
   if (!signal) {
-    // Live: marked when the size moved, so it moves on most marks (`LIVE`).
-    signal = probedRead(element, () => getBorderBoxSize(element).width, Object.is, LIVE);
+    signal = probedRead(element, () => getBorderBoxSize(element).width, Object.is);
     inlineSizeCache.set(element, signal);
   }
   return signal.get();
@@ -670,9 +669,6 @@ export function getAnchoredOffset(element) {
         return { anchor, x: measured.x, y: measured.y };
       },
       anchoredOffsetEqual,
-      // Live: a positioned box is marked when a box it sits off moved, and
-      // its offset moves with it on most marks (`LIVE`).
-      LIVE,
     );
     anchoredOffsetCache.set(element, signal);
   }

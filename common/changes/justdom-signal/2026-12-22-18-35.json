@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "Gates count resolutions per label, and four node reads that move on most marks are live again",
+      "comment": "A gate takes a `label`, and `gateStats.byLabel` counts its resolutions and moves under it",
       "type": "minor",
       "packageName": "justdom-signal"
     }

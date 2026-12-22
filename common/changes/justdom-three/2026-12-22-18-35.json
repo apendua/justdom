@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "Gates count resolutions per label, and four node reads that move on most marks are live again",
+      "comment": "Mirror gates are counted under the name of their read, and the layout reflow count is live again",
       "type": "minor",
       "packageName": "justdom-three"
     }

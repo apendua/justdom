@@ -66,10 +66,11 @@ possibly more than once, possibly not at all.
 
 | Member                               | What it does                                                                                                                                                                                                                                                   |
 | ------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `new Derived(evaluate, options?)`    | `options` is `{ isEqual, cacheTTL, gate }`, or an `isEqual` function alone. `evaluate` is handed an evaluation context with `fail`, for an evaluation that learns of a failure while it runs.                                                                  |
+| `new Derived(evaluate, options?)`    | `options` is `{ isEqual, cacheTTL, gate, label }`, or an `isEqual` function alone. `evaluate` is handed an evaluation context with `fail`, for an evaluation that learns of a failure while it runs.                                                           |
 | `isEqual`                            | Decides whether a recomputed value counts as a change. `Object.is` by default.                                                                                                                                                                                 |
 | `cacheTTL`                           | How long to keep the cached value after the last reader leaves, in ms. Negative, the default, drops it there and then.                                                                                                                                         |
 | `gate`                               | An `UpdateChannel` that drains on demand, or a function returning one or `null`: makes the node a gate in that channel. See [Gates](#gates).                                                                                                                   |
+| `label`                              | A name for a gate, under which `gateStats.byLabel` counts its resolutions. Ignored without `gate`.                                                                                                                                                             |
 | `get()`                              | The value, resolving dependencies first and depending on the node.                                                                                                                                                                                             |
 | `peek()`                             | The value, without depending on it.                                                                                                                                                                                                                            |
 | `getEvaluations()`                   | How many times the function has run, for a test.                                                                                                                                                                                                               |
@@ -236,7 +237,8 @@ does it mark its dependents. Marking then grows with what changed rather than wi
   its own accord a gate would resolve at the end of every write. A function may return `null` for no
   gate that time.
 - **`gateStats`** counts gate resolutions and, while `counting` is on, the readers outside the
-  gate's channel it told (`crossings`).
+  gate's channel it told (`crossings`) and, in `byLabel`, each labelled gate's resolutions and how
+  many of them moved its value (`{ resolved, moved }` under the label).
 
 ### Subscribing to a node
 

@@ -407,14 +407,14 @@ function keptWhileAway(node, evaluate, isEqual) {
  * (`getChildNodes`). As gates, each would answer those readers with the
  * value of the last commit.
  *
- * And a read whose value moves on most of the times it is marked, where a
- * gate would hold the marks only to pass them on: `getReflowContext`, a
- * count that every mark moves, the clip pair (`getClipPair`), the offset of
- * a positioned box (`getAnchoredOffset`) and a border box's inline size
- * (`getBorderBoxInlineSize`). `gateStats.byLabel` counts it, under the
- * name of each read (`readName`): these moved on more than half their
- * resolutions on the Desk with its log running, or when a list's width
- * changed.
+ * And a read whose value moves on every mark, where a gate would hold the
+ * marks only to pass them on, and that no reader outside the pass reads:
+ * `getReflowContext`, a count. `gateStats.byLabel` counts each gate under
+ * the name of its read (`readName`), which is how to find another. A read
+ * that moves on most marks stays a gate when a reader outside the pass
+ * takes it: the clip pair and a positioned box's offset reach the hit test
+ * (`gatherElement` in `dragAndDrop.js`), which has to see the panel as it
+ * last committed.
  */
 export const LIVE = Object.freeze({ gate: /** @type {false} */ (false) });
 
@@ -432,9 +432,9 @@ export const LIVE = Object.freeze({ gate: /** @type {false} */ (false) });
  *
  * Every such read is a gate in its panel's update channel (`gateOf`) unless
  * built with `gate: false`: `LIVE`, for a read a reader outside the panel's
- * pass needs as it is now, and the computed style, whose equality never
- * holds, so that as a gate it would only hold the marks it then passes on
- * whole.
+ * pass needs as it is now or one that moves on every mark, and the computed
+ * style, whose equality never holds, so that as a gate it would only hold
+ * the marks it then passes on whole.
  *
  * @template T
  * @param {Node} node
@@ -457,7 +457,10 @@ export function nodeDerived(node, evaluate, options) {
  * the function that called `nodeDerived` or `probedRead`, such as
  * `getBorderBoxSize`, off the stack. Asked only while the stats are
  * counting, since reading a stack is slow; a node built before then has
- * no label.
+ * no label. Three limits: the pattern reads V8's stack format only, so
+ * another engine counts every gate under no label; a read built from an
+ * arrow function has no name on its frame, and has none either; and the
+ * reads one function builds share its name (`getPaintedBounds` builds two).
  *
  * @returns {string | undefined}
  */

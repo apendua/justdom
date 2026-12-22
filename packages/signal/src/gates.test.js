@@ -142,6 +142,68 @@ describe("Derived with a gate", () => {
     }
   });
 
+  it("lets go of what a gate resolved mid-sweep set aside when only readers outside the lane heard it", () => {
+    const { channel } = makeChannel({ atomic: true });
+    /** @type {string[]} */
+    const log = [];
+    const kick = new Signal({ value: 0 });
+    const source = new Signal({ value: 1 });
+    const gate = new Derived(
+      () => {
+        const value = source.get();
+        onCleanup(() => log.push(`dispose ${value}`));
+        return { value };
+      },
+      { gate: channel },
+    );
+    const outside = new Effect(() => log.push(`draw ${gate.get().value}`));
+    // The lane's one task moves the gate; the sweep resolves it after the
+    // task, and nothing of the lane reads it.
+    const task = new Effect(
+      () => {
+        const value = kick.get();
+        if (value > 0) {
+          source.set(value + 1);
+        }
+      },
+      { channel },
+    );
+    channel.flush();
+    kick.set(1);
+    channel.flush();
+    assert.ok(log.includes("dispose 1"), log.join(", "));
+    outside.dispose();
+    task.dispose();
+  });
+
+  it("lets go of what an equal gate resolved mid-sweep stopped reading", () => {
+    const { channel } = makeChannel({ atomic: true });
+    /** @type {string[]} */
+    const log = [];
+    const kick = new Signal({ value: 0 });
+    const on = new Signal({ value: true });
+    const inner = new Derived(() => {
+      onCleanup(() => log.push("dispose inner"));
+      return 0;
+    });
+    const gate = new Derived(() => (on.get() ? inner.get() : 0), { gate: channel });
+    const reader = new Effect(() => log.push(`draw ${gate.get()}`), { channel });
+    const task = new Effect(
+      () => {
+        if (kick.get() > 0) {
+          on.set(false);
+        }
+      },
+      { channel },
+    );
+    channel.flush();
+    kick.set(1);
+    channel.flush();
+    assert.deepEqual(log, ["draw 0", "dispose inner"]);
+    reader.dispose();
+    task.dispose();
+  });
+
   it("tells nobody when its value comes out equal", () => {
     const { channel } = makeChannel();
     const source = new Signal({ value: 1 });

@@ -96,8 +96,9 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * - Structural (`invalidate`): anything that can change which instances
  *   there are or where they sit in the order. A member added or removed, a
  *   `renderOrder` or a `visible` changed, a run changing its size class
- *   that does not say so by `rerastered`, a layer becoming cut or uncut, a layer's base moving. A site that has not
- *   said which kind its change is calls this, and stays correct.
+ *   that does not say so by `rerastered`, a layer becoming cut or uncut, a
+ *   layer's base moving. A site that has not said which kind its change is
+ *   calls this, and stays correct.
  * - A move (`moved(object)`): an object's matrix changed, which moves every
  *   box and run under it. A scroll is one, of the content group that
  *   carries what scrolls. Order is by render order, not by place, so a move

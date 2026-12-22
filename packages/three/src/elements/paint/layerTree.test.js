@@ -200,6 +200,30 @@ describe("LayerTree", () => {
     assert.equal(tree.pieces.length, 2, "nothing cut");
   });
 
+  test("stops weighing a splitter once it cannot win, and builds the same tree", () => {
+    // Thirty parallel layers: the first cuts nothing, so no later one can
+    // take its place, and none is weighed against the others. Counting
+    // every candidate in full measured each plane about 37,000 times.
+    const layers = siblings(...Array.from({ length: 30 }, () => ""));
+    const tree = new LayerTree({ tie: byPaintOrder });
+    tree.begin();
+    layers.forEach((layer, i) => tree.add(layer, 1, placed(i), 100, 100));
+    const distanceToPoint = THREE.Plane.prototype.distanceToPoint;
+    let measured = 0;
+    THREE.Plane.prototype.distanceToPoint = function (point) {
+      measured += 1;
+      return distanceToPoint.call(this, point);
+    };
+    try {
+      tree.build();
+    } finally {
+      THREE.Plane.prototype.distanceToPoint = distanceToPoint;
+    }
+    assert.ok(measured < 8000, `measured ${measured} times`);
+    assert.deepEqual(walked(tree, IN_FRONT), layers);
+    assert.deepEqual(walked(tree, BEHIND), [...layers].reverse());
+  });
+
   test("lets go of the layers its pools hold when released", () => {
     // The renderer's tree of panels outlives its panels. Goes red with a
     // pooled polygon still holding a gone panel's root.

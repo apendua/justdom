@@ -334,10 +334,22 @@ export class LayerTree {
       if (candidate.depth !== shallowest) {
         continue;
       }
+      // The most splits a candidate may make and still win: fewer than the
+      // best so far, or as many and earlier in the tie. Counting stops past
+      // it, and a candidate that may make none is not counted at all: once
+      // a candidate cuts nothing, only an earlier one that cuts nothing can
+      // take its place.
+      const most = candidate.index < splitter.index ? fewest : fewest - 1;
+      if (most < 0) {
+        continue;
+      }
       let splits = 0;
       for (const other of set) {
         if (other !== candidate && this.#cuts(other, candidate)) {
           splits += 1;
+          if (splits > most) {
+            break;
+          }
         }
       }
       if (splits < fewest || (splits === fewest && candidate.index < splitter.index)) {

@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 
-import { Signal, Derived, Effect, batch, defaultChannel, gateStats } from "./index.js";
+import { Signal, Derived, Effect, batch, defaultChannel, gateStats, onCleanup } from "./index.js";
 import UpdateChannel from "./UpdateChannel.js";
 
 /**
@@ -50,6 +50,96 @@ describe("Derived with a gate", () => {
     assert.equal(gate.gatePending, false);
     assert.deepEqual(seen, [3, 5]);
     effect.dispose();
+  });
+
+  it("sets aside what a gate's new value replaces until the atomic sweep, as a warm does", () => {
+    const { channel } = makeChannel({ atomic: true });
+    /** @type {string[]} */
+    const log = [];
+    const source = new Signal({ value: 1 });
+    const gate = new Derived(
+      () => {
+        const value = source.get();
+        onCleanup(() => log.push(`dispose ${value}`));
+        return { value };
+      },
+      { gate: channel },
+    );
+    const effect = new Effect(() => log.push(`draw ${gate.get().value}`), { channel });
+    channel.flush();
+    source.set(2);
+    assert.equal(channel.warm(), true);
+    // Warm, and not committed: the effect still draws with the first value.
+    assert.deepEqual(log, ["draw 1"]);
+    channel.flush();
+    assert.deepEqual(log, ["draw 1", "draw 2", "dispose 1"]);
+    effect.dispose();
+  });
+
+  it("runs the teardown of an equal run at once, under the atomic hold", () => {
+    const { channel } = makeChannel({ atomic: true });
+    /** @type {string[]} */
+    const log = [];
+    const source = new Signal({ value: 1 });
+    const gate = new Derived(
+      () => {
+        const value = source.get();
+        onCleanup(() => log.push(`dispose ${value}`));
+        return value > 0;
+      },
+      { gate: channel },
+    );
+    const effect = new Effect(() => log.push(`draw ${gate.get()}`), { channel });
+    channel.flush();
+    source.set(2);
+    assert.equal(channel.warm(), true);
+    // Equal: the old value is kept, and the run that came out equal is
+    // discarded with its teardown, which nothing holds.
+    assert.deepEqual(log, ["draw true", "dispose 2"]);
+    effect.dispose();
+  });
+
+  it("evaluates a child its queued owner is about to let go of, on an atomic lane, as a plain child is in the warm", () => {
+    // The gate phase has the warm's exposure, no more: both resolve what
+    // the lane's effects read before any of them runs, so a child read by
+    // an effect whose owner is about to dispose it is evaluated against
+    // the data that owner is letting go of. The failure stays with the
+    // node, and the owner's run disposes it unread.
+    for (const gated of [false, true]) {
+      const { channel } = makeChannel({ atomic: true });
+      const alive = new Signal({ value: true });
+      const data = new Signal({ value: /** @type {{ x: number } | null} */ ({ x: 1 }) });
+      let evaluations = 0;
+      const owner = new Effect(
+        () => {
+          if (!alive.get()) {
+            return;
+          }
+          const child = new Derived(
+            () => {
+              evaluations += 1;
+              return /** @type {{ x: number }} */ (data.get()).x;
+            },
+            gated ? { gate: channel } : {},
+          );
+          const reader = new Effect(() => void child.get(), { channel });
+          onCleanup(() => reader.dispose());
+        },
+        { channel },
+      );
+      channel.flush();
+      evaluations = 0;
+      // The owner is marked first, so it runs first and disposes the reader
+      // before the reader's turn.
+      batch(() => {
+        alive.set(false);
+        data.set(null);
+      });
+      channel.flush();
+      assert.equal(evaluations, 1, gated ? "gated" : "plain");
+      assert.equal(channel.pendingCount, 0);
+      owner.dispose();
+    }
   });
 
   it("tells nobody when its value comes out equal", () => {

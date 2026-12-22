@@ -121,13 +121,59 @@ function warnAboutRemovedOptions(options) {
  */
 
 /**
- * @typedef {object} GateState
- * @property {UpdateChannel | (() => UpdateChannel | null)} option
- * @property {UpdateChannel | null} channel the channel the gate is pending
- *   in, or null while it is not pending
- * @property {number} call the update queue's call the count below is for
- * @property {number} resolutions resolutions in that call
+ * What a gate keeps, as own properties of the gate itself over the
+ * prototype's defaults (set below the class), so that a node that is not a
+ * gate pays no field for the feature and a gate pays no second object.
+ *
+ * @typedef {object} GateFields
+ * @property {UpdateChannel | (() => UpdateChannel | null) | undefined} gateOption
+ * @property {UpdateChannel | null} gateChannel the channel the gate is
+ *   pending in, or null while it is not pending
+ * @property {number} gateCall the update queue's call the count below is for
+ * @property {number} gateResolutions resolutions in that call
+ * @property {number} gateStep
+ * @property {(state: number) => void} markStale
  */
+
+/**
+ * @param {unknown} node
+ * @returns {GateFields}
+ */
+function fieldsOf(node) {
+  return /** @type {GateFields} */ (node);
+}
+
+/**
+ * `markStale` for a gate, which holds the mark (see "Gates" on `Derived`).
+ * One function shared by every gate, put on each over the prototype's, so
+ * that a node that is not a gate marks through the same code it always
+ * has: marking is the walk every write makes.
+ *
+ * @this {Derived<any>}
+ * @param {number} state
+ * @returns {void}
+ */
+function markGate(state) {
+  if (this.state >= state) {
+    return;
+  }
+  if (this.state !== CLEAN) {
+    // Pending already, or holding nothing to be clean about: the mark that
+    // made it so was told, or held, then.
+    this.state = state;
+    return;
+  }
+  const gate = fieldsOf(this);
+  const option = gate.gateOption;
+  const channel = typeof option === "function" ? option() : (option ?? null);
+  if (channel === null || !channel.drainsOnDemand) {
+    ReactiveNode.prototype.markStale.call(this, state);
+    return;
+  }
+  this.state = state;
+  gate.gateChannel = channel;
+  updateQueue.enqueueGate(this, channel);
+}
 
 /**
  * @param {UpdateChannel} channel
@@ -228,14 +274,6 @@ export class Derived extends ReactiveNode {
   #evaluating = false;
 
   /**
-   * What a gate keeps, or null for a node that is not one: kept apart so
-   * that a node that is not a gate pays one field for the feature.
-   *
-   * @type {GateState | null}
-   */
-  #gate = null;
-
-  /**
    * A failure `context.fail` reported while the evaluation it was handed to
    * was still running. Picked up — and cleared — the moment that evaluation
    * unwinds, where it becomes the evaluation's own failure; see the
@@ -262,16 +300,14 @@ export class Derived extends ReactiveNode {
       this.#isEqual = isEqual;
       this.#cacheTTL = cacheTTL;
       if (gate !== undefined) {
-        this.#gate = {
-          option: typeof gate === "function" ? gate : onDemandChannel(gate),
-          channel: null,
-          call: 0,
-          resolutions: 0,
-        };
-        const held = this.#gate;
-        this.markStale = (/** @type {number} */ state) => this.#markGate(held, state);
+        const fields = fieldsOf(this);
+        fields.gateOption = typeof gate === "function" ? gate : onDemandChannel(gate);
+        fields.gateChannel = null;
+        fields.gateCall = 0;
+        fields.gateResolutions = 0;
+        fields.markStale = markGate;
         // Its own, over the prototype's zero (`gateStep` in `Node.js`).
-        /** @type {{ gateStep: number }} */ (/** @type {unknown} */ (this)).gateStep = 1;
+        fields.gateStep = 1;
       }
       warnAboutRemovedOptions(options);
     }
@@ -433,7 +469,7 @@ export class Derived extends ReactiveNode {
     if (this.state === CLEAN) {
       return;
     }
-    const gateChannel = this.#gate?.channel ?? null;
+    const gateChannel = fieldsOf(this).gateChannel;
     if (gateChannel !== null) {
       if (!updateQueue.mayResolveGate(gateChannel)) {
         // Pending, and nobody who may resolve it is asking: the reader gets
@@ -462,7 +498,7 @@ export class Derived extends ReactiveNode {
    * @returns {boolean}
    */
   get gatePending() {
-    return (this.#gate?.channel ?? null) !== null;
+    return fieldsOf(this).gateChannel !== null;
   }
 
   /**
@@ -483,13 +519,13 @@ export class Derived extends ReactiveNode {
    * @returns {number}
    */
   countResolution(call) {
-    const gate = /** @type {GateState} */ (this.#gate);
-    if (gate.call !== call) {
-      gate.call = call;
-      gate.resolutions = 0;
+    const gate = fieldsOf(this);
+    if (gate.gateCall !== call) {
+      gate.gateCall = call;
+      gate.gateResolutions = 0;
     }
-    gate.resolutions += 1;
-    return gate.resolutions;
+    gate.gateResolutions += 1;
+    return gate.gateResolutions;
   }
 
   /**
@@ -499,7 +535,7 @@ export class Derived extends ReactiveNode {
    * @returns {void}
    */
   resolveGate() {
-    const gateChannel = this.#gate?.channel ?? null;
+    const gateChannel = fieldsOf(this).gateChannel;
     if (gateChannel === null) {
       return;
     }
@@ -507,7 +543,7 @@ export class Derived extends ReactiveNode {
       // Nobody reads it any more, but it still has a value: a `cacheTTL`
       // keeps one after the last reader leaves. It stops waiting without
       // evaluating, stays marked, and a reader that comes back resolves it.
-      /** @type {GateState} */ (this.#gate).channel = null;
+      fieldsOf(this).gateChannel = null;
       updateQueue.gateLeft(gateChannel);
       return;
     }
@@ -534,7 +570,7 @@ export class Derived extends ReactiveNode {
     if (this.#evaluating) {
       throw new CircularDependencyError();
     }
-    /** @type {GateState} */ (this.#gate).channel = null;
+    fieldsOf(this).gateChannel = null;
     updateQueue.gateLeft(gateChannel);
     gateStats.resolutions += 1;
     const version = this.version;
@@ -550,37 +586,6 @@ export class Derived extends ReactiveNode {
     } finally {
       updateQueue.resumeDrain();
     }
-  }
-
-  /**
-   * `markStale` for a gate, which holds the mark (see "Gates" above). Put on
-   * the gate itself, over the prototype's, so that a node that is not a
-   * gate marks through the same code it always has: marking is the walk
-   * every write makes.
-   *
-   * @param {GateState} gate
-   * @param {number} state
-   * @returns {void}
-   */
-  #markGate(gate, state) {
-    if (this.state >= state) {
-      return;
-    }
-    if (this.state !== CLEAN) {
-      // Pending already, or holding nothing to be clean about: the mark that
-      // made it so was told, or held, then.
-      this.state = state;
-      return;
-    }
-    const option = gate.option;
-    const channel = typeof option === "function" ? option() : option;
-    if (channel === null || !channel.drainsOnDemand) {
-      super.markStale(state);
-      return;
-    }
-    this.state = state;
-    gate.channel = channel;
-    updateQueue.enqueueGate(this, channel);
   }
 
   /**
@@ -648,12 +653,12 @@ export class Derived extends ReactiveNode {
     this.#current = NO_VALUE;
     this.#error = null;
     this.state = DIRTY;
-    const gate = this.#gate;
-    if (gate !== null && gate.channel !== null) {
+    const gate = fieldsOf(this);
+    if (gate.gateChannel !== null) {
       // With no value there is no last value to answer with, and nobody left
       // to tell: the gate stops waiting.
-      updateQueue.gateLeft(gate.channel);
-      gate.channel = null;
+      updateQueue.gateLeft(gate.gateChannel);
+      gate.gateChannel = null;
     }
   }
 
@@ -949,3 +954,7 @@ export class Derived extends ReactiveNode {
 }
 
 export default Derived;
+
+// A node that is not a gate reads these, and pays no field for them.
+fieldsOf(Derived.prototype).gateOption = undefined;
+fieldsOf(Derived.prototype).gateChannel = null;

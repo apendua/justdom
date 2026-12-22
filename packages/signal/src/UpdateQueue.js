@@ -483,6 +483,12 @@ export default class UpdateQueue {
    * because a gate can be marked into a bucket the phase has already passed:
    * one whose level went stale, below a gate that just moved.
    *
+   * On an atomic lane the phase runs under the lane's hold, as `#warmLane`
+   * does, and so does a resolution in the middle of the sweep: every road
+   * that evaluates a node for an atomic lane before its effects run sets
+   * aside what the new value replaces, for `#release` once the lane is
+   * through. The effects still draw with the old value until then.
+   *
    * @param {Lane} lane
    * @param {(() => number) | null} now
    * @param {number} startedAt
@@ -496,7 +502,7 @@ export default class UpdateQueue {
     const previous = this.#gateLane;
     this.#gateLane = lane;
     const call = (this.#gateCall += 1);
-    try {
+    const resolve = () => {
       while (lane.gateCount > 0) {
         const gate = this.#nextGate(lane);
         if (!gate) {
@@ -513,6 +519,15 @@ export default class UpdateQueue {
         if (now && now() - startedAt >= budget) {
           break;
         }
+      }
+    };
+    try {
+      if (lane.channel.isAtomic) {
+        // What a gate's new value replaces, the lane's effects are still
+        // drawing with until the sweep hands them the new one.
+        withHeldCleanups(lane.held, resolve);
+      } else {
+        resolve();
       }
     } finally {
       this.#gateLane = previous;

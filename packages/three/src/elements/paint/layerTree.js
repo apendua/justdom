@@ -193,6 +193,21 @@ function middleSide(polygon, plane) {
   return plane.distanceToPoint(middleOf(polygon, middle));
 }
 
+/** Whether `#build` counts every candidate in full (`countEveryCandidateForTests`). */
+let countEveryCandidate = false;
+
+/**
+ * Count every splitter candidate's splits in full, without the early exit,
+ * so that a test can build a scene both ways and compare the trees: the
+ * early exit has to choose the splitter the full count chooses.
+ *
+ * @param {boolean} on
+ * @returns {void}
+ */
+export function countEveryCandidateForTests(on) {
+  countEveryCandidate = on;
+}
+
 /**
  * A panel's tree, rebuilt in place.
  */
@@ -339,7 +354,11 @@ export class LayerTree {
       // it, and a candidate that may make none is not counted at all: once
       // a candidate cuts nothing, only an earlier one that cuts nothing can
       // take its place.
-      const most = candidate.index < splitter.index ? fewest : fewest - 1;
+      const most = countEveryCandidate
+        ? Infinity
+        : candidate.index < splitter.index
+          ? fewest
+          : fewest - 1;
       if (most < 0) {
         continue;
       }

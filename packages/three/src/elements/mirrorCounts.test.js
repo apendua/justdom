@@ -99,25 +99,30 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * leaves the features alone stops at the one node. The scroll check and
  * whether a box shows a `url()` picture stay nodes of their own, read
  * behind the features, since what reads them rebuilds something.
+ * Every case rose by a node or two an element when the reads of an
+ * element's layout style got a cache of their own (`getLayoutStyleCached`),
+ * one that does not follow `paint`, so that an animation of its own paint
+ * alone leaves them be. Mount rose by 201 evaluations at 100 rows. The
+ * bench has no clock, so what that saves does not show here.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12524, rectReads: 203, marked: 38, checks: 35 },
-    "+1 row": { evaluations: 150, rectReads: 5, marked: 3155, checks: 3152 },
-    "insert top": { evaluations: 1955, rectReads: 106, marked: 7486, checks: 7282 },
-    hover: { evaluations: 29, rectReads: 0, marked: 104, checks: 101 },
-    "app attr": { evaluations: 340, rectReads: 107, marked: 3337, checks: 3230 },
-    transform: { evaluations: 40, rectReads: 3, marked: 105, checks: 99 },
+    mount: { evaluations: 12725, rectReads: 203, marked: 39, checks: 36 },
+    "+1 row": { evaluations: 153, rectReads: 5, marked: 3156, checks: 3153 },
+    "insert top": { evaluations: 2058, rectReads: 106, marked: 7587, checks: 7383 },
+    hover: { evaluations: 31, rectReads: 0, marked: 106, checks: 103 },
+    "app attr": { evaluations: 342, rectReads: 107, marked: 3339, checks: 3232 },
+    transform: { evaluations: 42, rectReads: 3, marked: 107, checks: 101 },
     "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 247, rectReads: 6, marked: 870, checks: 868 },
-    "move first": { evaluations: 146, rectReads: 3, marked: 908, checks: 902 },
-    "slide off": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
-    "slide on": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
+    "+1 card": { evaluations: 250, rectReads: 6, marked: 871, checks: 869 },
+    "move first": { evaluations: 148, rectReads: 3, marked: 910, checks: 904 },
+    "slide off": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
+    "slide on": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
   },
   fullLog: {
-    "next row": { evaluations: 1694, rectReads: 48, marked: 4702, checks: 4371 },
+    "next row": { evaluations: 1736, rectReads: 48, marked: 4744, checks: 4410 },
   },
 };
 

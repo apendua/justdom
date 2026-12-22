@@ -26,8 +26,8 @@ export function flicker(element) {
 
 /**
  * The computed transform of `element`, as a frame of an animation would
- * have the browser report it: jsdom has no transitions, and writing the
- * style would be a mutation. Set `value` for the next frame's sample, and
+ * have the browser report it, by name and through `getPropertyValue`:
+ * jsdom has no transitions, and writing the style would be a mutation. Set `value` for the next frame's sample, and
  * give `window.getComputedStyle` back with `restore`, in a `finally`.
  *
  * @param {HTMLElement} element
@@ -50,6 +50,10 @@ export function reportTransform(element, value) {
       get(styles, key) {
         if (key === "transform") {
           return reported.value;
+        }
+        if (key === "getPropertyValue") {
+          return (/** @type {string} */ name) =>
+            name === "transform" ? reported.value : styles.getPropertyValue(name);
         }
         const read = Reflect.get(styles, key);
         return typeof read === "function" ? read.bind(styles) : read;

@@ -95,6 +95,64 @@ describe("animation clock", () => {
     }
   });
 
+  test("a narrow batch names what each target animates, and the settle says it is final", () => {
+    const { element, emitted, frames, cleanup } = setup();
+    try {
+      element.dispatchEvent(syntheticEvent("transitionrun", { propertyName: "background-color" }));
+      frames.step();
+      const sampled = emitted[0][0].names;
+      assert.deepEqual([...(sampled?.of ?? [])], [[element, ["background-color"]]]);
+      assert.equal(sampled?.final, false);
+      element.dispatchEvent(syntheticEvent("transitionend", { propertyName: "background-color" }));
+      const settled = emitted[1][0].names;
+      assert.deepEqual([...(settled?.of ?? [])], [[element, ["background-color"]]]);
+      assert.equal(settled?.final, true);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("a pseudo-element's transition has no names, and is filed apart from the element's", () => {
+    // The mirror's ledger reads the element's own style, where what a
+    // `::before` animates never moves.
+    const { element, emitted, frames, cleanup } = setup();
+    try {
+      element.dispatchEvent(
+        syntheticEvent("transitionrun", { propertyName: "opacity", pseudoElement: "::before" }),
+      );
+      element.dispatchEvent(syntheticEvent("transitionrun", { propertyName: "opacity" }));
+      frames.step();
+      assert.deepEqual([...(emitted[0][0].names?.of ?? [])], [[element, null]]);
+      element.dispatchEvent(syntheticEvent("transitionend", { propertyName: "opacity" }));
+      assert.equal(frames.running, true, "the pseudo-element's transition still runs");
+      frames.step();
+      assert.deepEqual([...(emitted.at(-1)?.[0].names?.of ?? [])], [[element, null]]);
+    } finally {
+      cleanup();
+    }
+  });
+
+  test("every animation a script starts on an element is named", () => {
+    const { container, element, emitted, frames, clock, cleanup } = setup();
+    /** @param {Keyframe} frame */
+    const scripted = (frame) => ({
+      playState: "running",
+      pending: false,
+      effect: { target: element, getKeyframes: () => [frame] },
+    });
+    try {
+      const animations = [scripted({ opacity: 0 }), scripted({ backgroundColor: "red" })];
+      // @ts-expect-error -- a minimal stand-in for the real thing.
+      container.getAnimations = () => animations;
+      clock.sweep();
+      frames.step();
+      const names = emitted.at(-1)?.[0].names?.of.get(element);
+      assert.deepEqual([...(names ?? [])].sort(), ["background-color", "opacity"]);
+    } finally {
+      cleanup();
+    }
+  });
+
   test("an inherited paint transition re-reads the subtree's styles", () => {
     const { element, emitted, frames, cleanup } = setup();
     try {

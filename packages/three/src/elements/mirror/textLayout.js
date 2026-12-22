@@ -34,6 +34,7 @@ import {
   getTextDataCached,
   isPortalRoot,
   isTransformed,
+  getLayoutStyleCached,
 } from "./styleReads.js";
 
 /**
@@ -395,7 +396,7 @@ function getWhiteSpace(element) {
   let signal = whiteSpaceCache.get(element);
   if (!signal) {
     signal = probedRead(element, () => {
-      return getComputedStyleCached(element).whiteSpace || "normal";
+      return getLayoutStyleCached(element).whiteSpace || "normal";
     });
     whiteSpaceCache.set(element, signal);
   }

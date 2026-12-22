@@ -9,6 +9,7 @@ import {
   isPortalRoot,
   isTransformed,
   peekTransformed,
+  getLayoutStyleCached,
 } from "./styleReads.js";
 
 /**
@@ -108,7 +109,7 @@ export function getFlowMode(element) {
   let signal = flowModeCache.get(element);
   if (!signal) {
     signal = probedRead(element, () => {
-      const style = getComputedStyleCached(element);
+      const style = getLayoutStyleCached(element);
       // A different writing mode or direction moves the start edge, and
       // "before in the document" stops meaning "before on screen". Read
       // defensively: an engine that reports nothing is reporting the initial

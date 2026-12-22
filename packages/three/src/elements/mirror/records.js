@@ -67,6 +67,19 @@ export class NodeRecord {
   own = Signal.of(0);
 
   /**
+   * Only this element's own paint moved: properties `isOwnPaintProperty`
+   * accepts, which paint the box they are set on and do not inherit. The
+   * full computed style follows it (`getComputedStyleCached`, a text node
+   * through its parent's); the layout variant does not
+   * (`getLayoutStyleCached`), so a paint-only change re-runs no read of
+   * layout. Bumped by the animation clock's ledger for a sample that moved
+   * only such properties (`DomMirror.animatedStyles`).
+   *
+   * @type {Signal<number>}
+   */
+  paint = Signal.of(0);
+
+  /**
    * This node's own transform moved and nothing else about it can have: an
    * animation of `transform` alone on an HTML element. Read by its transform
    * (`getTransformStyle`) and by nothing else, so a frame of a card turning

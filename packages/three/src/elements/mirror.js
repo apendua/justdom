@@ -36,6 +36,7 @@ import {
   reachesSibling,
 } from "./mirror/mutationRules.js";
 import { isPortalRoot } from "./mirror/styleReads.js";
+import { isOwnPaintProperty } from "./portal/animationClock.js";
 import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
 
 /**
@@ -167,6 +168,111 @@ function resized(element) {
  * @type {WeakMap<Element, BorderBoxSize>}
  */
 const lastSettledSize = nodeCache();
+
+/**
+ * The clock ledger: per element the clock samples alone, the values its
+ * animations moved at the last sample, by kebab-case name. One entry for
+ * both narrow paths (`animatedStyles` with `subtree: false`, and
+ * `transformed`), which read the same computed values.
+ *
+ * @type {WeakMap<Node, Map<string, string>>}
+ */
+const lastSampled = nodeCache();
+
+/** @typedef {import("./portal/animationClock.js").SampledNames} SampledNames */
+
+/** A value the sample names moved, and it is the element's own paint. */
+const MOVED_PAINT = 1;
+/** A value the sample names moved, and it is not own paint. */
+const MOVED_OTHER = 2;
+/** A name the ledger held left the sample, and it is own paint. */
+const LEFT_PAINT = 4;
+/** A name the ledger held left the sample, and it is not own paint. */
+const LEFT_OTHER = 8;
+
+/**
+ * What one sample of the clock changed on `target`, weighed against the
+ * last one the ledger holds, as `MOVED_*` and `LEFT_*` flags. The rules are
+ * the design note's:
+ *
+ * 1. No names (the clock could not read them, or they belong to a
+ *    pseudo-element), or a final sample (the animation just ended, and its
+ *    values return to the cascade's): everything moved, `MOVED_OTHER`, and
+ *    the ledger forgets the target, so the next animation starts from
+ *    nothing. So does a sample with no clock behind it (`names` absent),
+ *    which leaves the ledger alone.
+ * 2. A sample on the subtree path is not weighed, and forgets the entry
+ *    (`forgetSampled`): what the element went through meanwhile is not in
+ *    it.
+ * 3. A value moved when it differs from the last, when the name is new to
+ *    the entry, and when it reads empty, as a shorthand or a name the
+ *    engine does not know can: such a value cannot be compared.
+ * 4. A name the entry holds that this sample does not name has left: an
+ *    animation of it ended while another goes on, and no settle comes for
+ *    it, since the element still animates. Its value returns to the
+ *    cascade's, so it counts as moved, under its own class, and whichever
+ *    narrow path the element is on now.
+ *
+ * @param {Node} target
+ * @param {SampledNames | undefined} names
+ * @returns {number}
+ */
+function sampledChange(target, names) {
+  if (!names) {
+    return MOVED_OTHER;
+  }
+  const moved = names.of.get(target);
+  if (!moved || names.final || target.nodeType !== Node.ELEMENT_NODE) {
+    lastSampled.delete(target);
+    return MOVED_OTHER;
+  }
+  const style = window.getComputedStyle(/** @type {Element} */ (target));
+  let last = lastSampled.get(target);
+  if (!last) {
+    last = new Map();
+    lastSampled.set(target, last);
+  }
+  let change = 0;
+  for (const name of last.keys()) {
+    if (!moved.includes(name)) {
+      last.delete(name);
+      change |= isOwnPaintProperty(name) ? LEFT_PAINT : LEFT_OTHER;
+    }
+  }
+  for (const name of moved) {
+    const value = style.getPropertyValue(name);
+    if (value === "" || last.get(name) !== value) {
+      last.set(name, value);
+      change |= isOwnPaintProperty(name) ? MOVED_PAINT : MOVED_OTHER;
+    }
+  }
+  return change;
+}
+
+/**
+ * Bump what a change of `sampledChange` reaches on the element's style:
+ * `own` for anything but its own paint, `paint` when that is all.
+ *
+ * @param {NodeRecord} record
+ * @param {number} change
+ */
+function bumpStyle(record, change) {
+  if (change & (MOVED_OTHER | LEFT_OTHER)) {
+    bump(record.own);
+  } else if (change & (MOVED_PAINT | LEFT_PAINT)) {
+    bump(record.paint);
+  }
+}
+
+/**
+ * The clock sampled `target` on the subtree path, which the ledger does
+ * not weigh: its next sample on a narrow path starts from nothing.
+ *
+ * @param {Node} target
+ */
+function forgetSampled(target) {
+  lastSampled.delete(target);
+}
 
 /**
  * Whether `element` measures a size other than `told`, measured as
@@ -1054,19 +1160,26 @@ export class DomMirror {
    * own memoized reads, which this still invalidates. A transform animating
    * alone on an HTML element goes narrower still, to `transformed`.
    *
+   * With `names`, the clock says what each target's animations move, and
+   * a sample of one confined to it is weighed against the last
+   * (`sampledChange`): one that moved none of those values bumps nothing,
+   * and one that moved only the element's own paint bumps `paint`, which
+   * the reads of its layout style do not hear.
+   *
    * @param {Iterable<Node>} targets
-   * @param {{ subtree?: boolean }} [options]
+   * @param {{ subtree?: boolean, names?: SampledNames }} [options]
    * @returns {void}
    */
-  animatedStyles(targets, { subtree = true } = {}) {
+  animatedStyles(targets, { subtree = true, names } = {}) {
     batch(() => {
       for (const target of targets) {
         if (subtree) {
+          forgetSampled(target);
           this.#restyleScope(target, { reachesSiblings: false });
         } else {
           const record = recordOf(target);
           if (record) {
-            bump(record.own);
+            bumpStyle(record, sampledChange(target, names));
           }
         }
       }
@@ -1079,16 +1192,28 @@ export class DomMirror {
    * `subtree: false`, which re-reads the element's whole computed style; this
    * reaches only what reads the transform (`getTransformStyle`).
    *
+   * With `names`, a sample that moved none of the values the animation
+   * moves bumps nothing, and a name that left it bumps the style it belongs
+   * to (`sampledChange`).
+   *
    * @param {Iterable<Node>} targets
+   * @param {{ names?: SampledNames }} [options]
    * @returns {void}
    */
-  transformed(targets) {
+  transformed(targets, { names } = {}) {
     batch(() => {
       for (const target of targets) {
         const record = recordOf(target);
-        if (record) {
+        if (!record) {
+          continue;
+        }
+        const change = sampledChange(target, names);
+        if (change & (MOVED_PAINT | MOVED_OTHER)) {
           bump(record.transform);
         }
+        // A name that left with the element on this path was one it
+        // animated beside its transform, on the other narrow path.
+        bumpStyle(record, change & (LEFT_PAINT | LEFT_OTHER));
       }
     });
   }

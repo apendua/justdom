@@ -343,10 +343,13 @@ export function applyAnimationBatches(state, batches) {
         state.mirror.animatedStyles(animationBatch.targets);
       }
       if (animationBatch.types.has("animatedSelf") && animationBatch.targets) {
-        state.mirror.animatedStyles(animationBatch.targets, { subtree: false });
+        state.mirror.animatedStyles(animationBatch.targets, {
+          subtree: false,
+          names: animationBatch.names,
+        });
       }
       if (animationBatch.types.has("transformed") && animationBatch.targets) {
-        state.mirror.transformed(animationBatch.targets);
+        state.mirror.transformed(animationBatch.targets, { names: animationBatch.names });
       }
       if (animationBatch.types.has("reflow")) {
         state.mirror.reflowed(animationBatch.targets);

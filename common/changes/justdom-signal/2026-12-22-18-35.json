@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Gates count resolutions per label, and four node reads that move on most marks are live again",
+      "type": "minor",
+      "packageName": "justdom-signal"
+    }
+  ],
+  "packageName": "justdom-signal",
+  "email": "noreply@anthropic.com"
+}

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A row appended to a list marks nothing under the rows already in it: children follow the room their box gives them, not its size",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

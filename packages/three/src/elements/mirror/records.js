@@ -160,6 +160,16 @@ export class NodeRecord {
   moved = Signal.of(0);
 
   /**
+   * The room this box gives its children may have changed: its inline
+   * size, or either size where it is not a block container. Bumped by the
+   * climb when it measured the box (`roomChanged`), and beside `moved` for
+   * a box told it moved that nobody measured; read through `getRoom`.
+   *
+   * @type {Signal<number>}
+   */
+  room = Signal.of(0);
+
+  /**
    * Where the element is scrolled to. The one piece of geometry that a
    * scroll *does* change, and deliberately the only one: everything else
    * is stored relative to something that scrolls along with it.

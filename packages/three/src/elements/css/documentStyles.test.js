@@ -1164,6 +1164,41 @@ describe("getStructuralReach", () => {
     }
   });
 
+  test("a value that reads the row's place counts as a position test", async () => {
+    assert.equal(
+      await reachWith(".row { background-color: hsl(calc(sibling-index() * 30) 50% 50%); }"),
+      "own",
+      "a place that only paints the row",
+    );
+    for (const css of [
+      ".row { z-index: calc(2 - sibling-index()); }",
+      ".list > .row { width: calc(100% / sibling-count()); }",
+      ".row { --hue: sibling-index(); }",
+      ".row::before { width: calc(sibling-index() * 1px); }",
+      ".row { background-color: hsl(sibling-index() 50% 50%); } .ts { background-color: inherit; }",
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+    assert.equal(
+      await reachWith(".row { color: red; } .bar { z-index: sibling-index(); }"),
+      "own",
+      "a bar's place is no row's",
+    );
+  });
+
+  test("a summary in a details restyles its subtree, whatever the sheets say", async () => {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    details.append(summary);
+    const watcher = watch();
+    try {
+      assert.equal(structuralReachOf(getStructuralReach(), summary), "subtree");
+      assert.equal(structuralReachOf(getStructuralReach(), row), "own");
+    } finally {
+      watcher.stop();
+    }
+  });
+
   test("a wide rule restyles the subtree only of a child it could be about", async () => {
     const bar = document.createElement("div");
     bar.className = "bar";

@@ -163,8 +163,9 @@ const FIELD_ATTRIBUTES = ["type", "disabled", "readonly"];
 
 /**
  * Whether the element is a `<label>` of a field in its own panel that the
- * keyboard can type into. Asked again when the label is restyled, when a
- * child is put into it or taken out, and when one of the field's
+ * keyboard can type into. Asked again when the label's layout style
+ * changes (a restyle of its own paint alone leaves it), when a child is
+ * put into it or taken out, and when one of the field's
  * `FIELD_ATTRIBUTES` changes, wherever the field is. Not asked again for a
  * field that arrives deeper inside the label than its own children, nor
  * for one the label's `for` finds only after the label mounted, by an `id`

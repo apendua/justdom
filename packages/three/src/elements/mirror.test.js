@@ -651,6 +651,58 @@ describe("getComputedStyleCached", () => {
     }
   });
 
+  test("a row whose own layout follows its place lays out again when it moves", async () => {
+    // No sheet tests position, so the reach is "own", and yet the row's
+    // layout values change with its place: through `sibling-index()` in a
+    // value, and through the UA's `details > summary:first-of-type`.
+    globalThis.MutationObserver ??= window.MutationObserver;
+    const stop = watchDocumentStyles(() => {});
+    const style = document.createElement("style");
+    style.textContent = ".row { position: relative; z-index: calc(2 - sibling-index()); }";
+    document.head.appendChild(style);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    try {
+      for (const [parent, child] of [
+        ["div", "div"],
+        ["details", "summary"],
+      ]) {
+        const list = document.createElement(parent);
+        for (let i = 0; i < 3; i++) {
+          const row = document.createElement(child);
+          if (parent === "div") {
+            row.className = "row";
+          }
+          list.appendChild(row);
+        }
+        document.body.appendChild(list);
+        const mirror = createMirror();
+        mirror.adopt(list);
+        for (const row of list.children) {
+          mirror.adopt(row);
+        }
+        const row = /** @type {HTMLElement} */ (list.children[1]);
+        let runs = 0;
+        const holder = new Effect(() => {
+          runs += 1;
+          getLayoutStyleCached(row);
+        });
+        try {
+          const first = /** @type {Element} */ (list.firstElementChild);
+          const next = first.nextSibling;
+          first.remove();
+          batch(() => mirror.ingest([childListRecord(list, null, [], [first], next)]));
+          assert.equal(runs, 2, child);
+        } finally {
+          holder.dispose();
+          list.remove();
+        }
+      }
+    } finally {
+      stop();
+      style.remove();
+    }
+  });
+
   test("a shape's geometry restyles the shape, not its siblings", () => {
     // page
     // ├── svg ─┬── circleA

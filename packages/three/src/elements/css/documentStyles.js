@@ -968,6 +968,17 @@ let siblingReach = null;
  *      which can map to any side (`inheritsFrom`). A value naming
  *      `inherit` anywhere, a `var()` fallback included, counts.
  *   3. Every other position rule is wide.
+ *   4. A rule whose value for a longhand reads the element's place
+ *      (`sibling-index()`, `sibling-count()`) tests position without a
+ *      selector to show it, and counts as one whose whole selector is the
+ *      position test: narrow under rules 1 and 2 when that longhand only
+ *      paints the box, wide otherwise. Such a value in a custom property,
+ *      or on a pseudo-element, makes every child restyle its subtree.
+ *
+ * One rule no sheet states: a `<summary>` of a `<details>` is shown with
+ * its marker when it is the first of its kind (the UA's
+ * `details > summary:first-of-type`), so it restyles with its subtree
+ * whatever the sheets say.
  *
  * A wide rule matters to the moved child only when the child could be the
  * element whose position the rule tests: when it matches one of the
@@ -981,7 +992,9 @@ let siblingReach = null;
  * sheet's rules cannot be read, when a position test sits inside `:has()`
  * (its subject can be any ancestor), and when an `@scope` root or limit
  * tests position. Read as `getSiblingReach` reads its reach, with the same
- * blind spot for a rule edited in place. Not in any sheet, and so not
+ * blind spot for a rule edited in place: a narrow rule edited to lay out
+ * leaves a moved child's own layout stale, not only what is below it, as
+ * a paint-only restyle reads none. Not in any sheet, and so not
  * seen: an inline `style` on a descendant that says `inherit` for one of
  * a narrow rule's longhands (accepted on 17 Dec, as option A of the
  * design doc).
@@ -1020,13 +1033,24 @@ export function getStructuralReach() {
  * @returns {"own" | "subtree"}
  */
 export function structuralReachOf(reach, child) {
-  if (reach === null) {
+  if (reach === null || isDetailsSummary(child)) {
     return "subtree";
   }
   if (reach === "" || child.nodeType !== Node.ELEMENT_NODE) {
     return "own";
   }
   return /** @type {Element} */ (child).matches(reach) ? "subtree" : "own";
+}
+
+/**
+ * Whether `child` is a `<summary>` in a `<details>`, which the UA's sheet
+ * shows by its place (see `getStructuralReach`).
+ *
+ * @param {Node} child
+ * @returns {boolean}
+ */
+function isDetailsSummary(child) {
+  return child.nodeName === "SUMMARY" && child.parentNode?.nodeName === "DETAILS";
 }
 
 /**
@@ -1104,7 +1128,7 @@ function readStructuralReach() {
 
 /**
  * Read one block of declarations under the resolved selector list
- * `selectorText` into `state`, by rules 1 and 3 of `getStructuralReach`.
+ * `selectorText` into `state`, by rules 1, 3 and 4 of `getStructuralReach`.
  *
  * @param {string} selectorText
  * @param {CSSStyleDeclaration | undefined} style
@@ -1115,17 +1139,42 @@ function readReachOfRule(selectorText, style, state) {
   /** @type {string[]} */
   const names = [];
   let paintOnly = true;
+  /** @type {string[]} The own paint longhands whose value reads place. */
+  const placedPaint = [];
+  let placedOther = false;
   if (style) {
     for (let i = 0; i < style.length; i++) {
       const name = style[i];
-      if (/\binherit\b/i.test(style.getPropertyValue(name))) {
+      const value = style.getPropertyValue(name);
+      if (/\binherit\b/i.test(value)) {
         state.inherited.add(name);
+      }
+      if (PLACE_FUNCTION.test(value)) {
+        if (name.startsWith("--")) {
+          // Substituted, and so read, wherever a `var()` names it.
+          state.every = true;
+        } else if (isOwnPaintProperty(name)) {
+          placedPaint.push(name);
+        } else {
+          placedOther = true;
+        }
       }
       names.push(name);
       paintOnly &&= isOwnPaintProperty(name);
     }
   }
   for (const selector of splitSelectorList(selectorText)) {
+    if (placedOther || placedPaint.length > 0) {
+      // Rule 4: the subject's value follows its place with no position
+      // test in the selector.
+      if (PSEUDO_ELEMENT.test(selector)) {
+        state.every = true;
+      } else if (placedOther) {
+        state.wide.add(selector);
+      } else {
+        state.narrow.push({ compounds: [selector], names: placedPaint });
+      }
+    }
     const compounds = positionCompoundsOf(selector);
     if (compounds === null) {
       state.every = true;
@@ -1140,6 +1189,12 @@ function readReachOfRule(selectorText, style, state) {
     }
   }
 }
+
+/** A value that reads the element's place among its siblings. */
+const PLACE_FUNCTION = /\bsibling-(?:index|count)\s*\(/i;
+
+/** A pseudo-element in a selector, in either spelling. */
+const PSEUDO_ELEMENT = /::|:(?:before|after|first-line|first-letter)\b/i;
 
 /**
  * Whether a selector list tests position anywhere in it.

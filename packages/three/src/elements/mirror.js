@@ -1060,8 +1060,9 @@ export class DomMirror {
    * style reads of the child and of its direct text nodes, and no read of
    * layout. It is also the only notice that the child's place among its
    * siblings moved, which a list ordinal reads through the full style
-   * (`getListItemOrdinal`). Never its siblings: `#restyleAround` names each of
-   * those itself.
+   * (`getListItemOrdinal`). A moved text node gets nothing: its style is its
+   * parent's, which no move of the text changes. Never its siblings:
+   * `#restyleAround` names each of those itself.
    *
    * @param {Node} child
    * @param {StructuralReach} reach The document's rules' reach, as
@@ -1073,7 +1074,7 @@ export class DomMirror {
       this.#restyleScope(child, { reachesSiblings: false });
       return;
     }
-    const record = recordOf(child);
+    const record = child.nodeType === Node.ELEMENT_NODE ? recordOf(child) : undefined;
     if (record) {
       bump(record.paint);
     }

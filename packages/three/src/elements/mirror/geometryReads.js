@@ -902,6 +902,7 @@ export const LIST_ITEM = 1;
 export const OVERLAY = 2;
 /** The element clips what overflows it (`clipsOverflow`). */
 export const CLIPS = 4;
+
 /** @type {WeakMap<Element, Derived<number>>} */
 const styleFeaturesCache = nodeCache();
 

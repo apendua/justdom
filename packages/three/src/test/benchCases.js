@@ -34,11 +34,45 @@ const evaluations = countEvaluations();
 // that are then found current and never evaluate.
 const marking = countMarking();
 
+// With BENCH_FRAMES=1, `portalHarness.js` is imported before any bench panel
+// is built. It installs a `requestAnimationFrame`, so each panel has frames
+// and an update channel, as it has in a page; without it a panel flushes
+// with no channel. Each step is then driven frame by frame until no panel
+// asks for another. A change to a mounted panel counts within a few percent
+// either way; a mount does not, since with frames its slices land in
+// separate frames and mark differently. The milliseconds do not compare:
+// the loop that drives the frames is in them.
+const harness = process.env.BENCH_FRAMES === "1" ? await import("./portalHarness.js") : null;
+
 // --------------------------------------------------------------------------
 
 /** @returns {Promise<void>} */
 export function nextMacrotask() {
   return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/** More frames than any wait takes: the most measured is 418, a mount. */
+const MAX_QUIET_FRAMES = 5000;
+
+/**
+ * Wait until the panels are quiet: a macrotask, and with frames on, every
+ * frame a panel asks for. A panel that is still asking after
+ * `MAX_QUIET_FRAMES` throws, rather than skew the sample it is in.
+ *
+ * @returns {Promise<void>}
+ */
+async function quiet() {
+  await nextMacrotask();
+  if (!harness) {
+    return;
+  }
+  for (let round = 0; harness.frameCallbacks.length > 0; round += 1) {
+    if (round === MAX_QUIET_FRAMES) {
+      throw new Error(`A bench panel still asks for frames after ${MAX_QUIET_FRAMES}.`);
+    }
+    harness.flushFrame();
+    await nextMacrotask();
+  }
 }
 
 /**
@@ -65,7 +99,7 @@ export async function sample(fn) {
   reads.ranges = 0;
   const started = performance.now();
   await fn();
-  await nextMacrotask();
+  await quiet();
   return {
     evaluations: evaluations.count,
     rectReads: reads.rects,
@@ -103,7 +137,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
     containerElement.appendChild(list);
   }
   relayout(containerElement);
-  await nextMacrotask();
+  await quiet();
 
   /**
    * @param {number} index
@@ -121,7 +155,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
     for (let i = 0; i < rows; i++) {
       appendRow(i);
       if (perFlush) {
-        await nextMacrotask();
+        await quiet();
       }
     }
   });
@@ -169,7 +203,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
 
   const loadingFlag = await sample(async () => {
     containerElement.setAttribute(LOADING_ATTRIBUTE, "");
-    await nextMacrotask();
+    await quiet();
     containerElement.removeAttribute(LOADING_ATTRIBUTE);
   });
 
@@ -227,7 +261,7 @@ export async function measureBoard({ cards, piled, translucent = false }) {
   board.style.height = "1000px";
   containerElement.appendChild(board);
   relayout(containerElement);
-  await nextMacrotask();
+  await quiet();
 
   const mount = await sample(() => {
     for (let i = 0; i < cards; i++) {
@@ -348,9 +382,9 @@ export async function measureFullLog({ rows }) {
     log.appendChild(makeLogRow(logged));
   }
   relayout(containerElement);
-  await nextMacrotask();
+  await quiet();
 
-  const next = await sample(() => {
+  const step = () => {
     log.appendChild(makeLogRow(logged++));
     /** @type {Element} */ (log.firstElementChild).remove();
     // A browser's computed style is live, and the rows after the removed
@@ -360,7 +394,17 @@ export async function measureFullLog({ rows }) {
       forgetStyle(row);
     }
     relayout(containerElement);
-  });
+  };
+  // The first steps after the mount build nodes the log never built before:
+  // the first new row, and the first quad of a row whose stripe turns on.
+  // The desk's log has been full for minutes when a row comes in, so the
+  // sampled step comes after two that pay for those.
+  for (let warm = 0; warm < 2; warm++) {
+    step();
+    await quiet();
+  }
+
+  const next = await sample(step);
 
   portal.disconnect();
   containerElement.remove();
@@ -421,7 +465,7 @@ function addStripeRule() {
       return;
     }
     let place = 1;
-    for (let sibling = element.previousElementSibling; sibling;) {
+    for (let sibling = element.previousElementSibling; sibling; ) {
       place += 1;
       sibling = sibling.previousElementSibling;
     }

@@ -23,6 +23,14 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js";
 
+// The ceilings are the counts without frames; `BENCH_FRAMES=1`, left in the
+// environment after a bench run, would put every case a little over them.
+if (process.env.BENCH_FRAMES === "1") {
+  throw new Error(
+    "mirrorCounts.test.js holds the counts without frames: run it without BENCH_FRAMES.",
+  );
+}
+
 /**
  * @typedef {object} Ceiling
  * @property {number} evaluations
@@ -99,6 +107,10 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * leaves the features alone stops at the one node. The scroll check and
  * whether a box shows a `url()` picture stay nodes of their own, read
  * behind the features, since what reads them rebuilds something.
+ * The full log's ceiling fell from 1,694 evaluations to 1,238 when its
+ * sample moved to the third step after the mount: the first step built 874
+ * nodes a log that has been full for minutes already has, and the steady
+ * step marks a little more (4,782 against 4,702).
  */
 const CEILINGS = {
   list: {
@@ -117,7 +129,7 @@ const CEILINGS = {
     "slide on": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
   },
   fullLog: {
-    "next row": { evaluations: 1694, rectReads: 48, marked: 4702, checks: 4371 },
+    "next row": { evaluations: 1238, rectReads: 48, marked: 4782, checks: 4409 },
   },
 };
 

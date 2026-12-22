@@ -2,10 +2,12 @@ import * as THREE from "three";
 import { place } from "../elements/place.js";
 import { PaintBatch } from "../elements/paint/paintBatch.js";
 import { CutPlan } from "../elements/paint/paintPlan.js";
+import { makeTextQuadGeometry } from "../elements/textHelpers.js";
 
 /**
  * A rasterized run, as the batch reads one: a mask in the material's alpha
- * map, and a quad whose position attribute carries the run's size.
+ * map, and the quad a text run is drawn on (`makeTextQuadGeometry`), whose
+ * position attribute carries the run's size.
  *
  * The canvas is a stand-in. The batch asks it for its size and for a 2d
  * context to copy pixels out of, and `SizeClass.write` is written to do
@@ -21,15 +23,7 @@ export function run(width, height) {
   );
   const texture = new THREE.Texture(canvas);
   const material = new THREE.MeshBasicMaterial({ alphaMap: texture });
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute(
-    "position",
-    new THREE.BufferAttribute(
-      new Float32Array([0, 0, 0, width, 0, 0, 0, height, 0, width, height, 0]),
-      3,
-    ),
-  );
-  const mesh = new THREE.Mesh(geometry, material);
+  const mesh = new THREE.Mesh(makeTextQuadGeometry(width, height), material);
   place(mesh, 0, 0, 0);
   return mesh;
 }

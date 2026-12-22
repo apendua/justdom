@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A text run that shows another raster, such as a label at another text step, is written where it is instead of rebuilding its panel's batch.",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

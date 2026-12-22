@@ -16,6 +16,19 @@ import { paintBatch } from "../../test/textRuns.js";
  * @import {TextPreparer} from '../textPrepare.js';
  */
 
+/**
+ * The array a draw's one run samples: the sampler its instance names
+ * (`writeRun`), which after a raster of another size is not always the
+ * first.
+ *
+ * @param {THREE.InstancedMesh} draw
+ * @returns {THREE.DataArrayTexture}
+ */
+function samplerOf(draw) {
+  const slot = -1 - draw.geometry.getAttribute("aSize").getZ(0);
+  return /** @type {THREE.ShaderMaterial} */ (draw.material).uniforms.uRuns.value[slot];
+}
+
 describe("text visibility", () => {
   test("a run follows its parent's visibility, which a nested element can override", () => {
     const restore = installRange();
@@ -414,7 +427,7 @@ describe("text steps", () => {
         )
       );
       assert.ok(draw);
-      return /** @type {THREE.ShaderMaterial} */ (draw.material).uniforms.uRuns.value[0];
+      return samplerOf(draw);
     };
     try {
       const draws = /** @type {PaintBatch} */ (run.draws);
@@ -497,7 +510,7 @@ function preparedRun(scale, { budget = Infinity, now = () => 0, textShadow } = {
       )
     );
     assert.ok(draw);
-    return /** @type {THREE.ShaderMaterial} */ (draw.material).uniforms.uRuns.value[0];
+    return samplerOf(draw);
   };
   return { run, draws, preparer, prepare, uploaded, array, running: () => tick !== null };
 }
@@ -1020,6 +1033,33 @@ describe("a text node in bands", () => {
       }
     } finally {
       pre.done();
+    }
+  });
+});
+
+describe("a batched run's raster", () => {
+  test("a run whose colours come to be baked in is sorted into its draw again", () => {
+    // A shadow moves the run's raster from the alpha map to the map, which
+    // is another program: only a rebuild draws it right, where a raster
+    // that changed alone is written where the run is (`reshown`).
+    const run = steppedRun(handScale(), { withBatch: (container) => paintBatch(container) });
+    try {
+      const draws = /** @type {PaintBatch} */ (run.draws);
+      draws.flush();
+      let rebuilds = 0;
+      const rebuild = draws.rebuild.bind(draws);
+      draws.rebuild = () => {
+        rebuilds += 1;
+        rebuild();
+      };
+      const element = /** @type {HTMLElement} */ (run.node.parentElement);
+      element.style.textShadow = "1px 1px 0 rgb(255, 0, 0)";
+      run.mirror.attributeChanged(element);
+      draws.flush();
+      assert.equal(run.mesh.material.alphaMap, null, "baked, not masked");
+      assert.equal(rebuilds, 1);
+    } finally {
+      run.done();
     }
   });
 });

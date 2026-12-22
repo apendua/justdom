@@ -200,8 +200,9 @@ export function callWithComputation(newComputation, fn, first, second) {
  * Two things it does not cover. A node resolved outside a warm or a gate
  * phase — a plain `get()`, an effect in another channel, a second atomic
  * lane's warm — tears its old value down at once, even if an atomic effect
- * is still holding it until its own next sweep. And every value a run of warms replaces is kept
- * until the sweep, including ones no effect was ever handed. Tracking, per
+ * is still holding it until its own next sweep. And every value a run of
+ * warms replaces is kept until the sweep, including ones no effect was ever
+ * handed. Tracking, per
  * node, which lanes were handed its current value would close both; nothing
  * needs it yet with one atomic lane per portal.
  *

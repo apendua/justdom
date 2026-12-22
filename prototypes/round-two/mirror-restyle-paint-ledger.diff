@@ -1,0 +1,305 @@
+diff --git a/packages/three/src/elements/mirror.js b/packages/three/src/elements/mirror.js
+index a8adc0dc..01050a2e 100644
+--- a/packages/three/src/elements/mirror.js
++++ b/packages/three/src/elements/mirror.js
+@@ -35,7 +35,7 @@ import {
+   movesOnlyItsFrame,
+   reachesSibling,
+ } from "./mirror/mutationRules.js";
+-import { isPortalRoot } from "./mirror/styleReads.js";
++import { isPortalRoot, PAINT_SPLIT, peekStyleStamp, STYLE_LEDGER } from "./mirror/styleReads.js";
+ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
+ 
+ /**
+@@ -312,6 +312,26 @@ function bumpReflow(node, record) {
+   }
+ }
+ 
++/** @type {WeakMap<Element, { stamp: number, signature: string }>} */
++const paintLedger = new WeakMap();
++export const ledgerStats = { skipped: 0, bumped: 0 };
++/**
++ * PROTOTYPE: the element's own-paint longhands, as one string.
++ *
++ * @param {Element} element
++ * @returns {string}
++ */
++function paintSignature(element) {
++  const s = window.getComputedStyle(element);
++  return (
++    s.opacity + "|" + s.backgroundColor + "|" + s.backgroundImage + "|" + s.backgroundPosition + "|" +
++    s.backgroundSize + "|" + s.backgroundRepeat + "|" + s.backgroundOrigin + "|" + s.backgroundClip + "|" +
++    s.borderTopColor + "|" + s.borderRightColor + "|" + s.borderBottomColor + "|" + s.borderLeftColor + "|" +
++    s.outlineColor + "|" + s.outlineStyle + "|" + s.outlineWidth + "|" + s.outlineOffset + "|" +
++    s.textDecorationColor + "|" + s.boxShadow + "|" + s.filter
++  );
++}
++
+ /**
+  * @param {Signal<number>} signal
+  */
+@@ -954,9 +974,27 @@ export class DomMirror {
+       return;
+     }
+     const record = recordOf(child);
+-    if (record) {
++    if (!record) {
++      return;
++    }
++    if (!PAINT_SPLIT || child.nodeType !== Node.ELEMENT_NODE) {
+       bump(record.own);
++      return;
++    }
++    if (STYLE_LEDGER) {
++      const element = /** @type {Element} */ (child);
++      const entry = paintLedger.get(element);
++      const signature = paintSignature(element);
++      if (entry && entry.stamp === peekStyleStamp(element) && entry.signature === signature) {
++        ledgerStats.skipped += 1;
++        return;
++      }
++      ledgerStats.bumped += 1;
++      bump(record.paint);
++      paintLedger.set(element, { stamp: peekStyleStamp(element), signature });
++      return;
+     }
++    bump(record.paint);
+   }
+ 
+   /**
+diff --git a/packages/three/src/elements/mirror/geometryReads.js b/packages/three/src/elements/mirror/geometryReads.js
+index 7e4a4446..241662d9 100644
+--- a/packages/three/src/elements/mirror/geometryReads.js
++++ b/packages/three/src/elements/mirror/geometryReads.js
+@@ -9,6 +9,7 @@ import {
+   isPortalRoot,
+   isTransformed,
+   peekTransformed,
++  getLayoutStyleCached,
+ } from "./styleReads.js";
+ 
+ /**
+@@ -108,7 +109,7 @@ export function getFlowMode(element) {
+   let signal = flowModeCache.get(element);
+   if (!signal) {
+     signal = probedRead(element, () => {
+-      const style = getComputedStyleCached(element);
++      const style = getLayoutStyleCached(element);
+       // A different writing mode or direction moves the start edge, and
+       // "before in the document" stops meaning "before on screen". Read
+       // defensively: an engine that reports nothing is reporting the initial
+diff --git a/packages/three/src/elements/mirror/paintLayers.js b/packages/three/src/elements/mirror/paintLayers.js
+index a26b28e9..51208658 100644
+--- a/packages/three/src/elements/mirror/paintLayers.js
++++ b/packages/three/src/elements/mirror/paintLayers.js
+@@ -10,6 +10,7 @@ import { getBoxOffset } from "./placementReads.js";
+ import {
+   getChildNodes,
+   getComputedStyleCached,
++  getLayoutStyleCached,
+   getParentElement,
+   getTextDataCached,
+   getTransformStyle,
+@@ -380,7 +381,7 @@ export function getPaintLayer(element) {
+   if (!signal) {
+     const owner = isGenerated(element) ? element.element : element;
+     signal = nodeDerived(owner, () => {
+-      const style = isGenerated(element) ? element.style() : getComputedStyleCached(element);
++      const style = isGenerated(element) ? element.style() : getLayoutStyleCached(element);
+       const positioned = !!style.position && style.position !== "static";
+       if (!positioned) {
+         return !isGenerated(element) && hasTransform(getTransformStyle(element).transform)
+diff --git a/packages/three/src/elements/mirror/placementReads.js b/packages/three/src/elements/mirror/placementReads.js
+index f5d5c1a5..8e92de3a 100644
+--- a/packages/three/src/elements/mirror/placementReads.js
++++ b/packages/three/src/elements/mirror/placementReads.js
+@@ -18,6 +18,7 @@ import {
+   getPositionStyle,
+   isPortalRoot,
+   isTransformed,
++  getLayoutStyleCached,
+ } from "./styleReads.js";
+ import { getFirstFragmentShift } from "./textLayout.js";
+ 
+@@ -156,7 +157,7 @@ function getOwnClipWindow(element) {
+     signal = probedRead(
+       element,
+       () => {
+-        const style = getComputedStyleCached(element);
++        const style = getLayoutStyleCached(element);
+         const clipsX = hidesOverflow(style, "overflowX");
+         const clipsY = hidesOverflow(style, "overflowY");
+         if (!clipsX && !clipsY) {
+diff --git a/packages/three/src/elements/mirror/records.js b/packages/three/src/elements/mirror/records.js
+index c2ab81cd..5c939aba 100644
+--- a/packages/three/src/elements/mirror/records.js
++++ b/packages/three/src/elements/mirror/records.js
+@@ -66,6 +66,15 @@ export class NodeRecord {
+    */
+   own = Signal.of(0);
+ 
++  /**
++   * PROTOTYPE. Only this node's own paint moved (a paint property that does
++   * not inherit): read by the reads that look at paint, not by the ones
++   * that look at layout.
++   *
++   * @type {Signal<number>}
++   */
++  paint = Signal.of(0);
++
+   /**
+    * This node's own transform moved and nothing else about it can have: an
+    * animation of `transform` alone on an HTML element. Read by its transform
+diff --git a/packages/three/src/elements/mirror/styleReads.js b/packages/three/src/elements/mirror/styleReads.js
+index 7475205c..5bc4e354 100644
+--- a/packages/three/src/elements/mirror/styleReads.js
++++ b/packages/three/src/elements/mirror/styleReads.js
+@@ -1,4 +1,4 @@
+-import { addDependency, fromEvent, NoValueError, Subject } from "justdom-signal";
++import { addDependency, fromEvent, NoValueError, Subject, withComputation } from "justdom-signal";
+ import { holdShared, shadowAccessor } from "../shadowAccessor.js";
+ import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
+ import { nodeCache } from "./nodeCaches.js";
+@@ -209,6 +209,88 @@ export function getTextDataCached(text) {
+ /** @type {WeakMap<Element | Text, Map<string | null, Derived<CSSStyleDeclaration>>>} */
+ const computedStyleCache = nodeCache();
+ 
++// PROTOTYPE switches: PAINT_SPLIT routes a structural "own" restyle through
++// `record.paint`, which layout reads do not follow; STYLE_LEDGER skips the
++// bump when the element's paint signature did not move.
++const flag = (/** @type {string} */ name) =>
++  typeof process !== "undefined" && process.env?.[name] === "1";
++export const PAINT_SPLIT = flag("PAINT_SPLIT") || flag("STYLE_LEDGER");
++export const STYLE_LEDGER = flag("STYLE_LEDGER");
++
++/**
++ * @param {Node} node
++ */
++function readOwnPaint(node) {
++  const holder = node.nodeType === Node.TEXT_NODE ? getParentElement(node) : node;
++  const record = holder ? readRecordOf(holder) : undefined;
++  record?.paint.get();
++}
++
++/**
++ * The sum `getStyleContext` folds, read untracked: what a ledger entry is
++ * valid against.
++ *
++ * @param {Node} node
++ * @returns {number}
++ */
++export function peekStyleStamp(node) {
++  return withComputation(null, () => {
++    let sum = 0;
++    const record = readRecordOf(node);
++    if (record) {
++      sum += record.mirror.restyle.get() + record.paint.get();
++    }
++    for (
++      let current = /** @type {Node | null} */ (node), depth = 0;
++      current;
++      current = current.parentElement, depth += 1
++    ) {
++      const currentRecord = readRecordOf(current);
++      if (currentRecord) {
++        sum += 1 + currentRecord.self.get();
++        if (depth > 0) {
++          sum += currentRecord.members.get();
++        } else {
++          sum += currentRecord.own.get();
++        }
++      }
++      if (isPortalRoot(current)) {
++        break;
++      }
++    }
++    return sum;
++  });
++}
++
++/** @type {WeakMap<Element, Derived<CSSStyleDeclaration>>} */
++const layoutStyleCache = nodeCache();
++
++/**
++ * The computed style for a read that looks at no own-paint property
++ * (`isOwnPaintProperty`): it does not follow `record.paint`.
++ *
++ * @param {Element} element
++ * @returns {CSSStyleDeclaration}
++ */
++export function getLayoutStyleCached(element) {
++  if (!PAINT_SPLIT) {
++    return getComputedStyleCached(element);
++  }
++  let signal = layoutStyleCache.get(element);
++  if (!signal) {
++    signal = nodeDerived(
++      element,
++      () => {
++        getStyleContext(element);
++        return window.getComputedStyle(element);
++      },
++      { isEqual: () => false },
++    );
++    layoutStyleCache.set(element, signal);
++  }
++  return signal.get();
++}
++
+ /**
+  * @param {Element | Text} element
+  * @param {string | null} [pseudoElement]
+@@ -226,6 +308,9 @@ export function getComputedStyleCached(element, pseudoElement = null) {
+       element,
+       () => {
+         getStyleContext(element);
++        if (PAINT_SPLIT) {
++          readOwnPaint(element);
++        }
+         if (element.nodeType === Node.TEXT_NODE) {
+           const parent = getParentElement(element);
+           if (!parent) {
+@@ -426,7 +511,7 @@ export function getPositionStyle(element) {
+   let signal = positionCache.get(element);
+   if (!signal) {
+     signal = probedRead(element, () => {
+-      return getComputedStyleCached(element).position || "static";
++      return getLayoutStyleCached(element).position || "static";
+     });
+     positionCache.set(element, signal);
+   }
+@@ -469,7 +554,12 @@ const hiddenCache = nodeCache();
+ export function isVisibilityHidden(node) {
+   let signal = hiddenCache.get(node);
+   if (!signal) {
+-    signal = probedRead(node, () => hidesVisibility(getComputedStyleCached(node).visibility));
++    signal = probedRead(node, () => hidesVisibility(
++        (node.nodeType === Node.ELEMENT_NODE
++          ? getLayoutStyleCached(/** @type {Element} */ (node))
++          : getComputedStyleCached(node)
++        ).visibility,
++      ));
+     hiddenCache.set(node, signal);
+   }
+   return signal.get();
+diff --git a/packages/three/src/elements/mirror/textLayout.js b/packages/three/src/elements/mirror/textLayout.js
+index 64446261..b48dbf9e 100644
+--- a/packages/three/src/elements/mirror/textLayout.js
++++ b/packages/three/src/elements/mirror/textLayout.js
+@@ -34,6 +34,7 @@ import {
+   getTextDataCached,
+   isPortalRoot,
+   isTransformed,
++  getLayoutStyleCached,
+ } from "./styleReads.js";
+ 
+ /**
+@@ -395,7 +396,7 @@ function getWhiteSpace(element) {
+   let signal = whiteSpaceCache.get(element);
+   if (!signal) {
+     signal = probedRead(element, () => {
+-      return getComputedStyleCached(element).whiteSpace || "normal";
++      return getLayoutStyleCached(element).whiteSpace || "normal";
+     });
+     whiteSpaceCache.set(element, signal);
+   }

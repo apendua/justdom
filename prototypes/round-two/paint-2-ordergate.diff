@@ -1,0 +1,80 @@
+diff --git a/packages/three/src/elements/paint/layerOrder.js b/packages/three/src/elements/paint/layerOrder.js
+index a9636dd8..8c8405d1 100644
+--- a/packages/three/src/elements/paint/layerOrder.js
++++ b/packages/three/src/elements/paint/layerOrder.js
+@@ -6,6 +6,9 @@ import { bandBase, clearHitShift, HitShift, isDraw, setHitShift } from "../../dr
+ import { KEEP_INK, REBUILD } from "./paintPlan.js";
+ import { OVERFLOW, PanelOrder, PanelSlots, slotBase } from "./panelOrder.js";
+ import { eachMesh, LayerCut, LayerOutcomes, Outcome } from "./layerCut.js";
++import { matrixEpoch } from "../../matrixEpoch.js";
++import { getGeometryGeneration } from "../panelFrame.js";
++import { composesEachFrame } from "../place.js";
+ 
+ /**
+  * @import {Polygon} from './layerTree.js';
+@@ -119,6 +122,9 @@ export class LayerOrder {
+   #changed = true;
+   /** @type {LayerTree} */
+   #tree;
++  /** PROTO: the counts the last full `#moved` read. */
++  #matrixEpoch = -1;
++  #geometry = -1;
+ 
+   /** The pieces of the last walk, in order. @type {Polygon[]} */
+   #order = [];
+@@ -392,6 +398,32 @@ export class LayerOrder {
+   #moved() {
+     let moved = this.#changed;
+     this.#changed = false;
++    // PROTO: a layer's place is its local matrices up to the container and
++    // its border box. The first move only with `matrixEpoch` (or under an
++    // object that composes its own each frame), the second only with the
++    // page's geometry generation. While neither count moved and no layer
++    // came or went, only whether the page still holds each layer is asked.
++    const epoch = matrixEpoch();
++    const geometry = getGeometryGeneration();
++    const stats = /** @type {any} */ (globalThis).__gateStats;
++    if (
++      !(/** @type {any} */ (globalThis).__NO_GATE) &&
++      !moved &&
++      epoch === this.#matrixEpoch &&
++      geometry === this.#geometry &&
++      !composesEachFrame(this.#container)
++    ) {
++      for (const layer of /** @type {any} */ (globalThis).__NO_HOLDS ? [] : this.#layers) {
++        if (!this.#reads.holds(this.#root, layer) && this.#placed.delete(layer)) {
++          moved = true;
++        }
++      }
++      if (stats) stats.skipped += 1;
++      return moved;
++    }
++    if (stats) stats.full += 1;
++    this.#matrixEpoch = epoch;
++    this.#geometry = geometry;
+     for (const layer of this.#layers) {
+       // A layer the page has taken out is a layer until the mirror's flush
+       // reaches its removal, which its budget can leave for a later frame.
+diff --git a/packages/three/src/elements/place.js b/packages/three/src/elements/place.js
+index 5b1a3d8f..968db53c 100644
+--- a/packages/three/src/elements/place.js
++++ b/packages/three/src/elements/place.js
+@@ -113,6 +113,18 @@ export function markMoved(object) {
+ /** @type {WeakMap<Object3D, KeptSubtree>} */
+ const keptSubtrees = new WeakMap();
+ 
++/**
++ * PROTO: whether anything under a kept subtree composes its own matrix each
++ * frame, as its last descent found. True until it has descended once.
++ *
++ * @param {Object3D} object
++ * @returns {boolean}
++ */
++export function composesEachFrame(object) {
++  const kept = keptSubtrees.get(object);
++  return kept ? kept.live || kept.epoch < 0 : true;
++}
++
+ /** Three's own walk, which a plain object has not overridden. */
+ const plainWalk = THREE.Object3D.prototype.updateMatrixWorld;
+ 

@@ -1,0 +1,27 @@
+diff --git a/packages/three/src/elements/paint/layerTree.js b/packages/three/src/elements/paint/layerTree.js
+index b37888b2..6ecf81d8 100644
+--- a/packages/three/src/elements/paint/layerTree.js
++++ b/packages/three/src/elements/paint/layerTree.js
+@@ -338,12 +338,22 @@ export class LayerTree {
+       for (const other of set) {
+         if (other !== candidate && this.#cuts(other, candidate)) {
+           splits += 1;
++          // PROTO: a candidate already worse than the best cannot win.
++          if (splits > fewest && !globalThis.__NO_EARLY) {
++            break;
++          }
+         }
+       }
+       if (splits < fewest || (splits === fewest && candidate.index < splitter.index)) {
+         fewest = splits;
+         splitter = candidate;
+       }
++      // PROTO: a set is in index order (`add` pushes in order, `#build`
++      // keeps it and a split's halves take their whole's place), so the
++      // first candidate that cuts nothing is the one the tie picks.
++      if (fewest === 0 && !globalThis.__NO_EARLY) {
++        break;
++      }
+     }
+     const node = this.#acquireNode();
+     const id = this.nodes;

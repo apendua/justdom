@@ -1,0 +1,143 @@
+diff --git a/packages/three/src/elements/VisualProperties.js b/packages/three/src/elements/VisualProperties.js
+index 331057a2..30771dca 100644
+--- a/packages/three/src/elements/VisualProperties.js
++++ b/packages/three/src/elements/VisualProperties.js
+@@ -11,6 +11,7 @@ import {
+ } from "justdom-signal";
+ import { fromEvent, store } from "justdom-signal";
+ import { filtered, Subject } from "justdom-signal";
++import { readRecordOf } from "./mirror/records.js";
+ import { getBorderBoxSize } from "./mirror/geometryReads.js";
+ import { getComputedStyleCached, getOpacity } from "./mirror/styleReads.js";
+ import { isProbing, probeRecalculation } from "./dev/outlineProbe.js";
+@@ -277,6 +278,7 @@ export default class VisualProperties {
+    */
+   setFromElement(element, pseudoElement, size) {
+     const style = getComputedStyleCached(element, pseudoElement ?? null);
++    readRecordOf(element)?.paint.get();
+     // The mirror answers with layout offsets instead of client rects when a
+     // transform sits anywhere on the chain — the box's object carries the
+     // transform itself, and a transformed client rect would apply it a
+diff --git a/packages/three/src/elements/mirror.js b/packages/three/src/elements/mirror.js
+index a8adc0dc..c979b790 100644
+--- a/packages/three/src/elements/mirror.js
++++ b/packages/three/src/elements/mirror.js
+@@ -1058,7 +1058,7 @@ export class DomMirror {
+    * @param {{ subtree?: boolean }} [options]
+    * @returns {void}
+    */
+-  animatedStyles(targets, { subtree = true } = {}) {
++  animatedStyles(targets, { subtree = true, names = null } = {}) {
+     batch(() => {
+       for (const target of targets) {
+         if (subtree) {
+@@ -1066,7 +1066,15 @@ export class DomMirror {
+         } else {
+           const record = recordOf(target);
+           if (record) {
+-            bump(record.own);
++            // PROTOTYPE: with the animated properties named, a sample that
++            // moved none of them says nothing, and one that moved only
++            // colours and opacity reaches only what reads those.
++            const verdict = CLOCK_LEDGER && names ? sampled(target, names) : "own";
++            if (verdict === "own") {
++              bump(record.own);
++            } else if (verdict === "paint") {
++              bump(record.paint);
++            }
+           }
+         }
+       }
+@@ -1086,7 +1094,7 @@ export class DomMirror {
+     batch(() => {
+       for (const target of targets) {
+         const record = recordOf(target);
+-        if (record) {
++        if (record && (!CLOCK_LEDGER || sampled(target, TRANSFORM_NAMES) !== "same")) {
+           bump(record.transform);
+         }
+       }
+@@ -1702,6 +1710,50 @@ function earlierOf(a, b) {
+   return a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_PRECEDING ? b : a;
+ }
+ 
++const CLOCK_LEDGER = typeof process !== "undefined" && process.env.CLOCK_LEDGER === "1";
++const TRANSFORM_NAMES = ["transform", "transformOrigin"];
++/** Properties read only by `getOpacity` and `VisualProperties.setFromElement`. */
++const PAINT_ONLY = new Set([
++  "backgroundColor",
++  "opacity",
++  "borderTopColor",
++  "borderRightColor",
++  "borderBottomColor",
++  "borderLeftColor",
++  "outlineColor",
++]);
++/** @type {WeakMap<Node, Map<string, string>>} */
++const lastSampled = nodeCache();
++
++/**
++ * PROTOTYPE: what one sample of the clock moved on `target`, of the
++ * properties it animates: nothing, only paint, or something else.
++ *
++ * @param {Node} target
++ * @param {string[]} names camelCased
++ * @returns {"same" | "paint" | "own"}
++ */
++function sampled(target, names) {
++  const style = /** @type {any} */ (window.getComputedStyle(/** @type {Element} */ (target)));
++  let seen = lastSampled.get(target);
++  if (!seen) {
++    seen = new Map();
++    lastSampled.set(target, seen);
++  }
++  /** @type {"same" | "paint" | "own"} */
++  let verdict = "same";
++  for (const name of names) {
++    const value = String(style[name]);
++    if (seen.get(name) !== value) {
++      seen.set(name, value);
++      if (verdict !== "own") {
++        verdict = PAINT_ONLY.has(name) ? "paint" : "own";
++      }
++    }
++  }
++  return verdict;
++}
++
+ /**
+  * @returns {DomMirror}
+  */
+diff --git a/packages/three/src/elements/mirror/records.js b/packages/three/src/elements/mirror/records.js
+index c2ab81cd..01dc7e18 100644
+--- a/packages/three/src/elements/mirror/records.js
++++ b/packages/three/src/elements/mirror/records.js
+@@ -66,6 +66,16 @@ export class NodeRecord {
+    */
+   own = Signal.of(0);
+ 
++  /**
++   * PROTOTYPE: values of this node's own paint that only the box's colours
++   * and opacity read moved (`PAINT_ONLY` in `mirror.js`): an animation of
++   * a background colour or an opacity. Read by `getOpacity` and by the
++   * box's visual properties, and by nothing else.
++   *
++   * @type {Signal<number>}
++   */
++  paint = Signal.of(0);
++
+   /**
+    * This node's own transform moved and nothing else about it can have: an
+    * animation of `transform` alone on an HTML element. Read by its transform
+diff --git a/packages/three/src/elements/mirror/styleReads.js b/packages/three/src/elements/mirror/styleReads.js
+index 7475205c..c0ff05c6 100644
+--- a/packages/three/src/elements/mirror/styleReads.js
++++ b/packages/three/src/elements/mirror/styleReads.js
+@@ -514,6 +514,7 @@ export function getOpacity(element) {
+   let signal = opacityCache.get(element);
+   if (!signal) {
+     signal = probedRead(element, () => {
++      readRecordOf(element)?.paint.get();
+       const own = parseFloat(getComputedStyleCached(element).opacity);
+       const opacity = Number.isNaN(own) ? 1 : own;
+       if (isPortalRoot(element)) {

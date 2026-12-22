@@ -1,0 +1,475 @@
+diff --git a/packages/signal/src/Derived.js b/packages/signal/src/Derived.js
+index 9b7ad3e2..6eb0cedf 100644
+--- a/packages/signal/src/Derived.js
++++ b/packages/signal/src/Derived.js
+@@ -121,14 +121,59 @@ function warnAboutRemovedOptions(options) {
+  */
+ 
+ /**
+- * @typedef {object} GateState
+- * @property {UpdateChannel | (() => UpdateChannel | null)} option
+- * @property {UpdateChannel | null} channel the channel the gate is pending
+- *   in, or null while it is not pending
+- * @property {number} call the update queue's call the count below is for
+- * @property {number} resolutions resolutions in that call
++ * What a gate keeps, as own properties of the gate itself over the
++ * prototype's defaults (set below the class), so that a node that is not a
++ * gate pays no field for the feature and a gate pays no second object.
++ *
++ * @typedef {object} GateFields
++ * @property {UpdateChannel | (() => UpdateChannel | null) | undefined} gateOption
++ * @property {UpdateChannel | null} gateChannel the channel the gate is
++ *   pending in, or null while it is not pending
++ * @property {number} gateCall the update queue's call the count below is for
++ * @property {number} gateResolutions resolutions in that call
++ * @property {{ queued?: boolean, channel?: unknown } | null} gateOwner the
++ *   computation that was running when the gate was built, if any
++ * @property {number} gateStep
++ * @property {(state: number) => void} markStale
+  */
+ 
++/**
++ * @param {unknown} node
++ * @returns {GateFields}
++ */
++function fieldsOf(node) {
++  return /** @type {GateFields} */ (node);
++}
++
++/**
++ * `markStale` for a gate, which holds the mark (see "Gates" on `Derived`).
++ * One function, put on each gate over the prototype's, so that a node that
++ * is not a gate marks through the same code it always has.
++ *
++ * @this {Derived<any>}
++ * @param {number} state
++ * @returns {void}
++ */
++function markGate(state) {
++  if (this.state >= state) {
++    return;
++  }
++  if (this.state !== CLEAN) {
++    this.state = state;
++    return;
++  }
++  const gate = fieldsOf(this);
++  const option = gate.gateOption;
++  const channel = typeof option === "function" ? option() : (option ?? null);
++  if (channel === null || !channel.drainsOnDemand) {
++    ReactiveNode.prototype.markStale.call(this, state);
++    return;
++  }
++  this.state = state;
++  gate.gateChannel = channel;
++  updateQueue.enqueueGate(this, channel);
++}
++
+ /**
+  * @param {UpdateChannel} channel
+  * @returns {UpdateChannel}
+@@ -227,14 +272,6 @@ export class Derived extends ReactiveNode {
+   /** @type {boolean} */
+   #evaluating = false;
+ 
+-  /**
+-   * What a gate keeps, or null for a node that is not one: kept apart so
+-   * that a node that is not a gate pays one field for the feature.
+-   *
+-   * @type {GateState | null}
+-   */
+-  #gate = null;
+-
+   /**
+    * A failure `context.fail` reported while the evaluation it was handed to
+    * was still running. Picked up — and cleared — the moment that evaluation
+@@ -262,16 +299,15 @@ export class Derived extends ReactiveNode {
+       this.#isEqual = isEqual;
+       this.#cacheTTL = cacheTTL;
+       if (gate !== undefined) {
+-        this.#gate = {
+-          option: typeof gate === "function" ? gate : onDemandChannel(gate),
+-          channel: null,
+-          call: 0,
+-          resolutions: 0,
+-        };
+-        const held = this.#gate;
+-        this.markStale = (/** @type {number} */ state) => this.#markGate(held, state);
++        const fields = fieldsOf(this);
++        fields.gateOption = typeof gate === "function" ? gate : onDemandChannel(gate);
++        fields.gateChannel = null;
++        fields.gateCall = 0;
++        fields.gateResolutions = 0;
++        fields.gateOwner = /** @type {GateFields["gateOwner"]} */ (activeComputation);
++        fields.markStale = markGate;
+         // Its own, over the prototype's zero (`gateStep` in `Node.js`).
+-        /** @type {{ gateStep: number }} */ (/** @type {unknown} */ (this)).gateStep = 1;
++        fields.gateStep = 1;
+       }
+       warnAboutRemovedOptions(options);
+     }
+@@ -433,7 +469,7 @@ export class Derived extends ReactiveNode {
+     if (this.state === CLEAN) {
+       return;
+     }
+-    const gateChannel = this.#gate?.channel ?? null;
++    const gateChannel = fieldsOf(this).gateChannel;
+     if (gateChannel !== null) {
+       if (!updateQueue.mayResolveGate(gateChannel)) {
+         // Pending, and nobody who may resolve it is asking: the reader gets
+@@ -462,7 +498,7 @@ export class Derived extends ReactiveNode {
+    * @returns {boolean}
+    */
+   get gatePending() {
+-    return (this.#gate?.channel ?? null) !== null;
++    return fieldsOf(this).gateChannel !== null;
+   }
+ 
+   /**
+@@ -483,39 +519,53 @@ export class Derived extends ReactiveNode {
+    * @returns {number}
+    */
+   countResolution(call) {
+-    const gate = /** @type {GateState} */ (this.#gate);
+-    if (gate.call !== call) {
+-      gate.call = call;
+-      gate.resolutions = 0;
++    const gate = fieldsOf(this);
++    if (gate.gateCall !== call) {
++      gate.gateCall = call;
++      gate.gateResolutions = 0;
+     }
+-    gate.resolutions += 1;
+-    return gate.resolutions;
++    gate.gateResolutions += 1;
++    return gate.gateResolutions;
+   }
+ 
+   /**
+    * Resolve this gate from its channel's gate phase. A failure is kept by the
+    * node and delivered to its next reader, as `Effect.warm` leaves it.
+    *
+-   * @returns {void}
++   * @param {boolean} [mayDefer] whether a gate whose owner is queued in the
++   *   lane may wait for the owner's run: so in a lane that is not atomic,
++   *   where that run comes in this pass
++   * @returns {boolean} false if the gate waits for its owner
+    */
+-  resolveGate() {
+-    const gateChannel = this.#gate?.channel ?? null;
++  resolveGate(mayDefer = false) {
++    const gateChannel = fieldsOf(this).gateChannel;
+     if (gateChannel === null) {
+-      return;
++      return true;
++    }
++    if (mayDefer) {
++      // Built by a task that is queued in this lane: its run comes first,
++      // and either lets go of this gate's readers, and the gate stops
++      // waiting unevaluated, or keeps them, and the gate resolves before
++      // the lane's next task.
++      const owner = fieldsOf(this).gateOwner;
++      if (owner !== null && owner.queued === true && owner.channel === gateChannel) {
++        return false;
++      }
+     }
+     if (!this.isLive()) {
+       // Nobody reads it any more, but it still has a value: a `cacheTTL`
+       // keeps one after the last reader leaves. It stops waiting without
+       // evaluating, stays marked, and a reader that comes back resolves it.
+-      /** @type {GateState} */ (this.#gate).channel = null;
++      fieldsOf(this).gateChannel = null;
+       updateQueue.gateLeft(gateChannel);
+-      return;
++      return true;
+     }
+     try {
+       this.#resolveGate(gateChannel);
+     } catch {
+       // Kept by the node, delivered by the read.
+     }
++    return true;
+   }
+ 
+   /**
+@@ -534,7 +584,7 @@ export class Derived extends ReactiveNode {
+     if (this.#evaluating) {
+       throw new CircularDependencyError();
+     }
+-    /** @type {GateState} */ (this.#gate).channel = null;
++    fieldsOf(this).gateChannel = null;
+     updateQueue.gateLeft(gateChannel);
+     gateStats.resolutions += 1;
+     const version = this.version;
+@@ -552,37 +602,6 @@ export class Derived extends ReactiveNode {
+     }
+   }
+ 
+-  /**
+-   * `markStale` for a gate, which holds the mark (see "Gates" above). Put on
+-   * the gate itself, over the prototype's, so that a node that is not a
+-   * gate marks through the same code it always has: marking is the walk
+-   * every write makes.
+-   *
+-   * @param {GateState} gate
+-   * @param {number} state
+-   * @returns {void}
+-   */
+-  #markGate(gate, state) {
+-    if (this.state >= state) {
+-      return;
+-    }
+-    if (this.state !== CLEAN) {
+-      // Pending already, or holding nothing to be clean about: the mark that
+-      // made it so was told, or held, then.
+-      this.state = state;
+-      return;
+-    }
+-    const option = gate.option;
+-    const channel = typeof option === "function" ? option() : option;
+-    if (channel === null || !channel.drainsOnDemand) {
+-      super.markStale(state);
+-      return;
+-    }
+-    this.state = state;
+-    gate.channel = channel;
+-    updateQueue.enqueueGate(this, channel);
+-  }
+-
+   /**
+    * The body of `updateIfNecessary`, with the drain held.
+    *
+@@ -648,12 +667,12 @@ export class Derived extends ReactiveNode {
+     this.#current = NO_VALUE;
+     this.#error = null;
+     this.state = DIRTY;
+-    const gate = this.#gate;
+-    if (gate !== null && gate.channel !== null) {
++    const gate = fieldsOf(this);
++    if (gate.gateChannel !== null) {
+       // With no value there is no last value to answer with, and nobody left
+       // to tell: the gate stops waiting.
+-      updateQueue.gateLeft(gate.channel);
+-      gate.channel = null;
++      updateQueue.gateLeft(gate.gateChannel);
++      gate.gateChannel = null;
+     }
+   }
+ 
+@@ -949,3 +968,8 @@ export class Derived extends ReactiveNode {
+ }
+ 
+ export default Derived;
++
++// A node that is not a gate reads these, and pays no field for them.
++fieldsOf(Derived.prototype).gateOption = undefined;
++fieldsOf(Derived.prototype).gateChannel = null;
++fieldsOf(Derived.prototype).gateOwner = null;
+diff --git a/packages/signal/src/UpdateQueue.js b/packages/signal/src/UpdateQueue.js
+index eb277d24..8d477834 100644
+--- a/packages/signal/src/UpdateQueue.js
++++ b/packages/signal/src/UpdateQueue.js
+@@ -37,7 +37,7 @@ import { runCleanups } from "./Node.js";
+  *   itself included
+  * @property {(call: number) => number} countResolution count one more
+  *   resolution in the queue's call `call`, and answer how many it has had
+- * @property {() => void} resolveGate
++ * @property {(mayDefer?: boolean) => boolean} resolveGate
+  */
+ 
+ /**
+@@ -496,7 +496,12 @@ export default class UpdateQueue {
+     const previous = this.#gateLane;
+     this.#gateLane = lane;
+     const call = (this.#gateCall += 1);
+-    try {
++    // An atomic lane commits only once its gates are resolved, and runs
++    // nothing before that: there a gate cannot wait for a task's run.
++    const mayDefer = !lane.channel.isAtomic;
++    /** @type {Gate[]} */
++    const deferred = [];
++    const resolve = () => {
+       while (lane.gateCount > 0) {
+         const gate = this.#nextGate(lane);
+         if (!gate) {
+@@ -509,13 +514,41 @@ export default class UpdateQueue {
+               `Something it reads keeps moving it.`,
+           );
+         }
+-        gate.resolveGate();
++        if (!gate.resolveGate(mayDefer)) {
++          deferred.push(gate);
++        }
+         if (now && now() - startedAt >= budget) {
+           break;
+         }
+       }
++    };
++    try {
++      if (lane.channel.isAtomic) {
++        // What a gate's new value replaces, the lane's effects are still
++        // drawing with until the sweep hands them the new one: set aside
++        // with what the warm replaces (`#warmLane`), for `#release`.
++        withHeldCleanups(lane.held, resolve);
++      } else {
++        resolve();
++      }
+     } finally {
+       this.#gateLane = previous;
++      // Back in their buckets, still pending, for the look before the
++      // lane's next task.
++      for (const gate of deferred) {
++        if (gate.gatePending) {
++          lane.gates[bucketOf(gate)].push(gate);
++        }
++      }
++    }
++    if (deferred.length > 0) {
++      // Waiting on tasks this pass runs, not on the clock.
++      return true;
++    }
++    // A gate whose value came out equal queued nobody, and no sweep is
++    // coming for an empty lane: what the phase set aside goes now.
++    if (lane.size === 0 && lane.running === 0 && lane.gateCount === 0) {
++      this.#release(lane);
+     }
+     return lane.gateCount === 0;
+   }
+diff --git a/packages/signal/src/gates.test.js b/packages/signal/src/gates.test.js
+index d8551493..4f413dda 100644
+--- a/packages/signal/src/gates.test.js
++++ b/packages/signal/src/gates.test.js
+@@ -1,7 +1,15 @@
+ import { describe, it } from "node:test";
+ import assert from "node:assert/strict";
+ 
+-import { Signal, Derived, Effect, batch, defaultChannel, gateStats } from "./index.js";
++import {
++  Signal,
++  Derived,
++  Effect,
++  batch,
++  defaultChannel,
++  gateStats,
++  onCleanup,
++} from "./index.js";
+ import UpdateChannel from "./UpdateChannel.js";
+ 
+ /**
+@@ -52,6 +60,116 @@ describe("Derived with a gate", () => {
+     effect.dispose();
+   });
+ 
++  it("sets aside what a gate's new value replaces until the atomic sweep, as a warm does", () => {
++    const { channel } = makeChannel({ atomic: true });
++    /** @type {string[]} */
++    const log = [];
++    const source = new Signal({ value: 1 });
++    const gate = new Derived(
++      () => {
++        const value = source.get();
++        onCleanup(() => log.push(`dispose ${value}`));
++        return { value };
++      },
++      { gate: channel },
++    );
++    const effect = new Effect(() => log.push(`draw ${gate.get().value}`), { channel });
++    channel.flush();
++    source.set(2);
++    assert.equal(channel.warm(), true);
++    // Warm, and not committed: the effect still draws with the first value.
++    assert.deepEqual(log, ["draw 1"]);
++    channel.flush();
++    assert.deepEqual(log, ["draw 1", "draw 2", "dispose 1"]);
++    effect.dispose();
++  });
++
++  it("releases what an equal gate set aside when no effect is left to sweep", () => {
++    const { channel } = makeChannel({ atomic: true });
++    /** @type {string[]} */
++    const log = [];
++    const source = new Signal({ value: 1 });
++    const gate = new Derived(
++      () => {
++        const value = source.get();
++        onCleanup(() => log.push(`dispose ${value}`));
++        return value > 0;
++      },
++      { gate: channel },
++    );
++    const effect = new Effect(() => log.push(`draw ${gate.get()}`), { channel });
++    channel.flush();
++    source.set(2);
++    assert.equal(channel.warm(), true);
++    // Equal: the old value is kept and the new run's teardown goes, at once.
++    assert.deepEqual(log, ["draw true", "dispose 2"]);
++    effect.dispose();
++  });
++
++  it("does not evaluate a gate whose owner, queued in a lane that is not atomic, lets go of it", () => {
++    const { channel } = makeChannel();
++    const alive = new Signal({ value: true });
++    const data = new Signal({ value: /** @type {{ x: number } | null} */ ({ x: 1 }) });
++    let evaluations = 0;
++    const owner = new Effect(
++      () => {
++        if (!alive.get()) {
++          return;
++        }
++        const gate = new Derived(
++          () => {
++            evaluations += 1;
++            return /** @type {{ x: number }} */ (data.get()).x;
++          },
++          { gate: channel },
++        );
++        const child = new Effect(() => void gate.get(), { channel });
++        onCleanup(() => child.dispose());
++      },
++      { channel },
++    );
++    channel.flush();
++    evaluations = 0;
++    batch(() => {
++      alive.set(false);
++      data.set(null);
++    });
++    channel.flush();
++    assert.equal(evaluations, 0);
++    assert.equal(channel.pendingCount, 0);
++    owner.dispose();
++  });
++
++  it("resolves a gate its queued owner kept, before the lane's next task", () => {
++    const { channel } = makeChannel();
++    const tick = new Signal({ value: 0 });
++    const data = new Signal({ value: 1 });
++    /** @type {number[]} */
++    const seen = [];
++    /** @type {Derived<number> | null} */
++    let gate = null;
++    const owner = new Effect(
++      () => {
++        tick.get();
++        gate ??= new Derived(() => data.get() * 2, { gate: channel });
++      },
++      { channel },
++    );
++    const reader = new Effect(() => void seen.push(/** @type {Derived<number>} */ (gate).get()), {
++      channel,
++    });
++    channel.flush();
++    batch(() => {
++      tick.set(1);
++      data.set(2);
++    });
++    channel.flush();
++    assert.deepEqual(seen, [2, 4]);
++    assert.equal(channel.pendingCount, 0);
++    owner.dispose();
++    reader.dispose();
++  });
++
+   it("tells nobody when its value comes out equal", () => {
+     const { channel } = makeChannel();
+     const source = new Signal({ value: 1 });

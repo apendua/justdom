@@ -1,0 +1,240 @@
+diff --git a/packages/three/src/elements/paint/hitIndex.js b/packages/three/src/elements/paint/hitIndex.js
+index 882319cd..c2f15496 100644
+--- a/packages/three/src/elements/paint/hitIndex.js
++++ b/packages/three/src/elements/paint/hitIndex.js
+@@ -66,6 +66,14 @@ export class HitIndex {
+   #live = [];
+   /** Whether a rebuild, a mount or an unmount has come since the last collect. */
+   #liveStale = true;
++  /** PROTO: the drawn meshes of the rebuild before, to tell a rebuild that drew the same ones. */
++  #drawnBefore = new Set();
++  #sameDrawn = false;
++  /** PROTO: the box every drawn entry is in, in the container's frame. */
++  #box = [0, 0, 0, 0, 0, 0];
++  #boxStale = true;
++  /** PROTO counters. */
++  stats = { inversions: 0, collects: 0, rejected: 0, scanned: 0 };
+ 
+   /** @param {Object3D} container */
+   constructor(container) {
+@@ -97,8 +105,20 @@ export class HitIndex {
+       this.#meshes[i] = /** @type {any} */ (null);
+     }
+     this.#count = 0;
+-    this.#drawn.clear();
+-    this.#liveStale = true;
++    if (PROTO.keepLive) {
++      // PROTO: the live list holds every castable object that is not a
++      // drawn entry, so it stays right while the rebuild draws the meshes
++      // it drew before. Decided at the first cast after (`#refresh`).
++      const before = this.#drawnBefore;
++      this.#drawnBefore = this.#drawn;
++      this.#drawn = before;
++      this.#drawn.clear();
++      this.#sameDrawn = !this.#liveStale;
++    } else {
++      this.#drawn.clear();
++      this.#liveStale = true;
++    }
++    this.#boxStale = true;
+   }
+ 
+   /**
+@@ -121,9 +141,18 @@ export class HitIndex {
+     }
+     const i = this.#count++;
+     this.#meshes[i] = mesh;
+-    (this.#matrices[i] ??= new THREE.Matrix4()).copy(matrix);
+-    this.#inverses[i] ??= new THREE.Matrix4();
+-    this.#moved[i] = true;
++    const kept = this.#matrices[i];
++    if (!kept) {
++      this.#matrices[i] = new THREE.Matrix4().copy(matrix);
++      this.#inverses[i] = new THREE.Matrix4();
++      this.#moved[i] = true;
++    } else if (!PROTO.keepInverse || this.#moved[i] || !kept.equals(matrix)) {
++      // PROTO: an inverse is its matrix's alone, whichever mesh the entry
++      // now holds, so a rebuild that meets the same matrix at the same
++      // entry keeps it.
++      kept.copy(matrix);
++      this.#moved[i] = true;
++    }
+     const at = 4 * i;
+     this.#bounds[at] = box.min.x;
+     this.#bounds[at + 1] = box.max.x;
+@@ -133,6 +162,32 @@ export class HitIndex {
+     return i;
+   }
+ 
++  /**
++   * PROTO: a drawn entry's mesh has a new geometry, of another size, where
++   * the batch rewrote its instance's size.
++   *
++   * @param {number} entry As `take` handed it back.
++   * @returns {boolean} False for a geometry the index cannot hold, which a
++   *   rebuild hands to the live entries.
++   */
++  resize(entry) {
++    const geometry = this.#meshes[entry].geometry;
++    if (!geometry.boundingBox) {
++      geometry.computeBoundingBox();
++    }
++    const box = /** @type {THREE.Box3} */ (geometry.boundingBox);
++    if (box.min.z !== 0 || box.max.z !== 0 || box.isEmpty()) {
++      return false;
++    }
++    const at = 4 * entry;
++    this.#bounds[at] = box.min.x;
++    this.#bounds[at + 1] = box.max.x;
++    this.#bounds[at + 2] = box.min.y;
++    this.#bounds[at + 3] = box.max.y;
++    this.#boxStale = true;
++    return true;
++  }
++
+   /**
+    * A drawn entry's matrix in the container's frame changed, where the
+    * batch rewrote its instance's.
+@@ -144,6 +199,7 @@ export class HitIndex {
+   move(entry, matrix) {
+     this.#matrices[entry].copy(matrix);
+     this.#moved[entry] = true;
++    this.#boxStale = true;
+   }
+ 
+   /**
+@@ -174,10 +230,89 @@ export class HitIndex {
+     toPanel.copy(container.matrixWorld).invert();
+     origin.copy(raycaster.ray.origin).applyMatrix4(toPanel);
+     direction.copy(raycaster.ray.direction).transformDirection(toPanel);
+-    this.#castDrawn(raycaster, isRegistered, above, out);
++    if (!PROTO.reject || this.#reaches()) {
++      this.stats.scanned += 1;
++      this.#castDrawn(raycaster, isRegistered, above, out);
++    } else {
++      this.stats.rejected += 1;
++    }
+     this.#castLive(raycaster, isRegistered, above, out);
+   }
+ 
++  /**
++   * PROTO: whether the ray, in the container's frame, passes through the
++   * box around every drawn entry. The box is made again at the first cast
++   * after a rebuild or a move.
++   *
++   * @returns {boolean}
++   */
++  #reaches() {
++    const box = this.#box;
++    if (this.#boxStale) {
++      this.#boxStale = false;
++      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
++      const bounds = this.#bounds;
++      for (let i = 0; i < this.#count; i++) {
++        const e = this.#matrices[i].elements;
++        const at = 4 * i;
++        for (let c = 0; c < 4; c++) {
++          const bx = bounds[at + (c & 1)];
++          const by = bounds[at + 2 + (c >> 1)];
++          const w = e[3] * bx + e[7] * by + e[15];
++          if (!(w > 0)) {
++            // A perspective took a corner to the eye: no box holds it.
++            x0 = y0 = z0 = -Infinity;
++            x1 = y1 = z1 = Infinity;
++            break;
++          }
++          const x = (e[0] * bx + e[4] * by + e[12]) / w;
++          const y = (e[1] * bx + e[5] * by + e[13]) / w;
++          const z = (e[2] * bx + e[6] * by + e[14]) / w;
++          if (x < x0) x0 = x;
++          if (x > x1) x1 = x;
++          if (y < y0) y0 = y;
++          if (y > y1) y1 = y;
++          if (z < z0) z0 = z;
++          if (z > z1) z1 = z;
++        }
++      }
++      const pad = 1e-5 * (1 + Math.max(x1 - x0, y1 - y0, z1 - z0, 0));
++      box[0] = x0 - pad;
++      box[1] = x1 + pad;
++      box[2] = y0 - pad;
++      box[3] = y1 + pad;
++      box[4] = z0 - pad;
++      box[5] = z1 + pad;
++    }
++    let near = 0;
++    let far = Infinity;
++    for (let axis = 0; axis < 3; axis++) {
++      const o = axis === 0 ? origin.x : axis === 1 ? origin.y : origin.z;
++      const d = axis === 0 ? direction.x : axis === 1 ? direction.y : direction.z;
++      const low = box[2 * axis];
++      const high = box[2 * axis + 1];
++      if (d === 0) {
++        if (o < low || o > high) {
++          return false;
++        }
++        continue;
++      }
++      let a = (low - o) / d;
++      let b = (high - o) / d;
++      if (a > b) {
++        const swap = a;
++        a = b;
++        b = swap;
++      }
++      if (a > near) near = a;
++      if (b < far) far = b;
++      if (near > far) {
++        return false;
++      }
++    }
++    return true;
++  }
++
+   /**
+    * @param {THREE.Raycaster} raycaster
+    * @param {(object: Object3D) => boolean} isRegistered
+@@ -199,6 +334,7 @@ export class HitIndex {
+         this.#flat[i] = matrix.determinant() === 0;
+         if (!this.#flat[i]) {
+           this.#inverses[i].copy(matrix).invert();
++          this.stats.inversions += 1;
+         }
+       }
+       if (this.#flat[i]) {
+@@ -285,8 +421,25 @@ export class HitIndex {
+    * @returns {void}
+    */
+   #refresh() {
++    if (this.#sameDrawn) {
++      // PROTO: the rebuild since the last collect drew other meshes than
++      // the one before it if the two sets differ.
++      this.#sameDrawn = false;
++      const before = this.#drawnBefore;
++      if (before.size !== this.#drawn.size) {
++        this.#liveStale = true;
++      } else {
++        for (const mesh of this.#drawn) {
++          if (!before.has(mesh)) {
++            this.#liveStale = true;
++            break;
++          }
++        }
++      }
++    }
+     if (this.#liveStale) {
+       this.#liveStale = false;
++      this.stats.collects += 1;
+       this.#live.length = 0;
+       const children = this.#container.children;
+       for (let i = 0; i < children.length; i++) {
+@@ -307,6 +460,9 @@ export class HitIndex {
+   }
+ }
+ 
++/** PROTO switches, for a bench to turn each change off. */
++export const PROTO = { reject: true, keepInverse: true, keepLive: false };
++
+ /** Scratch for `cast`. */
+ /**
+  * How far outside its rectangle, in the entry's own frame, a ray may land

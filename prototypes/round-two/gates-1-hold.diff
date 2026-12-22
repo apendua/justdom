@@ -1,0 +1,112 @@
+diff --git a/packages/signal/src/UpdateQueue.js b/packages/signal/src/UpdateQueue.js
+index eb277d24..ae879bc1 100644
+--- a/packages/signal/src/UpdateQueue.js
++++ b/packages/signal/src/UpdateQueue.js
+@@ -496,7 +496,7 @@ export default class UpdateQueue {
+     const previous = this.#gateLane;
+     this.#gateLane = lane;
+     const call = (this.#gateCall += 1);
+-    try {
++    const resolve = () => {
+       while (lane.gateCount > 0) {
+         const gate = this.#nextGate(lane);
+         if (!gate) {
+@@ -514,9 +514,24 @@ export default class UpdateQueue {
+           break;
+         }
+       }
++    };
++    try {
++      if (lane.channel.isAtomic) {
++        // What a gate's new value replaces, the lane's effects are still
++        // drawing with until the sweep hands them the new one: set aside
++        // with what the warm replaces (`#warmLane`), for `#release`.
++        withHeldCleanups(lane.held, resolve);
++      } else {
++        resolve();
++      }
+     } finally {
+       this.#gateLane = previous;
+     }
++    // A gate whose value came out equal queued nobody, and no sweep is
++    // coming for an empty lane: what the phase set aside goes now.
++    if (lane.size === 0 && lane.running === 0 && lane.gateCount === 0) {
++      this.#release(lane);
++    }
+     return lane.gateCount === 0;
+   }
+ 
+diff --git a/packages/signal/src/gates.test.js b/packages/signal/src/gates.test.js
+index d8551493..11e8c998 100644
+--- a/packages/signal/src/gates.test.js
++++ b/packages/signal/src/gates.test.js
+@@ -1,7 +1,15 @@
+ import { describe, it } from "node:test";
+ import assert from "node:assert/strict";
+ 
+-import { Signal, Derived, Effect, batch, defaultChannel, gateStats } from "./index.js";
++import {
++  Signal,
++  Derived,
++  Effect,
++  batch,
++  defaultChannel,
++  gateStats,
++  onCleanup,
++} from "./index.js";
+ import UpdateChannel from "./UpdateChannel.js";
+ 
+ /**
+@@ -52,6 +60,52 @@ describe("Derived with a gate", () => {
+     effect.dispose();
+   });
+ 
++  it("sets aside what a gate's new value replaces until the atomic sweep, as a warm does", () => {
++    const { channel } = makeChannel({ atomic: true });
++    /** @type {string[]} */
++    const log = [];
++    const source = new Signal({ value: 1 });
++    const gate = new Derived(
++      () => {
++        const value = source.get();
++        onCleanup(() => log.push(`dispose ${value}`));
++        return { value };
++      },
++      { gate: channel },
++    );
++    const effect = new Effect(() => log.push(`draw ${gate.get().value}`), { channel });
++    channel.flush();
++    source.set(2);
++    assert.equal(channel.warm(), true);
++    // Warm, and not committed: the effect still draws with the first value.
++    assert.deepEqual(log, ["draw 1"]);
++    channel.flush();
++    assert.deepEqual(log, ["draw 1", "draw 2", "dispose 1"]);
++    effect.dispose();
++  });
++
++  it("releases what an equal gate set aside when no effect is left to sweep", () => {
++    const { channel } = makeChannel({ atomic: true });
++    /** @type {string[]} */
++    const log = [];
++    const source = new Signal({ value: 1 });
++    const gate = new Derived(
++      () => {
++        const value = source.get();
++        onCleanup(() => log.push(`dispose ${value}`));
++        return value > 0;
++      },
++      { gate: channel },
++    );
++    const effect = new Effect(() => log.push(`draw ${gate.get()}`), { channel });
++    channel.flush();
++    source.set(2);
++    assert.equal(channel.warm(), true);
++    // Equal: the old value is kept and the new run's teardown goes, at once.
++    assert.deepEqual(log, ["draw true", "dispose 2"]);
++    effect.dispose();
++  });
++
+   it("tells nobody when its value comes out equal", () => {
+     const { channel } = makeChannel();
+     const source = new Signal({ value: 1 });

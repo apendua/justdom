@@ -1,0 +1,213 @@
+diff --git a/packages/three/src/elements/mirror.js b/packages/three/src/elements/mirror.js
+index a8adc0dc..f76888e7 100644
+--- a/packages/three/src/elements/mirror.js
++++ b/packages/three/src/elements/mirror.js
+@@ -22,6 +22,7 @@ import {
+ } from "./mirror/records.js";
+ import {
+   getFlowMode,
++  ROOM,
+   measureBorderBoxSize,
+   peekBorderBoxSize,
+   peekContentPosition,
+@@ -142,21 +143,42 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
+  * it, and what it moves around the box `leaked` asks about.
+  *
+  * @param {Element} element
+- * @returns {boolean}
++ * @returns {number} 0 when it kept its size, else which axes changed: 1
++ *   inline, 2 block.
+  */
+ function resized(element) {
+   const html = /** @type {HTMLElement} */ (element);
+   const told = peekBorderBoxSize(html);
+   if (told) {
+-    return sizeDiffers(html, told, null);
++    const measured = measureBorderBoxSize(html, null);
++    return (told.width !== measured.width ? 1 : 0) | (told.height !== measured.height ? 2 : 0);
+   }
+   const rect = measureClientRect(element, frameFor(element));
+   const previous = lastSettledSize.get(element);
+   if (previous && previous.width === rect.width && previous.height === rect.height) {
+-    return false;
++    return 0;
+   }
+   lastSettledSize.set(element, { width: rect.width, height: rect.height });
+-  return true;
++  return !previous ? 3 : (previous.width !== rect.width ? 1 : 0) | (previous.height !== rect.height ? 2 : 0);
++}
++
++/**
++ * PROTOTYPE: say that the room `element` gives its children changed, when
++ * `axes` (1 inline, 2 block) are ones its children follow.
++ *
++ * @param {Element} element
++ * @param {number} axes
++ */
++function roomChanged(element, axes) {
++  if (!ROOM || !axes) {
++    return;
++  }
++  if (axes & 1 || getFlowMode(element) !== "block") {
++    const record = recordOf(element);
++    if (record) {
++      bump(record.room);
++    }
++  }
+ }
+ 
+ /**
+@@ -1395,12 +1417,12 @@ export class DomMirror {
+             const earlier = earlierOf(told, from);
+             if (earlier !== told) {
+               settled.set(current, earlier);
+-              this.#childrenMoved(current, earlier);
++              this.#childrenMoved(current, earlier, current === container ? null : from);
+             }
+             break;
+           }
+           settled.set(current, from);
+-          this.#childrenMoved(current, from);
++          this.#childrenMoved(current, from, current === container ? null : from);
+           if (isPortalRoot(current)) {
+             // The top of what this portal mirrors. Nothing above is projected
+             // and there is nobody to tell, but the panel's own size follows
+@@ -1408,10 +1430,23 @@ export class DomMirror {
+             const record = recordOf(current);
+             if (record) {
+               bump(record.moved);
++              if (ROOM) {
++                const told = peekBorderBoxSize(/** @type {HTMLElement} */ (current));
++                const now = told && measureBorderBoxSize(/** @type {HTMLElement} */ (current), null);
++                roomChanged(
++                  current,
++                  !told || !now
++                    ? 3
++                    : (told.width !== now.width ? 1 : 0) | (told.height !== now.height ? 2 : 0),
++                );
++              }
+             }
+             break;
+           }
+-          if (!splitsAcrossLines(current) && !resized(current) && !leaked(current)) {
++          const splits = splitsAcrossLines(current);
++          const axes = splits ? 3 : resized(current);
++          roomChanged(current, axes);
++          if (!splits && !axes && !leaked(current)) {
+             break;
+           }
+           // Climbing one level, the box that changed is the one we came from,
+@@ -1454,6 +1489,7 @@ export class DomMirror {
+         const rect = rootRects.get(root) ?? measureClientRect(root, frameFor(root));
+         if (!told || told.width !== rect.width || told.height !== rect.height) {
+           bump(record.moved);
++          roomChanged(root, !told ? 3 : (told.width !== rect.width ? 1 : 0) | 2);
+         }
+       }
+       rootRects.clear();
+@@ -1483,7 +1519,7 @@ export class DomMirror {
+    * @param {Node | null} from
+    * @returns {void}
+    */
+-  #childrenMoved(element, from) {
++  #childrenMoved(element, from, measured = null) {
+     const start =
+       from && from.parentNode === element && getFlowMode(element) !== "none"
+         ? from
+@@ -1493,6 +1529,12 @@ export class DomMirror {
+       if (record) {
+         probeRipple(child);
+         bump(record.moved);
++        // PROTOTYPE: a child told it may have moved may also have new room
++        // to give, and nobody has measured it. The box the climb came from
++        // was measured, and `roomChanged` has spoken for it.
++        if (ROOM && child !== measured) {
++          bump(record.room);
++        }
+       }
+     }
+   }
+diff --git a/packages/three/src/elements/mirror/geometryReads.js b/packages/three/src/elements/mirror/geometryReads.js
+index 7e4a4446..4d74fb07 100644
+--- a/packages/three/src/elements/mirror/geometryReads.js
++++ b/packages/three/src/elements/mirror/geometryReads.js
+@@ -1,3 +1,4 @@
++import { withComputation } from "justdom-signal";
+ import { isSvgElement } from "../plugins.js";
+ import { frameFor, getGeometryGeneration, measureClientRect } from "../panelFrame.js";
+ import { nodeCache } from "./nodeCaches.js";
+@@ -318,6 +319,10 @@ export function readParentBox(node) {
+   if (!parent || !readRecordOf(parent)) {
+     return;
+   }
++  if (ROOM) {
++    getRoom(parent);
++    return;
++  }
+   if (getFlowMode(parent) === "block") {
+     getBorderBoxInlineSize(parent);
+     return;
+@@ -325,6 +330,43 @@ export function readParentBox(node) {
+   getBorderBoxSize(parent);
+ }
+ 
++export const ROOM = typeof process !== "undefined" && process.env.ROOM === "1";
++
++/** @type {WeakMap<Element, Derived<string | number>>} */
++const roomCache = nodeCache();
++
++/**
++ * PROTOTYPE. The room `element` gives its children, as a value that is not
++ * a dependent of the element's `moved`: it re-reads only when the climb
++ * says the room changed (`record.room`) or the box above's room did, and
++ * reads the size itself untracked. So a list that only got taller marks
++ * nothing under it.
++ *
++ * @param {Element} element
++ * @returns {string | number}
++ */
++function getRoom(element) {
++  let signal = roomCache.get(element);
++  if (!signal) {
++    signal = probedRead(element, () => {
++      readRecordOf(element)?.room.get();
++      if (!isPortalRoot(element)) {
++        const parent = getParentElement(element);
++        if (parent && readRecordOf(parent)) {
++          getRoom(parent);
++        }
++      }
++      const block = getFlowMode(element) === "block";
++      const size = withComputation(null, () =>
++        getBorderBoxSize(/** @type {HTMLElement} */ (element)),
++      );
++      return block ? size.width : `${size.width}x${size.height}`;
++    });
++    roomCache.set(element, signal);
++  }
++  return signal.get();
++}
++
+ /**
+  * @typedef {object} BorderBoxSize
+  * @property {number} width
+diff --git a/packages/three/src/elements/mirror/records.js b/packages/three/src/elements/mirror/records.js
+index c2ab81cd..05920f1a 100644
+--- a/packages/three/src/elements/mirror/records.js
++++ b/packages/three/src/elements/mirror/records.js
+@@ -140,6 +140,15 @@ export class NodeRecord {
+    */
+   moved = Signal.of(0);
+ 
++  /**
++   * PROTOTYPE: the room this box gives its children changed (its inline
++   * size, or either size where it is not a block). Bumped by the climb,
++   * which has measured it; read through `getRoom`.
++   *
++   * @type {Signal<number>}
++   */
++  room = Signal.of(0);
++
+   /**
+    * Where the element is scrolled to. The one piece of geometry that a
+    * scroll *does* change, and deliberately the only one: everything else

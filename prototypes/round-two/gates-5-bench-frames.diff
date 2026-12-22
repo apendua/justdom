@@ -1,0 +1,101 @@
+diff --git a/packages/three/src/test/benchCases.js b/packages/three/src/test/benchCases.js
+index 97991136..1c648760 100644
+--- a/packages/three/src/test/benchCases.js
++++ b/packages/three/src/test/benchCases.js
+@@ -12,6 +12,7 @@
+  */
+ 
+ import * as THREE from "three";
++import { gateStats } from "justdom-signal";
+ import { InteractionContext, InteractionManager } from "../interactions.js";
+ import { createPortal } from "../elements/portal/portal.js";
+ import { LOADING_ATTRIBUTE } from "../elements/mirror/mutationRules.js";
+@@ -36,6 +37,24 @@ const marking = countMarking();
+ 
+ // --------------------------------------------------------------------------
+ 
++// With BENCH_FRAMES=1 the harness's `requestAnimationFrame` is installed
++// before a bench panel is built, so the panel has frames, a channel, and
++// with it gates; each step is then driven frame by frame until the panel
++// asks for no more.
++const harness =
++  process.env.BENCH_FRAMES === "1" ? await import("./portalHarness.js") : null;
++
++async function quiet() {
++  await nextMacrotask();
++  if (!harness) {
++    return;
++  }
++  for (let round = 0; round < 5000 && harness.frameCallbacks.length > 0; round += 1) {
++    harness.flushFrame();
++    await nextMacrotask();
++  }
++}
++
+ /** @returns {Promise<void>} */
+ export function nextMacrotask() {
+   return new Promise((resolve) => setTimeout(resolve, 0));
+@@ -63,15 +82,17 @@ export async function sample(fn) {
+   marking.checks = 0;
+   reads.rects = 0;
+   reads.ranges = 0;
++  const gatesBefore = gateStats.resolutions;
+   const started = performance.now();
+   await fn();
+-  await nextMacrotask();
++  await quiet();
+   return {
+     evaluations: evaluations.count,
+     rectReads: reads.rects,
+     rangeReads: reads.ranges,
+     marked: marking.marked,
+     checks: marking.checks,
++    gates: gateStats.resolutions - gatesBefore,
+     ms: performance.now() - started,
+   };
+ }
+@@ -103,7 +124,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
+     containerElement.appendChild(list);
+   }
+   relayout(containerElement);
+-  await nextMacrotask();
++  await quiet();
+ 
+   /**
+    * @param {number} index
+@@ -121,7 +142,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
+     for (let i = 0; i < rows; i++) {
+       appendRow(i);
+       if (perFlush) {
+-        await nextMacrotask();
++        await quiet();
+       }
+     }
+   });
+@@ -169,7 +190,7 @@ export async function measureList({ rows, clipped = false, perFlush = false }) {
+ 
+   const loadingFlag = await sample(async () => {
+     containerElement.setAttribute(LOADING_ATTRIBUTE, "");
+-    await nextMacrotask();
++    await quiet();
+     containerElement.removeAttribute(LOADING_ATTRIBUTE);
+   });
+ 
+@@ -227,7 +248,7 @@ export async function measureBoard({ cards, piled, translucent = false }) {
+   board.style.height = "1000px";
+   containerElement.appendChild(board);
+   relayout(containerElement);
+-  await nextMacrotask();
++  await quiet();
+ 
+   const mount = await sample(() => {
+     for (let i = 0; i < cards; i++) {
+@@ -348,7 +369,7 @@ export async function measureFullLog({ rows }) {
+     log.appendChild(makeLogRow(logged));
+   }
+   relayout(containerElement);
+-  await nextMacrotask();
++  await quiet();
+ 
+   const next = await sample(() => {
+     log.appendChild(makeLogRow(logged++));

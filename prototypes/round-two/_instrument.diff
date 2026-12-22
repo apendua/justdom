@@ -1,0 +1,36 @@
+diff --git a/packages/three/src/elements/mirror/records.js b/packages/three/src/elements/mirror/records.js
+index c2ab81cd..5863a955 100644
+--- a/packages/three/src/elements/mirror/records.js
++++ b/packages/three/src/elements/mirror/records.js
+@@ -415,7 +415,9 @@ function keptWhileAway(node, evaluate, isEqual) {
+  */
+ export function nodeDerived(node, evaluate, options) {
+   const read = keptWhileAway(node, evaluate, options?.isEqual ?? Object.is);
+-  return new Derived(read.evaluate, { isEqual: read.isEqual });
++  const d = new Derived(read.evaluate, { isEqual: read.isEqual });
++  /** @type {any} */ (d).__src = String(evaluate);
++  return d;
+ }
+ 
+ /**
+@@ -429,5 +431,7 @@ export function nodeDerived(node, evaluate, options) {
+  */
+ export function probedRead(node, evaluate, isEqual = Object.is) {
+   const read = keptWhileAway(node, evaluate, isEqual);
+-  return probedDerived(node, read.evaluate, read.isEqual);
++  const d = probedDerived(node, read.evaluate, read.isEqual);
++  /** @type {any} */ (d).__src = String(evaluate);
++  return d;
+ }
+diff --git a/packages/three/src/elements/portal/portal.js b/packages/three/src/elements/portal/portal.js
+index a63d1ae2..8c1b1c1a 100644
+--- a/packages/three/src/elements/portal/portal.js
++++ b/packages/three/src/elements/portal/portal.js
+@@ -548,6 +548,7 @@ function buildPortal(ctx, ownOptions = {}) {
+    * back out of it.
+    */
+   state.mirror = createMirror();
++  /** @type {any} */ (globalThis).__mirror = state.mirror;
+ 
+   // The DOM root everything this portal projects lives under, and the root
+   // of the object tree it is projected into. The portal's own unless the

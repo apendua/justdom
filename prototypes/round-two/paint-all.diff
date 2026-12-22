@@ -1,0 +1,582 @@
+diff --git a/packages/three/src/elements/controls/textRun.js b/packages/three/src/elements/controls/textRun.js
+index e930fd84..39b25a32 100644
+--- a/packages/three/src/elements/controls/textRun.js
++++ b/packages/three/src/elements/controls/textRun.js
+@@ -286,7 +286,12 @@ export function textRun(ctx, source, extra = []) {
+       }
+       shown = texture;
+       evict();
+-      batch?.invalidate();
++      // PROTO: a raster alone, when neither map came or went.
++      if (hadMap === !!material.map && hadAlphaMap === !!material.alphaMap) {
++        batch?.reshown(obj);
++      } else {
++        batch?.invalidate();
++      }
+     }),
+     set("geometry", () => {
+       const { width, height } = textureData;
+diff --git a/packages/three/src/elements/paint/hitIndex.js b/packages/three/src/elements/paint/hitIndex.js
+index 882319cd..c2f15496 100644
+--- a/packages/three/src/elements/paint/hitIndex.js
++++ b/packages/three/src/elements/paint/hitIndex.js
+@@ -66,6 +66,14 @@ export class HitIndex {
+   #live = [];
+   /** Whether a rebuild, a mount or an unmount has come since the last collect. */
+   #liveStale = true;
++  /** PROTO: the drawn meshes of the rebuild before, to tell a rebuild that drew the same ones. */
++  #drawnBefore = new Set();
++  #sameDrawn = false;
++  /** PROTO: the box every drawn entry is in, in the container's frame. */
++  #box = [0, 0, 0, 0, 0, 0];
++  #boxStale = true;
++  /** PROTO counters. */
++  stats = { inversions: 0, collects: 0, rejected: 0, scanned: 0 };
+ 
+   /** @param {Object3D} container */
+   constructor(container) {
+@@ -97,8 +105,20 @@ export class HitIndex {
+       this.#meshes[i] = /** @type {any} */ (null);
+     }
+     this.#count = 0;
+-    this.#drawn.clear();
+-    this.#liveStale = true;
++    if (PROTO.keepLive) {
++      // PROTO: the live list holds every castable object that is not a
++      // drawn entry, so it stays right while the rebuild draws the meshes
++      // it drew before. Decided at the first cast after (`#refresh`).
++      const before = this.#drawnBefore;
++      this.#drawnBefore = this.#drawn;
++      this.#drawn = before;
++      this.#drawn.clear();
++      this.#sameDrawn = !this.#liveStale;
++    } else {
++      this.#drawn.clear();
++      this.#liveStale = true;
++    }
++    this.#boxStale = true;
+   }
+ 
+   /**
+@@ -121,9 +141,18 @@ export class HitIndex {
+     }
+     const i = this.#count++;
+     this.#meshes[i] = mesh;
+-    (this.#matrices[i] ??= new THREE.Matrix4()).copy(matrix);
+-    this.#inverses[i] ??= new THREE.Matrix4();
+-    this.#moved[i] = true;
++    const kept = this.#matrices[i];
++    if (!kept) {
++      this.#matrices[i] = new THREE.Matrix4().copy(matrix);
++      this.#inverses[i] = new THREE.Matrix4();
++      this.#moved[i] = true;
++    } else if (!PROTO.keepInverse || this.#moved[i] || !kept.equals(matrix)) {
++      // PROTO: an inverse is its matrix's alone, whichever mesh the entry
++      // now holds, so a rebuild that meets the same matrix at the same
++      // entry keeps it.
++      kept.copy(matrix);
++      this.#moved[i] = true;
++    }
+     const at = 4 * i;
+     this.#bounds[at] = box.min.x;
+     this.#bounds[at + 1] = box.max.x;
+@@ -133,6 +162,32 @@ export class HitIndex {
+     return i;
+   }
+ 
++  /**
++   * PROTO: a drawn entry's mesh has a new geometry, of another size, where
++   * the batch rewrote its instance's size.
++   *
++   * @param {number} entry As `take` handed it back.
++   * @returns {boolean} False for a geometry the index cannot hold, which a
++   *   rebuild hands to the live entries.
++   */
++  resize(entry) {
++    const geometry = this.#meshes[entry].geometry;
++    if (!geometry.boundingBox) {
++      geometry.computeBoundingBox();
++    }
++    const box = /** @type {THREE.Box3} */ (geometry.boundingBox);
++    if (box.min.z !== 0 || box.max.z !== 0 || box.isEmpty()) {
++      return false;
++    }
++    const at = 4 * entry;
++    this.#bounds[at] = box.min.x;
++    this.#bounds[at + 1] = box.max.x;
++    this.#bounds[at + 2] = box.min.y;
++    this.#bounds[at + 3] = box.max.y;
++    this.#boxStale = true;
++    return true;
++  }
++
+   /**
+    * A drawn entry's matrix in the container's frame changed, where the
+    * batch rewrote its instance's.
+@@ -144,6 +199,7 @@ export class HitIndex {
+   move(entry, matrix) {
+     this.#matrices[entry].copy(matrix);
+     this.#moved[entry] = true;
++    this.#boxStale = true;
+   }
+ 
+   /**
+@@ -174,10 +230,89 @@ export class HitIndex {
+     toPanel.copy(container.matrixWorld).invert();
+     origin.copy(raycaster.ray.origin).applyMatrix4(toPanel);
+     direction.copy(raycaster.ray.direction).transformDirection(toPanel);
+-    this.#castDrawn(raycaster, isRegistered, above, out);
++    if (!PROTO.reject || this.#reaches()) {
++      this.stats.scanned += 1;
++      this.#castDrawn(raycaster, isRegistered, above, out);
++    } else {
++      this.stats.rejected += 1;
++    }
+     this.#castLive(raycaster, isRegistered, above, out);
+   }
+ 
++  /**
++   * PROTO: whether the ray, in the container's frame, passes through the
++   * box around every drawn entry. The box is made again at the first cast
++   * after a rebuild or a move.
++   *
++   * @returns {boolean}
++   */
++  #reaches() {
++    const box = this.#box;
++    if (this.#boxStale) {
++      this.#boxStale = false;
++      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
++      const bounds = this.#bounds;
++      for (let i = 0; i < this.#count; i++) {
++        const e = this.#matrices[i].elements;
++        const at = 4 * i;
++        for (let c = 0; c < 4; c++) {
++          const bx = bounds[at + (c & 1)];
++          const by = bounds[at + 2 + (c >> 1)];
++          const w = e[3] * bx + e[7] * by + e[15];
++          if (!(w > 0)) {
++            // A perspective took a corner to the eye: no box holds it.
++            x0 = y0 = z0 = -Infinity;
++            x1 = y1 = z1 = Infinity;
++            break;
++          }
++          const x = (e[0] * bx + e[4] * by + e[12]) / w;
++          const y = (e[1] * bx + e[5] * by + e[13]) / w;
++          const z = (e[2] * bx + e[6] * by + e[14]) / w;
++          if (x < x0) x0 = x;
++          if (x > x1) x1 = x;
++          if (y < y0) y0 = y;
++          if (y > y1) y1 = y;
++          if (z < z0) z0 = z;
++          if (z > z1) z1 = z;
++        }
++      }
++      const pad = 1e-5 * (1 + Math.max(x1 - x0, y1 - y0, z1 - z0, 0));
++      box[0] = x0 - pad;
++      box[1] = x1 + pad;
++      box[2] = y0 - pad;
++      box[3] = y1 + pad;
++      box[4] = z0 - pad;
++      box[5] = z1 + pad;
++    }
++    let near = 0;
++    let far = Infinity;
++    for (let axis = 0; axis < 3; axis++) {
++      const o = axis === 0 ? origin.x : axis === 1 ? origin.y : origin.z;
++      const d = axis === 0 ? direction.x : axis === 1 ? direction.y : direction.z;
++      const low = box[2 * axis];
++      const high = box[2 * axis + 1];
++      if (d === 0) {
++        if (o < low || o > high) {
++          return false;
++        }
++        continue;
++      }
++      let a = (low - o) / d;
++      let b = (high - o) / d;
++      if (a > b) {
++        const swap = a;
++        a = b;
++        b = swap;
++      }
++      if (a > near) near = a;
++      if (b < far) far = b;
++      if (near > far) {
++        return false;
++      }
++    }
++    return true;
++  }
++
+   /**
+    * @param {THREE.Raycaster} raycaster
+    * @param {(object: Object3D) => boolean} isRegistered
+@@ -199,6 +334,7 @@ export class HitIndex {
+         this.#flat[i] = matrix.determinant() === 0;
+         if (!this.#flat[i]) {
+           this.#inverses[i].copy(matrix).invert();
++          this.stats.inversions += 1;
+         }
+       }
+       if (this.#flat[i]) {
+@@ -285,8 +421,25 @@ export class HitIndex {
+    * @returns {void}
+    */
+   #refresh() {
++    if (this.#sameDrawn) {
++      // PROTO: the rebuild since the last collect drew other meshes than
++      // the one before it if the two sets differ.
++      this.#sameDrawn = false;
++      const before = this.#drawnBefore;
++      if (before.size !== this.#drawn.size) {
++        this.#liveStale = true;
++      } else {
++        for (const mesh of this.#drawn) {
++          if (!before.has(mesh)) {
++            this.#liveStale = true;
++            break;
++          }
++        }
++      }
++    }
+     if (this.#liveStale) {
+       this.#liveStale = false;
++      this.stats.collects += 1;
+       this.#live.length = 0;
+       const children = this.#container.children;
+       for (let i = 0; i < children.length; i++) {
+@@ -307,6 +460,9 @@ export class HitIndex {
+   }
+ }
+ 
++/** PROTO switches, for a bench to turn each change off. */
++export const PROTO = { reject: true, keepInverse: true, keepLive: false };
++
+ /** Scratch for `cast`. */
+ /**
+  * How far outside its rectangle, in the entry's own frame, a ray may land
+diff --git a/packages/three/src/elements/paint/layerOrder.js b/packages/three/src/elements/paint/layerOrder.js
+index a9636dd8..8c8405d1 100644
+--- a/packages/three/src/elements/paint/layerOrder.js
++++ b/packages/three/src/elements/paint/layerOrder.js
+@@ -6,6 +6,9 @@ import { bandBase, clearHitShift, HitShift, isDraw, setHitShift } from "../../dr
+ import { KEEP_INK, REBUILD } from "./paintPlan.js";
+ import { OVERFLOW, PanelOrder, PanelSlots, slotBase } from "./panelOrder.js";
+ import { eachMesh, LayerCut, LayerOutcomes, Outcome } from "./layerCut.js";
++import { matrixEpoch } from "../../matrixEpoch.js";
++import { getGeometryGeneration } from "../panelFrame.js";
++import { composesEachFrame } from "../place.js";
+ 
+ /**
+  * @import {Polygon} from './layerTree.js';
+@@ -119,6 +122,9 @@ export class LayerOrder {
+   #changed = true;
+   /** @type {LayerTree} */
+   #tree;
++  /** PROTO: the counts the last full `#moved` read. */
++  #matrixEpoch = -1;
++  #geometry = -1;
+ 
+   /** The pieces of the last walk, in order. @type {Polygon[]} */
+   #order = [];
+@@ -392,6 +398,32 @@ export class LayerOrder {
+   #moved() {
+     let moved = this.#changed;
+     this.#changed = false;
++    // PROTO: a layer's place is its local matrices up to the container and
++    // its border box. The first move only with `matrixEpoch` (or under an
++    // object that composes its own each frame), the second only with the
++    // page's geometry generation. While neither count moved and no layer
++    // came or went, only whether the page still holds each layer is asked.
++    const epoch = matrixEpoch();
++    const geometry = getGeometryGeneration();
++    const stats = /** @type {any} */ (globalThis).__gateStats;
++    if (
++      !(/** @type {any} */ (globalThis).__NO_GATE) &&
++      !moved &&
++      epoch === this.#matrixEpoch &&
++      geometry === this.#geometry &&
++      !composesEachFrame(this.#container)
++    ) {
++      for (const layer of /** @type {any} */ (globalThis).__NO_HOLDS ? [] : this.#layers) {
++        if (!this.#reads.holds(this.#root, layer) && this.#placed.delete(layer)) {
++          moved = true;
++        }
++      }
++      if (stats) stats.skipped += 1;
++      return moved;
++    }
++    if (stats) stats.full += 1;
++    this.#matrixEpoch = epoch;
++    this.#geometry = geometry;
+     for (const layer of this.#layers) {
+       // A layer the page has taken out is a layer until the mirror's flush
+       // reaches its removal, which its budget can leave for a later frame.
+diff --git a/packages/three/src/elements/paint/layerTree.js b/packages/three/src/elements/paint/layerTree.js
+index b37888b2..6ecf81d8 100644
+--- a/packages/three/src/elements/paint/layerTree.js
++++ b/packages/three/src/elements/paint/layerTree.js
+@@ -338,12 +338,22 @@ export class LayerTree {
+       for (const other of set) {
+         if (other !== candidate && this.#cuts(other, candidate)) {
+           splits += 1;
++          // PROTO: a candidate already worse than the best cannot win.
++          if (splits > fewest && !globalThis.__NO_EARLY) {
++            break;
++          }
+         }
+       }
+       if (splits < fewest || (splits === fewest && candidate.index < splitter.index)) {
+         fewest = splits;
+         splitter = candidate;
+       }
++      // PROTO: a set is in index order (`add` pushes in order, `#build`
++      // keeps it and a split's halves take their whole's place), so the
++      // first candidate that cuts nothing is the one the tie picks.
++      if (fewest === 0 && !globalThis.__NO_EARLY) {
++        break;
++      }
+     }
+     const node = this.#acquireNode();
+     const id = this.nodes;
+diff --git a/packages/three/src/elements/paint/paintBatch.js b/packages/three/src/elements/paint/paintBatch.js
+index c41c3e49..cc7a5064 100644
+--- a/packages/three/src/elements/paint/paintBatch.js
++++ b/packages/three/src/elements/paint/paintBatch.js
+@@ -26,7 +26,7 @@ import {
+   writeOutlineInstance,
+   writeShadowInstance,
+ } from "./boxBatch.js";
+-import { TextBatch } from "./textBatch.js";
++import { PROTO_PATCH, TextBatch } from "./textBatch.js";
+ import { bandBase, isDraw, isProxy, markDraw, PIECE_BAND, slotOf } from "../../drawOrder.js";
+ import { Ink, KEEP_INK, REBUILD } from "./paintPlan.js";
+ import { disposeInstancedMesh, grownCapacity, stackAt } from "./instancing.js";
+@@ -625,6 +625,10 @@ export class PaintBatch {
+   #changed = [];
+   /** @type {Set<Object3D>} */
+   #changedSet = new Set();
++  /** PROTO: the runs marked as showing another raster. @type {THREE.Mesh[]} */
++  #rerastered = [];
++  /** PROTO: whether a run let go of a raster since the last flush. */
++  #released = false;
+   /**
+    * The objects whose matrix changed since the last flush, and nothing
+    * else about them, each once.
+@@ -826,6 +830,34 @@ export class PaintBatch {
+     this.#schedule();
+   }
+ 
++  /**
++   * PROTO: a run the last rebuild drew shows another raster, and nothing
++   * else about it changed: the next flush settles it and writes its
++   * instance where it is, if the array its raster went into is one its
++   * draw samples or has room to.
++   *
++   * @param {THREE.Mesh} mesh
++   * @returns {void}
++   */
++  settled() {
++    this.#released = true;
++    this.#schedule();
++  }
++
++  /**
++   * PROTO: see `settled` above for a run that let go of a raster; this is
++   * for one that shows another.
++   *
++   * @param {THREE.Mesh} mesh
++   * @returns {void}
++   */
++  rerastered(mesh) {
++    if (!this.#rerastered.includes(mesh)) {
++      this.#rerastered.push(mesh);
++    }
++    this.changed(mesh);
++  }
++
+   /**
+    * An object's matrix changed, and nothing else about it: the next flush
+    * writes the matrix of every box and run under it where the last rebuild
+@@ -887,7 +919,10 @@ export class PaintBatch {
+     }
+     this.#dirty = false;
+     if (this.#structural || !this.#patch()) {
++      PROTO_PATCH.rebuilt += 1;
+       this.rebuild();
++    } else {
++      PROTO_PATCH.patched += 1;
+     }
+     this.#clearChanged();
+   }
+@@ -898,6 +933,7 @@ export class PaintBatch {
+     this.#changedSet.clear();
+     this.#moved.length = 0;
+     this.#movedSet.clear();
++    this.#rerastered.length = 0;
+   }
+ 
+   /**
+@@ -916,6 +952,46 @@ export class PaintBatch {
+         return false;
+       }
+     }
++    // PROTO: the runs that show another raster, settled as a walk would
++    // settle them, each into an array its draw samples already or has a
++    // sampler left for.
++    const rerastered = this.#rerastered;
++    let rebind = false;
++    for (let k = 0; k < rerastered.length; k++) {
++      const mesh = rerastered[k];
++      const first = this.#slots.get(mesh);
++      const run = first === undefined ? null : this.#runs[first];
++      if (first === undefined || !run) {
++        return false;
++      }
++      const slot = this.runs.resettle(run);
++      if (!slot) {
++        return false;
++      }
++      const draw = this.#draws[this.#drawAt[first]];
++      if (!draw.classes.includes(slot.sizeClass)) {
++        // A class every run has left has no instance sampling its array:
++        // its sampler is free.
++        const free = draw.classes.findIndex((each) => each.empty);
++        if (free >= 0) {
++          draw.classes[free] = slot.sizeClass;
++        } else if (draw.classes.length >= ARRAYS_PER_DRAW) {
++          return false;
++        } else {
++          draw.classes.push(slot.sizeClass);
++        }
++      }
++      if (this.#hitAt[first] >= 0 && !this.hits.resize(this.#hitAt[first])) {
++        return false;
++      }
++      rebind = true;
++    }
++    if (rebind) {
++      this.runs.commitClasses();
++      for (let k = 0; k < rerastered.length; k++) {
++        this.#draws[this.#drawAt[/** @type {number} */ (this.#slots.get(rerastered[k]))]].bind();
++      }
++    }
+     const touched = this.#touched;
+     this.written = 0;
+     const moved = this.#moved;
+@@ -961,6 +1037,13 @@ export class PaintBatch {
+     }
+     touched.length = 0;
+     this.written = written;
++    if (this.#released) {
++      this.#released = false;
++      this.runs.releaseEmptyClasses();
++      for (const draw of this.#draws) {
++        draw.bind();
++      }
++    }
+     return true;
+   }
+ 
+@@ -1266,6 +1349,7 @@ export class PaintBatch {
+       return;
+     }
+     this.#structural = false;
++    this.#released = false;
+     this.#clearChanged();
+     this.#slots.clear();
+     this.written = 0;
+diff --git a/packages/three/src/elements/paint/textBatch.js b/packages/three/src/elements/paint/textBatch.js
+index 98a32bcd..8fc03ac1 100644
+--- a/packages/three/src/elements/paint/textBatch.js
++++ b/packages/three/src/elements/paint/textBatch.js
+@@ -465,6 +465,9 @@ class SizeClass {
+  * @property {number} height
+  */
+ 
++/** PROTO switch, and counts for a bench. */
++export const PROTO_PATCH = { on: true, patched: 0, rebuilt: 0 };
++
+ export class TextBatch {
+   /** @type {Map<THREE.Mesh, Member>} */
+   #members = new Map();
+@@ -646,8 +649,16 @@ export class TextBatch {
+     }
+     slot.sizeClass.release(slot.layer);
+     member.slots.delete(canvas);
+-    if (this.#drawn.has(mesh) || this.#declined) {
++    // PROTO: a drawn run that lets go of a raster it no longer shows
++    // changes nothing the draws hold, unless a run waits for a layer. The
++    // raster it shows is let go only with a new one shown (`reshown`).
++    if (this.#declined || (!PROTO_PATCH.on && this.#drawn.has(mesh))) {
+       this.invalidate();
++    } else if (this.#drawn.has(mesh)) {
++      // PROTO: the flush gives back the array of a class this emptied,
++      // once a raster shown in its place has had the chance to take the
++      // layer (`settled` in `paintBatch.js`).
++      this.#draw.settled();
+     }
+   }
+ 
+@@ -752,6 +763,37 @@ export class TextBatch {
+     this.#draw.invalidate();
+   }
+ 
++  /**
++   * PROTO: a run shows another raster. A run the last walk drew is settled
++   * and written where it is at the next flush (`rerastered` in
++   * `paintBatch.js`); any other needs the walk.
++   *
++   * @param {THREE.Mesh} mesh
++   * @returns {void}
++   */
++  reshown(mesh) {
++    if (PROTO_PATCH.on && this.#drawn.has(mesh)) {
++      this.#draw.rerastered(mesh);
++    } else {
++      this.invalidate();
++    }
++  }
++
++  /**
++   * PROTO: settle a run the last walk drew on the raster it shows now, as
++   * `take` does in a walk. Null when the batch can no longer draw it.
++   *
++   * @param {Member} member
++   * @returns {Slot | null}
++   */
++  resettle(member) {
++    const slot = this.#settle(member);
++    if (slot) {
++      member.shown = slot;
++    }
++    return slot;
++  }
++
+   /**
+    * The member a mesh is, or undefined for a mesh that is not one. Unlike
+    * `take`, settles and marks nothing.
+diff --git a/packages/three/src/elements/place.js b/packages/three/src/elements/place.js
+index 5b1a3d8f..968db53c 100644
+--- a/packages/three/src/elements/place.js
++++ b/packages/three/src/elements/place.js
+@@ -113,6 +113,18 @@ export function markMoved(object) {
+ /** @type {WeakMap<Object3D, KeptSubtree>} */
+ const keptSubtrees = new WeakMap();
+ 
++/**
++ * PROTO: whether anything under a kept subtree composes its own matrix each
++ * frame, as its last descent found. True until it has descended once.
++ *
++ * @param {Object3D} object
++ * @returns {boolean}
++ */
++export function composesEachFrame(object) {
++  const kept = keptSubtrees.get(object);
++  return kept ? kept.live || kept.epoch < 0 : true;
++}
++
+ /** Three's own walk, which a plain object has not overridden. */
+ const plainWalk = THREE.Object3D.prototype.updateMatrixWorld;
+ 

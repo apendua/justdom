@@ -1,3 +1,4 @@
+import { withComputation } from "justdom-signal";
 import { isSvgElement } from "../plugins.js";
 import { frameFor, getGeometryGeneration, measureClientRect } from "../panelFrame.js";
 import { nodeCache } from "./nodeCaches.js";
@@ -254,26 +255,6 @@ export function getReflowContext(node) {
   return signal.get();
 }
 
-/** @type {WeakMap<HTMLElement, Derived<number>>} */
-const inlineSizeCache = nodeCache();
-
-/**
- * The element's border box across the inline axis alone, behind a gate of its
- * own — so that a box which only got taller says nothing to anyone reading
- * this.
- *
- * @param {HTMLElement} element
- * @returns {number}
- */
-function getBorderBoxInlineSize(element) {
-  let signal = inlineSizeCache.get(element);
-  if (!signal) {
-    signal = probedRead(element, () => getBorderBoxSize(element).width);
-    inlineSizeCache.set(element, signal);
-  }
-  return signal.get();
-}
-
 /**
  * Depend on the space the box this node sits in has to give it.
  *
@@ -283,11 +264,11 @@ function getBorderBoxInlineSize(element) {
  * whenever that space *does* turn out to have changed, everything inside has
  * to hear about it, and the walk is long since over by then.
  *
- * This is that channel, and it is reactive rather than announced: the
- * parent's size is a plain value behind an equality gate, so a parent that
- * re-measured to the numbers it already had says nothing, and a parent that
- * really did resize re-measures every child — which then re-measure theirs,
- * one level per settling, exactly as far down as the sizes actually change.
+ * This is that channel: the parent's room (`getRoom`), a plain value behind
+ * an equality gate, so a parent that re-measured to the numbers it already
+ * had says nothing, and a parent that really did resize re-measures every
+ * child — which then re-measure theirs, one level per settling, exactly as
+ * far down as the sizes actually change.
  *
  * Which axes count is the whole difference between a long list costing
  * nothing and costing everything, because the one thing that always happens
@@ -318,11 +299,53 @@ export function readParentBox(node) {
   if (!parent || !readRecordOf(parent)) {
     return;
   }
-  if (getFlowMode(parent) === "block") {
-    getBorderBoxInlineSize(parent);
-    return;
+  getRoom(parent);
+}
+
+/** @type {WeakMap<Element, Derived<string | number>>} */
+const roomCache = nodeCache();
+
+/**
+ * The room `element` gives its children: its width for a block container,
+ * and both sizes for any other box (`readParentBox` says why).
+ *
+ * The rules. It is not a dependent of the element's `moved`, so the marks a
+ * moved box gets stop at the box. It follows two things only: the element's
+ * `room`, which the climb bumps when it measured the box and the axes its
+ * children follow changed (`roomChanged`), and which a box told it moved
+ * gets beside its `moved` since nobody measured it; and the room of the box
+ * above, so that a width change two levels up still reaches a grandchild.
+ * The size itself is read untracked.
+ *
+ * That is sound only while every road that resizes a box bumps its `room`
+ * or reaches its children by another read. A font, the layout epochs and an
+ * ancestor's `reflow` reach them through `getReflowContext`, which each
+ * child's own size reads. A road added later that resizes a box some other
+ * way leaves its children stale.
+ *
+ * @param {Element} element
+ * @returns {string | number}
+ */
+function getRoom(element) {
+  let signal = roomCache.get(element);
+  if (!signal) {
+    signal = probedRead(element, () => {
+      readRecordOf(element)?.room.get();
+      if (!isPortalRoot(element)) {
+        const parent = getParentElement(element);
+        if (parent && readRecordOf(parent)) {
+          getRoom(parent);
+        }
+      }
+      const block = getFlowMode(element) === "block";
+      const size = withComputation(null, () =>
+        getBorderBoxSize(/** @type {HTMLElement} */ (element)),
+      );
+      return block ? size.width : `${size.width}x${size.height}`;
+    });
+    roomCache.set(element, signal);
   }
-  getBorderBoxSize(parent);
+  return signal.get();
 }
 
 /**

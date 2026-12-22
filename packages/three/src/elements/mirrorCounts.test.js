@@ -111,25 +111,32 @@ if (process.env.BENCH_FRAMES === "1") {
  * sample moved to the third step after the mount: the first step built 874
  * nodes a log that has been full for minutes already has, and the steady
  * step marks a little more (4,782 against 4,702).
+ *
+ * "+1 row" fell from 3,155 nodes marked to 85 when a box's children began
+ * to follow its room (`getRoom`) in place of its size: a list that only
+ * got taller marks nothing under its rows. Every case that tells children
+ * they moved pays one `getRoom` a child: mount, "insert top" and "app
+ * attr" rose by about 100 evaluations at 100 rows, and the full log's next
+ * row by 41, with as many more nodes marked.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12524, rectReads: 203, marked: 38, checks: 35 },
-    "+1 row": { evaluations: 150, rectReads: 5, marked: 3155, checks: 3152 },
-    "insert top": { evaluations: 1955, rectReads: 106, marked: 7486, checks: 7282 },
-    hover: { evaluations: 29, rectReads: 0, marked: 104, checks: 101 },
-    "app attr": { evaluations: 340, rectReads: 107, marked: 3337, checks: 3230 },
-    transform: { evaluations: 40, rectReads: 3, marked: 105, checks: 99 },
-    "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
+    mount: { evaluations: 12624, rectReads: 204, marked: 38, checks: 35 },
+    "+1 row": { evaluations: 150, rectReads: 6, marked: 85, checks: 82 },
+    "insert top": { evaluations: 2055, rectReads: 107, marked: 7585, checks: 7282 },
+    hover: { evaluations: 29, rectReads: 0, marked: 105, checks: 102 },
+    "app attr": { evaluations: 442, rectReads: 107, marked: 3439, checks: 3230 },
+    transform: { evaluations: 40, rectReads: 3, marked: 106, checks: 100 },
+    "text edit": { evaluations: 23, rectReads: 6, marked: 27, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 247, rectReads: 6, marked: 870, checks: 868 },
-    "move first": { evaluations: 146, rectReads: 3, marked: 908, checks: 902 },
-    "slide off": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
-    "slide on": { evaluations: 41, rectReads: 3, marked: 908, checks: 902 },
+    "+1 card": { evaluations: 248, rectReads: 6, marked: 871, checks: 869 },
+    "move first": { evaluations: 146, rectReads: 3, marked: 909, checks: 903 },
+    "slide off": { evaluations: 41, rectReads: 3, marked: 909, checks: 903 },
+    "slide on": { evaluations: 41, rectReads: 3, marked: 909, checks: 903 },
   },
   fullLog: {
-    "next row": { evaluations: 1238, rectReads: 48, marked: 4782, checks: 4409 },
+    "next row": { evaluations: 1279, rectReads: 48, marked: 4862, checks: 4448 },
   },
 };
 

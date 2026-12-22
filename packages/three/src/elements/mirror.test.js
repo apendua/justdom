@@ -2329,6 +2329,98 @@ describe("text layout as a dependency", () => {
       restoreRange();
     }
   });
+
+  test("a width change two levels up re-measures a grandchild's text", () => {
+    // panel (flex row) > aside, main > card > row > #text. A row lands in
+    // the aside, which grows wider, so main gets narrower and so does all
+    // in it. The climb tells main it moved; nobody tells the card or the
+    // row, whose room follows main's through `getRoom`.
+    /** @type {Set<Node>} */
+    const measured = new Set();
+    const restoreRange = stubMeasuringRange({ onSelect: (node) => measured.add(node) });
+    const panel = document.createElement("div");
+    panel.style.display = "flex";
+    const aside = document.createElement("div");
+    const main = document.createElement("div");
+    const card = document.createElement("div");
+    const row = document.createElement("div");
+    const label = document.createTextNode("hello world");
+    row.appendChild(label);
+    card.appendChild(row);
+    main.appendChild(card);
+    panel.append(aside, main);
+    document.body.appendChild(panel);
+    let split = 100;
+    layout(panel, () => [0, 0, 400, 100]);
+    layout(aside, () => [0, 0, split, 100]);
+    layout(main, () => [split, 0, 400, 100]);
+    layout(card, () => [split, 0, 400, 40]);
+    layout(row, () => [split, 0, 400, 20]);
+    const mirror = createMirror();
+    for (const node of [panel, aside, main, card, row, label]) {
+      mirror.adopt(node);
+    }
+    const textLayout = new Derived(() => getTextLayout(label));
+    const holder = new Effect(() => textLayout.get());
+    try {
+      assert.deepEqual(measured, new Set([label]));
+      measured.clear();
+      split = 160;
+      const arrival = document.createElement("div");
+      aside.appendChild(arrival);
+      mirror.adopt(arrival);
+      mirror.childListChanged(aside, arrival);
+      assert.deepEqual(measured, new Set([label]));
+    } finally {
+      holder.dispose();
+      panel.remove();
+      restoreRange();
+    }
+  });
+
+  test("a flex container that only got taller re-measures the items it stretches", () => {
+    // flex row > colA, colB. A row lands in colB, which grows taller, and
+    // the row stretches colA with it. The climb measures colB and tells
+    // nothing before it; colA hears through the flex container's room,
+    // which follows both axes.
+    const flex = document.createElement("div");
+    flex.style.display = "flex";
+    const colA = document.createElement("div");
+    const colB = document.createElement("div");
+    flex.append(colA, colB);
+    document.body.appendChild(flex);
+    let height = 100;
+    layout(flex, () => [0, 0, 400, height]);
+    layout(colA, () => [0, 0, 200, height]);
+    layout(colB, () => [200, 0, 400, height]);
+    const mirror = createMirror();
+    for (const node of [flex, colA, colB]) {
+      mirror.adopt(node);
+    }
+    /** @type {number[]} */
+    const heights = [];
+    const holder = new Effect(() => {
+      heights.push(getBorderBoxSize(colA).height);
+    });
+    // The sizes the panel was told, so that the climb measures which axes
+    // changed rather than taking both for boxes it never saw.
+    const told = new Effect(() => {
+      getBorderBoxSize(flex);
+      getBorderBoxSize(colB);
+    });
+    try {
+      height = 140;
+      const arrival = document.createElement("div");
+      colB.appendChild(arrival);
+      mirror.adopt(arrival);
+      mirror.childListChanged(colB, arrival);
+      assert.deepEqual(heights, [100, 140]);
+    } finally {
+      holder.dispose();
+      told.dispose();
+      flex.remove();
+    }
+  });
 });
 
 /**

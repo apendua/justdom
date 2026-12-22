@@ -36,6 +36,11 @@
  * Run with:
  *   node --import ./src/test/setup-jsdom.js src/elements/mirror.bench.js
  *
+ * With `BENCH_FRAMES=1` in the environment the panels get frames, and with
+ * them an update channel, as in a page; without, they flush with none. The
+ * counts stay within a few percent of each other, and only the counts
+ * compare: driving the frames is in the milliseconds.
+ *
  * The list and board cases are built in `test/benchCases.js`, which
  * `mirrorCounts.test.js` shares: that test holds the counts at 100 rows and
  * 100 cards to ceilings on every build.
@@ -46,7 +51,9 @@
  *
  * The full log is the desk demo's log once it has filled: one row appended
  * and the oldest removed in the same flush, under a `:nth-child(even)`
- * stripe rule, with content outside the list (`measureFullLog`).
+ * stripe rule, with content outside the list (`measureFullLog`). It is
+ * measured in steady state, after two steps that build what a log full for
+ * minutes already has.
  *
  * `bench/mirror.baseline.txt` is what it printed on `develop` when the marked
  * and checks columns landed. Its counts are exact and can be compared from

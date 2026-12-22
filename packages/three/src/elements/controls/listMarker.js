@@ -304,6 +304,13 @@ const ordinalCache = nodeCache();
  * append is a `reversed` one with no `start`, whose first number is its
  * length; every number in it has changed.
  *
+ * It reads the full style, and no property of it, and must stay on it: a
+ * row restyled alone is told so by its `paint` signal, which the layout
+ * style does not follow (`#restyleMoved`). No guard sees a read of no
+ * property; "an item inserted at the top renumbers the items after it" and
+ * "an item inserted or removed in the middle renumbers the items after it"
+ * in `listMarker.test.js` fail on the layout style.
+ *
  * @param {Element} element
  * @returns {number}
  */

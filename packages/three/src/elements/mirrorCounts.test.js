@@ -104,25 +104,36 @@ import { measureBoard, measureFullLog, measureList } from "../test/benchCases.js
  * one that does not follow `paint`, so that an animation of its own paint
  * alone leaves them be. Mount rose by 201 evaluations at 100 rows. The
  * bench has no clock, so what that saves does not show here.
+ * "insert top" and the full log came down when a row a child-list change
+ * moved, where the document's position rules only paint it, began to bump
+ * its `paint` in place of `own` (`#restyleMoved`), and the reads of what
+ * a ray may target (`isClickable`, `isDragSource`, `isScrollable`) moved
+ * to the layout style: its layout reads, the text layout under it and its
+ * ray-target reads no longer run. "insert top" went from 2,058 to 1,151
+ * evaluations, the full log's next row from 1,736 to 1,368 and from 4,744
+ * nodes marked to 2,972. The `url()` background left
+ * `getStyleFeatures` for a node of its own (`hasBackgroundUrl`), since the
+ * features now read the layout style: mount rose by one evaluation a box,
+ * and the cases that restyle a box by two.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12725, rectReads: 203, marked: 39, checks: 36 },
+    mount: { evaluations: 12926, rectReads: 203, marked: 40, checks: 37 },
     "+1 row": { evaluations: 153, rectReads: 5, marked: 3156, checks: 3153 },
-    "insert top": { evaluations: 2058, rectReads: 106, marked: 7587, checks: 7383 },
-    hover: { evaluations: 31, rectReads: 0, marked: 106, checks: 103 },
-    "app attr": { evaluations: 342, rectReads: 107, marked: 3339, checks: 3232 },
-    transform: { evaluations: 42, rectReads: 3, marked: 107, checks: 101 },
+    "insert top": { evaluations: 1151, rectReads: 106, marked: 4153, checks: 3949 },
+    hover: { evaluations: 33, rectReads: 0, marked: 108, checks: 105 },
+    "app attr": { evaluations: 344, rectReads: 107, marked: 3341, checks: 3234 },
+    transform: { evaluations: 44, rectReads: 3, marked: 109, checks: 103 },
     "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 250, rectReads: 6, marked: 871, checks: 869 },
-    "move first": { evaluations: 148, rectReads: 3, marked: 910, checks: 904 },
-    "slide off": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
-    "slide on": { evaluations: 43, rectReads: 3, marked: 910, checks: 904 },
+    "+1 card": { evaluations: 250, rectReads: 6, marked: 818, checks: 816 },
+    "move first": { evaluations: 150, rectReads: 3, marked: 912, checks: 906 },
+    "slide off": { evaluations: 45, rectReads: 3, marked: 912, checks: 906 },
+    "slide on": { evaluations: 45, rectReads: 3, marked: 912, checks: 906 },
   },
   fullLog: {
-    "next row": { evaluations: 1736, rectReads: 48, marked: 4744, checks: 4410 },
+    "next row": { evaluations: 1368, rectReads: 48, marked: 2972, checks: 2635 },
   },
 };
 

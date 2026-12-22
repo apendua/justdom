@@ -17,11 +17,11 @@ import { AnimationWatch } from "./animatedImage.js";
 import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import {
-  BACKGROUND_URL,
   CLIPS,
   getBorderBoxSize,
   getScrollOffset,
   getStyleFeatures,
+  hasBackgroundUrl,
 } from "../mirror/geometryReads.js";
 import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
 import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
@@ -489,15 +489,12 @@ export function box(ctx, element, options = {}) {
   /**
    * Whether this box draws a `url()` background now. Its own `Derived`,
    * because what reads it rebuilds things (the quad's material, the box's
-   * place in its batch), and the style features it is gated on change when
-   * any feature does. A box with no `url()` reads only the features
-   * (`BACKGROUND_URL`), not the background's own memo.
+   * place in its batch). A box with no `url()` reads only
+   * `hasBackgroundUrl`, not the background's own memo.
    */
   const backgroundPictureShown = new Derived(
     () =>
-      backgroundPicture &&
-      (getStyleFeatures(element) & BACKGROUND_URL) !== 0 &&
-      properties.backgroundPictureUrl !== null,
+      backgroundPicture && hasBackgroundUrl(element) && properties.backgroundPictureUrl !== null,
   );
   const drawsBackgroundPicture = () => backgroundPictureShown.get();
   /** @returns {import('./image.js').ContentImage | null} */

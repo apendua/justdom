@@ -593,6 +593,64 @@ describe("getComputedStyleCached", () => {
     }
   });
 
+  test("a row that moves under a stripe repaints, and reads no layout again", async () => {
+    // The stripe sets only the row's own paint, so the row's move is a
+    // `paint` bump: what reads its background, and its text's style, which
+    // is the row's (a `text-decoration-color` on the row repaints its
+    // text), run again; its layout reads do not.
+    globalThis.MutationObserver ??= window.MutationObserver;
+    const stop = watchDocumentStyles(() => {});
+    const style = document.createElement("style");
+    style.textContent =
+      ".row:nth-child(even) { background-color: rgb(34, 42, 36); text-decoration-color: red; }";
+    document.head.appendChild(style);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    const list = document.createElement("div");
+    for (let i = 0; i < 3; i++) {
+      const row = document.createElement("div");
+      row.className = "row";
+      row.appendChild(document.createTextNode(`row ${i}`));
+      list.appendChild(row);
+    }
+    document.body.appendChild(list);
+    const mirror = createMirror();
+    mirror.adopt(list);
+    for (const row of list.children) {
+      mirror.adopt(row);
+      mirror.adopt(/** @type {Node} */ (row.firstChild));
+    }
+    const row = /** @type {HTMLElement} */ (list.children[1]);
+    const text = /** @type {Text} */ (row.firstChild);
+    const runs = { paint: 0, text: 0, layout: 0 };
+    const holders = [
+      new Effect(() => {
+        runs.paint += 1;
+        getComputedStyleCached(row).backgroundColor;
+      }),
+      new Effect(() => {
+        runs.text += 1;
+        getComputedStyleCached(text);
+      }),
+      new Effect(() => {
+        runs.layout += 1;
+        getLayoutStyleCached(row);
+        getPositionStyle(row);
+      }),
+    ];
+    try {
+      const first = /** @type {Element} */ (list.firstElementChild);
+      const next = first.nextSibling;
+      first.remove();
+      batch(() => mirror.ingest([childListRecord(list, null, [], [first], next)]));
+      assert.deepEqual(runs, { paint: 2, text: 2, layout: 1 });
+    } finally {
+      holders.forEach((effect) => effect.dispose());
+      list.remove();
+      stop();
+      style.remove();
+    }
+  });
+
   test("a shape's geometry restyles the shape, not its siblings", () => {
     // page
     // ├── svg ─┬── circleA

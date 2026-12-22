@@ -21,7 +21,7 @@ import { HapticsContext, isArrival } from "./haptics.js";
 import {
   getAttributeCached,
   getChildNodes,
-  getComputedStyleCached,
+  getLayoutStyleCached,
   getParentElement,
   isPortalRoot,
 } from "../mirror/styleReads.js";
@@ -84,7 +84,7 @@ import { takesTheTyping } from "./typing.js";
  * @returns {boolean}
  */
 export function isClickable(element) {
-  const style = getComputedStyleCached(element);
+  const style = getLayoutStyleCached(element);
   return style.cursor === "pointer" && style.getPropertyValue("pointer-events") !== "none";
 }
 
@@ -154,7 +154,7 @@ function isUnderRayTarget(element) {
 export function pressesForRayTarget(element) {
   return (
     isUnderRayTarget(element) &&
-    getComputedStyleCached(element).getPropertyValue("pointer-events") !== "none"
+    getLayoutStyleCached(element).getPropertyValue("pointer-events") !== "none"
   );
 }
 
@@ -178,7 +178,7 @@ function isFieldLabel(element) {
   if (element.localName !== "label") {
     return false;
   }
-  const style = getComputedStyleCached(element);
+  const style = getLayoutStyleCached(element);
   if (style.getPropertyValue("pointer-events") === "none") {
     return false;
   }

@@ -902,22 +902,21 @@ export const LIST_ITEM = 1;
 export const OVERLAY = 2;
 /** The element clips what overflows it (`clipsOverflow`). */
 export const CLIPS = 4;
-/** The element's `background-image` has a `url()` layer. */
-export const BACKGROUND_URL = 8;
-
 /** @type {WeakMap<Element, Derived<number>>} */
 const styleFeaturesCache = nodeCache();
 
 /**
- * Which of the rare features its style asks for the element has, as bits:
- * `LIST_ITEM`, `OVERLAY`, `CLIPS` and `BACKGROUND_URL`. Nearly every box
- * on a page has none of them, and each of them builds nodes of its own
- * for the boxes that do (a marker, a blocker, a scroll check, a picture).
- * One node per element answers for all of them, so a box with none runs
- * none of those and reads its computed style once for the lot, where each
- * read it before. Compared by value, so a restyle that leaves every
- * answer alone, which is nearly every restyle, stops here: the computed
- * style tells its readers every time (`getComputedStyleCached`). The
+ * Which of the rare features its layout asks for the element has, as bits:
+ * `LIST_ITEM`, `OVERLAY` and `CLIPS`. Nearly every box on a page has none
+ * of them, and each of them builds nodes of its own for the boxes that do
+ * (a marker, a blocker, a scroll check). One node per element answers for
+ * all of them, so a box with none runs none of those and reads its
+ * computed style once for the lot, where each read it before. Read from
+ * the layout style (`getLayoutStyleCached`), so a change of the element's
+ * own paint alone does not run it; the one paint feature, a `url()`
+ * background, is `hasBackgroundUrl`. Compared by value, so a restyle that
+ * leaves every answer alone, which is nearly every restyle, stops here:
+ * the style tells its readers every time. The
  * value is one number, so a reader of one bit hears a flip of any other:
  * read a bit from a `Derived` of its own where a re-run would cost more
  * than the read, as the scroll check in `div.js` and the blocker's gate
@@ -934,7 +933,7 @@ export function getStyleFeatures(element) {
   let signal = styleFeaturesCache.get(element);
   if (!signal) {
     signal = nodeDerived(element, () => {
-      const style = getComputedStyleCached(element);
+      const style = getLayoutStyleCached(element);
       let features = 0;
       if (style.display === "list-item") {
         features |= LIST_ITEM;
@@ -947,12 +946,33 @@ export function getStyleFeatures(element) {
       if (clipsOverflow(style)) {
         features |= CLIPS;
       }
-      if ((style.backgroundImage || "none").includes("url(")) {
-        features |= BACKGROUND_URL;
-      }
       return features;
     });
     styleFeaturesCache.set(element, signal);
+  }
+  return signal.get();
+}
+
+/** @type {WeakMap<Element, Derived<boolean>>} */
+const backgroundUrlCache = nodeCache();
+
+/**
+ * Whether the element's `background-image` has a `url()` layer: the paint
+ * half of `getStyleFeatures`, which reads the full style, as a paint read
+ * has to. Compared by value, so a restyle that leaves the answer alone
+ * stops here. It says only that a picture may be there: the `url()` may
+ * not parse.
+ *
+ * @param {Element} element
+ * @returns {boolean}
+ */
+export function hasBackgroundUrl(element) {
+  let signal = backgroundUrlCache.get(element);
+  if (!signal) {
+    signal = nodeDerived(element, () =>
+      (getComputedStyleCached(element).backgroundImage || "none").includes("url("),
+    );
+    backgroundUrlCache.set(element, signal);
   }
   return signal.get();
 }

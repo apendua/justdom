@@ -106,9 +106,9 @@ const styleContextCache = nodeCache();
  * and its direct text nodes read it. It restyles the node and leaves what
  * is below it alone, for a change that can move no computed value there:
  * an animation of the clock's that the ledger cannot weigh, or that moves
- * more than paint (`animatedStyles`), and a row moved by a child-list
- * change while every position rule it could be the subject of paints only
- * the row (`structuralReachOf`).
+ * more than paint (`animatedStyles`). Narrower again is the element's
+ * `paint` signal, which the layout reads do not follow either: see
+ * `NodeRecord.paint`.
  *
  * One more is added for every record the walk finds. A node read before any
  * portal adopted it (`readRecordOf`) is walked again once one does, and its

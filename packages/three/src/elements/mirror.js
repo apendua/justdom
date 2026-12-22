@@ -971,8 +971,9 @@ export class DomMirror {
    * child by child (`getStructuralReach`, `structuralReachOf`). Where every
    * position rule the child could be the subject of tests position only in
    * the subject's compound and sets only paint that does not inherit, the
-   * move can change no computed value below the child, and it is restyled
-   * alone, through `own`; otherwise with its subtree, through `self`. A
+   * move can change only the child's own paint, and it is restyled through
+   * `paint`, which leaves its layout reads alone; otherwise with its
+   * subtree, through `self`. A
    * striped log is the case this is for: each row it drops moves every row
    * after it, and their labels and text are most of what the subtree scope
    * would mark.
@@ -1052,10 +1053,14 @@ export class DomMirror {
 
   /**
    * Restyle a child whose position among its siblings may have changed:
-   * alone, through its `own` signal, which only its own style context and
-   * its direct text nodes read, when the document's rules can change
-   * nothing below it (`structuralReachOf`); with its subtree, through
-   * `self`, otherwise. Never its siblings: `#restyleAround` names each of
+   * alone, through its `paint` signal, when the document's rules can
+   * change nothing below it (`structuralReachOf`), which is when every
+   * position rule it could be the subject of sets only its own paint; with
+   * its subtree, through `self`, otherwise. A `paint` bump reaches the full
+   * style reads of the child and of its direct text nodes, and no read of
+   * layout. It is also the only notice that the child's place among its
+   * siblings moved, which a list ordinal reads through the full style
+   * (`getListItemOrdinal`). Never its siblings: `#restyleAround` names each of
    * those itself.
    *
    * @param {Node} child
@@ -1070,7 +1075,7 @@ export class DomMirror {
     }
     const record = recordOf(child);
     if (record) {
-      bump(record.own);
+      bump(record.paint);
     }
   }
 

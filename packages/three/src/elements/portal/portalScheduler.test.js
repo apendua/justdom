@@ -301,11 +301,17 @@ describe("portalSchedulerOf", () => {
     assert.equal(portalSchedulerOf({}), null);
   });
 
+  /** How far over a budget a deadline less the clock may round. */
+  const ROUNDING = 1e-6;
+
   /**
    * The budget the scene's scheduler gives a pump on the next frame: how
    * far ahead of the clock the deadline is when the pump is offered it.
    * The clock stands still through the frame, so a slow machine's time
    * between setting the deadline and offering it is not taken off it.
+   * The answer is the deadline less the clock, so it can come out a
+   * rounding error over the budget (7.000000000000057): the bounds allow
+   * `ROUNDING` over.
    *
    * @param {ReturnType<typeof testScene>} scene
    */
@@ -341,12 +347,12 @@ describe("portalSchedulerOf", () => {
       scene.driver.frame(time);
     }
     const budget = budgetOnNextFrame(scene);
-    assert.ok(budget > 1.5 && budget <= 2.5, `${budget}`);
+    assert.ok(budget > 1.5 && budget <= 2.5 + ROUNDING, `${budget}`);
   });
 
   test("the scene's scheduler takes RenderOptions.portalBudget over the share", () => {
     const scene = testScene({ portalBudget: 7 });
     const budget = budgetOnNextFrame(scene);
-    assert.ok(budget > 6 && budget <= 7, `${budget}`);
+    assert.ok(budget > 6 && budget <= 7 + ROUNDING, `${budget}`);
   });
 });

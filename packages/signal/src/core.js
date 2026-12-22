@@ -191,14 +191,16 @@ export function callWithComputation(newComputation, fn, first, second) {
  * value's teardowns go here instead — a value replaced, or a node dropped
  * from the graph — and the queue runs them once the lane they were warmed
  * for has nothing left to run or running: every effect in it has either
- * been handed the new value or been disposed.
+ * been handed the new value or been disposed. An atomic lane's gate phase
+ * resolves under the same hold, at the top of a pass and between the
+ * sweep's tasks, and counts as a warm here.
  *
  * The guarantee is that narrow, and keyed on the warm, not on who holds the
  * value: *a value replaced during a warm survives until that lane's sweep.*
- * Two things it does not cover. A node resolved outside a warm — a plain
- * `get()`, an effect in another channel, a second atomic lane's warm — tears
- * its old value down at once, even if an atomic effect is still holding it
- * until its own next sweep. And every value a run of warms replaces is kept
+ * Two things it does not cover. A node resolved outside a warm or a gate
+ * phase — a plain `get()`, an effect in another channel, a second atomic
+ * lane's warm — tears its old value down at once, even if an atomic effect
+ * is still holding it until its own next sweep. And every value a run of warms replaces is kept
  * until the sweep, including ones no effect was ever handed. Tracking, per
  * node, which lanes were handed its current value would close both; nothing
  * needs it yet with one atomic lane per portal.
@@ -208,8 +210,8 @@ export function callWithComputation(newComputation, fn, first, second) {
 let heldCleanups = null;
 
 /**
- * Resolve `fn` as a warm for a lane that sets aside into `held`. For
- * `UpdateQueue`, and nothing else.
+ * Resolve `fn` as a warm, or as an atomic lane's gate phase, for a lane that
+ * sets aside into `held`. For `UpdateQueue`, and nothing else.
  *
  * @template T
  * @param {Array<Array<() => void>>} held

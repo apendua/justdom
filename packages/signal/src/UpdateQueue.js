@@ -532,6 +532,14 @@ export default class UpdateQueue {
     } finally {
       this.#gateLane = previous;
     }
+    // What the phase set aside waits for the lane's next task. With none
+    // left to run, none is coming: a gate whose only readers are outside
+    // the lane, or one that came out equal and let go of something it read,
+    // queued nobody here, and a lane nothing uses again would keep it for
+    // ever. `#warmLane` does the same after the warm.
+    if (lane.size === 0 && lane.running === 0 && lane.gateCount === 0) {
+      this.#release(lane);
+    }
     return lane.gateCount === 0;
   }
 

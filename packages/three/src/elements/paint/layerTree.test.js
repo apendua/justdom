@@ -1,7 +1,12 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { LayerTree, paintOrderTie, sameHalfPlanes } from "./layerTree.js";
+import {
+  countEveryCandidateForTests,
+  LayerTree,
+  paintOrderTie,
+  sameHalfPlanes,
+} from "./layerTree.js";
 import { comparePaintOrder } from "../mirror/paintLayers.js";
 
 /** A panel's own tie, as its layer order makes it. */
@@ -198,6 +203,121 @@ describe("LayerTree", () => {
     );
     tree.build();
     assert.equal(tree.pieces.length, 2, "nothing cut");
+  });
+
+  test("stops weighing a splitter once it cannot win, and builds the same tree", () => {
+    // Thirty parallel layers: the first cuts nothing, so no later one can
+    // take its place, and none is weighed against the others. Counting
+    // every candidate in full made about 37,000 plane measures in all.
+    const layers = siblings(...Array.from({ length: 30 }, () => ""));
+    const tree = new LayerTree({ tie: byPaintOrder });
+    tree.begin();
+    layers.forEach((layer, i) => tree.add(layer, 1, placed(i), 100, 100));
+    const distanceToPoint = THREE.Plane.prototype.distanceToPoint;
+    let measured = 0;
+    THREE.Plane.prototype.distanceToPoint = function (point) {
+      measured += 1;
+      return distanceToPoint.call(this, point);
+    };
+    try {
+      tree.build();
+    } finally {
+      THREE.Plane.prototype.distanceToPoint = distanceToPoint;
+    }
+    assert.ok(measured < 8000, `measured ${measured} times`);
+    assert.deepEqual(walked(tree, IN_FRONT), layers);
+    assert.deepEqual(walked(tree, BEHIND), [...layers].reverse());
+  });
+
+  test("chooses the splitter a full count chooses, in random scenes", () => {
+    // Seeded scenes of up to fourteen layers, some tilted, at mixed depths,
+    // in both kinds of tree, built once with the early exit and once with
+    // every candidate counted in full. The walk from four viewpoints, the
+    // node count and the pieces have to agree.
+    let seed = 12345;
+    const random = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32;
+    /**
+     * The layers here are their indices.
+     *
+     * @param {import("./layerTree.js").Polygon} a
+     * @param {import("./layerTree.js").Polygon} b
+     */
+    const tie = (a, b) =>
+      /** @type {number} */ (/** @type {unknown} */ (a.layer)) -
+        /** @type {number} */ (/** @type {unknown} */ (b.layer)) || a.index - b.index;
+    /**
+     * @param {LayerTree} tree
+     * @param {THREE.Vector3} viewpoint
+     */
+    const order = (tree, viewpoint) => {
+      /** @type {string[]} */
+      const out = [];
+      tree.walk(viewpoint, (piece) => {
+        const points = piece.points.slice(0, piece.count);
+        out.push(
+          `${piece.layer}:${piece.node}:${piece.sides.join(",")}:` +
+            points.map((point) => point.toArray().map((x) => x.toFixed(6))).join(";"),
+        );
+      });
+      return `${out.join("|")}#${tree.nodes}#${tree.pieces.length}`;
+    };
+    let differ = 0;
+    for (let scene = 0; scene < 1000; scene++) {
+      const count = 1 + Math.floor(random() * 14);
+      const onlyWhereMet = random() < 0.5;
+      const tilted = random();
+      const depths = random() < 0.5;
+      /** @type {[number, number, THREE.Matrix4, number, number][]} */
+      const layers = [];
+      for (let i = 0; i < count; i++) {
+        const matrix = new THREE.Matrix4().makeTranslation(
+          (random() - 0.5) * 150,
+          (random() - 0.5) * 150,
+          Math.round((random() - 0.5) * 6) * 20,
+        );
+        if (random() < tilted) {
+          const turn = new THREE.Euler(
+            (random() - 0.5) * 3,
+            (random() - 0.5) * 3,
+            (random() - 0.5) * 3,
+          );
+          matrix.multiply(new THREE.Matrix4().makeRotationFromEuler(turn));
+        }
+        layers.push([
+          i,
+          depths ? Math.floor(random() * 3) : 1,
+          matrix,
+          20 + random() * 150,
+          20 + random() * 150,
+        ]);
+      }
+      const [exiting, full] = [false, true].map((every) => {
+        const tree = new LayerTree({ tie, onlyWhereMet });
+        countEveryCandidateForTests(every);
+        try {
+          tree.begin();
+          for (const layer of layers) {
+            tree.add(.../** @type {[any, number, THREE.Matrix4, number, number]} */ (layer));
+          }
+          tree.build();
+        } finally {
+          countEveryCandidateForTests(false);
+        }
+        return tree;
+      });
+      for (let v = 0; v < 4; v++) {
+        const viewpoint = new THREE.Vector3(
+          (random() - 0.5) * 2000,
+          (random() - 0.5) * 2000,
+          (random() - 0.5) * 2000,
+        );
+        if (order(exiting, viewpoint) !== order(full, viewpoint)) {
+          differ += 1;
+          break;
+        }
+      }
+    }
+    assert.equal(differ, 0, `${differ} of 1,000 scenes built another tree`);
   });
 
   test("lets go of the layers its pools hold when released", () => {

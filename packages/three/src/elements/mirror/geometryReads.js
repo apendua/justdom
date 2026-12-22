@@ -1,7 +1,7 @@
 import { isSvgElement } from "../plugins.js";
 import { frameFor, getGeometryGeneration, measureClientRect } from "../panelFrame.js";
 import { nodeCache } from "./nodeCaches.js";
-import { nodeDerived, probedRead, readRecordOf } from "./records.js";
+import { LIVE, nodeDerived, probedRead, readRecordOf } from "./records.js";
 import {
   getComputedStyleCached,
   getParentElement,
@@ -192,63 +192,69 @@ const reflowContextCache = nodeCache();
 export function getReflowContext(node) {
   let signal = reflowContextCache.get(node);
   if (!signal) {
-    signal = nodeDerived(node, () => {
-      let sum = 0;
-      const record = readRecordOf(node);
-      // A box that hangs off a containing block is not laid out by its
-      // parent, so the walk that tells a parent's children they moved has
-      // nothing to say about it. It moves against its parent when any box
-      // between the two moves or changes size, so it reads the `moved` of
-      // every ancestor up to the portal (in the walk below), a superset of
-      // the chain up to its containing block. A box on that chain that
-      // changes size has its `moved` bumped by the climb, or is resized by
-      // an ancestor's, a restyle (`reflow`, read below for every box) or a
-      // portal-wide epoch, so the block's size needs no read of its own. A
-      // settle then costs only the positioned boxes on a chain that moved.
-      //
-      // One exception, which in-flow boxes share: a flex item that grows
-      // shrinks the items before it in its row without telling them (a
-      // text or child-list change keeps its `from`, so `#childrenMoved`
-      // tells only the items after the change). An earlier item
-      // keeps its stale size, and so does a box positioned off it. Before
-      // this read, such a box re-measured on every settle in the panel and
-      // came out right where its block did not.
-      // The gate is the position itself, so an in-flow element that is
-      // restyled without becoming positioned pays nothing.
-      //
-      // The portal root is the exception. It is positioned (the portal's
-      // own container is `position: absolute`), but its containing block
-      // is outside the panel, where no change the mirror routes can move
-      // it, and a change inside that resizes it reaches it by the climb
-      // (`moved`, bumped at the root by `#settleLayout`).
-      const outOfFlow =
-        node.nodeType === Node.ELEMENT_NODE &&
-        !isPortalRoot(node) &&
-        isPositioned(/** @type {Element} */ (node));
-      if (record) {
-        sum += record.moved.get();
-        sum += record.mirror.globalLayout.get();
-        sum += record.mirror.layout.get();
-      }
-      for (
-        let current = /** @type {Node | null} */ (node);
-        current;
-        current = getParentElement(current)
-      ) {
-        const currentRecord = readRecordOf(current);
-        if (currentRecord) {
-          sum += 1;
-          sum += currentRecord.reflow.get();
-          if (outOfFlow && current !== node) {
-            sum += currentRecord.moved.get();
+    // Live: a count that moves on nearly every mark, so a gate would hold
+    // its marks for nothing (`LIVE`).
+    signal = nodeDerived(
+      node,
+      () => {
+        let sum = 0;
+        const record = readRecordOf(node);
+        // A box that hangs off a containing block is not laid out by its
+        // parent, so the walk that tells a parent's children they moved has
+        // nothing to say about it. It moves against its parent when any box
+        // between the two moves or changes size, so it reads the `moved` of
+        // every ancestor up to the portal (in the walk below), a superset of
+        // the chain up to its containing block. A box on that chain that
+        // changes size has its `moved` bumped by the climb, or is resized by
+        // an ancestor's, a restyle (`reflow`, read below for every box) or a
+        // portal-wide epoch, so the block's size needs no read of its own. A
+        // settle then costs only the positioned boxes on a chain that moved.
+        //
+        // One exception, which in-flow boxes share: a flex item that grows
+        // shrinks the items before it in its row without telling them (a
+        // text or child-list change keeps its `from`, so `#childrenMoved`
+        // tells only the items after the change). An earlier item
+        // keeps its stale size, and so does a box positioned off it. Before
+        // this read, such a box re-measured on every settle in the panel and
+        // came out right where its block did not.
+        // The gate is the position itself, so an in-flow element that is
+        // restyled without becoming positioned pays nothing.
+        //
+        // The portal root is the exception. It is positioned (the portal's
+        // own container is `position: absolute`), but its containing block
+        // is outside the panel, where no change the mirror routes can move
+        // it, and a change inside that resizes it reaches it by the climb
+        // (`moved`, bumped at the root by `#settleLayout`).
+        const outOfFlow =
+          node.nodeType === Node.ELEMENT_NODE &&
+          !isPortalRoot(node) &&
+          isPositioned(/** @type {Element} */ (node));
+        if (record) {
+          sum += record.moved.get();
+          sum += record.mirror.globalLayout.get();
+          sum += record.mirror.layout.get();
+        }
+        for (
+          let current = /** @type {Node | null} */ (node);
+          current;
+          current = getParentElement(current)
+        ) {
+          const currentRecord = readRecordOf(current);
+          if (currentRecord) {
+            sum += 1;
+            sum += currentRecord.reflow.get();
+            if (outOfFlow && current !== node) {
+              sum += currentRecord.moved.get();
+            }
+          }
+          if (isPortalRoot(current)) {
+            break;
           }
         }
-        if (isPortalRoot(current)) {
-          break;
-        }
-      }
-      return sum;
-    });
+        return sum;
+      },
+      LIVE,
+    );
     reflowContextCache.set(node, signal);
   }
   return signal.get();
@@ -268,7 +274,8 @@ const inlineSizeCache = nodeCache();
 function getBorderBoxInlineSize(element) {
   let signal = inlineSizeCache.get(element);
   if (!signal) {
-    signal = probedRead(element, () => getBorderBoxSize(element).width);
+    // Live: marked when the size moved, so it moves on most marks (`LIVE`).
+    signal = probedRead(element, () => getBorderBoxSize(element).width, Object.is, LIVE);
     inlineSizeCache.set(element, signal);
   }
   return signal.get();
@@ -663,6 +670,9 @@ export function getAnchoredOffset(element) {
         return { anchor, x: measured.x, y: measured.y };
       },
       anchoredOffsetEqual,
+      // Live: a positioned box is marked when a box it sits off moved, and
+      // its offset moves with it on most marks (`LIVE`).
+      LIVE,
     );
     anchoredOffsetCache.set(element, signal);
   }

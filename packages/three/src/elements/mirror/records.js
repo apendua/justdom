@@ -1,4 +1,4 @@
-import { batch, Derived, Signal } from "justdom-signal";
+import { batch, Derived, gateStats, Signal } from "justdom-signal";
 import { probedDerived } from "../dev/outlineProbe.js";
 import { forgetCached } from "./nodeCaches.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
@@ -406,6 +406,15 @@ function keptWhileAway(node, evaluate, isEqual) {
  * `getStyleContext`, and a list's numbers follow its child list at once
  * (`getChildNodes`). As gates, each would answer those readers with the
  * value of the last commit.
+ *
+ * And a read whose value moves on most of the times it is marked, where a
+ * gate would hold the marks only to pass them on: `getReflowContext`, a
+ * count that every mark moves, the clip pair (`getClipPair`), the offset of
+ * a positioned box (`getAnchoredOffset`) and a border box's inline size
+ * (`getBorderBoxInlineSize`). `gateStats.byLabel` counts it, under the
+ * name of each read (`readName`): these moved on more than half their
+ * resolutions on the Desk with its log running, or when a list's width
+ * changed.
  */
 export const LIVE = Object.freeze({ gate: /** @type {false} */ (false) });
 
@@ -435,10 +444,27 @@ export const LIVE = Object.freeze({ gate: /** @type {false} */ (false) });
  */
 export function nodeDerived(node, evaluate, options) {
   const read = keptWhileAway(node, evaluate, options?.isEqual ?? Object.is);
+  const gate = options?.gate === false ? undefined : gateOf(node);
   return new Derived(read.evaluate, {
     isEqual: read.isEqual,
-    gate: options?.gate === false ? undefined : gateOf(node),
+    gate,
+    label: gate && gateStats.counting ? readName() : undefined,
   });
+}
+
+/**
+ * The name of the read that built a node read, for `gateStats.byLabel`:
+ * the function that called `nodeDerived` or `probedRead`, such as
+ * `getBorderBoxSize`, off the stack. Asked only while the stats are
+ * counting, since reading a stack is slow; a node built before then has
+ * no label.
+ *
+ * @returns {string | undefined}
+ */
+function readName() {
+  // The message, this function, the builder, then the read that called it.
+  const frame = new Error().stack?.split("\n")[3] ?? "";
+  return /at (?:new )?([\w$.#]+) /.exec(frame)?.[1];
 }
 
 /**
@@ -480,10 +506,12 @@ function gateOf(node) {
  */
 export function probedRead(node, evaluate, isEqual = Object.is, options) {
   const read = keptWhileAway(node, evaluate, isEqual);
+  const gate = options?.gate === false ? undefined : gateOf(node);
   return probedDerived(
     node,
     read.evaluate,
     read.isEqual,
-    options?.gate === false ? undefined : gateOf(node),
+    gate,
+    gate && gateStats.counting ? readName() : undefined,
   );
 }

@@ -1,6 +1,6 @@
 import { clipBoxEqual, intersectClipBoxes, toLocalClipBox, UNCLIPPED } from "../clip.js";
 import { nodeCache } from "./nodeCaches.js";
-import { probedRead } from "./records.js";
+import { LIVE, probedRead } from "./records.js";
 import {
   displaySplitsAcrossLines,
   getAnchoredOffset,
@@ -266,6 +266,9 @@ function getClipPair(element) {
         return { local, interior };
       },
       clipPairEqual,
+      // Live: marked when the box or a clip above it moved, and the pair
+      // moves with it on most marks (`LIVE`).
+      LIVE,
     );
     clipPairCache.set(element, signal);
   }

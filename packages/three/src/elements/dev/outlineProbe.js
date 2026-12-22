@@ -267,11 +267,13 @@ export function sameData(a, b) {
  * @param {(ctx: { hasValue: () => boolean, getValue: () => T }) => T} evaluate
  * @param {(a: T, b: T) => boolean} [isEqual]
  * @param {() => UpdateChannel | null} [gate] as `Derived` takes it
+ * @param {string} [label] as `Derived` takes it
  * @returns {Derived<T>}
  */
-export function probedDerived(node, evaluate, isEqual = Object.is, gate) {
+export function probedDerived(node, evaluate, isEqual = Object.is, gate, label) {
   return new Derived(evaluate, {
     gate,
+    label,
     isEqual: (a, b) => {
       const equal = isEqual(a, b);
       if (tallies) {

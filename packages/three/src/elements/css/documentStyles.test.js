@@ -1164,6 +1164,44 @@ describe("getStructuralReach", () => {
     }
   });
 
+  test("a value that reads the row's place counts as a position test", async () => {
+    assert.equal(
+      await reachWith(".row { background-color: hsl(calc(sibling-index() * 30) 50% 50%); }"),
+      "own",
+      "a place that only paints the row",
+    );
+    for (const css of [
+      ".row { z-index: calc(2 - sibling-index()); }",
+      ".list > .row { width: calc(100% / sibling-count()); }",
+      ".row { --hue: sibling-index(); }",
+      ".row::before { width: calc(sibling-index() * 1px); }",
+      ".row { background-color: hsl(sibling-index() 50% 50%); } .ts { background-color: inherit; }",
+    ]) {
+      assert.equal(await reachWith(css), "subtree", css);
+    }
+    assert.equal(
+      await reachWith(".row { color: red; } .bar { z-index: sibling-index(); }"),
+      "own",
+      "a bar's place is no row's",
+    );
+  });
+
+  test("a summary in a details, or an inline place, restyles the subtree whatever the sheets say", async () => {
+    const details = document.createElement("details");
+    const summary = document.createElement("summary");
+    details.append(summary);
+    const watcher = watch();
+    try {
+      assert.equal(structuralReachOf(getStructuralReach(), summary), "subtree");
+      assert.equal(structuralReachOf(getStructuralReach(), row), "own");
+      const placed = document.createElement("p");
+      placed.setAttribute("style", "position: relative; z-index: calc(3 - sibling-index())");
+      assert.equal(structuralReachOf(getStructuralReach(), placed), "subtree", "inline");
+    } finally {
+      watcher.stop();
+    }
+  });
+
   test("a wide rule restyles the subtree only of a child it could be about", async () => {
     const bar = document.createElement("div");
     bar.className = "bar";
@@ -1285,12 +1323,52 @@ describe("getStructuralReach", () => {
    *
    * @param {Record<string, string>} declarations
    */
-  const block = (declarations) => {
+  const block = (declarations, cssText = "") => {
     const names = Object.keys(declarations);
     return Object.assign([...names], {
       getPropertyValue: (/** @type {string} */ name) => declarations[name] ?? "",
+      cssText,
     });
   };
+
+  test("a shorthand that holds a var() is read off the rule's text", () => {
+    // As Chromium hands it over: the longhands named, each reading empty
+    // until the `var()` is substituted.
+    const pending = (/** @type {string} */ text, /** @type {string[]} */ names) =>
+      block(Object.fromEntries(names.map((name) => [name, ""])), text);
+    const watcher = watch();
+    try {
+      for (const [index, [selectorText, style, also]] of /** @type {const} */ ([
+        [
+          ".row",
+          pending("border: calc(sibling-index() * 1px) solid var(--c);", [
+            "border-top-width",
+            "border-top-style",
+            "border-top-color",
+          ]),
+          null,
+        ],
+        [
+          ".row:nth-child(even)",
+          block({ "background-color": "red" }),
+          {
+            selectorText: ".ts",
+            style: pending("background: var(--x, inherit);", ["background-color"]),
+          },
+        ],
+      ]).entries()) {
+        withAdopted(
+          [
+            ...Array.from({ length: index + 3 }, () => ({ cssRules: [] })),
+            { cssRules: [{ selectorText, style }, ...(also ? [also] : [])] },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", selectorText),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
+  });
 
   test("declarations nested in an at-rule are held to their rule's checks", () => {
     const watcher = watch();

@@ -9,6 +9,7 @@ import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
 import { getInteriorClipBox, getLocalClipBox } from "../mirror/placementReads.js";
 import {
   getComputedStyleCached,
+  getLayoutStyleCached,
   getParentElement,
   hidesVisibility,
   isPortalRoot,
@@ -161,7 +162,9 @@ function panelOf(object) {
 export function isDragSource(element) {
   // The style is read first, and always, for its invalidation: it is what
   // tells a reactive reader that an attribute changed, `draggable` included.
-  const style = getComputedStyleCached(element);
+  // The layout style tells it as well, and leaves out a change of the
+  // element's own paint, which no answer here depends on.
+  const style = getLayoutStyleCached(element);
   return (
     element.getAttribute("draggable") === "true" &&
     style.getPropertyValue("pointer-events") !== "none"
@@ -269,7 +272,7 @@ function gather(element, objectOf, ray) {
   }
   if (
     isVisibilityHidden(element) ||
-    getComputedStyleCached(element).getPropertyValue("pointer-events") === "none"
+    getLayoutStyleCached(element).getPropertyValue("pointer-events") === "none"
   ) {
     return;
   }

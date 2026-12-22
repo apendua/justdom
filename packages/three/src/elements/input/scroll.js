@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { createProperty } from "justdom-signal";
 import { InteractionContext } from "../../interactions.js";
 import { clipsOverflow } from "../mirror/geometryReads.js";
-import { getComputedStyleCached, getParentElement, isPortalRoot } from "../mirror/styleReads.js";
+import { getLayoutStyleCached, getParentElement, isPortalRoot } from "../mirror/styleReads.js";
 import { getParentObject } from "../contentGroup.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { sampleRenderingUpdates, scrollElementByHand } from "../renderingUpdates.js";
@@ -65,7 +65,7 @@ const INERTIA_CUTOFF = 0.05;
  * @returns {boolean}
  */
 export function isScrollable(element) {
-  if (!clipsOverflow(getComputedStyleCached(element))) {
+  if (!clipsOverflow(getLayoutStyleCached(element))) {
     return false;
   }
   return element.scrollHeight > element.clientHeight || element.scrollWidth > element.clientWidth;

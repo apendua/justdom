@@ -74,7 +74,12 @@ export class NodeRecord {
    * through its parent's); the layout variant does not
    * (`getLayoutStyleCached`), so a paint-only change re-runs no read of
    * layout. Bumped by the animation clock's ledger for a sample that moved
-   * only such properties (`DomMirror.animatedStyles`).
+   * only such properties (`DomMirror.animatedStyles`), and for a row whose
+   * place among its siblings moved while every position rule it could be
+   * the subject of sets only its own paint (`#restyleMoved`, by
+   * `structuralReachOf`). That bump is the one notice that the place
+   * moved, so a read that depends on the place (a list ordinal) stays on
+   * the full style.
    *
    * @type {Signal<number>}
    */

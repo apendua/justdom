@@ -975,10 +975,16 @@ let siblingReach = null;
  *      paints the box, wide otherwise. Such a value in a custom property,
  *      or on a pseudo-element, makes every child restyle its subtree.
  *
- * One rule no sheet states: a `<summary>` of a `<details>` is shown with
- * its marker when it is the first of its kind (the UA's
- * `details > summary:first-of-type`), so it restyles with its subtree
- * whatever the sheets say.
+ * A longhand of a shorthand that also holds a `var()` reads empty until
+ * the value is substituted (`border: calc(sibling-index() * 1px) solid
+ * var(--c)`), so rules 2 and 4 hold each longhand that reads empty to what
+ * the rule's whole text says.
+ *
+ * Two things no document sheet states restyle the child with its subtree
+ * whatever the sheets say: a `<summary>` of a `<details>`, which is shown
+ * with its marker when it is the first of its kind (the UA's
+ * `details > summary:first-of-type`), and an inline `style` whose value
+ * reads place.
  *
  * A wide rule matters to the moved child only when the child could be the
  * element whose position the rule tests: when it matches one of the
@@ -1033,7 +1039,7 @@ export function getStructuralReach() {
  * @returns {"own" | "subtree"}
  */
 export function structuralReachOf(reach, child) {
-  if (reach === null || isDetailsSummary(child)) {
+  if (reach === null || isPlacedByItself(child)) {
     return "subtree";
   }
   if (reach === "" || child.nodeType !== Node.ELEMENT_NODE) {
@@ -1043,14 +1049,23 @@ export function structuralReachOf(reach, child) {
 }
 
 /**
- * Whether `child` is a `<summary>` in a `<details>`, which the UA's sheet
- * shows by its place (see `getStructuralReach`).
+ * Whether `child`'s style follows its place by something no document sheet
+ * holds (see `getStructuralReach`): a `<summary>` in a `<details>`, which
+ * the UA's sheet shows by its place, or an inline `style` whose value
+ * reads place.
  *
  * @param {Node} child
  * @returns {boolean}
  */
-function isDetailsSummary(child) {
-  return child.nodeName === "SUMMARY" && child.parentNode?.nodeName === "DETAILS";
+function isPlacedByItself(child) {
+  if (child.nodeType !== Node.ELEMENT_NODE) {
+    return false;
+  }
+  if (child.nodeName === "SUMMARY" && child.parentNode?.nodeName === "DETAILS") {
+    return true;
+  }
+  const inline = /** @type {Element} */ (child).getAttribute("style");
+  return inline !== null && PLACE_FUNCTION.test(inline);
 }
 
 /**
@@ -1143,13 +1158,20 @@ function readReachOfRule(selectorText, style, state) {
   const placedPaint = [];
   let placedOther = false;
   if (style) {
+    // A longhand of a shorthand that holds a `var()` reads empty until the
+    // value is substituted, so what the shorthand says is read off the
+    // rule's text and held against each longhand that reads empty.
+    const text = style.cssText ?? "";
+    const inheritsInText = /\binherit\b/i.test(text);
+    const placedInText = PLACE_FUNCTION.test(text);
     for (let i = 0; i < style.length; i++) {
       const name = style[i];
       const value = style.getPropertyValue(name);
-      if (/\binherit\b/i.test(value)) {
+      const pending = value === "";
+      if (/\binherit\b/i.test(value) || (pending && inheritsInText)) {
         state.inherited.add(name);
       }
-      if (PLACE_FUNCTION.test(value)) {
+      if (PLACE_FUNCTION.test(value) || (pending && placedInText)) {
         if (name.startsWith("--")) {
           // Substituted, and so read, wherever a `var()` names it.
           state.every = true;

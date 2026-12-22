@@ -1186,7 +1186,7 @@ describe("getStructuralReach", () => {
     );
   });
 
-  test("a summary in a details restyles its subtree, whatever the sheets say", async () => {
+  test("a summary in a details, or an inline place, restyles the subtree whatever the sheets say", async () => {
     const details = document.createElement("details");
     const summary = document.createElement("summary");
     details.append(summary);
@@ -1194,6 +1194,9 @@ describe("getStructuralReach", () => {
     try {
       assert.equal(structuralReachOf(getStructuralReach(), summary), "subtree");
       assert.equal(structuralReachOf(getStructuralReach(), row), "own");
+      const placed = document.createElement("p");
+      placed.setAttribute("style", "position: relative; z-index: calc(3 - sibling-index())");
+      assert.equal(structuralReachOf(getStructuralReach(), placed), "subtree", "inline");
     } finally {
       watcher.stop();
     }
@@ -1320,12 +1323,52 @@ describe("getStructuralReach", () => {
    *
    * @param {Record<string, string>} declarations
    */
-  const block = (declarations) => {
+  const block = (declarations, cssText = "") => {
     const names = Object.keys(declarations);
     return Object.assign([...names], {
       getPropertyValue: (/** @type {string} */ name) => declarations[name] ?? "",
+      cssText,
     });
   };
+
+  test("a shorthand that holds a var() is read off the rule's text", () => {
+    // As Chromium hands it over: the longhands named, each reading empty
+    // until the `var()` is substituted.
+    const pending = (/** @type {string} */ text, /** @type {string[]} */ names) =>
+      block(Object.fromEntries(names.map((name) => [name, ""])), text);
+    const watcher = watch();
+    try {
+      for (const [index, [selectorText, style, also]] of /** @type {const} */ ([
+        [
+          ".row",
+          pending("border: calc(sibling-index() * 1px) solid var(--c);", [
+            "border-top-width",
+            "border-top-style",
+            "border-top-color",
+          ]),
+          null,
+        ],
+        [
+          ".row:nth-child(even)",
+          block({ "background-color": "red" }),
+          {
+            selectorText: ".ts",
+            style: pending("background: var(--x, inherit);", ["background-color"]),
+          },
+        ],
+      ]).entries()) {
+        withAdopted(
+          [
+            ...Array.from({ length: index + 3 }, () => ({ cssRules: [] })),
+            { cssRules: [{ selectorText, style }, ...(also ? [also] : [])] },
+          ],
+          () => assert.equal(reachOfRow(), "subtree", selectorText),
+        );
+      }
+    } finally {
+      watcher.stop();
+    }
+  });
 
   test("declarations nested in an at-rule are held to their rule's checks", () => {
     const watcher = watch();

@@ -90,13 +90,13 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * A rebuild is the whole walk, the sort and every instance written again.
  * Most changes need less: a box whose numbers changed, or that moved, is
  * drawn at the same place in the same draw, and only its instances have to
- * be written. So a change is one of three kinds, and the batch is told
+ * be written. So a change is one of four kinds, and the batch is told
  * which.
  *
  * - Structural (`invalidate`): anything that can change which instances
  *   there are or where they sit in the order. A member added or removed, a
- *   `renderOrder` or a `visible` changed, a run changing its size class, a
- *   layer becoming cut or uncut, a layer's base moving. A site that has not
+ *   `renderOrder` or a `visible` changed, a run changing its size class
+ *   that does not say so by `rerastered`, a layer becoming cut or uncut, a layer's base moving. A site that has not
  *   said which kind its change is calls this, and stays correct.
  * - A move (`moved(object)`): an object's matrix changed, which moves every
  *   box and run under it. A scroll is one, of the content group that
@@ -106,8 +106,14 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  *   opacity or clip. A box gaining or losing a shadow layer or an outline,
  *   or a shadow layer turning inset or outer, arrives this way too, since
  *   `BoxNumbers` sees only numbers: the check against the record below is
- *   what makes it a rebuild. A run's raster, and so its size and its layer
- *   in an array, changes only by `invalidate`.
+ *   what makes it a rebuild. A run that shows another raster
+ *   (`rerastered(mesh)`) is a patch too: the flush settles it into a layer,
+ *   of a new size class if its size changed, and writes it where it is, if
+ *   its draw samples that class or has a sampler free for it. Otherwise
+ *   the flush rebuilds.
+ * - A release (`settled()`): a drawn run let go of a raster it no longer
+ *   shows. The flush gives back the arrays of the classes left empty and
+ *   binds every draw again; nothing is rebuilt.
  *
  * What a rebuild leaves behind is a record: for each box and run it took,
  * where its instance and each of a box's decorations went, by draw and
@@ -625,8 +631,15 @@ export class PaintBatch {
   #changed = [];
   /** @type {Set<Object3D>} */
   #changedSet = new Set();
-  /** The runs that show another raster since the last flush. @type {THREE.Mesh[]} */
+  /**
+   * The runs that show another raster since the last flush, each once, as
+   * `#changed`: a step change re-rasters every run of the panel.
+   *
+   * @type {THREE.Mesh[]}
+   */
   #rerastered = [];
+  /** @type {Set<THREE.Mesh>} */
+  #rerasteredSet = new Set();
   /** Whether a drawn run let go of a raster since the last flush. */
   #released = false;
   /**
@@ -854,7 +867,8 @@ export class PaintBatch {
    * @returns {void}
    */
   rerastered(mesh) {
-    if (!this.#rerastered.includes(mesh)) {
+    if (!this.#rerasteredSet.has(mesh)) {
+      this.#rerasteredSet.add(mesh);
       this.#rerastered.push(mesh);
     }
     this.changed(mesh);
@@ -933,6 +947,7 @@ export class PaintBatch {
     this.#moved.length = 0;
     this.#movedSet.clear();
     this.#rerastered.length = 0;
+    this.#rerasteredSet.clear();
   }
 
   /**
@@ -987,9 +1002,6 @@ export class PaintBatch {
     }
     if (rebind) {
       this.runs.commitClasses();
-      for (let k = 0; k < rerastered.length; k++) {
-        this.#draws[this.#drawAt[/** @type {number} */ (this.#slots.get(rerastered[k]))]].bind();
-      }
     }
     const touched = this.#touched;
     this.written = 0;
@@ -1039,6 +1051,12 @@ export class PaintBatch {
     if (this.#released) {
       this.#released = false;
       this.runs.releaseEmptyClasses();
+      rebind = true;
+    }
+    // Every draw, not only those of the runs settled: a class the commit
+    // grew is a new array, and one released is no array at all, in every
+    // draw that samples it.
+    if (rebind) {
       for (const draw of this.#draws) {
         draw.bind();
       }
@@ -1143,9 +1161,9 @@ export class PaintBatch {
     const run = this.#runs[first];
     if (run) {
       // A run's numbers are its colour, opacity and clip. Its size and its
-      // layer in an array come with its raster, which only a rebuild
-      // settles, so they are as the record has them. The rest is the same
-      // second guard as a box's, below.
+      // layer in an array come with its raster, which a rebuild settles, or
+      // this patch for a run marked `rerastered`, before the run is
+      // written. The rest is the same second guard as a box's, below.
       return (
         mesh.visible && this.runs.memberOf(mesh) === run && this.#orders[first] === mesh.renderOrder
       );

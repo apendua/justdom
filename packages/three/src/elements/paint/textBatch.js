@@ -460,7 +460,8 @@ class SizeClass {
  * @property {{ value: THREE.Vector4 }} clip The run's clip uniform (`textRun.js`).
  * @property {Map<HTMLCanvasElement, Slot>} slots
  * @property {Slot | null} shown The layer the run is drawn from, as the
- *   last walk settled it (`take`); null while it draws itself.
+ *   last walk settled it (`take`), or the last patch (`resettle`); null
+ *   while it draws itself.
  * @property {number} width
  * @property {number} height
  */
@@ -477,11 +478,14 @@ export class TextBatch {
    */
   #draw;
   /**
-   * The runs the last walk took, so that a run leaving the batch, or letting go
-   * of a raster, asks for a rebuild only when the one batch draws it or a run
-   * is waiting for a layer (`#declined`); see `#drawn` in `boxBatch.js`. What
-   * such a run gives back is given back all the same, and a class it leaves
-   * with no layers is dropped by whichever rebuild comes next.
+   * The runs the last walk took, so that a run leaving the batch asks for a
+   * rebuild only when the one batch draws it or a run is waiting for a
+   * layer (`#declined`); see `#drawn` in `boxBatch.js`. A drawn run letting
+   * go of a raster it no longer shows asks for no rebuild unless a run
+   * waits: the flush after `settled` drops a class it left with no layers.
+   * What a run that is not drawn gives back is given back all the same,
+   * and such a class is dropped by whichever rebuild or release comes
+   * next.
    *
    * @type {Set<THREE.Mesh>}
    */
@@ -551,10 +555,10 @@ export class TextBatch {
   }
 
   /**
-   * Once a walk has settled and written everything, a class whose every
-   * layer has come back is one no run in the panel is in, at any step its
-   * panel holds. Give its array back rather than hold the panel's
-   * high-water mark until it closes.
+   * Once a walk or a patch has settled and written everything, a class
+   * whose every layer has come back is one no run in the panel is in, at
+   * any step its panel holds. Give its array back rather than hold the
+   * panel's high-water mark until it closes.
    *
    * @returns {void}
    */

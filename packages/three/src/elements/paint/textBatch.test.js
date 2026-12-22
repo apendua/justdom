@@ -352,6 +352,25 @@ describe("text batch array limits", () => {
     assert.equal(declined(p.container).length, 0);
   });
 
+  test("a declined run joins the batch once a drawn run lets go of a held raster", () => {
+    // The drawn run lets go with no rebuild of its own, but the run that
+    // waits takes the layer only in a walk.
+    const p = panel(256);
+    p.draws.flush();
+    const moving = /** @type {THREE.Mesh} */ (batched(p.container)[0]);
+    const old = shownCanvas(moving);
+    moving.geometry = run(30, 14).geometry;
+    show(moving, countedCanvas(30, 14));
+    p.batch.invalidate();
+    p.draws.flush();
+    p.grow(1);
+    p.draws.flush();
+    assert.equal(declined(p.container).length, 1, "every layer of the size is held");
+    p.batch.forget(moving, old);
+    p.draws.flush();
+    assert.equal(declined(p.container).length, 0);
+  });
+
   test("the cap is per size, so another size still batches", () => {
     const p = panel(257);
     // A different exact size is a different array with its own 256.
@@ -492,6 +511,19 @@ function show(mesh, canvas) {
   /** @type {THREE.MeshBasicMaterial} */ (mesh.material).alphaMap = new THREE.Texture(
     /** @type {HTMLCanvasElement} */ (/** @type {unknown} */ (canvas)),
   );
+}
+
+/**
+ * The canvas a run shows.
+ *
+ * @param {THREE.Mesh} mesh
+ * @returns {HTMLCanvasElement}
+ */
+function shownCanvas(mesh) {
+  const map = /** @type {THREE.Texture} */ (
+    /** @type {THREE.MeshBasicMaterial} */ (mesh.material).alphaMap
+  );
+  return /** @type {HTMLCanvasElement} */ (map.image);
 }
 
 /**
@@ -1143,6 +1175,104 @@ describe("text batch re-raster patches", () => {
     batch.reshown(fresh);
     draws.flush();
     assert.equal(counted.rebuilds, 1);
+  });
+
+  test("a run that lets go of each old width reuses its draw's sampler", () => {
+    // A label changing width over and over: each width's class is emptied
+    // by the next, and its sampler taken by the one after.
+    const { container, batch, draws } = panel(1);
+    draws.flush();
+    const counted = countRebuilds(draws);
+    const [growing] = runsOf(container);
+    for (let width = 25; width < 26 + ARRAYS_PER_DRAW; width++) {
+      const old = shownCanvas(growing);
+      resize(growing, width, 12);
+      show(growing, countedCanvas(width, 12));
+      batch.reshown(growing);
+      batch.forget(growing, old);
+      draws.flush();
+    }
+    assert.equal(counted.rebuilds, 0, "past ARRAYS_PER_DRAW widths with no rebuild");
+    assert.equal(shownArrays(container).length, 1, "the draw samples the one class left");
+  });
+
+  test("another draw that samples a class the patch grew samples the new array", () => {
+    const container = new THREE.Group();
+    place(container, 0, 0, 0);
+    const draws = paintBatch(container);
+    const batch = draws.runs;
+    const clip = () => ({ value: new THREE.Vector4(-1e6, -1e6, 1e6, 1e6) });
+    const a = run(24, 12);
+    a.renderOrder = 0;
+    // Draws itself between the two runs, so each run gets a draw of its own.
+    const own = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial());
+    own.renderOrder = 1;
+    const b = run(24, 12);
+    b.renderOrder = 2;
+    container.add(a, own, b);
+    show(a, countedCanvas(24, 12));
+    show(b, countedCanvas(24, 12));
+    batch.add(a, clip());
+    batch.add(b, clip());
+    draws.flush();
+    const sampled = () =>
+      /** @type {THREE.InstancedMesh[]} */ (container.children)
+        .filter((c) => c.isInstancedMesh)
+        .map((c) => /** @type {THREE.ShaderMaterial} */ (c.material).uniforms.uRuns.value[0]);
+    const before = sampled();
+    assert.equal(before.length, 2);
+    assert.equal(before[0], before[1]);
+    // A third raster of the size, with the two shown still held: the class
+    // grows from two layers, which makes it a new array and disposes the old.
+    const counted = countRebuilds(draws);
+    show(a, countedCanvas(24, 12));
+    batch.reshown(a);
+    draws.flush();
+    assert.equal(counted.rebuilds, 0);
+    const after = sampled();
+    assert.notEqual(after[0], before[0], "the class grew");
+    assert.equal(after[1], after[0], "the other draw samples the array the class has now");
+  });
+
+  test("a class a drawn run left empty is let go of and no draw samples it", () => {
+    const { container, batch, draws } = panel(1);
+    draws.flush();
+    const [growing] = runsOf(container);
+    const old = shownCanvas(growing);
+    const [oldArray] = shownArrays(container);
+    resize(growing, 30, 12);
+    show(growing, countedCanvas(30, 12));
+    batch.reshown(growing);
+    draws.flush();
+    assert.equal(shownArrays(container).length, 2, "the held raster keeps its class sampled");
+    let disposed = false;
+    oldArray.addEventListener("dispose", () => {
+      disposed = true;
+    });
+    const counted = countRebuilds(draws);
+    batch.forget(growing, old);
+    draws.flush();
+    assert.equal(counted.rebuilds, 0);
+    assert.equal(disposed, true);
+    assert.equal(shownArrays(container).includes(oldArray), false, "and no draw holds it");
+  });
+
+  test("a label that grows in a patch grows its band's ink", () => {
+    const { container, batch, draws } = panel(1);
+    draws.keepInk(true);
+    draws.flush();
+    const before = /** @type {THREE.Box3} */ (draws.ink.inkOf(0)).clone();
+    draws.ink.marks.length = 0;
+    const counted = countRebuilds(draws);
+    const [growing] = runsOf(container);
+    resize(growing, 240, 12);
+    show(growing, countedCanvas(240, 12));
+    batch.reshown(growing);
+    draws.flush();
+    assert.equal(counted.rebuilds, 0);
+    const after = /** @type {THREE.Box3} */ (draws.ink.inkOf(0));
+    assert.ok(after.max.x > before.max.x, "the ink reaches the wider label");
+    assert.deepEqual(draws.ink.marks, [0], "and the band is marked");
   });
 
   test("a run's hit rectangle follows a raster of another width", () => {

@@ -646,8 +646,15 @@ export class TextBatch {
     }
     slot.sizeClass.release(slot.layer);
     member.slots.delete(canvas);
-    if (this.#drawn.has(mesh) || this.#declined) {
+    // A drawn run that lets go of a raster it no longer shows changes
+    // nothing the draws hold, unless a declined run waits for the layer,
+    // which only a walk gives it. The raster it shows is let go of only
+    // with a new one shown (`reshown`). The flush gives back the array of a
+    // class this emptied (`settled` in `paintBatch.js`).
+    if (this.#declined) {
       this.invalidate();
+    } else if (this.#drawn.has(mesh)) {
+      this.#draw.settled();
     }
   }
 
@@ -750,6 +757,37 @@ export class TextBatch {
    */
   invalidate() {
     this.#draw.invalidate();
+  }
+
+  /**
+   * A run shows another raster. A run the last walk drew is settled and
+   * written where it is at the next flush (`rerastered` in
+   * `paintBatch.js`); any other needs the walk.
+   *
+   * @param {THREE.Mesh} mesh
+   * @returns {void}
+   */
+  reshown(mesh) {
+    if (this.#drawn.has(mesh)) {
+      this.#draw.rerastered(mesh);
+    } else {
+      this.invalidate();
+    }
+  }
+
+  /**
+   * Settle a run the last walk drew on the raster it shows now, as `take`
+   * does in a walk. Null when the batch can no longer draw it.
+   *
+   * @param {Member} member
+   * @returns {Slot | null}
+   */
+  resettle(member) {
+    const slot = this.#settle(member);
+    if (slot) {
+      member.shown = slot;
+    }
+    return slot;
   }
 
   /**

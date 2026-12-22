@@ -5,6 +5,7 @@ import { TEXT_ANISOTROPY } from "../textHelpers.js";
 import { place } from "../place.js";
 import { paintBatch, panel, run } from "../../test/textRuns.js";
 import { instanceVersions } from "../../test/instanceVersions.js";
+import { ARRAYS_PER_DRAW } from "./paintBatch.js";
 
 describe("text batch teardown", () => {
   test("the runs of a size share one draw, and it holds them all", () => {
@@ -1053,5 +1054,119 @@ describe("text batch array storage", () => {
       Array.from({ length: 15 }, (_, texel) => 10 + texel),
       "the green of each texel",
     );
+  });
+});
+
+describe("text batch re-raster patches", () => {
+  /**
+   * Count the rebuilds of `draws` from now on.
+   *
+   * @param {import("./paintBatch.js").PaintBatch} draws
+   */
+  function countRebuilds(draws) {
+    const counted = { rebuilds: 0 };
+    const rebuild = draws.rebuild.bind(draws);
+    draws.rebuild = () => {
+      counted.rebuilds += 1;
+      rebuild();
+    };
+    return counted;
+  }
+
+  /** @param {THREE.Object3D} container */
+  function runsOf(container) {
+    return /** @type {THREE.Mesh[]} */ (
+      container.children.filter(
+        (child) => !(/** @type {THREE.InstancedMesh} */ (child).isInstancedMesh),
+      )
+    );
+  }
+
+  /**
+   * Give `mesh` a quad of another size, as `textRun.js` does when its
+   * raster's size changes.
+   *
+   * @param {THREE.Mesh} mesh
+   * @param {number} width
+   * @param {number} height
+   */
+  function resize(mesh, width, height) {
+    mesh.geometry = run(width, height).geometry;
+  }
+
+  test("a raster of the same size is written where the run is, with no rebuild", () => {
+    // A clock counting tenths, once more, with the batch told what changed.
+    const { container, batch, draws } = panel(3);
+    draws.flush();
+    makeRoom(container, batch, draws, 2);
+    const counted = countRebuilds(draws);
+    const before = instanceVersions(container);
+    const [ticking] = runsOf(container);
+    show(ticking, countedCanvas(24, 12));
+    batch.reshown(ticking);
+    draws.flush();
+    assert.equal(counted.rebuilds, 0);
+    const after = instanceVersions(container);
+    const changed = Object.keys(after).filter((key) => after[key] !== before[key]);
+    assert.deepEqual(
+      changed.map((key) => key.replace(/^.*:/, "")),
+      ["aGradientGeometry"],
+    );
+  });
+
+  test("a raster of a new size takes a free sampler of its draw, and a rebuild once none is left", () => {
+    const { container, batch, draws } = panel(1);
+    draws.flush();
+    const counted = countRebuilds(draws);
+    const [growing] = runsOf(container);
+    // The draw samples the first class; each new width adds one, the old
+    // ones kept by the rasters the run still holds.
+    for (let width = 25; width < 24 + ARRAYS_PER_DRAW; width++) {
+      resize(growing, width, 12);
+      show(growing, countedCanvas(width, 12));
+      batch.reshown(growing);
+      draws.flush();
+    }
+    assert.equal(counted.rebuilds, 0, "every sampler taken without a rebuild");
+    resize(growing, 24 + ARRAYS_PER_DRAW, 12);
+    show(growing, countedCanvas(24 + ARRAYS_PER_DRAW, 12));
+    batch.reshown(growing);
+    draws.flush();
+    assert.equal(counted.rebuilds, 1, "and the sixteenth class rebuilds");
+  });
+
+  test("a run the last walk did not draw is drawn by a rebuild", () => {
+    const { container, batch, draws } = panel(1);
+    const counted = countRebuilds(draws);
+    const [fresh] = runsOf(container);
+    show(fresh, countedCanvas(24, 12));
+    batch.reshown(fresh);
+    draws.flush();
+    assert.equal(counted.rebuilds, 1);
+  });
+
+  test("a run's hit rectangle follows a raster of another width", () => {
+    const { container, batch, draws } = panel(1);
+    draws.flush();
+    const [growing] = runsOf(container);
+    const cast = (/** @type {number} */ x) => {
+      container.updateMatrixWorld(true);
+      const raycaster = new THREE.Raycaster(
+        new THREE.Vector3(x, 1, 5),
+        new THREE.Vector3(0, 0, -1),
+      );
+      /** @type {THREE.Intersection[]} */
+      const out = [];
+      draws.hits.cast(raycaster, (object) => object === growing, out);
+      return out.map((hit) => hit.object);
+    };
+    assert.deepEqual(cast(30), []);
+    const counted = countRebuilds(draws);
+    resize(growing, 40, 12);
+    show(growing, countedCanvas(40, 12));
+    batch.reshown(growing);
+    draws.flush();
+    assert.equal(counted.rebuilds, 0);
+    assert.deepEqual(cast(30), [growing]);
   });
 });

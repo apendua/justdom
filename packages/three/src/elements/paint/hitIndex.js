@@ -111,26 +111,54 @@ export class HitIndex {
    * @returns {number}
    */
   take(mesh, matrix) {
-    const geometry = mesh.geometry;
+    const i = this.#count;
+    if (!this.#bound(i, mesh.geometry)) {
+      return -1;
+    }
+    this.#count += 1;
+    this.#meshes[i] = mesh;
+    (this.#matrices[i] ??= new THREE.Matrix4()).copy(matrix);
+    this.#inverses[i] ??= new THREE.Matrix4();
+    this.#moved[i] = true;
+    this.#drawn.add(mesh);
+    return i;
+  }
+
+  /**
+   * Write the rectangle `geometry` covers as entry `i`'s, or say it is not
+   * a flat rectangle, and write nothing.
+   *
+   * @param {number} i
+   * @param {THREE.BufferGeometry} geometry
+   * @returns {boolean}
+   */
+  #bound(i, geometry) {
     if (!geometry.boundingBox) {
       geometry.computeBoundingBox();
     }
     const box = /** @type {THREE.Box3} */ (geometry.boundingBox);
     if (box.min.z !== 0 || box.max.z !== 0 || box.isEmpty()) {
-      return -1;
+      return false;
     }
-    const i = this.#count++;
-    this.#meshes[i] = mesh;
-    (this.#matrices[i] ??= new THREE.Matrix4()).copy(matrix);
-    this.#inverses[i] ??= new THREE.Matrix4();
-    this.#moved[i] = true;
     const at = 4 * i;
     this.#bounds[at] = box.min.x;
     this.#bounds[at + 1] = box.max.x;
     this.#bounds[at + 2] = box.min.y;
     this.#bounds[at + 3] = box.max.y;
-    this.#drawn.add(mesh);
-    return i;
+    return true;
+  }
+
+  /**
+   * A drawn entry's geometry changed, where the batch rewrote its instance
+   * without a rebuild: a run that shows a raster of another size. False
+   * when the geometry is no longer a flat rectangle, which only a rebuild
+   * can leave to the live entries.
+   *
+   * @param {number} entry As `take` handed it back.
+   * @returns {boolean}
+   */
+  resize(entry) {
+    return this.#bound(entry, this.#meshes[entry].geometry);
   }
 
   /**

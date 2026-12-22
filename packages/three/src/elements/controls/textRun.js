@@ -286,7 +286,11 @@ export function textRun(ctx, source, extra = []) {
       }
       shown = texture;
       evict();
-      batch?.invalidate();
+      // The batch writes the run where it is (`reshown`). A raster whose
+      // colours came to be baked in is one the batch declines when it
+      // settles it again, and a declined run is not drawn by the batch: either
+      // way the flush rebuilds.
+      batch?.reshown(obj);
     }),
     set("geometry", () => {
       const { width, height } = textureData;

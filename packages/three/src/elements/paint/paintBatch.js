@@ -625,6 +625,10 @@ export class PaintBatch {
   #changed = [];
   /** @type {Set<Object3D>} */
   #changedSet = new Set();
+  /** The runs that show another raster since the last flush. @type {THREE.Mesh[]} */
+  #rerastered = [];
+  /** Whether a drawn run let go of a raster since the last flush. */
+  #released = false;
   /**
    * The objects whose matrix changed since the last flush, and nothing
    * else about them, each once.
@@ -827,6 +831,36 @@ export class PaintBatch {
   }
 
   /**
+   * A run the last rebuild drew let go of a raster it no longer shows. The
+   * draws hold nothing of it, so nothing is rebuilt: the next flush gives
+   * back the arrays of the classes no run is in any more, once a raster
+   * shown in the same flush has had the chance to take the layer, and
+   * rebinds the draws.
+   *
+   * @returns {void}
+   */
+  settled() {
+    this.#released = true;
+    this.#schedule();
+  }
+
+  /**
+   * A run the last rebuild drew shows another raster, and nothing else
+   * about it changed: the next flush settles it and writes its instance
+   * where it is, if the class its raster went into is one its draw samples
+   * or the draw has a sampler for. Otherwise the flush rebuilds.
+   *
+   * @param {THREE.Mesh} mesh
+   * @returns {void}
+   */
+  rerastered(mesh) {
+    if (!this.#rerastered.includes(mesh)) {
+      this.#rerastered.push(mesh);
+    }
+    this.changed(mesh);
+  }
+
+  /**
    * An object's matrix changed, and nothing else about it: the next flush
    * writes the matrix of every box and run under it where the last rebuild
    * put them, unless anything structural is pending or the subtree no
@@ -898,6 +932,7 @@ export class PaintBatch {
     this.#changedSet.clear();
     this.#moved.length = 0;
     this.#movedSet.clear();
+    this.#rerastered.length = 0;
   }
 
   /**
@@ -914,6 +949,46 @@ export class PaintBatch {
     for (let k = 0; k < changed.length; k++) {
       if (this.#slots.has(changed[k]) && !this.#matches(changed[k])) {
         return false;
+      }
+    }
+    // The runs that show another raster, settled as a walk would settle
+    // them, each into a class its draw samples already or has a sampler
+    // left for: the sampler of a class no run is in, or one past the last.
+    const rerastered = this.#rerastered;
+    let rebind = false;
+    for (let k = 0; k < rerastered.length; k++) {
+      const mesh = rerastered[k];
+      const first = this.#slots.get(mesh);
+      const run = first === undefined ? null : this.#runs[first];
+      if (first === undefined || !run) {
+        return false;
+      }
+      const slot = this.runs.resettle(run);
+      if (!slot) {
+        return false;
+      }
+      const draw = this.#draws[this.#drawAt[first]];
+      if (!draw.classes.includes(slot.sizeClass)) {
+        // A class every run has left has no instance sampling its array:
+        // its sampler is free.
+        const free = draw.classes.findIndex((each) => each.empty);
+        if (free >= 0) {
+          draw.classes[free] = slot.sizeClass;
+        } else if (draw.classes.length >= ARRAYS_PER_DRAW) {
+          return false;
+        } else {
+          draw.classes.push(slot.sizeClass);
+        }
+      }
+      if (this.#hitAt[first] >= 0 && !this.hits.resize(this.#hitAt[first])) {
+        return false;
+      }
+      rebind = true;
+    }
+    if (rebind) {
+      this.runs.commitClasses();
+      for (let k = 0; k < rerastered.length; k++) {
+        this.#draws[this.#drawAt[/** @type {number} */ (this.#slots.get(rerastered[k]))]].bind();
       }
     }
     const touched = this.#touched;
@@ -961,6 +1036,13 @@ export class PaintBatch {
     }
     touched.length = 0;
     this.written = written;
+    if (this.#released) {
+      this.#released = false;
+      this.runs.releaseEmptyClasses();
+      for (const draw of this.#draws) {
+        draw.bind();
+      }
+    }
     return true;
   }
 
@@ -1266,6 +1348,7 @@ export class PaintBatch {
       return;
     }
     this.#structural = false;
+    this.#released = false;
     this.#clearChanged();
     this.#slots.clear();
     this.written = 0;

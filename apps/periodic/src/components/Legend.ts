@@ -1,7 +1,6 @@
 import {
   $,
   attr,
-  branch,
   children,
   CLASS_NAME,
   className,
@@ -17,11 +16,14 @@ import {
   EN_MIN,
   EN_STOPS,
   ERAS,
+  type Mode,
+  MODES,
   PHASE_TONES,
   PREDICTION_TONE,
   UNKNOWN_TONE,
 } from "../looks";
 import type { TableState } from "../store/TableState";
+import { shownIn } from "./shownIn";
 import { DIM, EDGE, FONT, INK, pressable, SURFACE, tint } from "./theme";
 
 const legend = stylesheet`
@@ -126,77 +128,64 @@ export function Pick(category: Category, state: TableState) {
   ]);
 }
 
-/** What the colours mean in the view that is on. */
+/** What the colours mean in a view. */
+function entriesOf(mode: Mode, state: TableState) {
+  switch (mode) {
+    case "category":
+      return (Object.keys(CATEGORY_LABELS) as Category[]).map((category) => Pick(category, state));
+    case "phase":
+      return [
+        Swatch(PHASE_TONES.solid, "Solid"),
+        Swatch(PHASE_TONES.liquid, "Liquid"),
+        Swatch(PHASE_TONES.gas, "Gas"),
+        Swatch(UNKNOWN_TONE, "Not known"),
+        $("span", [
+          attr("class", note),
+          children(
+            text`${() => {
+              const count = (phase: Phase) =>
+                ELEMENTS.filter((e) => phaseAt(e, state.kelvin) === phase).length;
+              return `${count("liquid")} liquid, ${count("gas")} gas at one atmosphere`;
+            }}`,
+          ),
+        ]),
+      ];
+    case "electronegativity":
+      return [
+        $("span", [children(text`${EN_MIN.toFixed(2)}`)]),
+        $("span", [
+          attr("class", scale),
+          style({ backgroundImage: `linear-gradient(90deg, ${EN_STOPS.join(", ")})` }),
+        ]),
+        $("span", [children(text`${EN_MAX.toFixed(2)}`)]),
+        Swatch(UNKNOWN_TONE, "Not measured"),
+      ];
+    case "discovery":
+      return [
+        ...ERAS.map((era) => Swatch(era.tone, era.label)),
+        Swatch(PREDICTION_TONE, "An element Mendeleev left room for"),
+        $("span", [
+          attr("class", note),
+          children(
+            text`${() => `${ELEMENTS.filter((e) => e.discovered <= state.year).length} of 118 known in ${state.year}`}`,
+          ),
+        ]),
+      ];
+  }
+}
+
+/** What the colours mean, for every view, with the one that is on shown. */
 export function Legend(state: TableState) {
   return $("div", [
     attr("class", legend),
     children(
-      branch(
-        () => state.mode,
-        (mode) => {
-          switch (mode) {
-            case "category":
-              return $("div", [
-                attr("class", legend),
-                style({ marginTop: "0" }),
-                children(
-                  ...(Object.keys(CATEGORY_LABELS) as Category[]).map((category) =>
-                    Pick(category, state),
-                  ),
-                ),
-              ]);
-            case "phase":
-              return $("div", [
-                attr("class", legend),
-                style({ marginTop: "0" }),
-                children(
-                  Swatch(PHASE_TONES.solid, "Solid"),
-                  Swatch(PHASE_TONES.liquid, "Liquid"),
-                  Swatch(PHASE_TONES.gas, "Gas"),
-                  Swatch(UNKNOWN_TONE, "Not known"),
-                  $("span", [
-                    attr("class", note),
-                    children(
-                      text`${() => {
-                        const count = (phase: Phase) =>
-                          ELEMENTS.filter((e) => phaseAt(e, state.kelvin) === phase).length;
-                        return `${count("liquid")} liquid, ${count("gas")} gas at one atmosphere`;
-                      }}`,
-                    ),
-                  ]),
-                ),
-              ]);
-            case "electronegativity":
-              return $("div", [
-                attr("class", legend),
-                style({ marginTop: "0" }),
-                children(
-                  $("span", [children(text`${EN_MIN.toFixed(2)}`)]),
-                  $("span", [
-                    attr("class", scale),
-                    style({ backgroundImage: `linear-gradient(90deg, ${EN_STOPS.join(", ")})` }),
-                  ]),
-                  $("span", [children(text`${EN_MAX.toFixed(2)}`)]),
-                  Swatch(UNKNOWN_TONE, "Not measured"),
-                ),
-              ]);
-            case "discovery":
-              return $("div", [
-                attr("class", legend),
-                style({ marginTop: "0" }),
-                children(
-                  ...ERAS.map((era) => Swatch(era.tone, era.label)),
-                  Swatch(PREDICTION_TONE, "An element Mendeleev left room for"),
-                  $("span", [
-                    attr("class", note),
-                    children(
-                      text`${() => `${ELEMENTS.filter((e) => e.discovered <= state.year).length} of 118 known in ${state.year}`}`,
-                    ),
-                  ]),
-                ),
-              ]);
-          }
-        },
+      ...MODES.map(({ id }) =>
+        $("div", [
+          attr("class", legend),
+          style({ marginTop: "0" }),
+          shownIn(state, id),
+          children(...entriesOf(id, state)),
+        ]),
       ),
     ),
   ]);

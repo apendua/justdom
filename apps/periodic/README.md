@@ -5,8 +5,8 @@ a temperature you set, by electronegativity, and by the year each was discovered
 Mendeleev left in 1869 and 1871 shown as the elements he predicted, under the names he gave them
 in 1871. Point at a tile and a popup comes up over it while the panel above the transition metals
 shows the element in full, with a Bohr model of its shells. In a headset it is the same DOM,
-mirrored into one panel, without the popup, and the atom of the element under the ray turns in three
-dimensions beside the table.
+mirrored into one panel, without the popup or the Bohr model, and the atom of the element under the
+ray turns in three dimensions beside the table.
 
 ## Running it
 
@@ -74,12 +74,12 @@ every tile the ray crosses:
 
 - the popup is not mounted, since the inspector and the atom show the same element;
 - the inspector and the atom follow the ray only once it has rested 150 ms on one tile, so a sweep
-  across the table rebuilds them once, where it ends;
+  across the table changes them once, where it ends;
 - nothing on the card has a CSS transition, so a change of view lands in one step rather than as
   half a second of fades on 118 tiles;
 - Play steps 5 years four times a second, not 2 years every 60 ms;
+- the inspector has no Bohr model, since the atom beside the table shows the same shells, and the
+  panel would build some thirty elements again for each tile the ray rests on.
 
-and the Bohr model in the inspector stops turning, since the atom beside the table shows the same
-shells, and a panel with nothing animating costs nothing a frame. The figures are the usual
-reference values, rounded; `src/data/elements.ts` says which are predicted and how a blank is
-written.
+The figures are the usual reference values, rounded; `src/data/elements.ts` says which are predicted
+and how a blank is written.

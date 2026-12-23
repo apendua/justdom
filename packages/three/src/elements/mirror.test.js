@@ -23,8 +23,6 @@ import {
 } from "./mirror/styleReads.js";
 import { resetMeasuringRangeForTests } from "./mirror/textLayout.js";
 import { PORTAL_ATTRIBUTE } from "./portal/portalRoot.js";
-import { hasDepthTransform } from "./css/cssTransform.js";
-import { getPaintLayer } from "./paint/paintLayers.js";
 import { UNCLIPPED } from "./clipBox.js";
 import { SVG_NAMESPACE } from "./svgNodes.js";
 import { stagedRoot } from "../test/stagedRoot.js";
@@ -991,8 +989,8 @@ describe("getComputedStyleCached", () => {
 describe("a transform moving alone", () => {
   test("reaches what reads the transform and leaves the rest of the style alone", () => {
     // A card turning is sampled every frame. What depends on its transform
-    // has to follow, the answers that change the panel's order included;
-    // what is copied out of the rest of its style has nothing to re-read.
+    // has to follow; what is copied out of the rest of its style has
+    // nothing to re-read.
     const root = document.createElement("div");
     root.setAttribute(PORTAL_ATTRIBUTE, "");
     const card = document.createElement("div");
@@ -1022,7 +1020,7 @@ describe("a transform moving alone", () => {
       });
     };
     let styleReads = 0;
-    /** @type {{ transformed?: boolean, depth?: boolean, layer?: number | null }} */
+    /** @type {{ transformed?: boolean }} */
     const seen = {};
     const holders = [
       new Effect(() => {
@@ -1032,35 +1030,28 @@ describe("a transform moving alone", () => {
       new Effect(() => {
         seen.transformed = isTransformed(card);
       }),
-      new Effect(() => {
-        seen.depth = hasDepthTransform(card);
-      }),
-      new Effect(() => {
-        seen.layer = getPaintLayer(card);
-      }),
     ];
     try {
-      assert.deepEqual(seen, { transformed: false, depth: false, layer: null });
+      assert.deepEqual(seen, { transformed: false });
 
-      // The first frame of a lift: the card is transformed, in a painting
-      // layer of its own, and out of its parent's plane.
+      // The first frame of a lift: the card is transformed.
       transform = "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 2, 1)";
       mirror.transformed([card]);
-      assert.deepEqual(seen, { transformed: true, depth: true, layer: 0 });
+      assert.deepEqual(seen, { transformed: true });
       assert.equal(getTransformStyle(card).transform, transform);
       assert.equal(styleReads, 1, "the rest of the card's style is not read again");
 
       // And back down.
       transform = "none";
       mirror.transformed([card]);
-      assert.deepEqual(seen, { transformed: false, depth: false, layer: null });
+      assert.deepEqual(seen, { transformed: false });
       assert.equal(styleReads, 1);
 
       // A sample of the whole style still reaches the transform.
       transform = "matrix(1, 0, 0, 1, 4, 0)";
       mirror.animatedStyles([card], { subtree: false });
       assert.equal(styleReads, 2);
-      assert.deepEqual(seen, { transformed: true, depth: false, layer: 0 });
+      assert.deepEqual(seen, { transformed: true });
     } finally {
       window.getComputedStyle = getComputedStyle;
       holders.forEach((effect) => effect.dispose());

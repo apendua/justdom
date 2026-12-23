@@ -256,7 +256,8 @@ const electron = className`
 /**
  * The element's shells as rings, its electrons spaced evenly round each,
  * and each ring turning, the outer ones slower and every other one the
- * other way. It is built anew for each element, some thirty nodes at a time.
+ * other way. It is built anew for each element, with a node for every
+ * electron.
  */
 function Bohr(element: Element) {
   return $("div", [

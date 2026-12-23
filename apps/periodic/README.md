@@ -79,7 +79,7 @@ every tile the ray crosses:
   half a second of fades on 118 tiles;
 - Play steps 5 years four times a second, not 2 years every 60 ms;
 - the inspector has no Bohr model, since the atom beside the table shows the same shells, and the
-  panel would build some thirty elements again for each tile the ray rests on.
+  panel would build a node for every electron again for each tile the ray rests on.
 
 The figures are the usual reference values, rounded; `src/data/elements.ts` says which are predicted
 and how a blank is written.

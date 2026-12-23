@@ -122,8 +122,8 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
  */
 
 /**
- * Whether the element's border box differs from the size the panel was
- * last told.
+ * Which axes of the element's border box differ from the size the panel
+ * was last told: `INLINE`, `BLOCK`, both, or 0 when it kept its size.
  *
  * The rules. Where `getBorderBoxSize` has been read for the element, the
  * size told is what it last returned, whatever road the measure came by (a
@@ -136,28 +136,63 @@ import { getStructuralReach, structuralReachOf } from "./css/documentStyles.js";
  * Where it has not, as for a box that paints nothing and mounts no quad,
  * or an element inside an `<svg>`, there is no signal to ask, and the
  * answer comes from `lastSettledSize`, the sizes earlier settles saw: an
- * element never seen counts as changed, which is wrong toward doing too
- * much, and the one after the first stops the climb if the size held. Only
- * settles write that record, so such a box's size changed by another road
- * still drifts; nothing was told that size, so nothing drawn is stale by
- * it, and what it moves around the box `leaked` asks about.
+ * element never seen counts as changed on both axes, which is wrong toward
+ * doing too much, and the one after the first stops the climb if the size
+ * held. Only settles write that record, so such a box's size changed by
+ * another road still drifts; nothing was told that size, so nothing drawn
+ * is stale by it, and what it moves around the box `leaked` asks about.
  *
  * @param {Element} element
- * @returns {boolean}
+ * @returns {number}
  */
 function resized(element) {
   const html = /** @type {HTMLElement} */ (element);
   const told = peekBorderBoxSize(html);
   if (told) {
-    return sizeDiffers(html, told, null);
+    return axesDiffering(html, told, null);
   }
   const rect = measureClientRect(element, frameFor(element));
   const previous = lastSettledSize.get(element);
-  if (previous && previous.width === rect.width && previous.height === rect.height) {
-    return false;
-  }
   lastSettledSize.set(element, { width: rect.width, height: rect.height });
-  return true;
+  return previous ? axesBetween(previous, rect) : INLINE | BLOCK;
+}
+
+/** The inline axis of a box, in `resized`'s answer: its width. */
+const INLINE = 1;
+/** The block axis of a box, in `resized`'s answer: its height. */
+const BLOCK = 2;
+
+/**
+ * Which axes differ between two sizes.
+ *
+ * @param {{ width: number, height: number }} a
+ * @param {{ width: number, height: number }} b
+ * @returns {number}
+ */
+function axesBetween(a, b) {
+  return (a.width !== b.width ? INLINE : 0) | (a.height !== b.height ? BLOCK : 0);
+}
+
+/**
+ * Tell the children of a box the climb measured that the room it gives
+ * them changed, when `axes` changed on one they follow (`record.room`,
+ * read through `getRoom`). A block container's children follow its width
+ * alone, since a block box that only got taller lays out nothing in it
+ * again; every other box's children follow both, as a flex or grid item
+ * can be stretched along either.
+ *
+ * @param {Element} element
+ * @param {number} axes
+ * @returns {void}
+ */
+function roomChanged(element, axes) {
+  if (axes === 0 || (axes === BLOCK && getFlowMode(element) === "block")) {
+    return;
+  }
+  const record = recordOf(element);
+  if (record) {
+    bump(record.room);
+  }
 }
 
 /**
@@ -284,18 +319,17 @@ function forgetSampled(target) {
 }
 
 /**
- * Whether `element` measures a size other than `told`, measured as
- * `getBorderBoxSize` measures it. `rect` is the element's client rect when
- * the caller already has it.
+ * Which axes of `element`'s size, measured as `getBorderBoxSize` measures
+ * it, differ from `told`. `rect` is the element's client rect when the
+ * caller already has it.
  *
  * @param {HTMLElement} element
  * @param {BorderBoxSize} told
  * @param {FramedRect | null} rect
- * @returns {boolean}
+ * @returns {number}
  */
-function sizeDiffers(element, told, rect) {
-  const measured = measureBorderBoxSize(element, rect);
-  return told.width !== measured.width || told.height !== measured.height;
+function axesDiffering(element, told, rect) {
+  return axesBetween(told, measureBorderBoxSize(element, rect));
 }
 
 /**
@@ -365,7 +399,7 @@ function leaked(element) {
   }
   const html = /** @type {HTMLElement} */ (parent);
   const size = peekBorderBoxSize(html);
-  return !!size && sizeDiffers(html, size, parentRect);
+  return !!size && axesDiffering(html, size, parentRect) !== 0;
 }
 
 /**
@@ -1484,12 +1518,14 @@ export class DomMirror {
    * before it, so the news starts there and runs to the end. That is
    * what keeps the evaluations and layout reads of appending to a list the
    * same whether the list has ten rows or a thousand: the arriving row is the
-   * last child, and there is nothing after it to tell. Marking is not kept
-   * flat. Two writes each reach every node under the list: the list grew,
-   * so the climb tells its parent that the list itself may have moved, and
-   * the climb goes on to the portal root, whose own `moved` it bumps and
-   * every node under the root reads. Each node is marked, asks, and finds
-   * itself current; the marked column of `mirror.bench.js` counts it.
+   * last child, and there is nothing after it to tell. Marking stays flat
+   * too. The climb bumps the list's `moved` (the list grew, so its parent
+   * is told it may have moved) and the portal root's, and each of those
+   * marks stops at its box: a child follows its parent's `room`, not its
+   * `moved` (see `getRoom`). The list grew only taller, so its `room` is
+   * left alone and the rows under it hear nothing. A list that got wider
+   * bumps its `room` and marks every row, as a told child marks what is
+   * under it; the marked column of `mirror.bench.js` counts it.
    * Prepending still costs the whole list, which is right — everything in
    * it moved. A flex row does not keep the claim: an item that grows can
    * shrink and move the items before it. So an attribute change there names
@@ -1535,12 +1571,12 @@ export class DomMirror {
             const earlier = earlierOf(told, from);
             if (earlier !== told) {
               settled.set(current, earlier);
-              this.#childrenMoved(current, earlier);
+              this.#childrenMoved(current, earlier, current === container ? null : from);
             }
             break;
           }
           settled.set(current, from);
-          this.#childrenMoved(current, from);
+          this.#childrenMoved(current, from, current === container ? null : from);
           if (isPortalRoot(current)) {
             // The top of what this portal mirrors. Nothing above is projected
             // and there is nobody to tell, but the panel's own size follows
@@ -1548,10 +1584,14 @@ export class DomMirror {
             const record = recordOf(current);
             if (record) {
               bump(record.moved);
+              roomChanged(current, resized(current));
             }
             break;
           }
-          if (!splitsAcrossLines(current) && !resized(current) && !leaked(current)) {
+          const splits = splitsAcrossLines(current);
+          const axes = splits ? INLINE | BLOCK : resized(current);
+          roomChanged(current, axes);
+          if (!splits && !axes && !leaked(current)) {
             break;
           }
           // Climbing one level, the box that changed is the one we came from,
@@ -1594,6 +1634,7 @@ export class DomMirror {
         const rect = rootRects.get(root) ?? measureClientRect(root, frameFor(root));
         if (!told || told.width !== rect.width || told.height !== rect.height) {
           bump(record.moved);
+          roomChanged(root, told ? axesBetween(told, rect) : INLINE | BLOCK);
         }
       }
       rootRects.clear();
@@ -1619,11 +1660,17 @@ export class DomMirror {
    * grows can shrink and move the items before it, which leaves them stale
    * after a child-list or text change (see `FlowMode`).
    *
+   * Each child told has its `moved` bumped, and its `room` too (the room it
+   * gives its own children, `getRoom`), since nobody measured it, except
+   * `measured`: the child the climb came up from, which it measured, and
+   * whose `room` `roomChanged` bumped or left by the axes that changed.
+   *
    * @param {Element} element
    * @param {Node | null} from
+   * @param {Node | null} measured
    * @returns {void}
    */
-  #childrenMoved(element, from) {
+  #childrenMoved(element, from, measured) {
     const start =
       from && from.parentNode === element && getFlowMode(element) !== "none"
         ? from
@@ -1633,6 +1680,12 @@ export class DomMirror {
       if (record) {
         probeRipple(child);
         bump(record.moved);
+        // A child told it may have moved may also have new room to give,
+        // and nobody has measured it. The box the climb came from was
+        // measured, and `roomChanged` has spoken for it.
+        if (child !== measured) {
+          bump(record.room);
+        }
       }
     }
   }

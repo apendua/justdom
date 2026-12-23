@@ -1,16 +1,47 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { readFileSync, realpathSync } from "node:fs";
+import { findPackageJSON } from "node:module";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 /** The widgets a page may show with no scene anywhere near it. */
 const WIDGETS = ["dropdown", "scrollable", "keyboard"];
 
 /**
+ * The module a bare specifier names for the file that imports it, as a
+ * bundler resolves it: the package is looked up from that file, not from
+ * this one, so a package only a dependency depends on is found, and the
+ * path inside it is taken from the `import` entry of its `exports`.
+ *
+ * @param {string} specifier A package's name, with or without a path.
+ * @param {string} importer The importing file's URL.
+ * @returns {string} A URL.
+ */
+function resolveBare(specifier, importer) {
+  if (specifier.startsWith("node:")) {
+    return specifier;
+  }
+  const manifest = findPackageJSON(specifier, importer);
+  assert.ok(manifest, `${specifier} is not installed for ${importer}`);
+  const name = specifier
+    .split("/")
+    .slice(0, specifier.startsWith("@") ? 2 : 1)
+    .join("/");
+  const subpath = `.${specifier.slice(name.length)}`;
+  let target = JSON.parse(readFileSync(manifest, "utf8")).exports?.[subpath];
+  while (target && typeof target === "object") {
+    target = target.import ?? target.default;
+  }
+  assert.equal(typeof target, "string", `${name} exports no ${subpath} to import`);
+  return new URL(target, pathToFileURL(realpathSync(manifest))).href;
+}
+
+/**
  * Every module `entry` loads, followed through relative imports and through
  * the packages it names, as specifiers: the relative ones resolved against
- * the importing file, the bare ones by Node, as a bundler resolves them. A
+ * the importing file, the bare ones from the importing file too, as a
+ * bundler resolves them. A
  * side-effect import, with no `from`, is followed too, since a bundler
  * keeps it. Read from source rather than imported, so that what is checked
  * is what a bundler would put in the page's chunk, not what happens to be
@@ -19,7 +50,7 @@ const WIDGETS = ["dropdown", "scrollable", "keyboard"];
  * @param {string} entry A file URL.
  * @returns {Set<string>} The URLs of the modules: the `.js` files the walk
  *   read, and the ones it does not read, `node:` builtins and files that
- *   are not `.js`. A bare specifier Node cannot resolve throws.
+ *   are not `.js`. A bare specifier that cannot be resolved throws.
  */
 function importGraph(entry) {
   /** @type {Set<string>} */
@@ -37,9 +68,7 @@ function importGraph(entry) {
     for (const [, specifier] of source.matchAll(
       /^(?:import|export)\s(?:[^;"']*?\sfrom\s*)?["']([^"']+)["']/gm,
     )) {
-      visit(
-        specifier.startsWith(".") ? new URL(specifier, url).href : import.meta.resolve(specifier),
-      );
+      visit(specifier.startsWith(".") ? new URL(specifier, url).href : resolveBare(specifier, url));
     }
   };
   visit(entry);

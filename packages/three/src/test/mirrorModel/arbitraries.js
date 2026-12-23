@@ -14,16 +14,15 @@ import * as fc from "fast-check";
  *
  * What is drawn by default stays inside what the mirror says it follows.
  * What it does not is a feature here, off unless asked for, so that a run
- * can be made with one on to see the test find it. There are two kinds.
+ * can be made with one on to see the test find it. Each is something the
+ * reference says is not followed (the "Not followed" lists of
+ * `site/api/three/panels.md` and `css.md`): agreed, and off for good unless
+ * the contract changes.
  *
- * The first is what the reference says is not followed (the "Not followed"
- * lists of `site/api/three/panels.md` and `css.md`): agreed, and off for
- * good unless the contract changes.
- *
- * The second is what this test found the mirror to get wrong inside its
- * contract. Each is off only until it is fixed, has a scenario of its own in
- * `mirror.model.test.js` that fails the day it no longer goes wrong, and is
- * to be turned on for good then.
+ * Something the test finds the mirror to get wrong inside its contract, and
+ * that is not fixed at once, goes behind a feature too, marked as found,
+ * with a case in `FOUND` of `corpus.js` that fails the day it no longer goes
+ * wrong. There is none today.
  *
  * @typedef {object} Features
  * @property {boolean} has Agreed. `:has()` in a selector.
@@ -45,16 +44,6 @@ import * as fc from "fast-check";
  *   those for its scripts, and the panel is not restyled for one
  *   (`ancestorAttributes.js`). The readers read the property itself, so
  *   they see it.
- * @property {boolean} lastChild Found. `:last-child` and `:only-child`. A
- *   child list changed after a text node or a comment restyles that node,
- *   and not the element before it, which is the one whose `:last-child`
- *   moved (`#restyleAround`, "Backward").
- * @property {boolean} reparent Found. A node moved under another parent. A
- *   style's context is a sum of counters over the node's ancestors
- *   (`getStyleContext`), and a move can lose in ancestors what the flush
- *   added in bumps, so that the sum comes out as it was and the style read
- *   where the node used to be is kept. Off, a node moves only among the
- *   children of the parent it has.
  */
 
 /** What the mirror says it follows, and does. @type {Features} */
@@ -67,8 +56,6 @@ export const FOLLOWED = {
   cssom: false,
   beside: false,
   unreadCustom: false,
-  lastChild: false,
-  reparent: false,
 };
 
 const TAGS = ["div", "span", "p", "li"];
@@ -195,6 +182,8 @@ function simple(features) {
       weight: 5,
       arbitrary: pieces([
         ":first-child",
+        ":last-child",
+        ":only-child",
         ":nth-child(odd)",
         ":nth-child(even)",
         ":nth-child(2)",
@@ -207,9 +196,6 @@ function simple(features) {
         ":empty",
       ]),
     },
-    ...(features.lastChild
-      ? [{ weight: 2, arbitrary: pieces([":last-child", ":only-child"]) }]
-      : []),
     ...(features.nthLast
       ? [
           {
@@ -491,7 +477,7 @@ function command(features) {
       arbitrary: fc.record({
         do: fc.constant(/** @type {const} */ ("move")),
         at,
-        to: features.reparent ? fc.option(at, { nil: null }) : fc.constant(null),
+        to: fc.option(at, { nil: null }),
         before: at,
       }),
     },

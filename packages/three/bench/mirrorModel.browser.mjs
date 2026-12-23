@@ -26,7 +26,7 @@
  *
  *   MIRROR_RUNS=300         how many random scenarios
  *   MIRROR_SEED, MIRROR_PATH  replay a failure, as it was printed
- *   MIRROR_FEATURES=has,reparent  turn on features of the generator
+ *   MIRROR_FEATURES=has,cssom  turn on features of the generator
  *   MIRROR_ONLY=corpus|random     run one half
  *
  * Chromium is launched through `packages/xr/driver`, which finds the

@@ -21,6 +21,21 @@ function scrollOffsetEqual(a, b) {
   return a.left === b.left && a.top === b.top;
 }
 
+let stamps = 0;
+
+/**
+ * The next stamp: a number greater than every one handed out before it, to
+ * any mirror. What a node's style hangs from is written as stamps and read
+ * as the latest of them (`getStyleContext` in `styleReads.js`, which says
+ * why they are not counters).
+ *
+ * @returns {number}
+ */
+export function nextStamp() {
+  stamps += 1;
+  return stamps;
+}
+
 /**
  * Drop everything the mirror remembers about a node: its record, whether
  * held or let go of, and every cached read. The next `adopt` starts it over
@@ -172,11 +187,33 @@ export class NodeRecord {
   mirror;
 
   /**
+   * The stamp of the record's making, which is later than anything read
+   * before the node had the record: a style read then, and read again once
+   * a portal adopted the node (`readRecordOf`), comes out later for it.
+   *
+   * @type {number}
+   */
+  born = nextStamp();
+
+  /**
+   * The parent the node was last known to arrive under: the one it had
+   * when the record was made, then the target of each child-list record
+   * that added it. Left as it is when the node is removed, so that one put
+   * back where it was (a row moved among its siblings, a node let go of and
+   * taken back) is known not to have changed ancestors. One that arrives
+   * under another parent has, and its `self` is stamped for it.
+   *
+   * @type {Node | null}
+   */
+  parent;
+
+  /**
    * @param {DomMirror} mirror
    * @param {Node} node
    */
   constructor(mirror, node) {
     this.mirror = mirror;
+    this.parent = node.parentNode;
     const element = node.nodeType === Node.ELEMENT_NODE ? /** @type {Element} */ (node) : null;
     this.scroll = new Signal(
       { value: { left: element?.scrollLeft || 0, top: element?.scrollTop || 0 } },

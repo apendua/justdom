@@ -95,7 +95,7 @@ import {
   getLayer,
   isOverlay,
   OVERLAY_LIFT,
-} from "../elements/mirror/paintLayers.js";
+} from "../elements/paint/paintLayers.js";
 import {
   composeTransform,
   getOwnTransform,
@@ -113,7 +113,7 @@ import {
   isVisibilityHidden,
 } from "../elements/mirror/styleReads.js";
 import { LayerTree, paintOrderTie, sameHalfPlanes } from "../elements/paint/layerTree.js";
-import { findSvgElement, isSvgElement } from "../elements/plugins.js";
+import { findSvgElement, isSvgElement } from "../elements/svgNodes.js";
 import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
 import { parseAlpha } from "../elements/css/cssColor.js";
 import { getDrawnBorderColor } from "../elements/borderColor.js";

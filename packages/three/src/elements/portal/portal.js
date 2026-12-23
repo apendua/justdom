@@ -10,7 +10,7 @@ import { releaseImagesWithScene } from "../controls/image.js";
 import { sceneService } from "../../sceneServices.js";
 import { createMirror } from "../mirror.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { createLayerReads } from "../mirror/paintLayers.js";
+import { createLayerReads } from "../paint/paintLayers.js";
 import { createAnimationClock } from "./animationClock.js";
 import { watchDocumentStyles } from "../css/documentStyles.js";
 import { watchAncestorAnimations } from "./ancestorAnimations.js";
@@ -1320,6 +1320,8 @@ function buildPortal(ctx, ownOptions = {}) {
      * is what `placeContainer` centres it by. Reactive, through the mirror's
      * own measurement, so a scene placing something beside the panel — as
      * the portal's keyboard is placed below it — follows the panel's size.
+     *
+     * @returns {import('../mirror/geometryReads.js').BorderBoxSize}
      */
     size() {
       return getBorderBoxSize(state.containerElement);

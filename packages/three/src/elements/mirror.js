@@ -1,5 +1,5 @@
 import { batch, Signal } from "justdom-signal";
-import { isSvgElement, isSvgRoot } from "./plugins.js";
+import { isSvgElement, isSvgRoot } from "./svgNodes.js";
 import { probeChange, probeNoopWrite, probeRipple } from "./dev/outlineProbe.js";
 import {
   frameFor,

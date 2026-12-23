@@ -12,7 +12,7 @@ import { parseLengthIn, parsePointerEvents, readProperty } from "./style.js";
  * @import {Size} from '../elements/objectFit.js';
  * @import {PreserveAspectRatio} from './geometry.js';
  * @import {Instance} from './shape.js';
- * @import {ClipBox} from '../elements/clip.js';
+ * @import { ClipBox } from '../elements/clipBox.js';
  */
 
 /**

@@ -12,7 +12,7 @@ import {
 import { nodeDerived } from "../elements/mirror/records.js";
 import { withMeasuringRange } from "../elements/mirror/textLayout.js";
 import { createMeasurementClone } from "../elements/mirror/measurementClones.js";
-import { isSvgElement, SVG_NAMESPACE } from "../elements/plugins.js";
+import { isSvgElement, SVG_NAMESPACE } from "../elements/svgNodes.js";
 import {
   generateTextTexture,
   getTextRenderStyle,

@@ -9,7 +9,7 @@ import { MAX_COMMIT_WAIT } from "../portal/portalPump.js";
 import { drain, flushFrame, nextMacrotask, settle } from "../../test/portalHarness.js";
 import { fakeClock } from "../../test/clock.js";
 import { svgElements } from "../../svg/index.js";
-import { SVG_NAMESPACE } from "../plugins.js";
+import { SVG_NAMESPACE } from "../svgNodes.js";
 
 /**
  * A panel the page already has: a list of four rows, each a plain box with

@@ -1,5 +1,5 @@
 import { withComputation } from "justdom-signal";
-import { isSvgElement } from "../plugins.js";
+import { isSvgElement } from "../svgNodes.js";
 import { frameFor, getGeometryGeneration, measureClientRect } from "../panelFrame.js";
 import { nodeCache } from "./nodeCaches.js";
 import { nodeDerived, probedRead, readRecordOf } from "./records.js";

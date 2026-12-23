@@ -1,4 +1,4 @@
-import { isSvgElement, isSvgRoot } from "../plugins.js";
+import { isSvgElement, isSvgRoot } from "../svgNodes.js";
 import { classify } from "../portal/animationClock.js";
 import { getSiblingReach } from "../css/documentStyles.js";
 import {

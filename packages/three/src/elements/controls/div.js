@@ -26,7 +26,8 @@ import {
 import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
 import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
-import { clipBoxShows, clipRaycast, UNCLIPPED } from "../clip.js";
+import { clipRaycast } from "../clip.js";
+import { clipBoxShows, UNCLIPPED } from "../clipBox.js";
 import {
   composeTransform,
   hasDepthTransform,
@@ -43,7 +44,7 @@ import {
   overlapOrders,
   overlaps,
   paintedBoundsInto,
-} from "../mirror/paintLayers.js";
+} from "../paint/paintLayers.js";
 import { LayerOrderContext } from "../paint/layerOrder.js";
 import { registerDrawOrder, setBoxMesh } from "../../drawOrder.js";
 import { isScrollable } from "../input/scroll.js";
@@ -108,8 +109,8 @@ export const MotionChannelContext = createProperty(
 
 /**
  * @import {Component, XREventMap} from '../../core.js';
- * @import {ClipBox} from '../clip.js';
- * @import {PaintedBounds, PaintLayer} from '../mirror/paintLayers.js';
+ * @import { ClipBox } from '../clipBox.js';
+ * @import {PaintedBounds, PaintLayer} from '../paint/paintLayers.js';
  * @import {EntityEffect, Source, Subscribable} from 'justdom-signal';
  */
 
@@ -529,7 +530,7 @@ export function box(ctx, element, options = {}) {
    * from inside three's traversal — somewhere the reactive graph does not
    * reach.
    *
-   * @type {import('../clip.js').ClipBox}
+   * @type {import('../clipBox.js').ClipBox}
    */
   let currentClipBox = UNCLIPPED;
 

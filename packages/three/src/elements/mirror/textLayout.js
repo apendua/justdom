@@ -40,8 +40,16 @@ import {
 /**
  * @import {RevealLayout, RevealLine, TextLine} from '../textLines.js';
  * @import {FramedRect, PanelFrame} from '../panelFrame.js';
- * @import {TextBounds} from '../textHelpers.js';
  * @import {Derived} from 'justdom-signal';
+ */
+
+/**
+ * How big something of a text node is, in layout px: the union of its line
+ * boxes, or the texture a run of it is drawn into.
+ *
+ * @typedef {object} TextBounds
+ * @property {number} width
+ * @property {number} height
  */
 
 /**

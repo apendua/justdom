@@ -12,7 +12,7 @@
  * d·y + f, column-major exactly as `matrix(a, b, c, d, e, f)` lists them.
  */
 
-import { UNBOUNDED } from "../elements/clip.js";
+import { UNBOUNDED } from "../elements/clipBox.js";
 
 /**
  * @typedef {readonly [number, number, number, number, number, number]} Matrix2D

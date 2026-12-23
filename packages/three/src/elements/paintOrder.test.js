@@ -17,7 +17,7 @@ import { stubCanvas } from "../test/stubCanvas.js";
 import { installRange } from "../test/textRange.js";
 import "../test/layoutOffsets.js";
 import { matrix3d } from "../test/matrix3d.js";
-import { getDrawLevel, getElevation, getLayer, getLayerBase } from "./mirror/paintLayers.js";
+import { getDrawLevel, getElevation, getLayer, getLayerBase } from "./paint/paintLayers.js";
 import { bandBase, isProxy, PANEL_PIECES, PIECE_BAND, slotOf, toHitOrder } from "../drawOrder.js";
 import { isBlocker } from "./blocker.js";
 import { getLayerOrder } from "./paint/layerOrder.js";

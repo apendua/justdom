@@ -6,7 +6,7 @@ import {
   getChildNodes,
   getComputedStyleCached,
 } from "../elements/mirror/styleReads.js";
-import { findSvgElement, isSvgElement } from "../elements/plugins.js";
+import { findSvgElement, isSvgElement } from "../elements/svgNodes.js";
 import {
   IDENTITY,
   intersectRects,

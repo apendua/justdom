@@ -1,4 +1,4 @@
-import { isSvgElement } from "../plugins.js";
+import { isSvgElement } from "../svgNodes.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 
 /**

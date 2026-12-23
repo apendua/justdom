@@ -13,7 +13,7 @@ import { createMirror } from "./mirror.js";
 import { tracksCharacterEdges } from "./mirror/textLayout.js";
 import { resetMeasuringRangeForTests } from "./mirror/textLayout.js";
 import { text } from "./controls/text.js";
-import { UNBOUNDED } from "./clip.js";
+import { UNBOUNDED } from "./clipBox.js";
 import { installLines } from "../test/textRange.js";
 
 /**

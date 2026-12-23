@@ -1044,7 +1044,7 @@ describe("getSiblingReach", () => {
       }
       try {
         assert.deepEqual(reach(), []);
-        // The import's rules arriving, which moves no count of the sheet's own.
+        // The import 's rules arriving, which moves no count of the sheet's own.
         const imported = /** @type {CSSImportRule} */ (sheet.cssRules[0]).styleSheet;
         assert.ok(imported);
         imported.insertRule("[data-open] ~ li { color: red; }", 0);

@@ -11,10 +11,10 @@ import * as THREE from "three";
 import { BENCH_SCENES, LAYER_SCENES, mountScene } from "../test/paintOrderScenes.js";
 import { countPanel } from "../test/paintOrderCount.js";
 import { getParentElement } from "./mirror/styleReads.js";
-import { getClearedSiblings, getDrawLevel, getLayer } from "./mirror/paintLayers.js";
+import { getClearedSiblings, getDrawLevel, getLayer } from "./paint/paintLayers.js";
 import { getPaintChildren, isGenerated } from "./pseudoElements.js";
 import { getLayerOrder } from "./paint/layerOrder.js";
-import { isSvgElement } from "./plugins.js";
+import { isSvgElement } from "./svgNodes.js";
 
 /**
  * @import {PaintNode} from "./paint/layerReads.js";

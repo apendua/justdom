@@ -1,7 +1,7 @@
 import { Derived, fromObservable, just, observable, Signal, Stream } from "justdom-signal";
 import { getTextLayout, trackCharacterEdges } from "./mirror/textLayout.js";
 import { nodeCache } from "./mirror/nodeCaches.js";
-import { UNBOUNDED } from "./clip.js";
+import { UNBOUNDED } from "./clipBox.js";
 
 /**
  * Text that is laid out in full and drawn in part.

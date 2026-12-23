@@ -12,7 +12,7 @@ import {
   placeImage,
   trimImageGeometry,
 } from "./image.js";
-import { UNCLIPPED } from "../elements/clip.js";
+import { UNCLIPPED } from "../elements/clipBox.js";
 import { shape } from "./shape.js";
 
 /**

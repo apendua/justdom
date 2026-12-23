@@ -1,4 +1,4 @@
-import { clipBoxEqual, intersectClipBoxes, toLocalClipBox, UNCLIPPED } from "../clip.js";
+import { clipBoxEqual, intersectClipBoxes, toLocalClipBox, UNCLIPPED } from "../clipBox.js";
 import { nodeCache } from "./nodeCaches.js";
 import { probedRead } from "./records.js";
 import {
@@ -30,7 +30,7 @@ import { getFirstFragmentShift } from "./textLayout.js";
 
 /**
  * @import {Derived} from 'justdom-signal';
- * @import {ClipBox} from '../clip.js';
+ * @import { ClipBox } from '../clipBox.js';
  */
 
 /**

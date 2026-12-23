@@ -1,4 +1,4 @@
-import { isSvgElement } from "../plugins.js";
+import { isSvgElement } from "../svgNodes.js";
 import { documentTime, sampleRenderingUpdates } from "../renderingUpdates.js";
 
 /**

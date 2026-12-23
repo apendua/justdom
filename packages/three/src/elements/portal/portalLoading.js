@@ -6,7 +6,7 @@
  */
 
 import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
-import { isSvgElement } from "../plugins.js";
+import { isSvgElement } from "../svgNodes.js";
 import { projectChanges } from "./portalNodes.js";
 
 /**

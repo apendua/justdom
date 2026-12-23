@@ -26,8 +26,8 @@ import { nodesUnder } from "./page.js";
 /**
  * @typedef {object} FollowOptions
  * @property {MutationObserverInit} observe What the observer watches in the
- *   root's tree: the portal's `OBSERVER_OPTIONS`. Handed in, since the
- *   module that has them brings the whole scene with it.
+ *   root's tree, which is what a portal's watches: `OBSERVER_OPTIONS` in
+ *   `mutationRules.js`.
  * @property {(mirror: DomMirror, records: MutationRecord[]) => void} [ingest]
  *   Hands one observer flush to the mirror. A test of the test replaces it
  *   with one that loses records, to see the loss found.

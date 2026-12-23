@@ -10,6 +10,7 @@ import { releaseImagesWithScene } from "../controls/image.js";
 import { sceneService } from "../../sceneServices.js";
 import { createMirror } from "../mirror.js";
 import { getBorderBoxSize } from "../mirror/geometryReads.js";
+import { OBSERVER_OPTIONS } from "../mirror/mutationRules.js";
 import { createLayerReads } from "../paint/paintLayers.js";
 import { createAnimationClock } from "./animationClock.js";
 import { watchDocumentStyles } from "../css/documentStyles.js";
@@ -83,31 +84,6 @@ import {
  * @import {MutationBatch} from './animationClock.js';
  * @import {PanelLayer} from '../../drawOrder.js';
  */
-
-/**
- * What a portal's `MutationObserver` watches in its tree. Exported for the
- * tests that stand a mirror up without a portal, so what they announce is
- * what a portal would.
- *
- * @type {MutationObserverInit}
- */
-export const OBSERVER_OPTIONS = {
-  childList: true,
-  subtree: true,
-  // Every attribute, because any of them can restyle: an SVG shape's `d`,
-  // `fill` or `transform`, and an app's own `[data-off]` selector. What
-  // keeps the ray's hover and press cheap is not a filter here but the
-  // ingest, which tells those flags apart by name (see
-  // `PRESENTATIONAL_ATTRIBUTES` in `mirror/mutationRules.js`) and drops the
-  // portal's own markers on the container.
-  attributes: true,
-  // The old values are what let the mirror tell a write from a change: the
-  // hover handlers re-assert `data-xr-*` on every pointer event, and a
-  // value that merely got written again invalidates nothing at all.
-  attributeOldValue: true,
-  characterDataOldValue: true,
-  characterData: true,
-};
 
 /**
  * @typedef {object} PortalOptions

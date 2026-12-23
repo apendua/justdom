@@ -38,7 +38,8 @@ import { followWithMirror } from "./subject.js";
 
 /**
  * @typedef {object} RunOptions
- * @property {MutationObserverInit} observe The portal's `OBSERVER_OPTIONS`.
+ * @property {MutationObserverInit} observe What a portal's observer watches:
+ *   `OBSERVER_OPTIONS` in `mutationRules.js`.
  * @property {readonly string[]} [facets] The reads to check, all by default.
  * @property {FollowOptions["ingest"]} [ingest] See `FollowOptions`.
  */

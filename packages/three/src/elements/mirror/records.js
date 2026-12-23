@@ -208,10 +208,12 @@ export class NodeRecord {
   /**
    * The parent the node was last known to arrive under: the one it had
    * when the record was made, then the target of each child-list record
-   * that added it. Left as it is when the node is removed, so that one put
-   * back where it was (a row moved among its siblings, a node let go of and
-   * taken back) is known not to have changed ancestors. One that arrives
-   * under another parent has, and its `self` is stamped for it.
+   * that added it, or the parent it was found under when the mirror took
+   * it back (`reclaim`, `adopt`). Left as it is when the node is removed,
+   * so that one put back where it was (a row moved among its siblings, a
+   * node let go of and taken back) is known not to have changed ancestors.
+   * One that arrives under another parent has, and its `self` is stamped
+   * for it.
    *
    * @type {Node | null}
    */

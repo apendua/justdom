@@ -686,6 +686,11 @@ export class DomMirror {
    * an element the panel has never seen, and the flush then names that
    * element. A mirror with nothing let go of walks nothing.
    *
+   * Each node taken back is told the parent it came back under
+   * (`arrivedUnder`), and not only the one the flush names: what the page
+   * moved inside the subtree while it was out is in no record, so this walk
+   * is the one place that finds a node under a parent it did not have.
+   *
    * @param {Node} node
    * @returns {void}
    */
@@ -697,6 +702,7 @@ export class DomMirror {
       const record = this.#takeBack(node);
       if (record) {
         bump(record.reparented);
+        arrivedUnder(record, node.parentNode);
       }
     }
     node.childNodes.forEach((child) => {

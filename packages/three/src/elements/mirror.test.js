@@ -5867,6 +5867,98 @@ describe("a read of a node the mirror let go of", () => {
   });
 });
 
+describe("a node taken back under a parent it did not have", () => {
+  /**
+   * A row under one of two lists, of which a rule positions the rows of the
+   * first, and a reader of the row's style that says how often it ran.
+   *
+   * The sheet is announced before the reader starts, so that the latest
+   * stamp on the row's chain is the mirror's own, which the chain has under
+   * either list: nothing but the row's arrival can move its context.
+   */
+  function readRow() {
+    const sheet = document.createElement("style");
+    sheet.textContent = ".warm span { position: absolute; }";
+    document.head.appendChild(sheet);
+    const root = document.createElement("div");
+    root.setAttribute(PORTAL_ATTRIBUTE, "");
+    const warm = document.createElement("div");
+    warm.className = "warm";
+    const cold = document.createElement("div");
+    const row = document.createElement("span");
+    warm.appendChild(row);
+    root.append(warm, cold);
+    document.body.appendChild(root);
+    const mirror = createMirror();
+    for (const node of [root, warm, cold, row]) {
+      mirror.adopt(node);
+    }
+    mirror.documentStylesChanged();
+    /** @type {string[]} */
+    const seen = [];
+    const reader = new Effect(() => {
+      seen.push(getComputedStyleCached(row).position || "static");
+    });
+    return {
+      root,
+      warm,
+      cold,
+      row,
+      mirror,
+      seen,
+      done: () => {
+        reader.dispose();
+        root.remove();
+        sheet.remove();
+      },
+    };
+  }
+
+  test("has its style read again", async () => {
+    // Dragged from one list to the other: out of the first in one flush,
+    // into the second in a later one, before the commit between them.
+    const { cold, row, mirror, seen, done } = readRow();
+    await Promise.resolve();
+    assert.deepEqual(seen, ["absolute"]);
+    row.remove();
+    mirror.release(row);
+    cold.appendChild(row);
+    mirror.reclaim(row);
+    assert.equal(seen.at(-1), "static", "the style read under the first list is not kept");
+    done();
+  });
+
+  test("has it read again when the move was made inside what came back", async () => {
+    // The second list left the panel, the row was put in it while it was
+    // out, which no record says, and the list came back where it was.
+    const { root, cold, row, mirror, seen, done } = readRow();
+    await Promise.resolve();
+    cold.remove();
+    mirror.release(cold);
+    row.remove();
+    mirror.release(row);
+    cold.appendChild(row);
+    root.appendChild(cold);
+    mirror.reclaim(cold);
+    assert.equal(seen.at(-1), "static", "the row is found under the list it came back in");
+    done();
+  });
+
+  test("keeps its style when the parent is the one it had", async () => {
+    // Let go of and taken back in place: its ancestors are the ones the
+    // style was read under, and nothing is read again.
+    const { warm, row, mirror, seen, done } = readRow();
+    await Promise.resolve();
+    row.remove();
+    mirror.release(row);
+    warm.appendChild(row);
+    mirror.reclaim(row);
+    await Promise.resolve();
+    assert.deepEqual(seen, ["absolute"]);
+    done();
+  });
+});
+
 describe("a node two panels have let go of", () => {
   test("stays the second panel's when the first forgets it", () => {
     // The first panel lets go of the node; before its commit the page moves

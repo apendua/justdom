@@ -19,20 +19,19 @@ function mount() {
   return { state, host };
 }
 
-/** The labels of the buttons a person can see, by what an inline style hides. */
-function shownButtons(host: Element): string[] {
-  return [...host.querySelectorAll("button")]
-    .filter((button) => {
-      for (
-        let node: HTMLElement | null = button;
-        node && node !== host;
-        node = node.parentElement
-      ) {
-        if (node.style.display === "none") return false;
-      }
-      return true;
-    })
-    .map((button) => button.textContent ?? "");
+/** Whether no inline style on the way up to `host` hides the element. */
+function isShown(element: Element, host: Element): boolean {
+  for (let node: Element | null = element; node && node !== host; node = node.parentElement) {
+    if ((node as HTMLElement).style.display === "none") return false;
+  }
+  return true;
+}
+
+/** Whether a person can see `text`: some innermost element holding it is shown. */
+function shows(host: Element, text: string): boolean {
+  return [...host.querySelectorAll("*")]
+    .filter((element) => element.children.length === 0 && element.textContent?.includes(text))
+    .some((element) => isShown(element, host));
 }
 
 it("changes view without taking any element down or building one", () => {
@@ -48,16 +47,22 @@ it("changes view without taking any element down or building one", () => {
   expect(changes.filter((record) => record.type === "childList")).toEqual([]);
 });
 
+/** Something each view's setting and legend show, and no other view's do. */
+const OWN = {
+  category: ["Point at an element to read it", "Noble gas"],
+  phase: ["Room", "Liquid"],
+  electronegativity: ["Pauling's scale", "Not measured"],
+  discovery: ["Mendeleev, 1869", "of 118 known in"],
+} as const;
+
 it("shows the setting and the legend of the view that is on, and no other's", () => {
   const { state, host } = mount();
-  state.mode = "discovery";
-  expect(shownButtons(host)).toContain("Mendeleev, 1869");
-  expect(shownButtons(host)).not.toContain("Room");
-  expect(host.textContent).toContain("of 118 known in");
-  state.mode = "phase";
-  expect(shownButtons(host)).toContain("Room");
-  expect(shownButtons(host)).not.toContain("Mendeleev, 1869");
-  state.mode = "category";
-  expect(shownButtons(host)).not.toContain("Room");
-  expect(shownButtons(host)).not.toContain("Mendeleev, 1869");
+  for (const { id } of MODES) {
+    state.mode = id;
+    for (const [mode, texts] of Object.entries(OWN)) {
+      for (const text of texts) {
+        expect(shows(host, text), `${text} in the ${id} view`).toBe(mode === id);
+      }
+    }
+  }
 });

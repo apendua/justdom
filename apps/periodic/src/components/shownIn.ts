@@ -8,11 +8,10 @@ import type { TableState } from "../store/TableState";
  * this on each version, so a change of view flips `display` on two of them
  * instead of taking one subtree down and building another.
  *
- * In a headset session that is what lets the new view show soon: the panel
- * builds new elements a few at a time under its frame budget and shows a
- * change only once all of it is built, and on a Quest 3 rebuilding the
- * dial and the legend kept the old view up for about 0.4 s, against about
- * 0.1 s without.
+ * In a headset session that keeps the frames after a press short, since the
+ * panel has no elements to build for the switch. On a Quest 3 the 95th
+ * percentile frame fell from 12 ms to 7. The new view shows no sooner: the
+ * panel draws it once it has re-read the tiles, about 1.1 s after the press.
  */
 export function shownIn(state: TableState, mode: Mode) {
   return style("display", () => (state.mode === mode ? "" : "none"));

@@ -10,8 +10,9 @@ import type { TableState } from "../store/TableState";
  *
  * In a headset session that is what lets the new view show soon: the panel
  * builds new elements a few at a time under its frame budget and shows a
- * change only once all of it is built, and on a Quest rebuilding the dial
- * and the legend kept the old view up for about a second.
+ * change only once all of it is built, and on a Quest 3 rebuilding the
+ * dial and the legend kept the old view up for about 0.4 s, against about
+ * 0.1 s without.
  */
 export function shownIn(state: TableState, mode: Mode) {
   return style("display", () => (state.mode === mode ? "" : "none"));

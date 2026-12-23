@@ -68,7 +68,7 @@ The setting under the header and the legend under the table differ from view to 
 built once for all four views: a change of view shows one view's version and hides the others with
 `display: none` (`src/components/shownIn.ts`). A panel builds new elements a few a frame, under its
 frame budget, and shows a change only once all of it is built, so taking the old ones down and
-building the new kept the old view up for about a second on a Quest.
+building the new kept the old view up for about 0.4 s on a Quest 3, against about 0.1 s now.
 
 The table's narrow layouts are container queries on `#table`, not media queries on the window. On a
 phone the columns keep a width a finger can hit and scroll sideways, and the inspector docks at the

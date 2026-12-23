@@ -1,8 +1,8 @@
 /**
  * The two frame sources a test of a sampler steps by hand: the frames the
  * sampler asks its panel for, and the page's own rendering step. Their own
- * module, apart from `portalHarness.js`, since that one installs a frame
- * queue of its own.
+ * module, apart from `portalHarness.js` of `justdom-three`, since that one
+ * installs a frame queue of its own.
  */
 import assert from "node:assert/strict";
 

@@ -9,8 +9,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { $, attr, children } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
-import { getPortalRoot } from "./portalRoot.js";
+import { getPortalRoot, LOADING_ATTRIBUTE } from "justdom-mirror";
 
 import {
   countingManager,

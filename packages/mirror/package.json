@@ -1,0 +1,66 @@
+{
+  "name": "justdom-mirror",
+  "version": "0.0.0",
+  "description": "A page's DOM as justdom-signal reads: computed styles, boxes and text lines that follow every change",
+  "keywords": [
+    "dom",
+    "reactive",
+    "signals",
+    "computed-style",
+    "layout",
+    "mutation-observer"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apendua/justdom.git",
+    "directory": "packages/mirror"
+  },
+  "license": "MIT",
+  "author": "apendua",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib-types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./page": {
+      "types": "./lib-types/page.d.ts",
+      "import": "./src/page.js"
+    },
+    "./testing": {
+      "types": "./lib-types/testing.d.ts",
+      "import": "./src/testing.js"
+    }
+  },
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "files": [
+    "src",
+    "lib-types"
+  ],
+  "scripts": {
+    "build": "npm run --loglevel=warn test && npm run --loglevel=warn build:types",
+    "build:types": "tsc --project tsconfig.types.json",
+    "test": "npm run --loglevel=warn test:syntax && npm run --loglevel=warn test:typecheck && node --import ./src/test/setup-jsdom.js --test \"src/**/*.test.js\"",
+    "test:coverage": "npm run --loglevel=warn test:typecheck && node --import ./src/test/setup-jsdom.js --test --experimental-test-coverage \"src/**/*.test.js\"",
+    "test:syntax": "node --experimental-vm-modules --no-warnings ../../common/scripts/check-native-syntax.mjs src",
+    "test:typecheck": "tsc --project tsconfig.json --noEmit",
+    "test:watch": "node --import ./src/test/setup-jsdom.js --test --watch \"src/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@apendua/jsdom-env": "workspace:*",
+    "@types/node": "^24.7.0",
+    "eslint": "^9.37.0",
+    "fast-check": "^4.3.0",
+    "justdom-core": "workspace:*",
+    "justdom-signal": "workspace:*",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "justdom-signal": "workspace:^"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

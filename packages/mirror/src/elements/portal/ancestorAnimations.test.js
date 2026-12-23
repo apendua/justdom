@@ -7,9 +7,9 @@ import {
   watchAncestorAnimations,
 } from "./ancestorAnimations.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
-import { fakeClock } from "../../test/clock.js";
-import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
-import { syntheticEvent } from "../../test/events.js";
+import { fakeClock } from "../../testing/clock.js";
+import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../testing/frames.js";
+import { syntheticEvent } from "../../testing/events.js";
 
 /**
  * @import {MutationBatch} from './animationClock.js';

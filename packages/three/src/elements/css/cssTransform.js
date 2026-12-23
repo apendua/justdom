@@ -1,6 +1,13 @@
 import * as THREE from "three";
-import { getTransformStyle, hasTransform, isTransformed } from "../mirror/styleReads.js";
-import { matrixScratch, readMatrix, readNumber, scanned } from "./cssNumbers.js";
+import {
+  getTransformStyle,
+  hasTransform,
+  isTransformed,
+  matrixScratch,
+  readMatrix,
+  readNumber,
+  scanned,
+} from "justdom-mirror";
 
 /**
  * CSS transforms, read off the computed style and turned into the matrices

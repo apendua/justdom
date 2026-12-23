@@ -2,7 +2,7 @@ import * as THREE from "three";
 import { Derived, effects, onCleanup } from "justdom-signal";
 import { children } from "../operators.js";
 import { acquireImage, releaseImage } from "../elements/controls/image.js";
-import { getAttributeCached, getComputedStyleCached } from "../elements/mirror/styleReads.js";
+import { getAttributeCached, getComputedStyleCached } from "justdom-mirror";
 import { parsePreserveAspectRatio, viewportMatrix } from "./geometry.js";
 import { isDrawnHidden, svgNode, viewportSize } from "./shape.js";
 import { parseLengthIn, parsePointerEvents, readProperty } from "./style.js";
@@ -12,7 +12,7 @@ import { parseLengthIn, parsePointerEvents, readProperty } from "./style.js";
  * @import {Size} from '../elements/objectFit.js';
  * @import {PreserveAspectRatio} from './geometry.js';
  * @import {Instance} from './shape.js';
- * @import { ClipBox } from '../elements/clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  */
 
 /**

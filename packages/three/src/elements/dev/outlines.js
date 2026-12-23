@@ -1,13 +1,20 @@
 import * as THREE from "three";
 import { withComputation } from "justdom-signal";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { emptyTally, setProbing, takeTallies, unprobed } from "./outlineProbe.js";
-import { describeElement } from "../panelFrame.js";
-import { isSvgElement, isSvgRoot, readBBox } from "../svgNodes.js";
+import {
+  describeElement,
+  emptyTally,
+  getBorderBoxSize,
+  isSvgElement,
+  isSvgRoot,
+  readBBox,
+  setProbing,
+  takeTallies,
+  unprobed,
+} from "justdom-mirror";
 import { markMoved } from "../place.js";
 
 /**
- * @import {Tally} from './outlineProbe.js';
+ * @import {Tally} from 'justdom-mirror';
  */
 
 /**

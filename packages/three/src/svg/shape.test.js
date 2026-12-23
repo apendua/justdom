@@ -1,16 +1,15 @@
 import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { clientRect } from "../test/clientRect.js";
+import { clientRect, observedMirror } from "justdom-mirror/testing";
 import { clipMatrixOf, clipUniformsOf } from "../test/clipUniforms.js";
 import * as THREE from "three";
 import { UpdateChannel, withChannel } from "justdom-signal";
 import { InteractionContext, InteractionManager, intersectVisible } from "../interactions.js";
-import { createMirror } from "../elements/mirror.js";
+import { createMirror } from "justdom-mirror";
 import { setContentGroup } from "../elements/contentGroup.js";
 import { getControlRoot } from "../elements/input/pointerForwarding.js";
 import { bubble, forwardedPanel } from "../test/rays.js";
 import { leaveSizesUnmapped } from "../test/unmappedSizes.js";
-import { observedMirror } from "../test/observedMirror.js";
 import { SVGLoader } from "three/examples/jsm/loaders/SVGLoader.js";
 import { buildFillGeometry, buildShapePath, fillBox, group, paintSlot, shape } from "./shape.js";
 import { RAMP_WIDTH, rampAtlas, rampUniforms } from "../elements/paint/gradient.js";

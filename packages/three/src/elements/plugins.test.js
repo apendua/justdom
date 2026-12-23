@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../interactions.js";
-import { DomMirror } from "./mirror.js";
+import { DomMirror } from "justdom-mirror";
 import { createPortal } from "./portal/portal.js";
 import { projectWithPlugins } from "./plugins.js";
 import { PortalPluginsContext } from "../panelContexts.js";

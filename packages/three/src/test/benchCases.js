@@ -14,9 +14,8 @@
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../interactions.js";
 import { createPortal } from "../elements/portal/portal.js";
-import { LOADING_ATTRIBUTE } from "../elements/mirror/mutationRules.js";
-import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
-import { countEvaluations, countMarking } from "./evaluations.js";
+import { LOADING_ATTRIBUTE, PORTAL_ATTRIBUTE } from "justdom-mirror";
+import { countEvaluations, countMarking } from "justdom-mirror/testing";
 import {
   addStyleStandIn,
   forgetStyle,

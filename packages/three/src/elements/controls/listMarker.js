@@ -2,22 +2,20 @@ import { Derived, flatMap, observable, selector } from "justdom-signal";
 import * as THREE from "three";
 import { $, children, Nothing } from "../../operators.js";
 import { box } from "./div.js";
-import { getFirstLine } from "../mirror/textLayout.js";
 import {
+  getAttributeCached,
   getBorderBoxSize,
+  getChildNodes,
+  getComputedStyleCached,
+  getFirstLine,
+  getInteriorClipBox,
+  getParentElement,
   getScrollOffset,
   getStyleFeatures,
   LIST_ITEM,
-} from "../mirror/geometryReads.js";
-import { getInteriorClipBox } from "../mirror/placementReads.js";
-import {
-  getAttributeCached,
-  getChildNodes,
-  getComputedStyleCached,
-  getParentElement,
-} from "../mirror/styleReads.js";
-import { nodeDerived } from "../mirror/records.js";
-import { nodeCache } from "../mirror/nodeCaches.js";
+  nodeCache,
+  nodeDerived,
+} from "justdom-mirror";
 import {
   contentBox,
   getRunRenderStyle,

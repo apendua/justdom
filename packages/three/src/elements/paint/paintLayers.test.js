@@ -13,9 +13,8 @@ import {
   setLayerBase,
 } from "./paintLayers.js";
 import { bandBase, PIECE_BAND } from "../../drawOrder.js";
-import { createMirror } from "../mirror.js";
-import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
-import { clientRect } from "../../test/clientRect.js";
+import { createMirror, PORTAL_ATTRIBUTE } from "justdom-mirror";
+import { clientRect } from "justdom-mirror/testing";
 
 /**
  * @param {string} cssText

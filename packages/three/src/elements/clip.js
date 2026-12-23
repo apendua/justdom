@@ -5,11 +5,11 @@ import {
   HALF_PLANES_VERTEX_GLSL,
   passHalfPlaneWorld,
 } from "./paint/halfPlanes.js";
-import { UNBOUNDED, clipBoxContains } from "./clipBox.js";
+import { UNBOUNDED, clipBoxContains } from "justdom-mirror";
 
 /**
  * @import {Raycaster, Intersection, Object3D} from 'three';
- * @import {ClipBox} from './clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  */
 
 /**

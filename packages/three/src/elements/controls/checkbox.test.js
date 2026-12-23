@@ -2,8 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { InteractionContext } from "../../interactions.js";
-import { createMirror } from "../mirror.js";
-import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
+import { createMirror, PORTAL_ATTRIBUTE } from "justdom-mirror";
 import { checkbox } from "./checkbox.js";
 import { bubble, forwardedPanel } from "../../test/rays.js";
 

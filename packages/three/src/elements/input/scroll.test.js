@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
+import { isHandScroll, PORTAL_ATTRIBUTE } from "justdom-mirror";
 import { setContentGroup } from "../contentGroup.js";
 import {
   createPanelScrollDrags,
@@ -12,11 +12,7 @@ import {
   movesList,
   ScrollDragsContext,
 } from "./scroll.js";
-import {
-  announceScrollsForTests,
-  isHandScroll,
-  resetRenderingUpdatesForTests,
-} from "../renderingUpdates.js";
+import { announceScrollsForTests, resetRenderingUpdatesForTests } from "justdom-mirror/testing";
 import { describeScroller } from "../../test/scroller.js";
 import { flushFrame } from "../../test/portalHarness.js";
 

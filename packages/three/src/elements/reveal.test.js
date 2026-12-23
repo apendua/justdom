@@ -9,11 +9,9 @@ import {
   makeReveal,
   solveCut,
 } from "./reveal.js";
-import { createMirror } from "./mirror.js";
-import { tracksCharacterEdges } from "./mirror/textLayout.js";
-import { resetMeasuringRangeForTests } from "./mirror/textLayout.js";
+import { createMirror, UNBOUNDED } from "justdom-mirror";
+import { resetMeasuringRangeForTests, tracksCharacterEdges } from "justdom-mirror/testing";
 import { text } from "./controls/text.js";
-import { UNBOUNDED } from "./clipBox.js";
 import { installLines } from "../test/textRange.js";
 
 /**
@@ -114,7 +112,7 @@ function mountRun(reveal, parent, content) {
 
 /**
  * @param {Array<[start: number, length: number, top: number, bottom: number]>} spec
- * @returns {import('./textLines.js').RevealLayout}
+ * @returns {import('justdom-mirror').RevealLayout}
  */
 function layoutOf(spec) {
   const lines = spec.map(([start, length, top, bottom]) => ({

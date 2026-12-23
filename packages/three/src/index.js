@@ -40,16 +40,20 @@ export {
 } from "./carry.js";
 export { createPortal } from "./elements/portal/portal.js";
 export { HUD_PANEL_ORDER, OVERLAY_PANEL_ORDER } from "./drawOrder.js";
-export { enableThemingMode, followUserActions } from "./elements/css/documentStyles.js";
-export { enableOutlinesMode, outlinesReport } from "./elements/dev/outlines.js";
 export {
   ACTIVE_ATTRIBUTE,
+  enableThemingMode,
   FOCUS_ATTRIBUTE,
-  HOVER_ATTRIBUTE,
-  KEY_ATTRIBUTE,
+  followUserActions,
   getPortalRoot,
+  HOVER_ATTRIBUTE,
   isRayOnKey,
-} from "./elements/portal/portalRoot.js";
+  isRenderingSuspended,
+  KEY_ATTRIBUTE,
+  sampleRenderingUpdates,
+  scrollElementBy,
+} from "justdom-mirror";
+export { enableOutlinesMode, outlinesReport } from "./elements/dev/outlines.js";
 export { isTextInput, typeIntoInput } from "./elements/input/typing.js";
 export { PREVIEW_ATTRIBUTE } from "./elements/input/keyboardPreview.js";
 export { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
@@ -66,11 +70,6 @@ export {
 export { createFrameShareBudget } from "./frameShare.js";
 export { frameTimingOf, GPU_QUERY_COUNT } from "./frameTiming.js";
 export { textWork } from "./elements/textWork.js";
-export {
-  isRenderingSuspended,
-  sampleRenderingUpdates,
-  scrollElementBy,
-} from "./elements/renderingUpdates.js";
 export { createXRButton, requestFrameRate, suppressSessionOffers } from "./xr.js";
 export { createSessionButton, createUnsupportedButton } from "./button.js";
 export { anchorToViewer } from "./anchor.js";
@@ -187,11 +186,11 @@ export {
  */
 
 /**
- * @typedef {import('./elements/textLines.js').RevealLayout} RevealLayout
+ * @typedef {import('justdom-mirror').RevealLayout} RevealLayout
  */
 
 /**
- * @typedef {import('./elements/textLines.js').RevealLine} RevealLine
+ * @typedef {import('justdom-mirror').RevealLine} RevealLine
  */
 
 /**

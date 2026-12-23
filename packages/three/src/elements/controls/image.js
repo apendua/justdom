@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { addDependency, Derived, fromEvent, onCleanup, Signal, withChannel } from "justdom-signal";
-import { getComputedStyleCached } from "../mirror/styleReads.js";
+import { getComputedStyleCached } from "justdom-mirror";
 import { layoutTile } from "../paint/gradient.js";
 import { fitImage } from "../objectFit.js";
 import {

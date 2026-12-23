@@ -1,7 +1,7 @@
 import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { createMirror } from "../elements/mirror.js";
+import { createMirror, UNCLIPPED } from "justdom-mirror";
 import { clipMatrixOf } from "../test/clipUniforms.js";
 import { acquireImage, releaseIdleImages, releaseImage } from "../elements/controls/image.js";
 import { parsePreserveAspectRatio } from "./geometry.js";
@@ -12,7 +12,6 @@ import {
   placeImage,
   trimImageGeometry,
 } from "./image.js";
-import { UNCLIPPED } from "../elements/clipBox.js";
 import { shape } from "./shape.js";
 
 /**

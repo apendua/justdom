@@ -6,7 +6,8 @@ and how to use it is in the [README](README.md) and on [justdom.dev](https://jus
 ## What is in the repository
 
 - [`packages/`](packages) holds the packages. Besides the six `justdom-*` packages in the README, it
-  holds [`@apendua/sound`](packages/sound), [`@apendua/geometry`](packages/geometry) and
+  holds [`justdom-mirror`](packages/mirror), the half of `justdom-three` that follows the page and
+  draws nothing, [`@apendua/sound`](packages/sound), [`@apendua/geometry`](packages/geometry) and
   [`@apendua/jsdom-env`](packages/jsdom-env), smaller packages the demos and the tests use, and the
   two private `@apendua/euclid-*` packages behind the Euclid demo.
 - [`apps/`](apps) holds the demos, one folder each, and the slides of a talk on justdom
@@ -73,10 +74,11 @@ over in this order:
 
 [`packages/three/src/elements/mirrorCounts.test.js`](packages/three/src/elements/mirrorCounts.test.js)
 runs the 100-row list, the 100-card board and the 40-row full log of the mirror bench
-(`packages/three/src/elements/mirror.bench.js`) as an ordinary test, so every build runs it. Each
-case counts the reactive evaluations, the layout reads, the nodes marked stale and the staleness
-checks one change costs a panel, which are exact on any machine, and checks them against the
-`CEILINGS` table at the top of the file.
+(`packages/three/src/elements/mirror.bench.js`) as an ordinary test, so every build runs it. Both
+are in `justdom-three` because what they count is a panel's whole cost, the mirror's reads and the
+drawing they feed. Each case counts the reactive evaluations, the layout reads, the nodes marked
+stale and the staleness checks one change costs a panel, which are exact on any machine, and checks
+them against the `CEILINGS` table at the top of the file.
 
 The test fails when a count goes over its ceiling, and also when it falls more than 5% under it. The
 message names the case and the measured number. To update a ceiling:
@@ -91,12 +93,12 @@ to the package. Update the ceiling the same way, and name the bump in the pull r
 
 ## The mirror's model test
 
-[`packages/three/src/elements/mirror.model.test.js`](packages/three/src/elements/mirror.model.test.js)
+[`packages/mirror/src/elements/mirror.model.test.js`](packages/mirror/src/elements/mirror.model.test.js)
 builds random small pages, has a mirror follow each as a portal's does, makes random writes to it
 (attributes, classes, inline styles, nodes inserted, removed and moved, stylesheets rewritten), and
 after every step checks every style a reader holds against `getComputedStyle` asked afresh. It runs
 with the unit tests, against jsdom, with a new seed each time.
-`node packages/three/bench/mirrorModel.browser.mjs` runs the same scenarios in Chromium, where the
+`node packages/mirror/bench/mirrorModel.browser.mjs` runs the same scenarios in Chromium, where the
 cascade is a real one, and the `Mirror model` workflow runs that on a pull request that touches the
 mirror.
 
@@ -104,9 +106,9 @@ A failure prints the scenario, shrunk, and the `MIRROR_SEED` and `MIRROR_PATH` t
 one of three things:
 
 - The mirror is wrong. Fix it, and add the scenario to `FOLLOWED` in
-  `packages/three/src/test/mirrorModel/corpus.js`, so that it runs on every build from then on.
+  `packages/mirror/src/test/mirrorModel/corpus.js`, so that it runs on every build from then on.
 - The scenario does something the reference lists as not followed, which the generator should not
-  have drawn. Put it behind a feature in `packages/three/src/test/mirrorModel/arbitraries.js`, off
+  have drawn. Put it behind a feature in `packages/mirror/src/test/mirrorModel/arbitraries.js`, off
   by default, with a case in `NOT_FOLLOWED`.
 - The mirror is wrong and the fix is not for this pull request. Put it behind a feature too, with a
   case in `FOUND`, which fails the day the mirror gets it right.

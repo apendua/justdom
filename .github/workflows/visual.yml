@@ -27,6 +27,7 @@ on:
       # unlikely to grow. Widen this if that stops being true.
       - "apps/showcase/**"
       - "packages/core/**"
+      - "packages/mirror/**"
       - "packages/signal/**"
       - "packages/three/**"
       - "packages/three-ui/**"
@@ -43,6 +44,8 @@ on:
       - "!packages/**/*.test.js"
       - "!packages/**/*.bench.js"
       - "!packages/*/src/test/**"
+      - "!packages/mirror/src/testing/**"
+      - "!packages/mirror/src/testing.js"
       - "!packages/*/bench/**"
       - "!apps/showcase/bench/**"
 

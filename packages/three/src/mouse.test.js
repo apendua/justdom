@@ -14,7 +14,7 @@ import {
 import { mountScene } from "./render.js";
 import { CameraContext, RendererContext, runFrame } from "./scene.js";
 import { addToParent } from "./operators.js";
-import { clientRect } from "./test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 import { fakeFrameLoop } from "./test/frameLoop.js";
 
 /**

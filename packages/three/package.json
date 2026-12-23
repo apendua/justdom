@@ -54,6 +54,9 @@
     "test:typecheck": "tsc --project tsconfig.json --noEmit",
     "test:watch": "node --import ./src/test/setup-jsdom.js --test --watch \"src/**/*.test.js\""
   },
+  "dependencies": {
+    "justdom-mirror": "workspace:^"
+  },
   "devDependencies": {
     "@apendua/jsdom-env": "workspace:*",
     "@types/node": "^24.7.0",

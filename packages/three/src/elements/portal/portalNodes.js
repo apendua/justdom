@@ -14,11 +14,10 @@ import { checkbox } from "../controls/checkbox.js";
 import { markedBox } from "../controls/listMarker.js";
 import { textInput } from "../controls/textInput.js";
 import { isTextInput } from "../input/typing.js";
-import { ELEMENT_FLAGS } from "./portalRoot.js";
+import { ELEMENT_FLAGS, isSvgElement, isSvgRoot } from "justdom-mirror";
 import { markMoved } from "../place.js";
 import { finishTeardownOf, scheduleTeardown } from "./portalTeardown.js";
 import { projectWithPlugins } from "../plugins.js";
-import { isSvgElement, isSvgRoot } from "../svgNodes.js";
 import { NAME_ATTRIBUTE, nameNodeObjects } from "./xrNames.js";
 
 /**

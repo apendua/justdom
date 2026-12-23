@@ -2,27 +2,25 @@ import * as THREE from "three";
 import { Signal } from "justdom-signal";
 import {
   getBorderBoxSize,
-  getStyleFeatures,
-  movesAgainstScroll,
-  OVERLAY,
-} from "../mirror/geometryReads.js";
-import { getBoxOffset } from "../mirror/placementReads.js";
-import {
+  getBoxOffset,
   getChildNodes,
   getComputedStyleCached,
   getLayoutStyleCached,
   getParentElement,
+  getStyleFeatures,
   getTextDataCached,
   getTransformStyle,
   hasTransform,
+  isSvgElement,
   isTransformed,
-} from "../mirror/styleReads.js";
-import { nodeDerived } from "../mirror/records.js";
+  movesAgainstScroll,
+  nodeCache,
+  nodeDerived,
+  OVERLAY,
+  PORTAL_ATTRIBUTE,
+} from "justdom-mirror";
 import { bandBase, PIECE_BAND } from "../../drawOrder.js";
-import { nodeCache } from "../mirror/nodeCaches.js";
-import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { composeTransform, getOwnTransform, hasDepthTransform } from "../css/cssTransform.js";
-import { isSvgElement } from "../svgNodes.js";
 import { getShadowBleed, parseTextShadow } from "../textHelpers.js";
 import { isTextInput } from "../input/typing.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";

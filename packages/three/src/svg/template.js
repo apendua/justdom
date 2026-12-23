@@ -2,11 +2,12 @@ import * as THREE from "three";
 import { Derived, effects, flatMap, just, Stream, use } from "justdom-signal";
 import { noteMatrixChange } from "../matrixEpoch.js";
 import {
+  findSvgElement,
   getAttributeCached,
   getChildNodes,
   getComputedStyleCached,
-} from "../elements/mirror/styleReads.js";
-import { findSvgElement, isSvgElement } from "../elements/svgNodes.js";
+  isSvgElement,
+} from "justdom-mirror";
 import {
   IDENTITY,
   intersectRects,

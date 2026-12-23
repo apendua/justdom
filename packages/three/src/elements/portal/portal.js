@@ -8,18 +8,20 @@ import { createKeyboardHost } from "../input/keyboardHost.js";
 import { keyboardSlotOf } from "../input/keyboardSlot.js";
 import { releaseImagesWithScene } from "../controls/image.js";
 import { sceneService } from "../../sceneServices.js";
-import { createMirror } from "../mirror.js";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { OBSERVER_OPTIONS } from "../mirror/mutationRules.js";
+import {
+  createAnimationClock,
+  createMirror,
+  getBorderBoxSize,
+  OBSERVER_OPTIONS,
+  watchAncestorAnimations,
+  watchAncestorAttributes,
+  watchDocumentStyles,
+  watchPageGeometry,
+} from "justdom-mirror";
 import { createLayerReads } from "../paint/paintLayers.js";
-import { createAnimationClock } from "./animationClock.js";
-import { watchDocumentStyles } from "../css/documentStyles.js";
-import { watchAncestorAnimations } from "./ancestorAnimations.js";
-import { watchAncestorAttributes } from "./ancestorAttributes.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
 import { pressInit, registerPanel } from "../input/dragAndDrop.js";
-import { watchPageGeometry } from "../panelFrame.js";
 import { BoxBatchContext } from "../paint/boxBatch.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { PaintBatch } from "../paint/paintBatch.js";
@@ -81,7 +83,7 @@ import {
  * @import {PortalPlugin} from '../plugins.js';
  * @import {PanelDragOptions} from '../panelHandles.js';
  * @import {PortalState} from './portalState.js';
- * @import {MutationBatch} from './animationClock.js';
+ * @import {MutationBatch} from 'justdom-mirror';
  * @import {PanelLayer} from '../../drawOrder.js';
  */
 
@@ -1297,7 +1299,7 @@ function buildPortal(ctx, ownOptions = {}) {
      * own measurement, so a scene placing something beside the panel — as
      * the portal's keyboard is placed below it — follows the panel's size.
      *
-     * @returns {import('../mirror/geometryReads.js').BorderBoxSize}
+     * @returns {import('justdom-mirror').BorderBoxSize}
      */
     size() {
       return getBorderBoxSize(state.containerElement);

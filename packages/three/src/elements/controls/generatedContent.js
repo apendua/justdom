@@ -2,16 +2,18 @@ import * as THREE from "three";
 import { Derived, effects, flatMap, observable, onCleanup } from "justdom-signal";
 import { $, children, Nothing } from "../../operators.js";
 import VisualProperties from "../VisualProperties.js";
-import { getScrollOffset } from "../mirror/geometryReads.js";
-import { getInteriorClipBox } from "../mirror/placementReads.js";
-import { hidesVisibility } from "../mirror/styleReads.js";
+import {
+  getInteriorClipBox,
+  getScrollOffset,
+  hidesVisibility,
+  toLocalClipBox,
+} from "justdom-mirror";
 import { getGenerated, KIND_BITS, paintsBox } from "../pseudoElements.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { BoxNumbers } from "../boxNumbers.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImageEqual, placeContentImage } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
-import { toLocalClipBox } from "../clipBox.js";
 import {
   getBoxRenderOrder,
   getContentRenderOrder,

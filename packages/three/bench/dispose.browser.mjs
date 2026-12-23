@@ -39,6 +39,8 @@ const PAGE = `<!doctype html>
   {
     "imports": {
       "justdom-signal": "/packages/signal/src/index.js",
+      "justdom-mirror": "/packages/mirror/src/index.js",
+      "justdom-mirror/page": "/packages/mirror/src/page.js",
       "three": "/packages/three/node_modules/three/build/three.module.js",
       "three/addons/": "/packages/three/node_modules/three/examples/jsm/"
     }

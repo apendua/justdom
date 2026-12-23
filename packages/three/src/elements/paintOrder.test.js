@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { batch } from "justdom-signal";
 import { InteractionContext, InteractionManager } from "../interactions.js";
-import { clientRect } from "../test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 import { settle } from "../test/portalHarness.js";
 import { pagePanel } from "../test/pagePanel.js";
 import { rayHand } from "../test/rayHand.js";

@@ -1,12 +1,12 @@
 import { acquireImage, releaseImage } from "../elements/controls/image.js";
 import {
+  findSvgElement,
   getAttributeCached,
   getAttributeNamesCached,
   getChildNodes,
   getComputedStyleCached,
   getTextDataCached,
-} from "../elements/mirror/styleReads.js";
-import { findSvgElement } from "../elements/svgNodes.js";
+} from "justdom-mirror";
 import { invert, matrixScale, multiply } from "./geometry.js";
 import { parseUrlReference, readProperty } from "./style.js";
 

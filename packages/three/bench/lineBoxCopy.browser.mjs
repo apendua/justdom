@@ -46,6 +46,8 @@ const PAGE = `<!doctype html>
   {
     "imports": {
       "justdom-signal": "/packages/signal/src/index.js",
+      "justdom-mirror": "/packages/mirror/src/index.js",
+      "justdom-mirror/page": "/packages/mirror/src/page.js",
       "three": "/packages/three/node_modules/three/build/three.module.js",
       "three/addons/": "/packages/three/node_modules/three/examples/jsm/"
     }
@@ -57,8 +59,8 @@ const PAGE = `<!doctype html>
 </style>
 <script type="module">
   import { Effect } from "justdom-signal";
-  import { createMirror } from "/packages/three/src/elements/mirror.js";
-  import { getTextLayout } from "/packages/three/src/elements/mirror/textLayout.js";
+  import { createMirror } from "/packages/mirror/src/elements/mirror.js";
+  import { getTextLayout } from "/packages/mirror/src/elements/mirror/textLayout.js";
 
   function buildCard(sentences) {
     const card = document.createElement("div");

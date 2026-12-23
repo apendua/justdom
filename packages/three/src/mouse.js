@@ -4,7 +4,7 @@ import { $ } from "./operators.js";
 import { InteractionContext } from "./interactions.js";
 import { getCamera, getXRSession, RendererContext } from "./scene.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
-import { isRayOnKey } from "./flags.js";
+import { isRayOnKey } from "justdom-mirror/page";
 import { castFrames } from "./frameTiming.js";
 
 /**

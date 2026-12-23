@@ -1,4 +1,4 @@
-import { resetMeasuringRangeForTests } from "../elements/mirror/textLayout.js";
+import { resetMeasuringRangeForTests } from "justdom-mirror/testing";
 
 /**
  * The layout jsdom does not do for an SVG `<text>`, shared by the tests that

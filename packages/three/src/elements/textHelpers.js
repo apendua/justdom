@@ -3,8 +3,7 @@ import { keepProgram } from "./paint/programKeeper.js";
 import { SHADOW_LENGTH, splitShadowLayers } from "./shadows.js";
 
 /**
- * @import {TextLine} from './textLines.js';
- * @import {TextBounds} from './mirror/textLayout.js';
+ * @import {TextBounds, TextLine} from 'justdom-mirror';
  * @import {ProgramKind} from './paint/programKeeper.js';
  */
 

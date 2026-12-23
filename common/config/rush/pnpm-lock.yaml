@@ -581,6 +581,30 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  ../../packages/mirror:
+    devDependencies:
+      '@apendua/jsdom-env':
+        specifier: workspace:*
+        version: link:../jsdom-env
+      '@types/node':
+        specifier: ^24.7.0
+        version: 24.19.2
+      eslint:
+        specifier: ^9.37.0
+        version: 9.39.5(jiti@2.7.0)
+      fast-check:
+        specifier: ^4.3.0
+        version: 4.10.2
+      justdom-core:
+        specifier: workspace:*
+        version: link:../core
+      justdom-signal:
+        specifier: workspace:*
+        version: link:../signal
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+
   ../../packages/signal:
     devDependencies:
       '@types/node':
@@ -627,6 +651,10 @@ importers:
         version: 7.0.2
 
   ../../packages/three:
+    dependencies:
+      justdom-mirror:
+        specifier: workspace:^
+        version: link:../mirror
     devDependencies:
       '@apendua/jsdom-env':
         specifier: workspace:*

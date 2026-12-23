@@ -4,12 +4,11 @@ import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { createPortal } from "../portal/portal.js";
 import { classify, enableOutlinesMode, outlinesReport, rampColor } from "./outlines.js";
-import { emptyTally } from "./outlineProbe.js";
+import { emptyTally, SVG_NAMESPACE } from "justdom-mirror";
 import { MAX_COMMIT_WAIT } from "../portal/portalPump.js";
 import { drain, flushFrame, nextMacrotask, settle } from "../../test/portalHarness.js";
-import { fakeClock } from "../../test/clock.js";
+import { fakeClock } from "justdom-mirror/testing";
 import { svgElements } from "../../svg/index.js";
-import { SVG_NAMESPACE } from "../svgNodes.js";
 
 /**
  * A panel the page already has: a list of four rows, each a plain box with

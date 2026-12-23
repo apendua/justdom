@@ -1,6 +1,6 @@
 import { effects } from "justdom-signal";
 import { unboundedClipUniform } from "./clip.js";
-import { toLocalClipBox } from "./clipBox.js";
+import { toLocalClipBox } from "justdom-mirror";
 import { place } from "./place.js";
 import { TextBatchContext } from "./paint/textBatch.js";
 import { textRun } from "./controls/textRun.js";
@@ -10,7 +10,7 @@ import { textRun } from "./controls/textRun.js";
  * @import {EntityEffect} from 'justdom-signal';
  * @import {Component} from '../core.js';
  * @import {BoxSurface} from './controls/div.js';
- * @import { ClipBox } from './clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  * @import {TextRunSource} from './controls/textRun.js';
  */
 

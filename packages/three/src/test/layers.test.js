@@ -12,12 +12,6 @@
  *
  * The layers, from the bottom:
  *
- * - `mirror`: what follows the page and answers what it holds: a node's
- *   style, its box and its text's lines, and the rules for what a change
- *   to the page reaches. It imports nothing from three.js, so that it can
- *   be a package of its own; a test below holds it to that. A module is
- *   named here one by one, because the layer shares its folders with
- *   `panel`.
  * - `base`: what knows nothing of a scene, such as the operators, the
  *   draw order constants and the XR button.
  * - `scene`: the renderer, its loop, the interaction manager, what points
@@ -42,7 +36,7 @@ import { fileURLToPath } from "node:url";
 const SRC = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /** @type {readonly string[]} */
-const ORDER = ["mirror", "base", "scene", "panel", "plugin", "entry"];
+const ORDER = ["base", "scene", "panel", "plugin", "entry"];
 
 /**
  * The layer of each module, by its path under `src/`. A folder ends in
@@ -51,33 +45,6 @@ const ORDER = ["mirror", "base", "scene", "panel", "plugin", "entry"];
  * @type {Record<string, string>}
  */
 const LAYERS = {
-  "flags.js": "mirror",
-  "elements/mirror.js": "mirror",
-  "elements/mirror/geometryReads.js": "mirror",
-  "elements/mirror/measurementClones.js": "mirror",
-  "elements/mirror/mutationRules.js": "mirror",
-  "elements/mirror/nodeCaches.js": "mirror",
-  "elements/mirror/placementReads.js": "mirror",
-  "elements/mirror/records.js": "mirror",
-  "elements/mirror/styleReads.js": "mirror",
-  "elements/mirror/textLayout.js": "mirror",
-  "elements/clipBox.js": "mirror",
-  "elements/panelFrame.js": "mirror",
-  "elements/renderingUpdates.js": "mirror",
-  "elements/shadowAccessor.js": "mirror",
-  "elements/siblingReach.js": "mirror",
-  "elements/structuralReach.js": "mirror",
-  "elements/svgNodes.js": "mirror",
-  "elements/textLines.js": "mirror",
-  "elements/css/cssNumbers.js": "mirror",
-  "elements/css/documentStyles.js": "mirror",
-  "elements/css/styleRules.js": "mirror",
-  "elements/css/userActionRules.js": "mirror",
-  "elements/dev/outlineProbe.js": "mirror",
-  "elements/portal/ancestorAnimations.js": "mirror",
-  "elements/portal/ancestorAttributes.js": "mirror",
-  "elements/portal/animationClock.js": "mirror",
-  "elements/portal/portalRoot.js": "mirror",
   "anchor.js": "base",
   "button.js": "base",
   "core.js": "base",
@@ -144,48 +111,20 @@ function modules() {
 }
 
 /**
- * A module's source with its comments taken out, so that a path named in
- * one is not read as an import.
- *
- * @param {string} file A path under `src/`.
- * @returns {string}
- */
-function sourceOf(file) {
-  return readFileSync(join(SRC, file), "utf8")
-    .replace(/\/\*[\s\S]*?\*\//g, "")
-    .replace(/^\s*\/\/.*$/gm, "");
-}
-
-/**
  * The modules under `src/` that `file` imports at run time.
  *
  * @param {string} file A path under `src/`.
  * @returns {string[]}
  */
 function importsOf(file) {
+  const source = readFileSync(join(SRC, file), "utf8")
+    .replace(/\/\*[\s\S]*?\*\//g, "")
+    .replace(/^\s*\/\/.*$/gm, "");
   /** @type {Set<string>} */
   const found = new Set();
   const pattern = /(?:\bfrom|\bimport\s*\(?)\s*["'`](\.{1,2}\/[^"'`]+)["'`]/g;
-  for (const match of sourceOf(file).matchAll(pattern)) {
+  for (const match of source.matchAll(pattern)) {
     found.add(posix.normalize(posix.join(posix.dirname(file), match[1])));
-  }
-  return [...found].sort();
-}
-
-/**
- * The packages `file` imports at run time, by name, with any path inside
- * the package dropped.
- *
- * @param {string} file A path under `src/`.
- * @returns {string[]}
- */
-function packagesOf(file) {
-  /** @type {Set<string>} */
-  const found = new Set();
-  const pattern = /(?:\bfrom|\bimport\s*\(?)\s*["'`]([^."'`/][^"'`]*)["'`]/g;
-  for (const match of sourceOf(file).matchAll(pattern)) {
-    const [scope, name] = match[1].split("/");
-    found.add(scope.startsWith("@") ? `${scope}/${name}` : scope);
   }
   return [...found].sort();
 }
@@ -316,20 +255,5 @@ describe("the package's layers", () => {
     }
     broken.push(...cycleImports(graph));
     assert.deepEqual(broken, [], "imports that run upward or close a cycle");
-  });
-
-  test("the mirror layer imports no package but justdom-signal", () => {
-    /** @type {string[]} */
-    const broken = [];
-    for (const file of files) {
-      if (layerOf(file) === "mirror") {
-        for (const name of packagesOf(file)) {
-          if (name !== "justdom-signal") {
-            broken.push(`${file} -> ${name}`);
-          }
-        }
-      }
-    }
-    assert.deepEqual(broken, [], "packages the mirror layer may not import");
   });
 });

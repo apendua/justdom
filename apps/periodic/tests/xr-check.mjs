@@ -16,7 +16,8 @@
  * headset scene. Then, in a session, in order:
  *
  * - the ray on iron's tile hovers it: the inspector shows iron, the page's
- *   popup stays down, and nothing on the table has a transition to run;
+ *   popup stays down, the inspector leaves its Bohr model to the atom, and
+ *   nothing on the table has a transition to run;
  * - the trigger pins it;
  * - Discovery, then the 1869 chip, turn the table back to Mendeleev's year,
  *   with gallium's tile a gap he foretold;
@@ -220,6 +221,14 @@ async function main() {
     check(inspected, "the inspector shows iron");
     const text = await tableText();
     check(!text.includes("26 · Transition metal"), "and no popup comes up over it");
+    check(
+      await page.evaluate(() =>
+        [...document.querySelectorAll("#table *")].every(
+          (node) => getComputedStyle(node).animationName !== "periodic-spin",
+        ),
+      ),
+      "and the inspector has no Bohr model",
+    );
     check(
       await page.evaluate(() =>
         [...document.querySelectorAll("#table *")].every((node) =>

@@ -5,6 +5,7 @@ import {
   children,
   CLASS_NAME,
   className,
+  Nothing,
   style,
   stylesheet,
   text,
@@ -229,10 +230,6 @@ const orbit = stylesheet`
     animation: periodic-spin linear infinite;
   }
 
-  .${CLASS_NAME}[data-still] {
-    animation-play-state: paused;
-  }
-
   @keyframes periodic-spin {
     to {
       transform: rotate(360deg);
@@ -259,9 +256,8 @@ const electron = className`
 /**
  * The element's shells as rings, its electrons spaced evenly round each,
  * and each ring turning, the outer ones slower and every other one the
- * other way. In a session the rings hold still, since the scene beside the
- * table draws the same atom turning in three dimensions, and a panel with
- * nothing animating costs nothing a frame.
+ * other way. It is built anew for each element, with a node for every
+ * electron.
  */
 function Bohr(element: Element) {
   return $("div", [
@@ -272,7 +268,6 @@ function Bohr(element: Element) {
         const radius = FIRST_SHELL + shell * SHELL_STEP;
         return $("div", [
           attr("class", orbit),
-          attr("data-still", () => (xrSession.get() ? "" : undefined)),
           style({
             width: `${2 * radius}px`,
             height: `${2 * radius}px`,
@@ -375,9 +370,12 @@ export function Inspector(state: TableState) {
           $("div", [attr("class", remark), children(text`${at((e) => noteOf(e) ?? "")}`)]),
         ),
       ]),
+      // Not in a session: the scene draws the same shells beside the table,
+      // and the panel would build every ring and electron again for each
+      // tile the ray rests on.
       branch(
-        () => shown.get(),
-        (element) => Bohr(element),
+        () => (xrSession.get() ? null : shown.get()),
+        (element) => (element ? Bohr(element) : Nothing()),
       ),
     ),
   ]);

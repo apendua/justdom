@@ -80,9 +80,10 @@ These come from different days, so read them as the size of the change and not a
 
 Notes on single rows:
 
-- **#348 and #349** also asked for half the casting time. Idle met that and the sweep missed it, at
-  48%. `renderer.render()` reads about 0.15 ms longer with them, for a reason nobody found, and the
-  whole callback is still shorter.
+- **#348 and #349** pass by this page's rule and narrowly missed the bar their own test had, which
+  was half the casting time and a `renderer.render()` no slower. Idle met the first part and the
+  sweep missed it, at 48%. `renderer.render()` reads about 0.15 ms longer in both, for a reason
+  nobody found. The whole callback is still shorter.
 - **#363** has no effect on the log row because a full log removes a row for each one it adds. The
   growing list is a page made for the measurement, one plain block list with a row every 500 ms.
   About 0.3 ms of its saving comes back in the frame that draws the row.
@@ -154,7 +155,9 @@ about 72 frames a second. The rows overlap, because a sample counts for every fu
   unknown. Hiding the headset's own tracked hands does not settle it: the runs of 22 and 23 December
   that hid them were all at the low level, and those of 19 December at the high one.
 - **`data-xr-busy` comes on twice after a press.** The first time is for the press itself and lasts
-  about three frames. A new view is up at the last busy frame before at least five clear ones.
+  about three frames. The panel then draws a new view in one long frame, a few frames before the
+  last busy frame that at least five clear ones follow. That last busy frame is the easier mark to
+  read, and it is a few frames late.
 - **Leave a pressed control time to be drawn.** A press sent before the new view is up lands on the
   old one.
 - **A small gain in the emulator may not show here.** #340 took about 5% off the log row in the

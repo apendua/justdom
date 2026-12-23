@@ -89,6 +89,31 @@ message names the case and the measured number. To update a ceiling:
 A bump of jsdom, Node or another dependency the counts run through can move a count with no change
 to the package. Update the ceiling the same way, and name the bump in the pull request.
 
+## The mirror's model test
+
+[`packages/three/src/elements/mirror.model.test.js`](packages/three/src/elements/mirror.model.test.js)
+builds random small pages, has a mirror follow each as a portal's does, makes random writes to it
+(attributes, classes, inline styles, nodes inserted, removed and moved, stylesheets rewritten), and
+after every step checks every style a reader holds against `getComputedStyle` asked afresh. It runs
+with the unit tests, against jsdom, with a new seed each time.
+`node packages/three/bench/mirrorModel.browser.mjs` runs the same scenarios in Chromium, where the
+cascade is a real one, and the `Mirror model` workflow runs that on a pull request that touches the
+mirror.
+
+A failure prints the scenario, shrunk, and the `MIRROR_SEED` and `MIRROR_PATH` that repeat it. It is
+one of three things:
+
+- The mirror is wrong. Fix it, and add the scenario to `FOLLOWED` in
+  `packages/three/src/test/mirrorModel/corpus.js`, so that it runs on every build from then on.
+- The scenario does something the reference lists as not followed, which the generator should not
+  have drawn. Put it behind a feature in `packages/three/src/test/mirrorModel/arbitraries.js`, off
+  by default, with a case in `NOT_FOLLOWED`.
+- The mirror is wrong and the fix is not for this pull request. Put it behind a feature too, with a
+  case in `FOUND`, which fails the day the mirror gets it right.
+
+A change that makes the mirror follow something new turns that feature on for good, and moves its
+case to `FOLLOWED`.
+
 ## Change files
 
 A change to a published package needs a change file, and CI checks for one with

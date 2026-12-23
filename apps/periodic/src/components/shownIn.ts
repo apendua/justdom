@@ -10,8 +10,10 @@ import type { TableState } from "../store/TableState";
  *
  * In a headset session that keeps the frames after a press short, since the
  * panel has no elements to build for the switch. On a Quest 3 the 95th
- * percentile frame fell from 12 ms to 7. The new view shows no sooner: the
- * panel draws it once it has re-read the tiles, about 1.1 s after the press.
+ * percentile frame fell from 12 ms to 7. The new view shows no sooner, about
+ * 1.2 s after the press: the panel does not finish re-reading the tiles in
+ * the second it allows itself, and then reads the rest in one long frame
+ * (`MAX_COMMIT_WAIT` in justdom-three's `portalPump.js`).
  */
 export function shownIn(state: TableState, mode: Mode) {
   return style("display", () => (state.mode === mode ? "" : "none"));

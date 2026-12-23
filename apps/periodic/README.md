@@ -68,8 +68,10 @@ The setting under the header and the legend under the table differ from view to 
 built once for all four views: a change of view shows one view's version and hides the others with
 `display: none` (`src/components/shownIn.ts`). Taking the old ones down and building the new put
 that work on the frames after the press: on a Quest 3 the 95th percentile frame of a switch was 12
-ms, against 7 ms now. The new view shows about 1.1 s after the press either way. A panel draws a
-change only once it has re-read everything the change touched, and a view recolours every tile.
+ms, against 7 ms now. The new view still shows about 1.2 s after the press. A view recolours and
+relabels every tile, the panel cannot re-read all of that in the share of each frame it has, and
+after a second the panel reads the rest in one long frame and draws (`MAX_COMMIT_WAIT` in
+`packages/three/src/elements/portal/portalPump.js`).
 
 The table's narrow layouts are container queries on `#table`, not media queries on the window. On a
 phone the columns keep a width a finger can hit and scroll sideways, and the inspector docks at the

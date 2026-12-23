@@ -129,25 +129,36 @@ if (process.env.BENCH_FRAMES === "1") {
  * `getStyleFeatures` for a node of its own (`hasBackgroundUrl`), since the
  * features now read the layout style: mount rose by one evaluation a box,
  * and the cases that restyle a box by two.
+ *
+ * "+1 row" fell from 3,156 nodes marked to 24 when a box's children began
+ * to follow its room (`getRoom`) in place of its size: a list that only
+ * got taller marks nothing under its rows. Every case that tells children
+ * they moved pays one `getRoom` a child: mount, "insert top" and "app
+ * attr" rose by about 100 evaluations at 100 rows, and the full log's next
+ * row by 41, with 80 more nodes marked. The room follows what the size
+ * follows but `moved` (the epochs, the `reflow` chain, and an ancestor's
+ * `moved` for a positioned box), which re-evaluates the room of a box
+ * restyled or resized that way: "app attr" rose by 1, and
+ * "transform", "move first" and the slides by 2.
  */
 const CEILINGS = {
   list: {
-    mount: { evaluations: 12926, rectReads: 203, marked: 40, checks: 37 },
-    "+1 row": { evaluations: 153, rectReads: 5, marked: 3156, checks: 3153 },
-    "insert top": { evaluations: 1151, rectReads: 106, marked: 4153, checks: 3949 },
-    hover: { evaluations: 33, rectReads: 0, marked: 108, checks: 105 },
-    "app attr": { evaluations: 344, rectReads: 107, marked: 3341, checks: 3234 },
-    transform: { evaluations: 44, rectReads: 3, marked: 109, checks: 103 },
-    "text edit": { evaluations: 22, rectReads: 6, marked: 26, checks: 23 },
+    mount: { evaluations: 13026, rectReads: 204, marked: 39, checks: 36 },
+    "+1 row": { evaluations: 145, rectReads: 6, marked: 24, checks: 21 },
+    "insert top": { evaluations: 1251, rectReads: 107, marked: 4252, checks: 3947 },
+    hover: { evaluations: 33, rectReads: 0, marked: 109, checks: 106 },
+    "app attr": { evaluations: 447, rectReads: 107, marked: 3443, checks: 3233 },
+    transform: { evaluations: 46, rectReads: 3, marked: 110, checks: 102 },
+    "text edit": { evaluations: 23, rectReads: 6, marked: 27, checks: 23 },
   },
   board: {
-    "+1 card": { evaluations: 250, rectReads: 6, marked: 818, checks: 816 },
-    "move first": { evaluations: 150, rectReads: 3, marked: 912, checks: 906 },
-    "slide off": { evaluations: 45, rectReads: 3, marked: 912, checks: 906 },
-    "slide on": { evaluations: 45, rectReads: 3, marked: 912, checks: 906 },
+    "+1 card": { evaluations: 244, rectReads: 6, marked: 811, checks: 809 },
+    "move first": { evaluations: 152, rectReads: 3, marked: 913, checks: 905 },
+    "slide off": { evaluations: 47, rectReads: 3, marked: 913, checks: 905 },
+    "slide on": { evaluations: 47, rectReads: 3, marked: 913, checks: 905 },
   },
   fullLog: {
-    "next row": { evaluations: 893, rectReads: 48, marked: 3033, checks: 2654 },
+    "next row": { evaluations: 934, rectReads: 48, marked: 3113, checks: 2693 },
   },
 };
 

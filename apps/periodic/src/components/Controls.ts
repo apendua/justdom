@@ -1,7 +1,6 @@
 import {
   $,
   attr,
-  branch,
   children,
   CLASS_NAME,
   className,
@@ -17,6 +16,7 @@ import { MENDELEEV_YEAR, ROOM_KELVIN } from "../data/elements";
 import {
   formatKelvin,
   kelvinAt,
+  type Mode,
   MODES,
   positionOfKelvin,
   positionOfYear,
@@ -25,6 +25,7 @@ import {
 } from "../looks";
 import type { TableState } from "../store/TableState";
 import { createPlayer, type Player } from "../store/player";
+import { shownIn } from "./shownIn";
 import { DIM, EDGE, FONT, INK, pressable, SURFACE, SURFACE_RAISED } from "./theme";
 
 const ACCENT = "#5cc8ff";
@@ -319,104 +320,98 @@ const YEARS = [
   { label: "Today", year: YEAR_MAX },
 ];
 
-/** The setting each view has: a temperature, a year, or nothing to set. */
+/** The setting a view has: a temperature, a year, or nothing to set. */
+function DialOf(mode: Mode, state: TableState, player: Player) {
+  switch (mode) {
+    case "phase":
+      return $("div", [
+        attr("class", dial),
+        shownIn(state, mode),
+        children(
+          $("span", [attr("class", readout), children(text`${() => formatKelvin(state.kelvin)}`)]),
+          Slider(
+            () => positionOfKelvin(state.kelvin),
+            (position) => {
+              state.kelvin = kelvinAt(position);
+            },
+            "linear-gradient(90deg, #7aa2ff, #36d6c3, #ffd166, #ff9f6b, #ff4d4d)",
+          ),
+          $("div", [
+            attr("class", chips),
+            children(
+              ...TEMPERATURES.map(({ label, kelvin }) =>
+                Chip(
+                  label,
+                  () => state.kelvin === kelvin,
+                  () => {
+                    state.kelvin = kelvin;
+                  },
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ]);
+    case "discovery":
+      return $("div", [
+        attr("class", dial),
+        shownIn(state, mode),
+        children(
+          $("button", [
+            attr("class", segment),
+            attr({ "data-on": "" }),
+            set({ type: "button" }),
+            on("click", () => player.toggle()),
+            children(text`${() => (state.playing ? "❚❚ Pause" : "▶ Play")}`),
+          ]),
+          $("span", [attr("class", readout), children(text`${() => `Year ${state.year}`}`)]),
+          Slider(
+            () => positionOfYear(state.year),
+            (position) => {
+              player.stop();
+              state.year = yearAt(position);
+            },
+            "linear-gradient(90deg, #ffa552, #5cc8ff, #4fd1a5, #b78cff)",
+          ),
+          $("div", [
+            attr("class", chips),
+            children(
+              ...YEARS.map(({ label, year }) =>
+                Chip(
+                  label,
+                  () => state.year === year,
+                  () => {
+                    player.stop();
+                    state.year = year;
+                  },
+                ),
+              ),
+            ),
+          ]),
+        ),
+      ]);
+    case "electronegativity":
+      return $("span", [
+        attr("class", hint),
+        shownIn(state, mode),
+        children(text`How strongly an atom pulls on the electrons it shares, on Pauling's scale.`),
+      ]);
+    case "category":
+      return $("span", [
+        attr("class", hint),
+        shownIn(state, mode),
+        children(
+          text`Point at an element to read it and press it to pin it. Point at a category below to pick it out.`,
+        ),
+      ]);
+  }
+}
+
+/** The setting of every view, with the one that is on shown. */
 function Dial(state: TableState, player: Player) {
   return $("div", [
     attr("class", dial),
-    children(
-      branch(
-        () => state.mode,
-        (mode) => {
-          switch (mode) {
-            case "phase":
-              return $("div", [
-                attr("class", dial),
-                children(
-                  $("span", [
-                    attr("class", readout),
-                    children(text`${() => formatKelvin(state.kelvin)}`),
-                  ]),
-                  Slider(
-                    () => positionOfKelvin(state.kelvin),
-                    (position) => {
-                      state.kelvin = kelvinAt(position);
-                    },
-                    "linear-gradient(90deg, #7aa2ff, #36d6c3, #ffd166, #ff9f6b, #ff4d4d)",
-                  ),
-                  $("div", [
-                    attr("class", chips),
-                    children(
-                      ...TEMPERATURES.map(({ label, kelvin }) =>
-                        Chip(
-                          label,
-                          () => state.kelvin === kelvin,
-                          () => {
-                            state.kelvin = kelvin;
-                          },
-                        ),
-                      ),
-                    ),
-                  ]),
-                ),
-              ]);
-            case "discovery":
-              return $("div", [
-                attr("class", dial),
-                children(
-                  $("button", [
-                    attr("class", segment),
-                    attr({ "data-on": "" }),
-                    set({ type: "button" }),
-                    on("click", () => player.toggle()),
-                    children(text`${() => (state.playing ? "❚❚ Pause" : "▶ Play")}`),
-                  ]),
-                  $("span", [
-                    attr("class", readout),
-                    children(text`${() => `Year ${state.year}`}`),
-                  ]),
-                  Slider(
-                    () => positionOfYear(state.year),
-                    (position) => {
-                      player.stop();
-                      state.year = yearAt(position);
-                    },
-                    "linear-gradient(90deg, #ffa552, #5cc8ff, #4fd1a5, #b78cff)",
-                  ),
-                  $("div", [
-                    attr("class", chips),
-                    children(
-                      ...YEARS.map(({ label, year }) =>
-                        Chip(
-                          label,
-                          () => state.year === year,
-                          () => {
-                            player.stop();
-                            state.year = year;
-                          },
-                        ),
-                      ),
-                    ),
-                  ]),
-                ),
-              ]);
-            case "electronegativity":
-              return $("span", [
-                attr("class", hint),
-                children(
-                  text`How strongly an atom pulls on the electrons it shares, on Pauling's scale.`,
-                ),
-              ]);
-            case "category":
-              return $("span", [
-                attr("class", hint),
-                children(
-                  text`Point at an element to read it and press it to pin it. Point at a category below to pick it out.`,
-                ),
-              ]);
-          }
-        },
-      ),
-    ),
+    children(...MODES.map(({ id }) => DialOf(id, state, player))),
   ]);
 }
 

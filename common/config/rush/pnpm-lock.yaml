@@ -826,6 +826,9 @@ importers:
       justdom-core:
         specifier: workspace:*
         version: link:../packages/core
+      justdom-mirror:
+        specifier: workspace:*
+        version: link:../packages/mirror
       justdom-signal:
         specifier: workspace:*
         version: link:../packages/signal

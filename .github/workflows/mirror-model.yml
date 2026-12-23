@@ -1,0 +1,93 @@
+name: Mirror model
+
+# The mirror's model test in a real browser: random pages that change
+# themselves, a mirror following each, and after every step every style a
+# reader holds checked against Chromium's getComputedStyle
+# (packages/three/bench/mirrorModel.browser.mjs). The unit tests run the same
+# scenarios under jsdom on every build; this is where the cascade is a real
+# one. Kept apart from ci.yml because it needs a browser the other job has no
+# use for, and from driven.yml because it plays no app and takes a minute.
+on:
+  workflow_dispatch:
+    inputs:
+      runs:
+        description: "How many random scenarios"
+        type: string
+        default: "20000"
+      seed:
+        description: "The seed of a run to repeat (empty for a new one)"
+        type: string
+        default: ""
+  # Pull requests only, as in driven.yml: every change reaches develop
+  # through one, so a run on the merge would check a commit already checked.
+  pull_request:
+    branches: ["develop", "claude/**"]
+    # The two extra events are there because a draft is skipped below: a
+    # draft marked ready starts the run that `opened` skipped, and a ready PR
+    # turned back into a draft cancels the one in flight.
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    paths:
+      # The mirror and what feeds it, the signals its reads are made of, and
+      # the test itself. Tests elsewhere in the package change nothing here.
+      - "packages/three/src/elements/**"
+      - "packages/three/src/test/mirrorModel/**"
+      - "packages/three/bench/mirrorModel.browser.mjs"
+      - "packages/signal/src/**"
+      - ".github/workflows/mirror-model.yml"
+      - "!**/*.md"
+      - "!packages/**/*.test.js"
+      - "!packages/**/*.bench.js"
+
+# As in ci.yml: a new push to a pull request cancels the run for the one
+# before it, and a manual run always has a group of its own.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  model:
+    if: >-
+      !github.event.pull_request.draft && github.head_ref != 'release/version-bump'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Install canvas's build libraries
+        uses: ./.github/actions/canvas-libraries
+      - name: Rush install
+        run: node common/scripts/install-run-rush.js install
+      # No build: the page loads justdom-three and justdom-signal from source.
+      #
+      # The browser is driven through justdom-xr's own playwright-core, as in
+      # driven.yml, so it is installed and found through that copy, and
+      # cached under the same key.
+      - name: Cache the browser
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ hashFiles('./common/config/rush/pnpm-lock.yaml') }}
+      - name: Install Chromium
+        # Chromium needs its system libraries, and when a mirror does not
+        # answer, apt waits until the job times out. With nothing to fall
+        # back on, the step fails at ten minutes, under its own name.
+        timeout-minutes: 10
+        run: node packages/xr/node_modules/playwright-core/cli.js install --with-deps chromium
+      - name: Point the test at it
+        run: |
+          echo "CHROMIUM=$(node --input-type=module -e "
+            const { chromium } = await import('./packages/xr/node_modules/playwright-core/index.mjs');
+            console.log(chromium.executablePath());
+          ")" >> "$GITHUB_ENV"
+      # A new seed each run, printed with the result, so that the runs of
+      # many pull requests cover more than any one of them. A failure prints
+      # the scenario and the seed and path that repeat it.
+      - name: Hold the mirror against Chromium's computed styles
+        env:
+          MIRROR_RUNS: ${{ inputs.runs || '3000' }}
+          MIRROR_SEED: ${{ inputs.seed }}
+        run: node packages/three/bench/mirrorModel.browser.mjs

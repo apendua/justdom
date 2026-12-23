@@ -19,8 +19,8 @@ export interface Pointer {
  *
  * On the page the two are the same, and the inspector follows the mouse
  * tile by tile. In a session every element the inspector shows is new text
- * and a new Bohr model for the panel to measure and upload, so a ray swept
- * across ten tiles would rebuild it ten times on the way. There `inspected`
+ * for the panel to measure and upload, so a ray swept across ten tiles
+ * would draw it ten times on the way. There `inspected`
  * follows `hovered` only once it has stayed `SETTLE_MS` on one tile, or on
  * none, and a sweep shows only where it ends.
  *

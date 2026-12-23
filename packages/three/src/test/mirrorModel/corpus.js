@@ -313,6 +313,25 @@ export const FOLLOWED = [
       steps: [[{ do: "move", at: 3, to: 5, before: 0 }]],
     },
   },
+  {
+    // Stamps alone do not follow this one. The rewritten sheet, whose rule
+    // is on no class and so restyles the panel, stamps the mirror's
+    // `restyle`, which every chain reads: it is the latest on the node's
+    // chain under either parent, and the move writes nothing later on the
+    // new one, since no rule here lets a child list restyle a row.
+    // The node is restyled because it arrived under a parent it did not
+    // have (`arrivedUnder` in `mirror.js`), and for nothing else.
+    name: "a node moved under another parent, with nothing else to restyle it",
+    scenario: {
+      sheets: [[]],
+      root: {},
+      content: [el("div"), el("div", { style: "color: rgb(200, 0, 0);" }, el("div"))],
+      steps: [
+        [{ do: "sheet", at: 0, rules: [rule("p", YELLOW)] }],
+        [{ do: "move", at: 0, to: 2, before: 0 }],
+      ],
+    },
+  },
 ];
 
 /** @type {Case[]} */

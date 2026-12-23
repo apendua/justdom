@@ -5928,6 +5928,20 @@ describe("a node taken back under a parent it did not have", () => {
     done();
   });
 
+  test("has it read again when a build takes it back", async () => {
+    // `adopt` takes back a node let go of as `reclaim` does, whoever calls
+    // it first, and says so from a microtask (`announceAdoption`).
+    const { cold, row, mirror, seen, done } = readRow();
+    await Promise.resolve();
+    row.remove();
+    mirror.release(row);
+    cold.appendChild(row);
+    mirror.adopt(row);
+    await Promise.resolve();
+    assert.equal(seen.at(-1), "static", "the style read under the first list is not kept");
+    done();
+  });
+
   test("has it read again when the move was made inside what came back", async () => {
     // The second list left the panel, the row was put in it while it was
     // out, which no record says, and the list came back where it was.

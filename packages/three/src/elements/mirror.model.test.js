@@ -50,10 +50,10 @@ import { OBSERVER_OPTIONS } from "./portal/portal.js";
  * What the generator never does, so the test gives no cover for it:
  *
  * - Anything the reference lists as not followed (`:has()`,
- *   `:nth-last-child`, a sibling combinator on the ray's hover, and so on),
- *   and the two things this test found wrong. Each is a feature of the
- *   generator that is off (`test/mirrorModel/arbitraries.js`), and each has a
- *   scenario below that shows the test sees it.
+ *   `:nth-last-child`, a sibling combinator on the ray's hover, and so on).
+ *   Each is a feature of the generator that is off
+ *   (`test/mirrorModel/arbitraries.js`), and each has a scenario below that
+ *   shows the test sees it.
  * - Animations and transitions, scrolling, fonts and images loading: the
  *   clock and the other watchers that feed the mirror are not wired.
  * - A node kept across a removal for its exit (`release`, `reclaim`).
@@ -66,7 +66,7 @@ import { OBSERVER_OPTIONS } from "./portal/portal.js";
  * browser says, and the seed and path that reproduce it. To replay one,
  * pass them in `MIRROR_SEED` and `MIRROR_PATH`; `MIRROR_RUNS` sets how many
  * scenarios a run tries, and `MIRROR_FEATURES` turns features of the
- * generator on, as `MIRROR_FEATURES=has,reparent`.
+ * generator on, as `MIRROR_FEATURES=has,cssom`.
  */
 
 /** @type {RunOptions} */

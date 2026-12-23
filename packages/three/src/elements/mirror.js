@@ -15,6 +15,7 @@ import {
   departed,
   departures,
   forgetNode,
+  nextStamp,
   NodeRecord,
   recordOf,
   records,
@@ -302,7 +303,7 @@ function sampledChange(target, names) {
  */
 function bumpStyle(record, change) {
   if (change & (MOVED_OTHER | LEFT_OTHER)) {
-    bump(record.own);
+    stamp(record.own);
   } else if (change & (MOVED_PAINT | LEFT_PAINT)) {
     bump(record.paint);
   }
@@ -473,6 +474,36 @@ function bump(signal) {
 }
 
 /**
+ * Write the next stamp to one of the signals a style context reads (a
+ * record's `self`, `members` and `own`, and the mirror's `restyle`), which
+ * are not counters: see `getStyleContext`.
+ *
+ * @param {Signal<number>} signal
+ */
+function stamp(signal) {
+  invalidateGeometry();
+  signal.set(nextStamp());
+}
+
+/**
+ * A node that has a record arrived under `parent`. Under the parent it was
+ * last known to have, its ancestors are the ones its style was read under,
+ * and nothing is to be done. Under another, every style in its subtree was
+ * read under ancestors it no longer has, with what they inherit and with
+ * the rules that matched through them, so the subtree restyles.
+ *
+ * @param {NodeRecord} record
+ * @param {Node | null} parent
+ * @returns {void}
+ */
+function arrivedUnder(record, parent) {
+  if (record.parent !== parent) {
+    record.parent = parent;
+    stamp(record.self);
+  }
+}
+
+/**
  * The dispatch side of the mirror: the portal (or a test standing in for
  * one) feeds changes in, each lands on the signals of the nodes it names.
  * Everything is meant to be called inside a signal `batch()`, so however
@@ -561,7 +592,10 @@ export class DomMirror {
       // where a write would drain the queue mid-run: what the node's reads
       // kept while it was away is read again from a microtask (rule 4 of
       // `keptWhileAway`).
-      announceAdoption(() => bump(record.reparented));
+      announceAdoption(() => {
+        bump(record.reparented);
+        arrivedUnder(record, node.parentNode);
+      });
     }
   }
 
@@ -652,6 +686,11 @@ export class DomMirror {
    * an element the panel has never seen, and the flush then names that
    * element. A mirror with nothing let go of walks nothing.
    *
+   * Each node taken back is told the parent it came back under
+   * (`arrivedUnder`), and not only the one the flush names: what the page
+   * moved inside the subtree while it was out is in no record, so this walk
+   * is the one place that finds a node under a parent it did not have.
+   *
    * @param {Node} node
    * @returns {void}
    */
@@ -663,6 +702,7 @@ export class DomMirror {
       const record = this.#takeBack(node);
       if (record) {
         bump(record.reparented);
+        arrivedUnder(record, node.parentNode);
       }
     }
     node.childNodes.forEach((child) => {
@@ -770,6 +810,7 @@ export class DomMirror {
             const record = recordOf(node);
             if (record) {
               bump(record.reparented);
+              arrivedUnder(record, mutation.target);
             }
           });
           mutation.removedNodes.forEach((node) => {
@@ -984,7 +1025,9 @@ export class DomMirror {
    *
    *   - Backward, one element. `:last-child` and `:only-child` can change
    *     on exactly one existing element: the one that was last before the
-   *     change, which is the surviving sibling the change happened after.
+   *     change, which is the surviving sibling the change happened after,
+   *     or the nearest element before that sibling when it is a text node
+   *     or a comment.
    *
    *   - Backward, one element per kind. `:last-of-type` and `:only-of-type`
    *     can change on the last earlier sibling of each element name that
@@ -1064,18 +1107,28 @@ export class DomMirror {
     if (atStart) {
       return;
     }
-    // Backward: the element that was last, and the last of each kind.
-    this.#restyleMoved(previous, reach);
+    // Backward: the element that was last, and the last of each kind. The
+    // surviving child the change happened after may be a text node or a
+    // comment, which no selector counts: the element that was last is the
+    // nearest one at or before it.
+    const last =
+      previous.nodeType === Node.ELEMENT_NODE
+        ? previous
+        : /** @type {CharacterData} */ (previous).previousElementSibling;
+    if (!last) {
+      return;
+    }
+    this.#restyleMoved(last, reach);
     if (kinds === null) {
-      for (let child = previous.previousSibling; child; child = child.previousSibling) {
+      for (let child = last.previousSibling; child; child = child.previousSibling) {
         this.#restyleMoved(child, reach);
       }
       return;
     }
     const pending = new Set(kinds);
-    pending.delete(previous.nodeName);
+    pending.delete(last.nodeName);
     for (
-      let child = previous.previousSibling;
+      let child = last.previousSibling;
       child && pending.size > 0;
       child = child.previousSibling
     ) {
@@ -1398,7 +1451,7 @@ export class DomMirror {
    */
   #everythingChanged() {
     batch(() => {
-      bump(this.restyle);
+      stamp(this.restyle);
       bump(this.layout);
       bump(this.globalLayout);
       this.#rereadScrolled();
@@ -1709,7 +1762,7 @@ export class DomMirror {
   #restyleScope(node, { reachesSiblings = true } = {}) {
     const record = recordOf(node);
     if (record) {
-      bump(record.self);
+      stamp(record.self);
     }
     if (!reachesSiblings) {
       return;
@@ -1717,7 +1770,7 @@ export class DomMirror {
     const parent = node.parentNode;
     const parentRecord = parent ? recordOf(parent) : undefined;
     if (parentRecord) {
-      bump(parentRecord.members);
+      stamp(parentRecord.members);
     }
   }
 }

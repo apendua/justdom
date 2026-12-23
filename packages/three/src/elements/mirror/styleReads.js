@@ -86,19 +86,19 @@ const styleContextCache = nodeCache();
 
 /**
  * Everything that can invalidate this node's computed style, folded into one
- * number. A counter rather than a value on purpose: computed style is a live
+ * number. A ticket rather than a value on purpose: computed style is a live
  * object the browser mutates in place, so there is nothing to compare — the
  * context's job is purely to carry the invalidation to the right nodes.
  *
- * The shape of the sum is the scope: the node's own attribute signal covers
- * the node and its subtree (every descendant folds it in), the parent's
- * member signal covers the mutated element's siblings — `~`, `+` and the
- * structural pseudo-classes reach exactly that far — so a mutation reaches
- * the parent-of-target subtree and nothing else. `:has()`, which lets a
- * mutation restyle its ancestors, is knowingly not modelled — the same
- * bargain the previous implementation struck.
+ * The signals it reads are the scope: the node's own attribute signal covers
+ * the node and its subtree (every descendant reads it), the parent's member
+ * signal covers the mutated element's siblings — `~`, `+` and the structural
+ * pseudo-classes reach exactly that far — so a mutation reaches the
+ * parent-of-target subtree and nothing else. `:has()`, which lets a mutation
+ * restyle its ancestors, is knowingly not modelled — the same bargain the
+ * previous implementation struck.
  *
- * The two halves are bumped separately, so a change that provably cannot
+ * The two halves are written separately, so a change that provably cannot
  * move a selector's verdict on a sibling can pay for the subtree alone: see
  * `#restyleScope`, and its callers for which changes those are.
  *
@@ -110,23 +110,37 @@ const styleContextCache = nodeCache();
  * `paint` signal, which the layout reads do not follow either: see
  * `NodeRecord.paint`.
  *
- * One more is added for every record the walk finds. A node read before any
- * portal adopted it (`readRecordOf`) is walked again once one does, and its
- * fresh record's signals all read 0, so without the one the sum would come
- * out as it was and the style cached on it would stay as read before the
- * record, deaf to what the page did to the node in between. A node that has
- * its records at creation has them at flush too, so the sum stays flat for
- * the reason below.
+ * Each of those signals holds a stamp (`nextStamp`), a number later than
+ * every stamp written before it anywhere, and the context is the latest
+ * stamp it reads. So a write to any signal on the node's chain makes the
+ * context a number it has never been. A sum of counters, which this was,
+ * does that only while the chain stays what it is: a node moved out from
+ * under an ancestor lost what the ancestor counted for, the flush that
+ * moved it added counts elsewhere on its new chain, and when the two came
+ * out even the style read under the old ancestors was kept. An only child
+ * moved out to beside its parent was one such case. A node that arrives
+ * under another parent has its `self` stamped for it (`arrivedUnder` in
+ * `mirror.js`), which every context in its subtree reads, so each comes out
+ * later than it was. One put back under the parent it had is not stamped,
+ * and its chain is the one its styles were read under.
  *
- * The sum reads the ancestors' *signals* directly rather than chaining
+ * The stamp of each record's making is read with the rest. A node read
+ * before any portal adopted it (`readRecordOf`) is walked again once one
+ * does, and its fresh record's signals all read 0, so without that stamp
+ * the context would come out as it was and the style cached on it would
+ * stay as read before the record, deaf to what the page did to the node in
+ * between. A node that has its records at creation has them at flush too,
+ * so the context stays flat for the reason below.
+ *
+ * The walk reads the ancestors' *signals* directly rather than chaining
  * through their memoized contexts, and the flatness is load-bearing, not a
- * style choice. A node created inside the very batch that bumped an epoch
- * would read a pre-bump number out of a cached ancestor context — the
+ * style choice. A node created inside the very batch that wrote a stamp
+ * would read an earlier number out of a cached ancestor context — the
  * ancestor only catches up when the queue flushes — and the flush would
  * then hand every freshly mounted node a "changed" context: one whole
  * second evaluation of every style, measurement and texture the mount had
- * just produced. Read flat, the sum is built from the same signal values at
- * creation and at flush, compares equal, and the flush stops here.
+ * just produced. Read flat, the context is built from the same signal
+ * values at creation and at flush, compares equal, and the flush stops here.
  *
  * @param {Node} node
  * @returns {number}
@@ -135,10 +149,10 @@ function getStyleContext(node) {
   let signal = styleContextCache.get(node);
   if (!signal) {
     signal = nodeDerived(node, () => {
-      let sum = 0;
+      let latest = 0;
       const record = readRecordOf(node);
       if (record) {
-        sum += record.mirror.restyle.get();
+        latest = record.mirror.restyle.get();
       }
       for (
         let current = /** @type {Node | null} */ (node), depth = 0;
@@ -147,20 +161,19 @@ function getStyleContext(node) {
       ) {
         const currentRecord = readRecordOf(current);
         if (currentRecord) {
-          sum += 1;
-          sum += currentRecord.self.get();
+          latest = Math.max(latest, currentRecord.born, currentRecord.self.get());
           if (depth > 0) {
-            sum += currentRecord.members.get();
+            latest = Math.max(latest, currentRecord.members.get());
           }
           if (depth === 0 || (depth === 1 && node.nodeType === Node.TEXT_NODE)) {
-            sum += currentRecord.own.get();
+            latest = Math.max(latest, currentRecord.own.get());
           }
         }
         if (isPortalRoot(current)) {
           break;
         }
       }
-      return sum;
+      return latest;
     });
     styleContextCache.set(node, signal);
   }

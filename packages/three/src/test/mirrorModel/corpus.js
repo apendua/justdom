@@ -266,6 +266,72 @@ export const FOLLOWED = [
       ],
     },
   },
+  {
+    // The surviving child the change happened after is the text node, and
+    // the element that was last is the one before it. Found by this test:
+    // the text node was restyled, as nothing, and the `p` kept its style.
+    name: ":last-child, on a row appended after a text node",
+    scenario: {
+      sheets: [[rule(":last-child", YELLOW)]],
+      root: {},
+      content: [el("div", {}, el("p"), x)],
+      steps: [[{ do: "insert", at: 1, before: 2, node: el("span") }]],
+    },
+  },
+  {
+    name: ":only-child, on the row left when the one after a text node goes",
+    scenario: {
+      sheets: [[rule(":only-child", YELLOW)]],
+      root: {},
+      content: [el("div", {}, el("p"), x, el("span"))],
+      steps: [[{ do: "remove", at: 3 }]],
+    },
+  },
+  {
+    // Found by this test, when a style's context was a sum of counters over
+    // the node's ancestors: out from under the `div` the `p` lost the 1 the
+    // `div` counted for, the `div`, left empty, restyled what sits beside it
+    // through the root's `members`, which the `p` now read, 1 more, and the
+    // style read under the `div` was kept. See `getStyleContext`.
+    name: "an only child moved out to beside its parent",
+    scenario: {
+      sheets: [],
+      root: {},
+      content: [el("div", { style: "color: rgb(0, 0, 200);" }, el("p", {}, x))],
+      steps: [[{ do: "move", at: 1, to: 0, before: 0 }]],
+    },
+  },
+  {
+    name: "a node moved from three levels down into an empty element",
+    scenario: {
+      sheets: [],
+      root: {},
+      content: [
+        el("div", { style: "visibility: hidden;" }, el("div", {}, el("div", {}, el("p")))),
+        el("div"),
+      ],
+      steps: [[{ do: "move", at: 3, to: 5, before: 0 }]],
+    },
+  },
+  {
+    // Stamps alone do not follow this one. The rewritten sheet, whose rule
+    // is on no class and so restyles the panel, stamps the mirror's
+    // `restyle`, which every chain reads: it is the latest on the node's
+    // chain under either parent, and the move writes nothing later on the
+    // new one, since no rule here lets a child list restyle a row.
+    // The node is restyled because it arrived under a parent it did not
+    // have (`arrivedUnder` in `mirror.js`), and for nothing else.
+    name: "a node moved under another parent, with nothing else to restyle it",
+    scenario: {
+      sheets: [[]],
+      root: {},
+      content: [el("div"), el("div", { style: "color: rgb(200, 0, 0);" }, el("div"))],
+      steps: [
+        [{ do: "sheet", at: 0, rules: [rule("p", YELLOW)] }],
+        [{ do: "move", at: 0, to: 2, before: 0 }],
+      ],
+    },
+  },
 ];
 
 /** @type {Case[]} */
@@ -362,57 +428,10 @@ export const NOT_FOLLOWED = [
   },
 ];
 
-/** @type {Case[]} */
-export const FOUND = [
-  {
-    // `#restyleAround` restyles "the surviving sibling the change happened
-    // after", which here is the text node, and a moved text node is restyled
-    // as nothing. The element before it is the one that was last.
-    name: ":last-child, on a row appended after a text node",
-    feature: "lastChild",
-    scenario: {
-      sheets: [[rule(":last-child", YELLOW)]],
-      root: {},
-      content: [el("div", {}, el("p"), x)],
-      steps: [[{ do: "insert", at: 1, before: 2, node: el("span") }]],
-    },
-  },
-  {
-    name: ":only-child, on the row left when the one after a text node goes",
-    feature: "lastChild",
-    scenario: {
-      sheets: [[rule(":only-child", YELLOW)]],
-      root: {},
-      content: [el("div", {}, el("p"), x, el("span"))],
-      steps: [[{ do: "remove", at: 3 }]],
-    },
-  },
-  {
-    // The style context of the `p` is a sum of counters over its ancestors
-    // (`getStyleContext`). Out from under the `div` it loses the 1 the `div`
-    // counted for, and the `div`, left empty, restyles what sits beside it
-    // through the root's `members`, which the `p` now reads: 1 more. The sum
-    // is what it was, so the style read under the `div` is kept.
-    name: "an only child moved out to beside its parent",
-    feature: "reparent",
-    scenario: {
-      sheets: [],
-      root: {},
-      content: [el("div", { style: "color: rgb(0, 0, 200);" }, el("p", {}, x))],
-      steps: [[{ do: "move", at: 1, to: 0, before: 0 }]],
-    },
-  },
-  {
-    name: "a node moved from three levels down into an empty element",
-    feature: "reparent",
-    scenario: {
-      sheets: [],
-      root: {},
-      content: [
-        el("div", { style: "visibility: hidden;" }, el("div", {}, el("div", {}, el("p")))),
-        el("div"),
-      ],
-      steps: [[{ do: "move", at: 3, to: 5, before: 0 }]],
-    },
-  },
-];
+/**
+ * None today. The two this test found at first, `:last-child` past a text
+ * node and a node moved under another parent, are fixed and in `FOLLOWED`.
+ *
+ * @type {Case[]}
+ */
+export const FOUND = [];

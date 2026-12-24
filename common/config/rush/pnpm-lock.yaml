@@ -308,7 +308,7 @@ importers:
         version: link:../../packages/xr
       three:
         specifier: ~0.185.0
-        version: 0.185.1
+        version: 0.185.1(patch_hash=a2ce088192d97ce30e99128ea468ecd860d24d716c2021d4334392132656668c)
       typescript:
         specifier: ^7.0.2
         version: 7.0.2

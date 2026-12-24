@@ -232,10 +232,10 @@ Each is a draft through the review loop in apendua.dev's `CLAUDE.md`, stacked on
 - **The motion channel cut short.** It must finish in the frame. PR 3 tests a commit that marks many
   motion effects under a budget of one.
 - **A frame's allocations.** `parseTransform` in `cssTransform.js` allocates a `Matrix4` per call,
-  and `matrixValues` in `panelFrame.js` an array (PR 3 replaces both with `cssNumbers.js`; both
-  files are now in `justdom-mirror`). PR 3 parses into a matrix the box keeps and composes into
-  another, so the motion effect allocates nothing per frame only once it does. The guard allocates
-  nothing.
+  and `matrixValues` in `panelFrame.js` an array (PR 3 replaces both with `cssNumbers.js`;
+  `panelFrame.js` and `cssNumbers.js` are now in `justdom-mirror`, `cssTransform.js` is not). PR 3
+  parses into a matrix the box keeps and composes into another, so the motion effect allocates
+  nothing per frame only once it does. The guard allocates nothing.
 
 ## Not in this plan
 

@@ -13,8 +13,8 @@
  * them, and the copies put in the document, which a browser lays out once
  * each. They are exact and the same on any machine. The milliseconds are
  * jsdom's, which lays nothing out, so they say what the copying costs in
- * JavaScript and nothing about layout. `bench/lineBoxCopy.browser.mjs` times
- * the same paragraphs in Chromium.
+ * JavaScript and nothing about layout. justdom-three's
+ * `bench/lineBoxCopy.browser.mjs` times the same paragraphs in Chromium.
  *
  * The paragraph is a tilted card holding a `<p>` of `n` sentences, each a
  * `<b>` holding a word and then plain text: `2n` texts, half with the `<p>`

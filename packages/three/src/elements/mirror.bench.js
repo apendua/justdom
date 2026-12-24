@@ -14,8 +14,9 @@
  * Marked and checks count what an evaluation does not: a node marked stale
  * asks its dependencies whether anything moved (`hasStaleDependencies`), and
  * most of them find nothing and never evaluate. A node counts as marked each
- * time it goes from clean to stale (`countMarking` in `test/evaluations.js`),
- * so a mount, whose nodes start stale, marks almost nothing.
+ * time it goes from clean to stale (`countMarking` in justdom-mirror's
+ * `testing/evaluations.js`), so a mount, whose nodes start stale, marks
+ * almost nothing.
  *
  * Read the "+1 row" and "hover" columns against `rows`: if they grow with the
  * panel, then mounting a panel one flush at a time is quadratic in its size.

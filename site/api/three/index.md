@@ -13,10 +13,16 @@ npm install justdom-three justdom-signal three
 `justdom-three` for the scene, `justdom-three/page` for the two functions a widget on a page asks of
 a portal, which import nothing from three.js, and `justdom-three/svg` for the SVG plugin.
 
+The package draws. What it reads of the page, a node's computed style, its box and the lines its
+text broke into, it reads through [`justdom-mirror`](/packages/mirror), a dependency that is
+installed with it and draws nothing. That package's exports are internal for now, so everything an
+app uses is exported from here.
+
 This reference is in six pages. Each section says what a part of the package does, lists its options
 with their defaults, and, where the part mirrors the page, ends with what it follows of the page and
-what it does not. The reasoning behind the choices is in the source headers the sections name. The
-[guide](/guide/rendering-a-scene) is the place to start; this is the place to look things up.
+what it does not. The reasoning behind the choices is in the source headers the sections name, in
+this package or, where a section says so, in `justdom-mirror`. The [guide](/guide/rendering-a-scene)
+is the place to start; this is the place to look things up.
 
 | Page                                    | What is in it                                                                                                                                                                                                                                 |
 | --------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

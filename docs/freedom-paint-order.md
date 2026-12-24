@@ -326,11 +326,11 @@ The scan's rules:
   with no box mesh mounted, whose box has never drawn anything or been a ray target, reads as a
   batched box would. One that has been and is no longer keeps its mesh, hidden, and reads its rung
   from it. Of two at one rung, the later in tree order wins, as on a page.
-- **Clips.** One predicate, `clipBoxContains` in `clipBox.js`, says whether a point in a clip box's
-  frame is inside it, corners included. `clipRaycast` trims the cast's hits with it and the scan
-  tests its candidates with it, so rule 5 holds at a rounded corner on both sides. An element's own
-  `border-radius` cuts neither: a page does not hit an element outside its rounded border, and
-  neither path follows it yet (see Open cases).
+- **Clips.** One predicate, `clipBoxContains` in `justdom-mirror`'s `clipBox.js`, says whether a
+  point in a clip box's frame is inside it, corners included. `clipRaycast` trims the cast's hits
+  with it and the scan tests its candidates with it, so rule 5 holds at a rounded corner on both
+  sides. An element's own `border-radius` cuts neither: a page does not hit an element outside its
+  rounded border, and neither path follows it yet (see Open cases).
 - **A cut layer** needs nothing here, for the reason given above: a ray meets a plane at one point.
 - **What the scan cannot name.** It names elements, never meshes. A plugin's object stays the
   cast's: a press or a wheel on one goes to the scene, and a drag over one is over the element the

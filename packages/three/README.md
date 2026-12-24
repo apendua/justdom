@@ -13,7 +13,9 @@ projects ordinary DOM into the scene as panels a ray can click.
 npm install justdom-three justdom-signal three
 ```
 
-`three` and `justdom-signal` are peer dependencies. The range for `three` is closed at both ends,
+`three` and `justdom-signal` are peer dependencies. [`justdom-mirror`](../mirror), the part of this
+package that follows the page and draws nothing, is a dependency of its own and is installed with
+it; an app does not import from it. The range for `three` is closed at both ends,
 `>=0.185.0 <0.188.0`, because the package leans on three's internals: it overrides
 `updateMatrixWorld`, rewrites three's built-in shaders at their chunk includes, and relies on how
 the render list treats `material.visible`. A release of three can change any of these without a

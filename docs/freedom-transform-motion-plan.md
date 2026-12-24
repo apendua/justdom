@@ -46,7 +46,7 @@ the `transformed` batch and `record.transform`; steps 3 and 4 hold until PR 3.
 
 1. The animation clock samples the animating element at the top of the frame and emits an
    `animatedSelf` batch for it, since nothing a child inherits moves (`buildBatches` in
-   `animationClock.js`).
+   `justdom-mirror`'s `animationClock.js`).
 2. `DomMirror.animatedStyles(targets, { subtree: false })` bumps the element's `record.own`. That
    invalidates `getComputedStyleCached(element)`, which never compares equal, so every reader of the
    element's style is told: `setFromElement`, `isTransformed`, `hasDepthTransform`, the painted
@@ -133,7 +133,8 @@ structural.
 - An animation that ends settles through the clock's last sample as today. For a transform-only
   animation that sample is a `transformed` batch too, and the last value reaches `getPaintLayer` and
   the other readers through the transform signal, so the settle needs no `record.own` bump. Its
-  targeted re-measure of the subtree (`settle` in `animationClock.js`) is atomic channel work.
+  targeted re-measure of the subtree (`settle` in `justdom-mirror`'s `animationClock.js`) is atomic
+  channel work.
 
 **When it runs.** The motion effect runs in the frame its input moved, before that frame is drawn,
 and never under a budget. Its own cost is one parse of the transform and one matrix, per animating
@@ -231,9 +232,10 @@ Each is a draft through the review loop in apendua.dev's `CLAUDE.md`, stacked on
 - **The motion channel cut short.** It must finish in the frame. PR 3 tests a commit that marks many
   motion effects under a budget of one.
 - **A frame's allocations.** `parseTransform` in `cssTransform.js` allocates a `Matrix4` per call,
-  and `matrixValues` in `panelFrame.js` an array (PR 3 replaces both with `cssNumbers.js`). PR 3
-  parses into a matrix the box keeps and composes into another, so the motion effect allocates
-  nothing per frame only once it does. The guard allocates nothing.
+  and `matrixValues` in `panelFrame.js` an array (PR 3 replaces both with `cssNumbers.js`; both
+  files are now in `justdom-mirror`). PR 3 parses into a matrix the box keeps and composes into
+  another, so the motion effect allocates nothing per frame only once it does. The guard allocates
+  nothing.
 
 ## Not in this plan
 

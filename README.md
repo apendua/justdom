@@ -64,6 +64,10 @@ the app, and `app.unsubscribe()` removes it and runs every cleanup its parts reg
 | [`justdom-xr`](https://justdom.dev/packages/xr)             | What a headset app repeats, including an emulated headset for a desktop browser.     |
 | [`justdom-vite-hmr`](https://justdom.dev/packages/vite-hmr) | A Vite plugin that keeps live reactive state across hot module reloads.              |
 
+Installing `justdom-three` also brings [`justdom-mirror`](https://justdom.dev/packages/mirror), the
+part of it that follows the page: computed styles, boxes and text lines as reactive reads. It is
+internal to `justdom-three` for now, so an app neither installs it by name nor imports from it.
+
 ## Documentation
 
 - [Getting started](https://justdom.dev/guide/getting-started): a first app, and the three ideas the

@@ -1,6 +1,6 @@
 {
   "name": "justdom-mirror",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "The part of justdom-three that follows the page: computed styles, boxes and text lines as justdom-signal reads. Internal to justdom-three for now",
   "keywords": [
     "dom",

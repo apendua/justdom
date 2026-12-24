@@ -2,6 +2,21 @@
   "name": "justdom-xr",
   "entries": [
     {
+      "version": "0.8.3",
+      "tag": "justdom-xr_v0.8.3",
+      "date": "Thu, 24 Dec 2026 10:05:00 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.46.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.46.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.8.2",
       "tag": "justdom-xr_v0.8.2",
       "date": "Sat, 19 Dec 2026 20:44:30 GMT",

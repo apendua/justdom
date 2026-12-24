@@ -1,6 +1,20 @@
 # Change Log - justdom-three
 
-This log was last generated on Sat, 19 Dec 2026 20:44:30 GMT and should not be manually modified.
+This log was last generated on Thu, 24 Dec 2026 10:05:00 GMT and should not be manually modified.
+
+## 0.46.0
+Thu, 24 Dec 2026 10:05:00 GMT
+
+### Minor changes
+
+- A row appended to a list marks nothing under the rows already in it: children follow the room their box gives them, not its size
+- A row moved under a paint-only stripe re-runs its paint reads and no layout reads
+- An animation of an element's own paint alone (a background colour, an opacity) no longer re-runs its layout reads, and a sample that moved nothing it animates restyles nothing.
+
+### Patches
+
+- A panel restyles the row that stops being :last-child or :only-child when the change comes after a text node or a comment, and a node moved under another parent no longer keeps the style it had under the old one
+- The modules that follow the page are now the justdom-mirror package, which this one depends on; no export changes
 
 ## 0.45.0
 Sat, 19 Dec 2026 20:44:30 GMT

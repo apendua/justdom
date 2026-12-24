@@ -440,13 +440,13 @@ let stripeRule = false;
  *
  * The rule is in the document so that the mirror reads it as it reads a
  * page's, to decide how far a change to the list restyles
- * (`getSiblingReach` in `documentStyles.js`). But jsdom does not compute it
- * once a row is removed: its selector engine (nwsapi) keeps a parent's
- * children in the order it first matched them for `:nth-child`, and its
- * computed style never empties that, so every row keeps the parity it had.
- * The stand-in gives each row the background the rule gives it at its
- * place now. Without it no stripe flips, and the case costs about a fifth
- * fewer evaluations than a browser's would.
+ * (`getSiblingReach` in justdom-mirror's `documentStyles.js`). But jsdom
+ * does not compute it once a row is removed: its selector engine (nwsapi)
+ * keeps a parent's children in the order it first matched them for
+ * `:nth-child`, and its computed style never empties that, so every row
+ * keeps the parity it had. The stand-in gives each row the background the
+ * rule gives it at its place now. Without it no stripe flips, and the case
+ * costs about a fifth fewer evaluations than a browser's would.
  *
  * @returns {void}
  */

@@ -1025,7 +1025,8 @@ function buildPortal(ctx, ownOptions = {}) {
           // the panel.
           afterTick: (settled) => {
             // Ticked on its work and not finished it: what an animation
-            // above the root waits out (`ancestorAnimations.js`).
+            // above the root waits out (justdom-mirror's
+            // `ancestorAnimations.js`).
             state.pumpBehind = !settled;
             if (!settled && state.loading.get()) {
               // The mount needs another frame. Once it has needed them for
@@ -1097,7 +1098,7 @@ function buildPortal(ctx, ownOptions = {}) {
     };
   };
   // Nobody sees the panel until it loads, and the mount reads each style
-  // as it builds it; see `held` in `animationClock.js`.
+  // as it builds it; see `held` in justdom-mirror's `animationClock.js`.
   const held = () => state.loading.get();
   state.animationClock = createAnimationClock(
     state.containerElement,

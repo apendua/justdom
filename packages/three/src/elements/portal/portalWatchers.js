@@ -371,7 +371,7 @@ export function applyAnimationBatches(state, batches) {
  * listener is capturing because scroll events do not bubble.
  *
  * When the panel shows the new offset depends on who moved it
- * (`isHandScroll` in `renderingUpdates.js`):
+ * (`isHandScroll` in justdom-mirror's `renderingUpdates.js`):
  *
  * 1. A hand's scroll settles before the event returns. Everything the
  *    offset moves is cheap by the mirror's own design; what a budget would

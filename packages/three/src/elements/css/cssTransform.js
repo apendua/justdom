@@ -20,8 +20,8 @@ import {
  * by `getBoxOffset` in `mirror/placementReads.js`, from the offsets
  * `mirror/geometryReads.js` reads beside the client rects they stand in
  * for. Text has no offsets, so it is measured with the transforms briefly
- * switched off, against a detached clone, in `mirror/textLayout.js`. This
- * module keeps the matrices.
+ * switched off, against a detached clone, in `mirror/textLayout.js`. Those
+ * three files are justdom-mirror's. This module keeps the matrices.
  */
 
 /**

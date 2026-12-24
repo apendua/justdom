@@ -21,9 +21,9 @@ import { markMoved } from "../place.js";
  * Outlines mode: a developer's view of how often each element of a panel
  * changes, drawn over the panel as a rectangle round the element.
  *
- * What is counted is in `outlineProbe.js`. What is drawn is decided per
- * element at each commit of its panel, from what was counted since the one
- * before:
+ * What is counted is in justdom-mirror's `outlineProbe.js`. What is drawn
+ * is decided per element at each commit of its panel, from what was counted
+ * since the one before:
  *
  *   - A solid line, changed: the page changed the element.
  *   - A dashed line, a ripple: the page did not touch the element, and a

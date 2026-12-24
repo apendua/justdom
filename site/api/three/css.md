@@ -70,9 +70,10 @@ with no re-layout and no re-rasterized text. Prefer it for motion, as on the fla
   rather than the subpixel client rects untransformed content gets, since client rects come back
   with the transform applied. Text under a transform is measured against a detached, untransformed
   copy of the box its lines are laid out in: its parent, or the nearest ancestor that does not split
-  across lines (`splitsAcrossLines` in `mirror.js`). One copy serves every text measured in it until
-  something it was copied from changes, so its line boxes are exact under any transform, full 3D
-  rotations included, without touching the live elements or the transitions playing on them.
+  across lines (`splitsAcrossLines` in `justdom-mirror`'s `mirror/geometryReads.js`). One copy
+  serves every text measured in it until something it was copied from changes, so its line boxes are
+  exact under any transform, full 3D rotations included, without touching the live elements or the
+  transitions playing on them.
 - A transformed element's clip box turns with it (see
   [Clipping and scrolling](#clipping-and-scrolling)).
 

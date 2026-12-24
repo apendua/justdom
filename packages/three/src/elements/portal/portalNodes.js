@@ -153,7 +153,7 @@ export function unlink(state, node, unlinked) {
   // Forgotten as well as taken down: the mirror's caches outlive the
   // portal, and a node kept in them keeps this mirror's signals under it.
   // The element the page owns is the one that comes back — see
-  // `forgetNode` in mirror/records.js.
+  // `forgetNode` in justdom-mirror's `mirror/records.js`.
   state.mirror.forget(node);
 }
 
@@ -437,19 +437,19 @@ function place(state, node) {
  * and with it its effects, until the commit, and under the scene's
  * scheduler until its teardown's turn after it, hidden from then on.
  *
- * What that costs is bounded, and worth knowing. The mirror lets go of
- * the subtree here and now (`DomMirror.release`), and keeps nothing but
- * what the objects already hold. The mutation that removes a node bumps
- * its `reparented` signal, and the parent it left restyles and changes
- * size, so the reads cached for the subtree are told to run again. Each
- * one finds its node let go of and keeps the value it had
- * (`keptWhileAway` in `mirror/records.js`), which costs a lookup, lets go
- * of every signal of the panel but its record's `reparented` and tells its
- * readers nothing, so no effect of the row runs again against DOM no
- * longer in the document. Nothing that happens in the panel afterwards
- * reaches those reads, a font arriving included. A node put back before
- * the commit is taken back by the mirror as the flush that reports it
- * arrives (`DomMirror.reclaim`), and its reads run in full again.
+ * What that costs is bounded, and worth knowing. The mirror lets go of the
+ * subtree here and now (`DomMirror.release`), and keeps nothing but what
+ * the objects already hold. The mutation that removes a node bumps its
+ * `reparented` signal, and the parent it left restyles and changes size, so
+ * the reads cached for the subtree are told to run again. Each one finds
+ * its node let go of and keeps the value it had (`keptWhileAway` in
+ * justdom-mirror's `mirror/records.js`), which costs a lookup, lets go of
+ * every signal of the panel but its record's `reparented` and tells its
+ * readers nothing, so no effect of the row runs again against DOM no longer
+ * in the document. Nothing that happens in the panel afterwards reaches
+ * those reads, a font arriving included. A node put back before the commit
+ * is taken back by the mirror as the flush that reports it arrives
+ * (`DomMirror.reclaim`), and its reads run in full again.
  *
  * A child that *moved* out of the removed subtree — appended elsewhere
  * before the commit — is still in the tree, and its object is still under

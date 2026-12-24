@@ -37,8 +37,9 @@ kinds of thing, and they are not the same size:
 
 - **The reading.** `getComputedStyleCached`, `getBorderBoxSize`, `getObjectPosition`,
   `getTextLayout`, the text selectors that rasterize a run — every one of them a `Derived` in
-  `mirror.js`, the modules under `elements/mirror/` or `text.js`, and every one of them the thing
-  that costs: a `getComputedStyle`, a client rect, a `Range` measurement, a canvas draw.
+  `justdom-mirror`'s `mirror.js` and the modules under its `elements/mirror/`, or in `text.js` here,
+  and every one of them the thing that costs: a `getComputedStyle`, a client rect, a `Range`
+  measurement, a canvas draw.
 - **The writing.** The effects in `box()` and `text()`: `place()`, a `placeAndScale()`, a handful of
   uniform writes, `setFromElement` copying numbers into a store, `batchChanged()`. A few hundred of
   these fit in a fraction of a millisecond.
@@ -274,13 +275,13 @@ back empty, a rect of zeros, a `Range` with no boxes. Every box, run and raster 
 again from that, for a commit about to take it out. Emptying a list of 400 rows in Chromium cost a
 frame of about 200 ms, and the commit waited 60 frames while the panel's channel drew rows nobody
 was going to see. So `detach` has the mirror let go of the subtree at once (`DomMirror.release`),
-and a read of a node let go of keeps the value it had (`keptWhileAway` in `mirror/records.js`): it
-returns that value, depends only on its record's `reparented`, which nothing bumps until the node is
-taken back, and its readers hear no change. Nothing that happens in the panel afterwards reaches
-those reads, a font arriving included. The commit takes the row out of the scene, and under
-`render()` its teardown runs over the frames after, the row waiting hidden (`portalTeardown.js`). A
-node with nothing drawn for it — a comment marker, a node that left before its turn — is cleaned up
-at once and holds no frame.
+and a read of a node let go of keeps the value it had (`keptWhileAway` in `justdom-mirror`'s
+`mirror/records.js`): it returns that value, depends only on its record's `reparented`, which
+nothing bumps until the node is taken back, and its readers hear no change. Nothing that happens in
+the panel afterwards reaches those reads, a font arriving included. The commit takes the row out of
+the scene, and under `render()` its teardown runs over the frames after, the row waiting hidden
+(`portalTeardown.js`). A node with nothing drawn for it — a comment marker, a node that left before
+its turn — is cleaned up at once and holds no frame.
 
 A child that _moved_ out of the removed subtree is still in the tree with its new place pending, and
 its object still sits under the old parent's content group; the commit's arrivals-before-departures
@@ -320,7 +321,7 @@ flush with an infinite budget warms everything and sweeps — and it does not wa
 for the reason `scrollCallback` gives: a hand on the panel has to see the panel move under it this
 frame. During a mount that is a moment's incoherence, which the previous design also had. A hand's
 scroll is one the browser dispatched or one `scrollElementByHand` announced (`isHandScroll` in
-`renderingUpdates.js`).
+`justdom-mirror`'s `renderingUpdates.js`).
 
 A script's scroll flushes nothing: one `scrollElementBy` announced, or one a page dispatched itself.
 The offset goes into the channel as any content change does and lands at the pump's next commit,

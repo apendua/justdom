@@ -440,8 +440,9 @@ input[data-xr-checked] + .label {
 ```
 
 These are the most frequent mutations a panel sees — one per element the ray crosses, three more on
-a press — and how far a change may style is how far the portal must go looking; `mirror.js` says
-what the contract saves and why `data-xr-checked` is left out of the second restriction.
+a press — and how far a change may style is how far the portal must go looking;
+`mirror/mutationRules.js` in `justdom-mirror` says what the contract saves and why `data-xr-checked`
+is left out of the second restriction.
 
 **A row arriving costs the row.** A change to a child list can only change the verdict of the
 positional selectors, and the mirror follows those exactly as far as CSS lets them look: forward

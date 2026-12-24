@@ -295,12 +295,12 @@ const ordinalCache = nodeCache();
  * `value` or to the start of the list, and past `ORDINAL_REACH` of them
  * asks the item it reached instead. Appending a row is that row's walk and
  * nobody else's, however long the list. What tells an item that the items
- * before it are different ones now is its own computed style: a change to
- * a child list restyles every child from the change to the end
- * (`#restyleAround` in mirror.js), which is exactly the run of items whose
- * predecessors can have changed. The one list that does renumber on every
- * append is a `reversed` one with no `start`, whose first number is its
- * length; every number in it has changed.
+ * before it are different ones now is its own computed style: a change to a
+ * child list restyles every child from the change to the end
+ * (`#restyleAround` in justdom-mirror's `mirror.js`), which is exactly the
+ * run of items whose predecessors can have changed. The one list that does
+ * renumber on every append is a `reversed` one with no `start`, whose first
+ * number is its length; every number in it has changed.
  *
  * It reads the full style, and no property of it, and must stay on it: a
  * row restyled alone is told so by its `paint` signal, which the layout

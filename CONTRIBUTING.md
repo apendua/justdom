@@ -14,8 +14,9 @@ and how to use it is in the [README](README.md) and on [justdom.dev](https://jus
   ([`apps/slides`](apps/slides)), served beside them but not listed.
 - [`site/`](site) is justdom.dev (see [The site](#the-site) below).
 - [`bench/`](bench) holds the bundle-size benchmark behind
-  [justdom.dev/bundle-size](https://justdom.dev/bundle-size), and justdom's entry for
-  [js-framework-benchmark](bench/js-framework-benchmark) with the results of running it.
+  [justdom.dev/bundle-size](https://justdom.dev/bundle-size), justdom's entry for
+  [js-framework-benchmark](bench/js-framework-benchmark) with the results of running it, and what
+  performance changes measured on a [Quest 3](bench/headset).
 - [`docs/`](docs) holds the migration plan mentioned below.
 
 All of this grew inside [apendua.dev](https://apendua.dev), the author's personal monorepo, as

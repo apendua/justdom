@@ -4,11 +4,9 @@ import { readdirSync, readFileSync } from "node:fs";
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../interactions.js";
 import { flushFrame, frameCallbacks, nextMacrotask, pump, settle } from "../test/portalHarness.js";
-import { clientRect } from "../test/clientRect.js";
+import { clientRect, getContentPosition, stagedRoot } from "justdom-mirror/testing";
 import { createPortal } from "./portal/portal.js";
-import { getContentPosition } from "./mirror/geometryReads.js";
-import { stagedRoot } from "../test/stagedRoot.js";
-import { frameFor } from "./panelFrame.js";
+import { frameFor } from "justdom-mirror";
 
 /**
  * Mirror `root` into a panel and let it load, with every `console.warn` the
@@ -435,13 +433,14 @@ describe("the page scrolling", () => {
 });
 
 describe("client rects", () => {
-  test("are read by panelFrame.js and by no other module", () => {
+  test("are read through the mirror's panelFrame.js and by no module here", () => {
     // Every rect a panel is measured from has to be divided by the scale
     // the page draws the panel at. A read anywhere else skips that, the
     // way sixteen reads did before the frame existed. `mouse.js` is the one
     // exception: it reads the renderer's canvas to compare with a mouse
-    // event's `clientX`, which is in the viewport's px, undivided.
-    const allowed = new Set(["panelFrame.js", "mouse.js"]);
+    // event's `clientX`, which is in the viewport's px, undivided. The
+    // mirror holds its own modules to the same rule.
+    const allowed = new Set(["mouse.js"]);
     const src = new URL("../", import.meta.url);
     /** @type {string[]} */
     const readers = [];

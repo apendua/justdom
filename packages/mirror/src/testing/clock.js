@@ -4,8 +4,9 @@
  * minimum time, an animation clock on its account, is up to the test and
  * not to how fast the machine runs it. Each of those reads `performance.now`
  * at the time of the call, so each reads this. Give it back with `restore`,
- * in a `finally`. Its own module, apart from `portalHarness.js`, since that
- * one installs a frame queue a test of the animation clock does not want.
+ * in a `finally`. Its own module, apart from `portalHarness.js` of
+ * `justdom-three`, since that one installs a frame queue a test of the
+ * animation clock does not want.
  *
  * @returns {{
  *   now: () => number,

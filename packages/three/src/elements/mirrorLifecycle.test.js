@@ -14,7 +14,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { svgElements } from "../svg/index.js";
-import { clientRect } from "../test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 import {
   countingManager,
   dispatchFontsEvent,

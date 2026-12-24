@@ -15,8 +15,7 @@ import { TextPrepareContext } from "../textPrepare.js";
  * @import {EntityEffect, Source} from 'justdom-signal';
  * @import {Component} from '../../core.js';
  * @import {TextRenderStyle, TextTexture} from '../textHelpers.js';
- * @import {TextBounds} from '../mirror/textLayout.js';
- * @import {TextLine} from '../textLines.js';
+ * @import {TextBounds, TextLine} from 'justdom-mirror';
  * @import {PreparedRun} from '../textPrepare.js';
  */
 

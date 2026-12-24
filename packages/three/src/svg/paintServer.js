@@ -1,12 +1,12 @@
 import * as THREE from "three";
 import { colorAt } from "../elements/paint/gradient.js";
 import {
+  findSvgElement,
   getAttributeCached,
   getChildNodes,
   getComputedStyleCached,
-} from "../elements/mirror/styleReads.js";
+} from "justdom-mirror";
 import { serializePatternContent } from "./patternTile.js";
-import { findSvgElement } from "../elements/svgNodes.js";
 import { matrixEqual, parseTransformList } from "./geometry.js";
 import {
   paintEqual,

@@ -7,10 +7,10 @@
  * rays move.
  */
 
-import { isPortalRoot } from "../mirror/styleReads.js";
+import { isPortalRoot } from "justdom-mirror";
 
 /**
- * @import {ACTIVE_ATTRIBUTE, HOVER_ATTRIBUTE} from '../portal/portalRoot.js';
+ * @import {ACTIVE_ATTRIBUTE, HOVER_ATTRIBUTE} from 'justdom-mirror';
  */
 
 /**

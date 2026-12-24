@@ -6,7 +6,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { clientRect } from "../../test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 import { isUnder } from "../../test/rays.js";
 import {
   countingManager,

@@ -14,7 +14,7 @@
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../interactions.js";
 import { createPortal } from "../elements/portal/portal.js";
-import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
+import { PORTAL_ATTRIBUTE } from "justdom-mirror";
 import { makeCard, makeRow, relayout } from "./benchLayout.js";
 import { countPanel } from "./paintOrderCount.js";
 import { matrix3d } from "./matrix3d.js";

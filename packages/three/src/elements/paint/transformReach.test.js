@@ -1,9 +1,13 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { Effect } from "justdom-signal";
-import { createMirror } from "../mirror.js";
-import { getComputedStyleCached, getTransformStyle, isTransformed } from "../mirror/styleReads.js";
-import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
+import {
+  createMirror,
+  getComputedStyleCached,
+  getTransformStyle,
+  isTransformed,
+  PORTAL_ATTRIBUTE,
+} from "justdom-mirror";
 import { hasDepthTransform } from "../css/cssTransform.js";
 import { getPaintLayer } from "./paintLayers.js";
 

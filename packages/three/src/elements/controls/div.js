@@ -17,17 +17,21 @@ import { AnimationWatch } from "./animatedImage.js";
 import { isVideoElement, videoImage } from "./video.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import {
+  clipBoxShows,
   CLIPS,
   getBorderBoxSize,
+  getBoxOffset,
+  getLocalClipBox,
+  getParentElement,
   getScrollOffset,
   getStyleFeatures,
   hasBackgroundUrl,
-} from "../mirror/geometryReads.js";
-import { getBoxOffset, getLocalClipBox } from "../mirror/placementReads.js";
-import { getParentElement, isPortalRoot, isVisibilityHidden } from "../mirror/styleReads.js";
+  isPortalRoot,
+  isVisibilityHidden,
+  UNCLIPPED,
+} from "justdom-mirror";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
 import { clipRaycast } from "../clip.js";
-import { clipBoxShows, UNCLIPPED } from "../clipBox.js";
 import {
   composeTransform,
   hasDepthTransform,
@@ -109,7 +113,7 @@ export const MotionChannelContext = createProperty(
 
 /**
  * @import {Component, XREventMap} from '../../core.js';
- * @import { ClipBox } from '../clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  * @import {PaintedBounds, PaintLayer} from '../paint/paintLayers.js';
  * @import {EntityEffect, Source, Subscribable} from 'justdom-signal';
  */
@@ -530,7 +534,7 @@ export function box(ctx, element, options = {}) {
    * from inside three's traversal — somewhere the reactive graph does not
    * reach.
    *
-   * @type {import('../clipBox.js').ClipBox}
+   * @type {import('justdom-mirror').ClipBox}
    */
   let currentClipBox = UNCLIPPED;
 

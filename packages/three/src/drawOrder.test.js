@@ -10,7 +10,7 @@ import { batchedBoxMaterial } from "./elements/paint/sdfRect.js";
 import { flushFrame, settle } from "./test/portalHarness.js";
 import { stubCanvas } from "./test/stubCanvas.js";
 import { installRange } from "./test/textRange.js";
-import { clientRect } from "./test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 
 const SVG = "http://www.w3.org/2000/svg";
 

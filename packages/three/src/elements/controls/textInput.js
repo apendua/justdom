@@ -13,8 +13,15 @@ import {
 } from "justdom-signal";
 import { $, Nothing } from "../../operators.js";
 import { box } from "./div.js";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { getComputedStyleCached } from "../mirror/styleReads.js";
+import {
+  clipBoxEqual,
+  getBorderBoxSize,
+  getComputedStyleCached,
+  holdShared,
+  intersectClipBoxes,
+  shadowAccessor,
+  toLocalClipBox,
+} from "justdom-mirror";
 import {
   createMarkMaterial,
   getRunRenderStyle,
@@ -24,19 +31,17 @@ import {
 } from "../textHelpers.js";
 import { parseColor } from "../VisualProperties.js";
 import { applyClip } from "../clip.js";
-import { clipBoxEqual, intersectClipBoxes, toLocalClipBox } from "../clipBox.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { placeAndScale } from "../place.js";
 import { registerDrawOrder } from "../../drawOrder.js";
 import { surfaceRun } from "../surfaceRun.js";
 import { discardDraft, getCaretOffset, getShownValue, setCaretOffset } from "../input/typing.js";
-import { holdShared, shadowAccessor } from "../shadowAccessor.js";
 
 /**
  * @import {EntityEffect} from 'justdom-signal';
  * @import {Component, InputEvent, PointerEvent, InputCancelEvent, XREventMap} from '../../core.js';
  * @import {BoxSurface} from './div.js';
- * @import { ClipBox } from '../clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  */
 
 /**

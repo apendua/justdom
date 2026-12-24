@@ -12,7 +12,25 @@ import {
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { $, children, Nothing } from "../operators.js";
 import { applyClip, clipRadiiUniform, clipRaycast, writeClip } from "../elements/clip.js";
-import { intersectClipBoxes, UNCLIPPED } from "../elements/clipBox.js";
+import {
+  findSvgElement,
+  getAttributeCached,
+  getBorderBoxSize,
+  getChildNodes,
+  getComputedStyleCached,
+  getInteriorClipBox,
+  getOpacity,
+  getParentElement,
+  hidesVisibility,
+  intersectClipBoxes,
+  isSvgElement,
+  isSvgRoot,
+  isVisibilityHidden,
+  nodeCache,
+  readBBox,
+  SVG_NAMESPACE,
+  UNCLIPPED,
+} from "justdom-mirror";
 import { PortalReadyContext } from "../elements/controls/div.js";
 import { forwardPointerEvents, isClickable } from "../elements/input/pointerForwarding.js";
 import { markMoved, place } from "../elements/place.js";
@@ -20,25 +38,6 @@ import { getContentRenderOrder } from "../elements/paint/paintLayers.js";
 import { BOX_BUCKET_BIAS } from "../elements/paint/boxBatch.js";
 import { MARK_MATERIAL_SETTINGS } from "../elements/textHelpers.js";
 import { RampSlot } from "../elements/paint/gradient.js";
-import { getBorderBoxSize } from "../elements/mirror/geometryReads.js";
-import { getInteriorClipBox } from "../elements/mirror/placementReads.js";
-import {
-  getAttributeCached,
-  getChildNodes,
-  getComputedStyleCached,
-  getOpacity,
-  getParentElement,
-  hidesVisibility,
-  isVisibilityHidden,
-} from "../elements/mirror/styleReads.js";
-import { nodeCache } from "../elements/mirror/nodeCaches.js";
-import {
-  findSvgElement,
-  isSvgElement,
-  isSvgRoot,
-  readBBox,
-  SVG_NAMESPACE,
-} from "../elements/svgNodes.js";
 import {
   aboutOrigin,
   apply,
@@ -99,7 +98,7 @@ import {
  * @import {EntityEffect, Source} from 'justdom-signal';
  * @import {ShapePath} from 'three';
  * @import {Component, XREventMap} from '../core.js';
- * @import { ClipBox } from '../elements/clipBox.js';
+ * @import {ClipBox} from 'justdom-mirror';
  * @import {Matrix2D, Rect} from './geometry.js';
  * @import {HitRule, Paint, ShapeGeometry, ShapeOrigin} from './style.js';
  * @import {PaintServer} from './paintServer.js';

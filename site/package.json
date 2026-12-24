@@ -30,6 +30,7 @@
     "desk": "workspace:*",
     "euclid": "workspace:*",
     "justdom-core": "workspace:*",
+    "justdom-mirror": "workspace:*",
     "justdom-signal": "workspace:*",
     "justdom-three": "workspace:*",
     "justdom-three-ui": "workspace:*",

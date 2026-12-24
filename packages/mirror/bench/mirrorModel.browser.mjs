@@ -61,15 +61,13 @@ const PAGE = `<!doctype html>
 <script type="importmap">
   {
     "imports": {
-      "justdom-signal": "/packages/signal/src/index.js",
-      "three": "/packages/three/node_modules/three/build/three.module.js",
-      "three/addons/": "/packages/three/node_modules/three/examples/jsm/"
+      "justdom-signal": "/packages/signal/src/index.js"
     }
   }
 </script>
 <script type="module">
-  import { OBSERVER_OPTIONS } from "/packages/three/src/elements/mirror/mutationRules.js";
-  import { renderReport, runScenario } from "/packages/three/src/test/mirrorModel/run.js";
+  import { OBSERVER_OPTIONS } from "/packages/mirror/src/elements/mirror/mutationRules.js";
+  import { renderReport, runScenario } from "/packages/mirror/src/test/mirrorModel/run.js";
 
   window.runScenario = async (scenario) => {
     const report = await runScenario(scenario, { observe: OBSERVER_OPTIONS });

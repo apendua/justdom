@@ -6,13 +6,16 @@
 
 import { CameraContext, RendererContext } from "../../scene.js";
 import { coverBox } from "../blocker.js";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { isBookkeepingMutation, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
+import {
+  getBorderBoxSize,
+  isBookkeepingMutation,
+  isHandScroll,
+  LOADING_ATTRIBUTE,
+} from "justdom-mirror";
 import { placeAndScale } from "../place.js";
 import { markLoaded } from "./portalLoading.js";
 import { attach, detach, getOrCreateObjectForNode, projectChanges } from "./portalNodes.js";
 import { handOverText } from "../controls/text.js";
-import { isHandScroll } from "../renderingUpdates.js";
 import { isRevealNode } from "../reveal.js";
 import { NAME_ATTRIBUTE, nameNodeObjects } from "./xrNames.js";
 
@@ -25,7 +28,7 @@ export const PANEL_SCALE = 0.01;
 
 /**
  * @import {PortalState} from './portalState.js';
- * @import {MutationBatch} from './animationClock.js';
+ * @import {MutationBatch} from 'justdom-mirror';
  */
 
 /**

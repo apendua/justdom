@@ -1,8 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { UNBOUNDED } from "../elements/clipBox.js";
-import { createMirror } from "../elements/mirror.js";
+import { createMirror, UNBOUNDED } from "justdom-mirror";
 import { clipMatrixOf, clipUniformsOf } from "../test/clipUniforms.js";
 import { leaveSizesUnmapped } from "../test/unmappedSizes.js";
 import { drawShape, drawUse } from "./template.js";

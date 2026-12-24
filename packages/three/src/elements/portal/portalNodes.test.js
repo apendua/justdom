@@ -12,9 +12,8 @@ import * as THREE from "three";
 import { Derived, Signal, toObservable } from "justdom-signal";
 import { $, $$, attr, children, className } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { DomMirror } from "../mirror.js";
-import { getComputedStyleCached } from "../mirror/styleReads.js";
-import { clientRect } from "../../test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
+import { DomMirror, getComputedStyleCached } from "justdom-mirror";
 import { getContentGroup } from "../contentGroup.js";
 
 import { createPortalScheduler, PortalSchedulerContext } from "./portalScheduler.js";

@@ -38,6 +38,7 @@ on:
       - "packages/euclid-core/**"
       - "packages/euclid-lang/**"
       - "packages/geometry/**"
+      - "packages/mirror/**"
       - "packages/signal/**"
       - "packages/sound/**"
       - "packages/three/**"
@@ -53,6 +54,8 @@ on:
       - "!packages/**/*.test.js"
       - "!packages/**/*.bench.js"
       - "!packages/*/src/test/**"
+      - "!packages/mirror/src/testing/**"
+      - "!packages/mirror/src/testing.js"
       - "!packages/*/bench/**"
 
 # As in ci.yml: a new push to a pull request cancels the run for the one

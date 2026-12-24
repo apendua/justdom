@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { addDependency, Derived, fromEvent, onCleanup } from "justdom-signal";
-import { getComputedStyleCached } from "../mirror/styleReads.js";
+import { getComputedStyleCached } from "justdom-mirror";
 import { closeImage, showFrame, Watched } from "./animatedImage.js";
 import { contentImageEqual, getContentBox, placeContentImage } from "./image.js";
 

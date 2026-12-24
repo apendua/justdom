@@ -67,7 +67,7 @@ import * as THREE from "three";
 import { Signal } from "justdom-signal";
 import { InteractionContext, InteractionManager } from "../interactions.js";
 import { createPortal } from "./portal/portal.js";
-import { PORTAL_ATTRIBUTE } from "./portal/portalRoot.js";
+import { PORTAL_ATTRIBUTE } from "justdom-mirror";
 import { makeReveal } from "./reveal.js";
 import { relayout } from "../test/benchLayout.js";
 import {

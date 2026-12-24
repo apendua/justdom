@@ -1,8 +1,7 @@
-import { textLinesEqual } from "../textLines.js";
+import { textLinesEqual } from "justdom-mirror";
 
 /**
- * @import {TextBounds} from '../mirror/textLayout.js';
- * @import {TextLine} from '../textLines.js';
+ * @import {TextBounds, TextLine} from 'justdom-mirror';
  */
 
 /**

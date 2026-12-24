@@ -19,16 +19,18 @@ import {
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { HapticsContext, isArrival } from "./haptics.js";
 import {
+  ACTIVE_ATTRIBUTE,
+  describeElement,
   getAttributeCached,
   getChildNodes,
   getLayoutStyleCached,
   getParentElement,
+  getPortalRoot,
+  HOVER_ATTRIBUTE,
   isPortalRoot,
-} from "../mirror/styleReads.js";
-import { nodeDerived } from "../mirror/records.js";
-import { nodeCache } from "../mirror/nodeCaches.js";
-import { ACTIVE_ATTRIBUTE, getPortalRoot, HOVER_ATTRIBUTE } from "../portal/portalRoot.js";
-import { describeElement } from "../panelFrame.js";
+  nodeCache,
+  nodeDerived,
+} from "justdom-mirror";
 import { controllerRay, movesList, ScrollDragsContext } from "./scroll.js";
 import {
   atPointer,

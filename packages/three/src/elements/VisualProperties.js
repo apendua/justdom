@@ -11,10 +11,15 @@ import {
 } from "justdom-signal";
 import { fromEvent, store } from "justdom-signal";
 import { filtered, Subject } from "justdom-signal";
-import { getBorderBoxSize } from "./mirror/geometryReads.js";
-import { getComputedStyleCached, getOpacity } from "./mirror/styleReads.js";
-import { isProbing, probeRecalculation } from "./dev/outlineProbe.js";
-import { frameFor, measureClientRect } from "./panelFrame.js";
+import {
+  frameFor,
+  getBorderBoxSize,
+  getComputedStyleCached,
+  getOpacity,
+  isProbing,
+  measureClientRect,
+  probeRecalculation,
+} from "justdom-mirror";
 
 import { getDrawLevel, getRenderBand } from "./paint/paintLayers.js";
 import { parseAlpha, parseCssColor } from "./css/cssColor.js";

@@ -18,7 +18,7 @@ import {
  * @param {number} right
  * @param {number} bottom
  * @param {number} [radius] The same radius on all four corners.
- * @returns {import('./clipBox.js').ClipBox}
+ * @returns {import('justdom-mirror').ClipBox}
  */
 function box(left, top, right, bottom, radius = 0) {
   return {

@@ -1,7 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { UNBOUNDED } from "../elements/clipBox.js";
+import { UNBOUNDED } from "justdom-mirror";
 
 /**
  * @import { Matrix2D, Rect } from "./geometry.js";

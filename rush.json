@@ -31,6 +31,11 @@
       "versionPolicyName": "publishable"
     },
     {
+      "packageName": "justdom-mirror",
+      "projectFolder": "packages/mirror",
+      "versionPolicyName": "publishable"
+    },
+    {
       "packageName": "justdom-three",
       "projectFolder": "packages/three",
       "versionPolicyName": "publishable"

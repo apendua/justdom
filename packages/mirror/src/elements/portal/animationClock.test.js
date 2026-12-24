@@ -2,9 +2,9 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import { createAnimationClock } from "./animationClock.js";
 import { resetRenderingUpdatesForTests } from "../renderingUpdates.js";
-import { fakeClock } from "../../test/clock.js";
-import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../test/frames.js";
-import { syntheticEvent } from "../../test/events.js";
+import { fakeClock } from "../../testing/clock.js";
+import { fakeFrames, PAST_THE_TIMEOUT, renderingStep } from "../../testing/frames.js";
+import { syntheticEvent } from "../../testing/events.js";
 
 /**
  * @import {MutationBatch} from './animationClock.js';

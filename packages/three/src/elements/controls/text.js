@@ -10,18 +10,21 @@ import {
   renderStyleEqual,
   textStyleEqual,
 } from "../textHelpers.js";
-import { getTextLayout } from "../mirror/textLayout.js";
-import { getScrollOffset } from "../mirror/geometryReads.js";
-import { getInteriorClipBox } from "../mirror/placementReads.js";
 import {
+  clipBoxEqual,
   getComputedStyleCached,
+  getInteriorClipBox,
   getOpacity,
   getParentElement,
+  getScrollOffset,
+  getTextLayout,
   hidesVisibility,
-} from "../mirror/styleReads.js";
+  toLocalClipBox,
+  UNBOUNDED,
+  UNCLIPPED,
+} from "justdom-mirror";
 import { getContentRenderOrder } from "../paint/paintLayers.js";
 import { unboundedClipUniform } from "../clip.js";
-import { clipBoxEqual, toLocalClipBox, UNBOUNDED, UNCLIPPED } from "../clipBox.js";
 import { place } from "../place.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { textRun } from "./textRun.js";

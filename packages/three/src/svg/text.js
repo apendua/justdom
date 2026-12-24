@@ -1,18 +1,22 @@
 import { Derived, effects, onCleanup } from "justdom-signal";
 import { keyedList } from "../core.js";
 import { children } from "../operators.js";
-import { counterpart } from "../elements/mirror/textLayout.js";
-import { getReflowContext } from "../elements/mirror/geometryReads.js";
 import {
+  counterpart,
+  createMeasurementClone,
+  frameFor,
   getAttributeCached,
   getChildNodes,
   getComputedStyleCached,
+  getReflowContext,
   getTextDataCached,
-} from "../elements/mirror/styleReads.js";
-import { nodeDerived } from "../elements/mirror/records.js";
-import { withMeasuringRange } from "../elements/mirror/textLayout.js";
-import { createMeasurementClone } from "../elements/mirror/measurementClones.js";
-import { isSvgElement, SVG_NAMESPACE } from "../elements/svgNodes.js";
+  isSvgElement,
+  measureClientRect,
+  nodeDerived,
+  preservesWhitespace,
+  SVG_NAMESPACE,
+  withMeasuringRange,
+} from "justdom-mirror";
 import {
   generateTextTexture,
   getTextRenderStyle,
@@ -20,8 +24,6 @@ import {
   renderStyleEqual,
   scaleTextRenderStyle,
 } from "../elements/textHelpers.js";
-import { preservesWhitespace } from "../elements/textLines.js";
-import { frameFor, measureClientRect } from "../elements/panelFrame.js";
 import { readTextScale, TextScaleContext } from "../elements/textScale.js";
 import { matrixScale, samplingScale } from "./geometry.js";
 import { buildImageGeometry } from "./image.js";

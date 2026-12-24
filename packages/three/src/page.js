@@ -13,11 +13,12 @@
 export {
   ACTIVE_ATTRIBUTE,
   FOCUS_ATTRIBUTE,
-  HOVER_ATTRIBUTE,
-  KEY_ATTRIBUTE,
+  followUserActions,
   getPortalRoot,
+  HOVER_ATTRIBUTE,
   isRayOnKey,
-} from "./elements/portal/portalRoot.js";
-export { followUserActions } from "./elements/css/documentStyles.js";
-export { scrollElementBy, scrollElementByHand } from "./elements/renderingUpdates.js";
+  KEY_ATTRIBUTE,
+  scrollElementBy,
+  scrollElementByHand,
+} from "justdom-mirror/page";
 export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";

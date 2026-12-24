@@ -10,7 +10,7 @@
  * @import {Forwarder} from '../input/pointerForwarding.js';
  * @import {createTextScale} from '../textScale.js';
  * @import {TextPreparer} from '../textPrepare.js';
- * @import {DomMirror} from '../mirror.js';
+ * @import {DomMirror, createAnimationClock} from 'justdom-mirror';
  * @import {registerPanel} from '../input/dragAndDrop.js';
  * @import {createBlocker, createDepthQuad} from '../blocker.js';
  * @import {LayerOrder} from '../paint/layerOrder.js';
@@ -22,7 +22,6 @@
  * @import {KeyboardHost} from '../input/keyboardHost.js';
  * @import {bindPortalKeyboard} from './portalKeyboard.js';
  * @import {createPortalPump} from './portalPump.js';
- * @import {createAnimationClock} from './animationClock.js';
  */
 
 /**

@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "../interactions.js";
 import { createPortal } from "../elements/portal/portal.js";
-import { clientRect } from "./clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 import { settle } from "./portalHarness.js";
 
 /**

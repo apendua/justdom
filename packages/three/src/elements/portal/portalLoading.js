@@ -5,8 +5,7 @@
  * hands each of these its `PortalState`.
  */
 
-import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
-import { isSvgElement } from "../svgNodes.js";
+import { BUSY_ATTRIBUTE, isSvgElement, LOADING_ATTRIBUTE } from "justdom-mirror";
 import { projectChanges } from "./portalNodes.js";
 
 /**

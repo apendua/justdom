@@ -3,7 +3,7 @@ name: Mirror model
 # The mirror's model test in a real browser: random pages that change
 # themselves, a mirror following each, and after every step every style a
 # reader holds checked against Chromium's getComputedStyle
-# (packages/three/bench/mirrorModel.browser.mjs). The unit tests run the same
+# (packages/mirror/bench/mirrorModel.browser.mjs). The unit tests run the same
 # scenarios under jsdom on every build; this is where the cascade is a real
 # one. Kept apart from ci.yml because it needs a browser the other job has no
 # use for, and from driven.yml because it plays no app and takes a minute.
@@ -27,16 +27,17 @@ on:
     # turned back into a draft cancels the one in flight.
     types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
-      # The mirror and what feeds it, the signals its reads are made of, and
-      # the test itself. Tests elsewhere in the package change nothing here.
-      - "packages/three/src/elements/**"
-      - "packages/three/src/test/mirrorModel/**"
-      - "packages/three/bench/mirrorModel.browser.mjs"
+      # The mirror, the signals its reads are made of, and the test itself.
+      # Tests elsewhere in the package change nothing here.
+      - "packages/mirror/src/**"
+      - "packages/mirror/bench/mirrorModel.browser.mjs"
       - "packages/signal/src/**"
       - ".github/workflows/mirror-model.yml"
       - "!**/*.md"
       - "!packages/**/*.test.js"
       - "!packages/**/*.bench.js"
+      - "!packages/mirror/src/testing/**"
+      - "!packages/mirror/src/testing.js"
 
 # As in ci.yml: a new push to a pull request cancels the run for the one
 # before it, and a manual run always has a group of its own.
@@ -61,7 +62,7 @@ jobs:
         uses: ./.github/actions/canvas-libraries
       - name: Rush install
         run: node common/scripts/install-run-rush.js install
-      # No build: the page loads justdom-three and justdom-signal from source.
+      # No build: the page loads justdom-mirror and justdom-signal from source.
       #
       # The browser is driven through justdom-xr's own playwright-core, as in
       # driven.yml, so it is installed and found through that copy, and
@@ -90,4 +91,4 @@ jobs:
         env:
           MIRROR_RUNS: ${{ inputs.runs || '3000' }}
           MIRROR_SEED: ${{ inputs.seed }}
-        run: node packages/three/bench/mirrorModel.browser.mjs
+        run: node packages/mirror/bench/mirrorModel.browser.mjs

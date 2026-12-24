@@ -1,7 +1,6 @@
 import * as THREE from "three";
 import { Effect, Signal, withChannel, withComputation } from "justdom-signal";
-import { getBorderBoxSize } from "../mirror/geometryReads.js";
-import { FOCUS_ATTRIBUTE } from "../portal/portalRoot.js";
+import { FOCUS_ATTRIBUTE, getBorderBoxSize } from "justdom-mirror";
 import { place } from "../place.js";
 import { moveCaretToEnd, typeIntoInput } from "./typing.js";
 import { InputFocusContext, touchValue } from "../controls/textInput.js";

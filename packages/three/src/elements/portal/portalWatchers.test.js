@@ -10,13 +10,23 @@ import * as THREE from "three";
 import { Derived, Effect, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
 import { $, attr, children, className, stylesheet, text } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
-import { getComputedStyleCached, getTransformStyle } from "../mirror/styleReads.js";
-import { resetMeasuringRangeForTests } from "../mirror/textLayout.js";
-import { getPortalRoot } from "./portalRoot.js";
+import {
+  BUSY_ATTRIBUTE,
+  getComputedStyleCached,
+  getPortalRoot,
+  getTransformStyle,
+  LOADING_ATTRIBUTE,
+  scrollElementBy,
+  scrollElementByHand,
+} from "justdom-mirror";
+import {
+  announceScrollsForTests,
+  resetMeasuringRangeForTests,
+  resetRenderingUpdatesForTests,
+  syntheticEvent,
+} from "justdom-mirror/testing";
 import { objectNodes } from "../../drawOrder.js";
 import { installRange } from "../../test/textRange.js";
-import { syntheticEvent } from "../../test/events.js";
 
 /**
  * @import {TextWork} from '../textWork.js';
@@ -41,12 +51,6 @@ import {
   settle,
 } from "../../test/portalHarness.js";
 import { isRevealNode, makeReveal } from "../reveal.js";
-import {
-  announceScrollsForTests,
-  resetRenderingUpdatesForTests,
-  scrollElementBy,
-  scrollElementByHand,
-} from "../renderingUpdates.js";
 
 describe("createPortal", () => {
   test("mirroring a change asks for the rays to be cast again", async () => {

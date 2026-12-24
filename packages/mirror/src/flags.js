@@ -1,8 +1,8 @@
 /**
- * The flags a ray and a page share that the scene's own layer asks about,
- * here under the panels so that `mouse.js` can read them. This module
- * imports nothing, as `elements/portal/portalRoot.js`, which exports them
- * with the rest of the flags, imports nothing of three.js.
+ * The flags a ray and a page share that a scene asks about with no panel
+ * in hand, as `mouse.js` of `justdom-three` does. This module imports
+ * nothing. `elements/portal/portalRoot.js` exports them with the rest of
+ * the flags.
  */
 
 /**

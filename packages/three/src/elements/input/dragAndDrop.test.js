@@ -9,7 +9,7 @@ import { describeScroller } from "../../test/scroller.js";
 import { createDragAndDrop, dragAndDrop } from "./dragAndDrop.js";
 import { movesList } from "./scroll.js";
 import { createPortal } from "../portal/portal.js";
-import { clientRect } from "../../test/clientRect.js";
+import { clientRect } from "justdom-mirror/testing";
 
 /**
  * @param {Element} element

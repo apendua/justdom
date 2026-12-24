@@ -1,4 +1,4 @@
-import { syntheticEvent } from "./events.js";
+import { syntheticEvent } from "justdom-mirror/testing";
 
 /**
  * What a test of the motion step (`div.js`) moves an element by: the

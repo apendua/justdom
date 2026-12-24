@@ -16,8 +16,7 @@ import * as THREE from "three";
 import { Derived, Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { $, attr, children } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { getComputedStyleCached } from "../mirror/styleReads.js";
-import { getPortalRoot } from "./portalRoot.js";
+import { getComputedStyleCached, getPortalRoot } from "justdom-mirror";
 import { isBlocker } from "../blocker.js";
 import { withPanelOptions } from "../panelOptions.js";
 import {
@@ -36,8 +35,7 @@ import {
 import { getLayerOrder } from "../paint/layerOrder.js";
 import { RendererContext } from "../../scene.js";
 import { recordingSource } from "../../test/rumble.js";
-import { clientRect } from "../../test/clientRect.js";
-import { fakeClock } from "../../test/clock.js";
+import { clientRect, fakeClock } from "justdom-mirror/testing";
 
 import {
   countingManager,

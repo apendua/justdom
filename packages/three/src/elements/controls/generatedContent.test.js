@@ -1,12 +1,18 @@
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
-import { clientRect } from "../../test/clientRect.js";
+import {
+  clientRect,
+  countEvaluations,
+  fakeClock,
+  generatedHost,
+  resetMeasuringRangeForTests,
+  splitSelectorList,
+} from "justdom-mirror/testing";
 import { stubCanvas } from "../../test/stubCanvas.js";
 import { isRunMesh } from "../../test/runMesh.js";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
 import { createPortal as createHeldPortal } from "../portal/portal.js";
-import { resetMeasuringRangeForTests } from "../mirror/textLayout.js";
 import { batchedBoxMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { getGenerated, parseGeneratedContent } from "../pseudoElements.js";
 import {
@@ -23,14 +29,10 @@ import { isBlocker } from "../blocker.js";
 import { getLayerOrder } from "../paint/layerOrder.js";
 import { PaintBatch } from "../paint/paintBatch.js";
 import { buffers, watchBatch } from "../../test/batchBuffers.js";
-import { fakeClock } from "../../test/clock.js";
-import { countEvaluations } from "../../test/evaluations.js";
 import { flicker, reportTransform, shifted, transformTransition } from "../../test/motion.js";
 import { getPanel, hitElement } from "../input/dragAndDrop.js";
 import { layerDepth, listPaintOrder } from "../../test/paintOrderCount.js";
-import { getGeneratedSelectors } from "../css/documentStyles.js";
-import { generatedHost, splitSelectorList } from "../css/styleRules.js";
-import { HOVER_ATTRIBUTE } from "../portal/portalRoot.js";
+import { getGeneratedSelectors, HOVER_ATTRIBUTE } from "justdom-mirror";
 import { walkPanel } from "../../test/walkPanel.js";
 
 /**

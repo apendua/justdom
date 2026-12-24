@@ -1,11 +1,16 @@
 import * as THREE from "three";
 import { createProperty } from "justdom-signal";
 import { InteractionContext } from "../../interactions.js";
-import { clipsOverflow } from "../mirror/geometryReads.js";
-import { getLayoutStyleCached, getParentElement, isPortalRoot } from "../mirror/styleReads.js";
+import {
+  clipsOverflow,
+  getLayoutStyleCached,
+  getParentElement,
+  isPortalRoot,
+  sampleRenderingUpdates,
+  scrollElementByHand,
+} from "justdom-mirror";
 import { getParentObject } from "../contentGroup.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
-import { sampleRenderingUpdates, scrollElementByHand } from "../renderingUpdates.js";
 
 /**
  * Dragging a scrolling list with the controller ray.

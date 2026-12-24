@@ -25,8 +25,8 @@ import { resetMeasuringRangeForTests } from "./mirror/textLayout.js";
 import { PORTAL_ATTRIBUTE } from "./portal/portalRoot.js";
 import { UNCLIPPED } from "./clipBox.js";
 import { SVG_NAMESPACE } from "./svgNodes.js";
-import { stagedRoot } from "../test/stagedRoot.js";
-import { countMarking } from "../test/evaluations.js";
+import { stagedRoot } from "../testing/stagedRoot.js";
+import { countMarking } from "../testing/evaluations.js";
 import { watchDocumentStyles } from "./css/documentStyles.js";
 
 /** @import {SampledNames} from "./portal/animationClock.js" */

@@ -5,20 +5,25 @@ import { InteractionContext, LEVEL } from "../../interactions.js";
 import { initialDropEffect, PanelDataTransfer, resolveOperation } from "./dataTransfer.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { RendererContext } from "../../scene.js";
-import { getBorderBoxSize, getScrollOffset } from "../mirror/geometryReads.js";
-import { getInteriorClipBox, getLocalClipBox } from "../mirror/placementReads.js";
 import {
+  clipBoxContains,
+  frameFor,
+  getBorderBoxSize,
   getComputedStyleCached,
+  getInteriorClipBox,
   getLayoutStyleCached,
+  getLocalClipBox,
+  getPanelFrame,
   getParentElement,
+  getScrollOffset,
   hidesVisibility,
   isPortalRoot,
+  isSvgRoot,
   isVisibilityHidden,
-} from "../mirror/styleReads.js";
+  measureClientRect,
+  probePanelFrame,
+} from "justdom-mirror";
 import { placeAndScale } from "../place.js";
-import { frameFor, getPanelFrame, measureClientRect, probePanelFrame } from "../panelFrame.js";
-import { isSvgRoot } from "../svgNodes.js";
-import { clipBoxContains } from "../clipBox.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
@@ -28,9 +33,8 @@ import { getMountedGenerated } from "../pseudoElements.js";
 
 /**
  * @import {DropEffect} from './dataTransfer.js';
- * @import {PanelFrame} from '../panelFrame.js';
+ * @import {ClipBox, PanelFrame} from 'justdom-mirror';
  * @import {Generated} from '../pseudoElements.js';
- * @import { ClipBox } from '../clipBox.js';
  */
 
 /**

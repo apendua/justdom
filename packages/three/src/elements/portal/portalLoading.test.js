@@ -9,11 +9,9 @@ import * as THREE from "three";
 import { Derived, Signal, toObservable, UpdateChannel, withChannel } from "justdom-signal";
 import { $, $$, attr, children } from "justdom-core";
 import { InteractionContext, InteractionManager } from "../../interactions.js";
-import { BUSY_ATTRIBUTE, LOADING_ATTRIBUTE } from "../mirror/mutationRules.js";
+import { BUSY_ATTRIBUTE, DomMirror, LOADING_ATTRIBUTE } from "justdom-mirror";
 import { acquireImage, releaseImage } from "../controls/image.js";
-import { DomMirror } from "../mirror.js";
-import { fakeClock } from "../../test/clock.js";
-import { syntheticEvent } from "../../test/events.js";
+import { fakeClock, syntheticEvent } from "justdom-mirror/testing";
 
 import {
   createPortal,

@@ -84,7 +84,7 @@
 import * as THREE from "three";
 
 /**
- * @import {TextLine} from "../elements/textLines.js";
+ * @import {TextLine} from 'justdom-mirror';
  * @import {Polygon} from "../elements/paint/layerTree.js";
  * @import {PaintNode} from "../elements/paint/layerReads.js";
  * @import {Generated} from "../elements/pseudoElements.js";
@@ -101,20 +101,23 @@ import {
   getOwnTransform,
   hasDepthTransform,
 } from "../elements/css/cssTransform.js";
-import { getFirstLine, getTextLayout } from "../elements/mirror/textLayout.js";
-import { getBorderBoxSize, getScrollOffset } from "../elements/mirror/geometryReads.js";
-import { getBoxOffset } from "../elements/mirror/placementReads.js";
 import {
+  findSvgElement,
+  getBorderBoxSize,
+  getBoxOffset,
   getChildNodes,
   getComputedStyleCached,
+  getFirstLine,
   getOpacity,
   getParentElement,
+  getScrollOffset,
   getTextDataCached,
+  getTextLayout,
+  isSvgElement,
   isVisibilityHidden,
-} from "../elements/mirror/styleReads.js";
+  PORTAL_ATTRIBUTE,
+} from "justdom-mirror";
 import { LayerTree, paintOrderTie, sameHalfPlanes } from "../elements/paint/layerTree.js";
-import { findSvgElement, isSvgElement } from "../elements/svgNodes.js";
-import { PORTAL_ATTRIBUTE } from "../elements/portal/portalRoot.js";
 import { parseAlpha } from "../elements/css/cssColor.js";
 import { getDrawnBorderColor } from "../elements/borderColor.js";
 import { getListItemOrdinal, listMarkerText } from "../elements/controls/listMarker.js";

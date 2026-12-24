@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Signal, UpdateChannel, withChannel } from "justdom-signal";
-import { createMirror } from "../mirror.js";
+import { createMirror } from "justdom-mirror";
 import { handOverText, text } from "./text.js";
 import { TextBatch, TextBatchContext } from "../paint/textBatch.js";
 import { holdsStep, stepBelow, TextScaleContext } from "../textScale.js";

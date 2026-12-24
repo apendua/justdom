@@ -13,7 +13,7 @@
 
 /**
  * What a panel's layer order and its tree read of the page, in one object
- * the portal builds (`createLayerReads` in `mirror/paintLayers.js`), so that
+ * the portal builds (`createLayerReads` in `paintLayers.js`), so that
  * nothing under `paint/` reads the DOM or the mirror itself. Each member is
  * called when the walk called the read it stands for, every frame for the
  * sizes, so no change reaches the walk at a different commit.

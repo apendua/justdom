@@ -17,12 +17,12 @@ import {
 } from "../mirror/styleReads.js";
 import { placeAndScale } from "../place.js";
 import { frameFor, getPanelFrame, measureClientRect, probePanelFrame } from "../panelFrame.js";
-import { isSvgRoot } from "../plugins.js";
-import { clipBoxContains } from "../clip.js";
+import { isSvgRoot } from "../svgNodes.js";
+import { clipBoxContains } from "../clipBox.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
-import { getBoxRenderOrder } from "../mirror/paintLayers.js";
+import { getBoxRenderOrder } from "../paint/paintLayers.js";
 import { snapshotsFor } from "./ghostSnapshot.js";
 import { getMountedGenerated } from "../pseudoElements.js";
 
@@ -30,7 +30,7 @@ import { getMountedGenerated } from "../pseudoElements.js";
  * @import {DropEffect} from './dataTransfer.js';
  * @import {PanelFrame} from '../panelFrame.js';
  * @import {Generated} from '../pseudoElements.js';
- * @import {ClipBox} from '../clip.js';
+ * @import { ClipBox } from '../clipBox.js';
  */
 
 /**

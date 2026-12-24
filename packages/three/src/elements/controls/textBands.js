@@ -1,7 +1,7 @@
 import { textLinesEqual } from "../textLines.js";
 
 /**
- * @import {TextBounds} from '../textHelpers.js';
+ * @import {TextBounds} from '../mirror/textLayout.js';
  * @import {TextLine} from '../textLines.js';
  */
 

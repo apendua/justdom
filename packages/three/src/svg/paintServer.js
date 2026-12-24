@@ -6,7 +6,7 @@ import {
   getComputedStyleCached,
 } from "../elements/mirror/styleReads.js";
 import { serializePatternContent } from "./patternTile.js";
-import { findSvgElement } from "../elements/plugins.js";
+import { findSvgElement } from "../elements/svgNodes.js";
 import { matrixEqual, parseTransformList } from "./geometry.js";
 import {
   paintEqual,

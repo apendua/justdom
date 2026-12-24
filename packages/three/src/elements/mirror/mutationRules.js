@@ -1,4 +1,4 @@
-import { isSvgElement, isSvgRoot } from "../plugins.js";
+import { isSvgElement, isSvgRoot } from "../svgNodes.js";
 import { classify } from "../portal/animationClock.js";
 import { getSiblingReach } from "../css/documentStyles.js";
 import {
@@ -9,6 +9,32 @@ import {
   PORTAL_ATTRIBUTE,
 } from "../portal/portalRoot.js";
 import { isOutOfFlowPosition } from "./geometryReads.js";
+
+/**
+ * What a `MutationObserver` has to watch in a tree for `DomMirror.ingest`
+ * to follow it, and so what a portal's observer watches in its container.
+ * A test that stands a mirror up without a portal observes with the same
+ * options, so that what it announces is what a portal would.
+ *
+ * @type {MutationObserverInit}
+ */
+export const OBSERVER_OPTIONS = {
+  childList: true,
+  subtree: true,
+  // Every attribute, because any of them can restyle: an SVG shape's `d`,
+  // `fill` or `transform`, and an app's own `[data-off]` selector. What
+  // keeps the ray's hover and press cheap is not a filter here but the
+  // ingest, which tells those flags apart by name (see
+  // `PRESENTATIONAL_ATTRIBUTES` below) and drops the
+  // portal's own markers on the container.
+  attributes: true,
+  // The old values are what let the mirror tell a write from a change: the
+  // hover handlers re-assert `data-xr-*` on every pointer event, and a
+  // value that merely got written again invalidates nothing at all.
+  attributeOldValue: true,
+  characterDataOldValue: true,
+  characterData: true,
+};
 
 /**
  * Set on a portal's container element while its initial mount is running,

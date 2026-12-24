@@ -6,7 +6,7 @@ import {
   getComputedStyleCached,
   getTextDataCached,
 } from "../elements/mirror/styleReads.js";
-import { findSvgElement } from "../elements/plugins.js";
+import { findSvgElement } from "../elements/svgNodes.js";
 import { invert, matrixScale, multiply } from "./geometry.js";
 import { parseUrlReference, readProperty } from "./style.js";
 

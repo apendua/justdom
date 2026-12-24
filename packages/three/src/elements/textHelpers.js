@@ -4,6 +4,7 @@ import { SHADOW_LENGTH, splitShadowLayers } from "./shadows.js";
 
 /**
  * @import {TextLine} from './textLines.js';
+ * @import {TextBounds} from './mirror/textLayout.js';
  * @import {ProgramKind} from './paint/programKeeper.js';
  */
 
@@ -65,12 +66,6 @@ const TEXT_RENDER_BLEED = 2;
  * shared.
  */
 export const TEXT_ANISOTROPY = 4;
-
-/**
- * @typedef {object} TextBounds
- * @property {number} width
- * @property {number} height
- */
 
 /**
  * Everything about a text node's computed style that affects how its glyphs are

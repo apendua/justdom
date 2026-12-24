@@ -858,7 +858,7 @@ function setValue(uniform, value) {
  * can tell the batch only then (`BoxNumbers`).
  *
  * @param {Record<string, THREE.IUniform>} uniforms
- * @param {import('../clip.js').ClipBox} box
+ * @param {import('../clipBox.js').ClipBox} box
  * @returns {boolean}
  */
 export function writeClipUniforms(uniforms, box) {

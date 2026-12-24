@@ -23,7 +23,8 @@ import {
   measureTextRun,
 } from "../textHelpers.js";
 import { parseColor } from "../VisualProperties.js";
-import { applyClip, clipBoxEqual, intersectClipBoxes, toLocalClipBox } from "../clip.js";
+import { applyClip } from "../clip.js";
+import { clipBoxEqual, intersectClipBoxes, toLocalClipBox } from "../clipBox.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { placeAndScale } from "../place.js";
 import { registerDrawOrder } from "../../drawOrder.js";
@@ -35,7 +36,7 @@ import { holdShared, shadowAccessor } from "../shadowAccessor.js";
  * @import {EntityEffect} from 'justdom-signal';
  * @import {Component, InputEvent, PointerEvent, InputCancelEvent, XREventMap} from '../../core.js';
  * @import {BoxSurface} from './div.js';
- * @import {ClipBox} from '../clip.js';
+ * @import { ClipBox } from '../clipBox.js';
  */
 
 /**

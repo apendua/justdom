@@ -17,7 +17,7 @@ import {
   getLayerBase,
   getRenderBand,
   OVERLAY_LIFT,
-} from "../mirror/paintLayers.js";
+} from "../paint/paintLayers.js";
 import { PIECE_BAND } from "../../drawOrder.js";
 import { isBlocker } from "../blocker.js";
 import { getLayerOrder } from "../paint/layerOrder.js";

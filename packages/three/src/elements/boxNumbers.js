@@ -12,7 +12,7 @@ import {
  * @import VisualProperties from './VisualProperties.js';
  * @import {ContentImage} from './controls/image.js';
  * @import {RampSlot} from './paint/gradient.js';
- * @import {ClipBox} from './clip.js';
+ * @import { ClipBox } from './clipBox.js';
  * @import {BoxBatch} from './paint/boxBatch.js';
  */
 

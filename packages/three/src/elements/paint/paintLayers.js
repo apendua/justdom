@@ -5,8 +5,8 @@ import {
   getStyleFeatures,
   movesAgainstScroll,
   OVERLAY,
-} from "./geometryReads.js";
-import { getBoxOffset } from "./placementReads.js";
+} from "../mirror/geometryReads.js";
+import { getBoxOffset } from "../mirror/placementReads.js";
 import {
   getChildNodes,
   getComputedStyleCached,
@@ -16,13 +16,13 @@ import {
   getTransformStyle,
   hasTransform,
   isTransformed,
-} from "./styleReads.js";
-import { nodeDerived } from "./records.js";
+} from "../mirror/styleReads.js";
+import { nodeDerived } from "../mirror/records.js";
 import { bandBase, PIECE_BAND } from "../../drawOrder.js";
-import { nodeCache } from "./nodeCaches.js";
+import { nodeCache } from "../mirror/nodeCaches.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { composeTransform, getOwnTransform, hasDepthTransform } from "../css/cssTransform.js";
-import { isSvgElement } from "../plugins.js";
+import { isSvgElement } from "../svgNodes.js";
 import { getShadowBleed, parseTextShadow } from "../textHelpers.js";
 import { isTextInput } from "../input/typing.js";
 import { getPaintChildren, isGenerated } from "../pseudoElements.js";
@@ -30,7 +30,7 @@ import { getPaintChildren, isGenerated } from "../pseudoElements.js";
 /**
  * @import {Derived} from 'justdom-signal';
  * @import {Generated} from '../pseudoElements.js';
- * @import {LayerReads, PaintNode} from '../paint/layerReads.js';
+ * @import {LayerReads, PaintNode} from './layerReads.js';
  */
 
 /*

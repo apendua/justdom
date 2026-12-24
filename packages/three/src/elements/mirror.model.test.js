@@ -8,7 +8,7 @@ import { JSDOM_FACETS, keepJsdomCurrent } from "../test/mirrorModel/jsdom.js";
 import { PSEUDO_PROPERTIES, STYLE_PROPERTIES } from "../test/mirrorModel/probes.js";
 import { renderReport, runScenario } from "../test/mirrorModel/run.js";
 import { renderScenario } from "../test/mirrorModel/scenario.js";
-import { OBSERVER_OPTIONS } from "./portal/portal.js";
+import { OBSERVER_OPTIONS } from "./mirror/mutationRules.js";
 
 /**
  * @import {Report, RunOptions} from '../test/mirrorModel/run.js';

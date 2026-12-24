@@ -7,7 +7,7 @@ import { createMirror } from "../mirror.js";
 import { PORTAL_ATTRIBUTE } from "../portal/portalRoot.js";
 import { div, LIT_ATTRIBUTE } from "./div.js";
 import { setLitMaterial } from "../paint/litBox.js";
-import { getClearedSiblings, getContentRenderOrder } from "../mirror/paintLayers.js";
+import { getClearedSiblings, getContentRenderOrder } from "../paint/paintLayers.js";
 import { getObjectPosition } from "../mirror/geometryReads.js";
 import { GRADIENT_LINEAR, rampAtlas } from "../paint/gradient.js";
 import { createHaptics, HapticsContext } from "../input/haptics.js";

@@ -16,7 +16,7 @@ import { getComputedStyleCached, getOpacity } from "./mirror/styleReads.js";
 import { isProbing, probeRecalculation } from "./dev/outlineProbe.js";
 import { frameFor, measureClientRect } from "./panelFrame.js";
 
-import { getDrawLevel, getRenderBand } from "./mirror/paintLayers.js";
+import { getDrawLevel, getRenderBand } from "./paint/paintLayers.js";
 import { parseAlpha, parseCssColor } from "./css/cssColor.js";
 import { getDrawnBorderColor } from "./borderColor.js";
 import { parseBoxShadow } from "./shadows.js";

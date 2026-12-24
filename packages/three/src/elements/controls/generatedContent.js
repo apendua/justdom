@@ -11,13 +11,13 @@ import { BoxNumbers } from "../boxNumbers.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImageEqual, placeContentImage } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
-import { toLocalClipBox } from "../clip.js";
+import { toLocalClipBox } from "../clipBox.js";
 import {
   getBoxRenderOrder,
   getContentRenderOrder,
   getLayer,
   OVERLAY_LIFT,
-} from "../mirror/paintLayers.js";
+} from "../paint/paintLayers.js";
 import { LayerOrderContext } from "../paint/layerOrder.js";
 import { placeAndScale } from "../place.js";
 import { BoxBatchContext, UNBATCHED_BOX_BIAS } from "../paint/boxBatch.js";

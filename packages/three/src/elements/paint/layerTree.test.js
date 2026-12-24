@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { LayerTree, paintOrderTie, sameHalfPlanes } from "./layerTree.js";
-import { comparePaintOrder } from "../mirror/paintLayers.js";
+import { comparePaintOrder } from "./paintLayers.js";
 
 /** A panel's own tie, as its layer order makes it. */
 const byPaintOrder = paintOrderTie(comparePaintOrder);

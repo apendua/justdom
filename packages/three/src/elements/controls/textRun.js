@@ -14,7 +14,8 @@ import { TextPrepareContext } from "../textPrepare.js";
  * @import {MeshBasicMaterial, Texture, Vector4} from 'three';
  * @import {EntityEffect, Source} from 'justdom-signal';
  * @import {Component} from '../../core.js';
- * @import {TextBounds, TextRenderStyle, TextTexture} from '../textHelpers.js';
+ * @import {TextRenderStyle, TextTexture} from '../textHelpers.js';
+ * @import {TextBounds} from '../mirror/textLayout.js';
  * @import {TextLine} from '../textLines.js';
  * @import {PreparedRun} from '../textPrepare.js';
  */

@@ -68,7 +68,7 @@ const PAGE = `<!doctype html>
   }
 </script>
 <script type="module">
-  import { OBSERVER_OPTIONS } from "/packages/three/src/elements/portal/portal.js";
+  import { OBSERVER_OPTIONS } from "/packages/three/src/elements/mirror/mutationRules.js";
   import { renderReport, runScenario } from "/packages/three/src/test/mirrorModel/run.js";
 
   window.runScenario = async (scenario) => {

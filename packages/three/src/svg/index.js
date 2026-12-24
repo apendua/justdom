@@ -1,7 +1,7 @@
 /// <reference types="justdom-signal/dom" preserve="true" />
 /// <reference path="../types/three.d.ts" preserve="true" />
 import { box } from "../elements/controls/div.js";
-import { isSvgElement, isSvgRoot } from "../elements/plugins.js";
+import { isSvgElement, isSvgRoot } from "../elements/svgNodes.js";
 import { toMatrix4 } from "./geometry.js";
 import { image } from "./image.js";
 import { group, rootMatrix } from "./shape.js";

@@ -2,6 +2,54 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.46.0",
+      "tag": "justdom-three_v0.46.0",
+      "date": "Thu, 24 Dec 2026 10:05:00 GMT",
+      "comments": {
+        "none": [
+          {
+            "comment": "A model test holds the mirror's style reads against getComputedStyle"
+          },
+          {
+            "comment": "The modules that follow the page import nothing from three.js, and a layer test holds them to it"
+          },
+          {
+            "comment": "The bench samples the full log in steady state; frames optional"
+          },
+          {
+            "comment": "Remove stray merge markers from a type import comment in mirror.js"
+          },
+          {
+            "comment": "Budget tests allow a rounding error"
+          }
+        ],
+        "patch": [
+          {
+            "comment": "A panel restyles the row that stops being :last-child or :only-child when the change comes after a text node or a comment, and a node moved under another parent no longer keeps the style it had under the old one"
+          },
+          {
+            "comment": "The modules that follow the page are now the justdom-mirror package, which this one depends on; no export changes"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "A row appended to a list marks nothing under the rows already in it: children follow the room their box gives them, not its size"
+          },
+          {
+            "comment": "A row moved under a paint-only stripe re-runs its paint reads and no layout reads"
+          },
+          {
+            "comment": "An animation of an element's own paint alone (a background colour, an opacity) no longer re-runs its layout reads, and a sample that moved nothing it animates restyles nothing."
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.1.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.45.0",
       "tag": "justdom-three_v0.45.0",
       "date": "Sat, 19 Dec 2026 20:44:30 GMT",

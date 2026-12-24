@@ -1,0 +1,17 @@
+{
+  "name": "justdom-mirror",
+  "entries": [
+    {
+      "version": "0.1.0",
+      "tag": "justdom-mirror_v0.1.0",
+      "date": "Thu, 24 Dec 2026 10:05:00 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "The half of justdom-three that follows the page, as a package of its own: the mirror, its reads of style, layout and text lines, and the rules for what a change reaches"
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -26,7 +26,7 @@ function updateIndicator() {
   if (asked === "off") {
     return false as const;
   }
-  const delay = params.get("delay");
+  const delay = parseFloat(params.get("delay") ?? "");
   const dim = Number(params.get("dim"));
   return {
     look: LOOKS.find((look) => look === asked) ?? "border",
@@ -35,7 +35,7 @@ function updateIndicator() {
     // 170 ms at the most and a switch 550 at the least. A hover over the
     // legend dims every other tile, as much to read as a switch, so it can
     // still show the indicator.
-    delay: delay ? Number(delay) : 300,
+    delay: Number.isNaN(delay) ? 300 : delay,
     // A switch that lands soon after would only flash it.
     minimumTime: 1000,
     ...(dim > 0 ? { dimAfter: dim } : {}),

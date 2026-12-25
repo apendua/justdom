@@ -546,6 +546,31 @@ describe("UpdateChannel, atomic", () => {
     panel.dispose();
   });
 
+  it("counts the queued effects still to be read, warm by warm", () => {
+    const panel = makePanel({ count: 3, cost: 4 });
+    assert.strictEqual(panel.channel.coldCount, 0, "nothing queued");
+
+    panel.source.set(1);
+    assert.strictEqual(panel.channel.coldCount, 3, "all cold before a warm has looked");
+    panel.channel.warm({ budget: 1 });
+    assert.strictEqual(panel.channel.coldCount, 2);
+    panel.channel.warm({ budget: 1 });
+    assert.strictEqual(panel.channel.coldCount, 1);
+    assert.strictEqual(panel.channel.pendingCount, 3, "and every one still waits to run");
+
+    panel.source.set(2);
+    panel.channel.warm({ budget: 1 });
+    assert.strictEqual(panel.channel.coldCount, 2, "a write cools what was read before it");
+
+    panel.channel.flush({ budget: Infinity });
+    assert.strictEqual(panel.channel.coldCount, 0, "none once the lane has swept");
+
+    panel.source.set(3);
+    assert.strictEqual(panel.channel.coldCount, 3, "and the next update starts cold again");
+    panel.channel.flush({ budget: Infinity });
+    panel.dispose();
+  });
+
   /**
    * A node that builds a resource and disposes it through `onCleanup`, and an
    * atomic effect that holds whichever one it was last given — a text node's

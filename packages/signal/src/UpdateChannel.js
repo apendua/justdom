@@ -278,6 +278,17 @@ export default class UpdateChannel {
   }
 
   /**
+   * How many of the queued effects still have something to read, as the
+   * last warm counted them. On an atomic channel this is what falls while an
+   * update is read and the effects wait for the sweep, so `1 - coldCount /
+   * pendingCount` is how far the update has got. Every queued effect counts
+   * as cold until a warm has looked. Not reactive, like `pendingCount`.
+   */
+  get coldCount() {
+    return this.#queue?.coldCountOf(this) ?? 0;
+  }
+
+  /**
    * Let triggers fire and do nothing. Work goes on accumulating; `resume()`
    * arms the channel again but does not itself drain it, since the next
    * trigger is about to.

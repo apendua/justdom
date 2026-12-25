@@ -69,4 +69,38 @@ describe("updateIndicator", () => {
     indicator.tick(60);
     assert.strictEqual(uniforms(indicator).uProgress.value, 1);
   });
+
+  test("minimumTime keeps the indicator up, filling, past an update that lands", () => {
+    const indicator = createUpdateIndicator({ delay: 0, minimumTime: 1000 });
+    indicator.begin(0, null);
+    run(indicator, 0, 20);
+    indicator.end();
+    indicator.tick(30);
+    assert.ok(uniforms(indicator).uProgress.value < 0.1, "the fill does not jump");
+    run(indicator, 40, 600);
+    assert.strictEqual(uniforms(indicator).uProgress.value, 1);
+    run(indicator, 610, 990);
+    assert.strictEqual(uniforms(indicator).uAlpha.value, 1);
+    run(indicator, 1000, 1300);
+    assert.ok(!indicator.object.visible, "and gone after it");
+  });
+
+  test("the frame that commits does not use the minimum time up", () => {
+    const indicator = createUpdateIndicator({ delay: 0, minimumTime: 500 });
+    indicator.begin(0, null);
+    run(indicator, 0, 20);
+    indicator.end();
+    // The thread was held for longer than the whole minimum time.
+    indicator.tick(1020);
+    run(indicator, 1030, 1400);
+    assert.strictEqual(uniforms(indicator).uAlpha.value, 1);
+  });
+
+  test("an update that lands within the delay shows nothing whatever minimumTime is", () => {
+    const indicator = createUpdateIndicator({ delay: 150, minimumTime: 1000 });
+    indicator.begin(0, null);
+    run(indicator, 0, 100);
+    indicator.end();
+    assert.ok(!run(indicator, 110, 600).some(Boolean));
+  });
 });

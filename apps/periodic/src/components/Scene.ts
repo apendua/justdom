@@ -25,7 +25,10 @@ function indicatorFromAddress() {
     return false as const;
   }
   const dim = Number(params.get("dim"));
-  return { look: look as Look, ...(dim > 0 ? { dimAfter: dim } : {}) };
+  // Every view switch shows it for a second, however fast the device: the
+  // parameter is for judging the looks, and a quick device can land a switch
+  // before an indicator with the default delay has come up.
+  return { look: look as Look, delay: 0, minimumTime: 1000, ...(dim > 0 ? { dimAfter: dim } : {}) };
 }
 
 /**

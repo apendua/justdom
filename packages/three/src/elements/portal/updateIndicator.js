@@ -25,6 +25,12 @@ import { placeAndScale } from "../place.js";
  *   indicator comes up at all, in milliseconds from the first frame that
  *   ends with the update unfinished. An update that lands within it shows
  *   nothing. 150 by default.
+ * @property {number} [minimumTime] The least time the indicator stays up
+ *   once an update has outlasted `delay`, in milliseconds. An update that
+ *   lands sooner lands all the same, and the indicator goes on over the new
+ *   page until its time is up. The fill takes at least half of it to go
+ *   round, so a quick update is seen to fill and not only to flash. 0 by
+ *   default: the indicator goes as the update lands.
  * @property {number} [dimAfter] How long into an update the old page starts
  *   to dim, in milliseconds, telling the player not to read what is still
  *   shown. The dim goes in the frame the update lands, so the new page
@@ -44,6 +50,13 @@ const MARGIN = 36;
 /** How long the indicator takes to come up and to go, in milliseconds. */
 const FADE_IN = 150;
 const FADE_OUT = 250;
+
+/**
+ * The most one frame counts for, in milliseconds. The frame that commits an
+ * update can hold the thread for longer than a fade, and nothing is seen to
+ * move in it: counted whole, it would use the minimum time up on one still.
+ */
+const LONGEST_STEP = 50;
 
 /** How long the old page takes to dim once `dimAfter` has passed. */
 const DIM_IN = 300;
@@ -216,6 +229,7 @@ export function createUpdateIndicator({
   width = 4,
   radius = 22,
   delay = 150,
+  minimumTime = 0,
   dimAfter = Infinity,
 } = {}) {
   const ink = new THREE.Color(color);
@@ -259,10 +273,15 @@ export function createUpdateIndicator({
    * is not, it falls over `FADE_OUT`, from wherever it stands: an update that
    * begins during a fade lets the fade go on through its own delay, rather
    * than cutting it, and takes the indicator back up only if it outlasts
-   * the delay. What is drawn is the wanted update's progress and press;
-   * while the indicator fades, the last update's, with its fill closed. The
-   * old page is dimmed only while the indicator is wanted, so the new page
-   * arrives clean.
+   * the delay. From the frame an update outlasts its delay, the indicator
+   * stays wanted for `minimumTime` even if the update lands, or another
+   * begins, meanwhile. A frame counts for `LONGEST_STEP` at the most.
+   *
+   * What is drawn is the press and the progress of the last update to
+   * outlast its delay. The fill starts empty with that update and closes
+   * once it has landed, going round in no less than half of `minimumTime`.
+   * The old page is dimmed only while an update past its delay is pending,
+   * so the new page arrives clean.
    */
   /** When the pending update began, or null while none is. */
   let begunAt = /** @type {number | null} */ (null);
@@ -275,7 +294,11 @@ export function createUpdateIndicator({
   let tickedAt = /** @type {number | null} */ (null);
   /** When the indicator last came up from nothing, for the moving looks. */
   let upSince = 0;
-  /** The progress last drawn, which a fade keeps. */
+  /** Whether the pending update has outlasted its delay in a frame yet. */
+  let raised = false;
+  /** How long the indicator has been up for the last update that did. */
+  let upFor = 0;
+  /** The progress last drawn, which follows `shown` and then closes. */
   let drawnProgress = 0;
 
   return {
@@ -318,6 +341,7 @@ export function createUpdateIndicator({
      */
     begin(now, at) {
       begunAt = now;
+      raised = false;
       shown = 0;
       press = at;
     },
@@ -338,17 +362,14 @@ export function createUpdateIndicator({
     },
 
     /**
-     * The pending update landed: the fill closes and the indicator fades,
-     * if it was up at all.
+     * The pending update landed: the fill closes and the indicator fades
+     * once its minimum time is up, if it was up at all.
      */
     end() {
       if (begunAt === null) {
         return;
       }
       begunAt = null;
-      if (alpha > 0) {
-        drawnProgress = 1;
-      }
     },
 
     /**
@@ -359,15 +380,18 @@ export function createUpdateIndicator({
      * @returns {boolean}
      */
     tick(now) {
-      const dt = tickedAt === null ? 0 : now - tickedAt;
+      const dt = tickedAt === null ? 0 : Math.min(now - tickedAt, LONGEST_STEP);
       tickedAt = now;
-      const wanted = begunAt !== null && now - begunAt >= delay;
-      if (wanted) {
+      const due = begunAt !== null && now - begunAt >= delay;
+      if (due) {
         if (alpha === 0) {
           upSince = now;
         }
-        alpha = Math.min(alpha + dt / FADE_IN, 1);
-        drawnProgress = shown;
+        if (!raised) {
+          raised = true;
+          upFor = 0;
+          drawnProgress = 0;
+        }
         if (press) {
           u.uPress.value.set(press.x, press.y + RING_GAP, 1);
         } else {
@@ -376,9 +400,13 @@ export function createUpdateIndicator({
         const dimSince = now - /** @type {number} */ (begunAt) - dimAfter;
         u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
       } else {
-        alpha = Math.max(alpha - dt / FADE_OUT, 0);
         u.uDim.value = 0;
       }
+      const wanted = due || (alpha > 0 && upFor < minimumTime);
+      upFor += dt;
+      const fillStep = minimumTime > 0 ? (2 * dt) / minimumTime : 1;
+      alpha = wanted ? Math.min(alpha + dt / FADE_IN, 1) : Math.max(alpha - dt / FADE_OUT, 0);
+      drawnProgress = Math.min(drawnProgress + fillStep, due ? shown : 1);
       if (alpha === 0) {
         mesh.visible = false;
         if (!wanted) {

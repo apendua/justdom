@@ -25,11 +25,20 @@ function indicatorFromAddress() {
     return false as const;
   }
   const dim = Number(params.get("dim"));
-  // Any update the panel does not read in one frame shows it for a second,
-  // however fast the device: a view switch, and pinning an element too. The
-  // parameter is for judging the looks, and a quick device can land a switch
-  // before an indicator with the default delay has come up.
-  return { look: look as Look, delay: 0, minimumTime: 1000, ...(dim > 0 ? { dimAfter: dim } : {}) };
+  return {
+    look: look as Look,
+    // A view switch shows it for a second, however fast the device: the
+    // parameter is for judging the looks, and a quick device can land a
+    // switch before an indicator with the default delay has come up.
+    delay: 0,
+    minimumTime: 1000,
+    // Nothing for a hover: the legend's dims every other tile, which is as
+    // much to read as a view switch. Nor for a pin, which changes the
+    // inspector alone: about 3,500 effects, to a view switch's 9,000 or more.
+    onlyAfterPress: true,
+    minimumWork: 6000,
+    ...(dim > 0 ? { dimAfter: dim } : {}),
+  };
 }
 
 /**

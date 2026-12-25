@@ -31,6 +31,16 @@ import { placeAndScale } from "../place.js";
  *   page until its time is up. The fill takes at least half of it to go
  *   round, so a quick update is seen to fill and not only to flash. 0 by
  *   default: the indicator goes as the update lands.
+ * @property {number} [minimumWork] How much an update must have to read for
+ *   the indicator to show it, counted in queued nodes and effects. The
+ *   count is a property of the page and of what changed, not of the device,
+ *   so it tells a page being turned from a control being hovered where
+ *   `delay` cannot: a quick device turns the page in the time a slow one
+ *   takes over the hover. 0 by default, which leaves it to `delay`.
+ * @property {boolean} [onlyAfterPress] Show only updates that begin just
+ *   after a click in the panel, so that hovering, a timer or data arriving
+ *   never brings the indicator up, however much of the panel they change.
+ *   False by default.
  * @property {number} [dimAfter] How long into an update the old page starts
  *   to dim, in milliseconds, telling the player not to read what is still
  *   shown. The dim goes in the frame the update lands, so the new page

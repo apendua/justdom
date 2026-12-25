@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Prototype: a panel can show an update indicator (PortalOptions.updateIndicator) while it reads an update",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

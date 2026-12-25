@@ -458,6 +458,9 @@ export function createPortalPump({
     /** Ask the scheduler for frame time, if there is any work to spend it on. */
     schedule,
 
+    /** How many nodes are queued to be built, for a progress readout. */
+    queuedNodes: () => pendingNodes.length,
+
     /** A closed panel must not go on being offered frames. */
     dispose() {
       scheduler.remove(pump);

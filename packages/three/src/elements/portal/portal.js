@@ -33,6 +33,7 @@ import { keepSubtreeMatrices, markMoved } from "../place.js";
 import { createPanelScrollDrags, ScrollDragsContext } from "../input/scroll.js";
 import { createFrameRequester } from "./frameRequester.js";
 import { createLoadingFrame } from "./loadingFrame.js";
+import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 import { createPortalPump } from "./portalPump.js";
 import { createPortalScheduler, portalSchedulerOf } from "./portalScheduler.js";
 import { mergePanelOptions, resolveKeyboard } from "../panelOptions.js";
@@ -78,6 +79,7 @@ import {
  * @import {Object3D, Texture} from 'three';
  * @import {HapticOptions} from '../input/haptics.js';
  * @import {LoadingFrameOptions} from './loadingFrame.js';
+ * @import {UpdateIndicatorOptions} from './updateIndicator.js';
  * @import {PortalScheduler} from './portalScheduler.js';
  * @import {PortalKeyboardOptions} from './portalKeyboard.js';
  * @import {PortalPlugin} from '../plugins.js';
@@ -230,6 +232,17 @@ import {
  *   `true`: the frame is already on when this is left out, and a `true`
  *   would only throw away a frame the scene's `PanelOptions` had tuned.
  *   Pass `{}` to ask for the defaults outright.
+ * @property {false | UpdateIndicatorOptions} [updateIndicator] What the
+ *   player sees while the panel reads an update it has yet to draw, once the
+ *   update has taken longer than the indicator's `delay`: a border that
+ *   fills, a light running round it, a bar along the top edge, a pulsing
+ *   glow, or a ring under the pressed control (`look`), and, with
+ *   `dimAfter`, the old page dimmed. Drawn by the portal over the panel on
+ *   frames of its own, so it moves while an atomic update waits for its
+ *   commit, and the page has nothing to change for it. Off by default; an
+ *   object turns it on, `{}` with the defaults. Not for the initial mount,
+ *   which `loadingFrame` covers. See `UpdateIndicatorOptions` in
+ *   `updateIndicator.js`.
  * @property {false | HapticOptions} [haptics] What the hand feels from the
  *   controls in this panel, every element with `cursor: pointer`, the rule
  *   that makes one a ray target: a pulse of the controller's motors when
@@ -318,6 +331,7 @@ function buildPortal(ctx, ownOptions = {}) {
     minTextScale,
     onLoadingChanged,
     loadingFrame = {},
+    updateIndicator = false,
     haptics = {},
     thumbstickWheel = false,
     draggable = false,
@@ -1028,6 +1042,7 @@ function buildPortal(ctx, ownOptions = {}) {
             // above the root waits out (justdom-mirror's
             // `ancestorAnimations.js`).
             state.pumpBehind = !settled;
+            state.updateIndicator?.afterTick(settled);
             if (!settled && state.loading.get()) {
               // The mount needs another frame. Once it has needed them for
               // longer than the frame's delay, the player is looking at
@@ -1040,6 +1055,14 @@ function buildPortal(ctx, ownOptions = {}) {
           },
         })
       : null;
+
+  /**
+   * What the panel draws over itself while it reads an update, if asked
+   * for one; see `PortalOptions.updateIndicator`. Only where there are
+   * frames: without them an update lands in the task that made it.
+   */
+  state.updateIndicator =
+    updateIndicator && state.hasFrames ? bindUpdateIndicator(state, updateIndicator, layer) : null;
 
   // An `Effect` and not `observable(resizeCallback).subscribe()`, which it
   // was: that spelling wraps the callback in a `Derived` and reads it from

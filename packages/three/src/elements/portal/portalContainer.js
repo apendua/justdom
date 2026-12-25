@@ -164,6 +164,7 @@ function takeDownContainer(state, unlinked) {
   state.unregisterPanel();
   // A panel closed before it finished mounting still had a frame up.
   state.stopLoadingFrame();
+  state.updateIndicator?.dispose();
   // Nothing is waiting for a commit that is not going to come. Both lists
   // are collected here by name, because an object can be in neither
   // place the walks look — built for a commit, then its node left — and

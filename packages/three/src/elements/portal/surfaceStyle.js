@@ -3,9 +3,9 @@ import { cornerRadii } from "../VisualProperties.js";
 import { parseCssColor } from "../css/cssColor.js";
 
 /**
- * How what the portal draws round a panel (the loading
- * frame and the update indicator) takes its look from the page. Each field is resolved on its own, and the first of
- * these that sets it wins:
+ * How what the portal draws round a panel (the loading frame and the update
+ * indicator) takes its look from the page. Each field is resolved on its
+ * own, and the first of these that sets it wins:
  *
  *   1. The panel option.
  *   2. A CSS custom property on the panel's surface, inherited or its own.

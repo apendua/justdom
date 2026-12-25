@@ -418,6 +418,76 @@ describe("createPortal", () => {
     }
   });
 
+  test("the loading frame follows a surface whose parent is pushed", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = `<p></p><div><div data-xr-surface>${"<p></p>".repeat(20)}</div></div>`;
+    document.body.append(root);
+    const banner = /** @type {HTMLElement} */ (root.firstElementChild);
+    const card = /** @type {HTMLElement} */ (root.querySelector("[data-xr-surface]"));
+    let height = 0;
+    banner.getBoundingClientRect = () => new window.DOMRect(0, 0, 200, height);
+    card.getBoundingClientRect = () => new window.DOMRect(0, height, 200, 100);
+    Object.defineProperty(card, "offsetTop", { get: () => height });
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), {
+      root,
+      budget: 0,
+      loadingFrame: { delay: 0, minimumTime: 0 },
+    });
+    const frames = async (/** @type {number} */ count) => {
+      for (let i = 0; i < count; i++) {
+        await nextMacrotask();
+        flushFrame();
+      }
+    };
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    try {
+      // Enough frames for the mirror to have adopted the card and what is
+      // above it, which moves the counts as well.
+      await frames(8);
+      const quad = parent.getObjectByName("loading-frame")?.children[0];
+      assert.deepEqual([quad?.position.y, quad?.scale.y], [0, 100]);
+
+      height = 30;
+      banner.style.height = "30px";
+      await frames(2);
+      assert.equal(portal.isLoading(), true);
+      assert.deepEqual([quad?.position.y, quad?.scale.y], [30, 100]);
+    } finally {
+      portal.disconnect();
+      root.remove();
+      await drain();
+    }
+  });
+
+  test("the loading frame stands round the root when the marked surface is hidden", async () => {
+    const root = document.createElement("div");
+    root.innerHTML = `<div data-xr-surface style="display: none"></div><p></p><p></p><p></p>`;
+    document.body.append(root);
+    root.getBoundingClientRect = () => new window.DOMRect(0, 0, 400, 300);
+    const portal = createPortal(InteractionContext.set({}, new InteractionManager()), {
+      root,
+      budget: 0,
+      loadingFrame: { delay: 0, minimumTime: 0 },
+    });
+    const parent = new THREE.Group();
+    portal.addTo(parent);
+    try {
+      await nextMacrotask();
+      flushFrame();
+      await nextMacrotask();
+      const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
+        parent.getObjectByName("loading-frame")?.children[0]
+      );
+      assert.deepEqual([quad.scale.x, quad.scale.y], [400, 300]);
+      assert.deepEqual(quad.material.uniforms.uRadii.value.toArray(), [12, 12, 12, 12]);
+    } finally {
+      portal.disconnect();
+      root.remove();
+      await drain();
+    }
+  });
+
   test("a mount that finishes early waits for the loading frame's minimum time", async () => {
     // A frame that flashed for three frames and was gone would read as a
     // glitch, so a mount built before the frame has had its time is held —

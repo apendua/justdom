@@ -220,13 +220,13 @@ import {
  * @property {false | LoadingFrameOptions} [loadingFrame] What the player
  *   sees where the panel is going to be while it mounts, if the mount takes
  *   long enough to be noticed: a translucent, rounded frame the size of the
- *   panel's surface with a black border, and three dots in the middle that brighten in
- *   turn. A panel that settles within the frame's `delay` — 250 ms by
- *   default — appears the moment it is built and never shows one. On by
- *   default — a mount that does outrun the delay is a panel appearing from
- *   nothing where nothing was, which is what the frame is there to soften —
- *   and `false` shows nothing until the panel is whole, which is what a
- *   readout that is never in anybody's way wants. An object tunes the
+ *   panel's surface with a black border, and three dots in the middle that
+ *   brighten in turn. A panel that settles within the frame's `delay` —
+ *   250 ms by default — appears the moment it is built and never shows one.
+ *   On by default — a mount that does outrun the delay is a panel appearing
+ *   from nothing where nothing was, which is what the frame is there to
+ *   soften — and `false` shows nothing until the panel is whole, which is
+ *   what a readout that is never in anybody's way wants. An object tunes the
  *   frame's colours, border and corners, its delay, and how long it stays
  *   up at the least once shown — half a second by default, because a frame
  *   that flashed and was gone reads as a glitch rather than as a panel
@@ -771,13 +771,30 @@ function buildPortal(ctx, ownOptions = {}) {
     let offset = { x: 0, y: 0 };
     /** The reflow the offset was last read at. */
     let offsetAt = NaN;
+    /**
+     * What `untransformedOffset` follows. A box's own count does not say
+     * that its parent was pushed, so the counts of every box between the
+     * surface and the root are added up.
+     *
+     * @param {HTMLElement} from
+     */
+    const reflowUpToRoot = (from) => {
+      let sum = 0;
+      /** @type {HTMLElement | null} */
+      let box = from;
+      while (box && box !== state.containerElement) {
+        sum += getReflowContext(box);
+        box = box.parentElement;
+      }
+      return sum;
+    };
     const layoutLoadingFrame = () => {
       if (!surface || !surface.isConnected) {
         const { width, height } = getBorderBoxSize(state.containerElement);
         loadingFrameObject.layout(0, 0, width, height);
         return;
       }
-      const reflow = getReflowContext(surface);
+      const reflow = reflowUpToRoot(surface);
       if (reflow !== offsetAt) {
         offsetAt = reflow;
         offset = untransformedOffset(surface, state.containerElement);
@@ -793,12 +810,17 @@ function buildPortal(ctx, ownOptions = {}) {
       state.containerObject.add(loadingFrameObject.object);
       noteStructureChange(state.containerObject);
       markMoved(loadingFrameObject.object);
-      const marked = findMarkedSurface(state.containerElement);
-      const element = marked ?? state.containerElement;
-      surface = marked === state.containerElement ? null : marked;
+      const root = state.containerElement;
+      const found = findMarkedSurface(root);
+      if (found && found !== root) {
+        const { width, height } = getBorderBoxSize(found);
+        // One the page hides has no box to stand round.
+        surface = width > 0 && height > 0 ? found : null;
+      }
+      const element = surface ?? root;
       loadingFrameObject.show(now, {
         style: window.getComputedStyle(element),
-        marked: marked !== null,
+        marked: element === found,
         width: getBorderBoxSize(element).width,
       });
       layoutLoadingFrame();

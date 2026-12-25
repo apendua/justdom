@@ -15,8 +15,9 @@ type Look = (typeof LOOKS)[number];
 /**
  * The panel's update indicator, from the address: `?indicator=` and one of
  * `LOOKS` turns it on with that look, and `&dim=` a number of milliseconds
- * after which the old page dims as well. A prototype, for trying the looks
- * in a headset; off without the parameter.
+ * after which the old page dims as well. With `&css` the colour and the
+ * corners are the card's to say, from its stylesheet (`PeriodicTable`). A
+ * prototype, for trying the looks in a headset; off without the parameter.
  */
 function indicatorFromAddress() {
   const params = new URLSearchParams(location.search);
@@ -35,6 +36,8 @@ function indicatorFromAddress() {
     // The parameter is for judging the looks, so what shows stays a second.
     minimumTime: 1000,
     ...(dim > 0 ? { dimAfter: dim } : {}),
+    // The card's own corners, which the panel's root does not have.
+    ...(params.has("css") ? {} : { radius: 22 }),
   };
 }
 

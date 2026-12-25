@@ -2,7 +2,7 @@ import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { Derived } from "justdom-signal";
-import VisualProperties from "./VisualProperties.js";
+import VisualProperties, { cornerRadii } from "./VisualProperties.js";
 import { parseAlpha } from "./css/cssColor.js";
 import { PORTAL_ATTRIBUTE } from "justdom-mirror";
 
@@ -257,5 +257,28 @@ describe("VisualProperties opacity", () => {
     properties.setFromElement(inner);
     assert.equal(properties.opacity, 0.8, "the root's counts, the page's wrapper does not");
     wrapper.remove();
+  });
+});
+
+describe("cornerRadii", () => {
+  test("a percentage is a share of the width, and an elliptical radius its first value", () => {
+    const style = {
+      borderTopLeftRadius: "3px",
+      borderTopRightRadius: "10%",
+      borderBottomRightRadius: "20px 10px",
+      borderBottomLeftRadius: "",
+    };
+    const units = { px: 1, em: 16, ex: 8, percent: 4 };
+    assert.deepStrictEqual(cornerRadii(style, units), [3, 40, 20, 0]);
+  });
+
+  test("a box draws the radii of its style", () => {
+    const properties = propertiesOf({
+      borderTopLeftRadius: "1px",
+      borderTopRightRadius: "2px",
+      borderBottomRightRadius: "3px",
+      borderBottomLeftRadius: "4px",
+    });
+    assert.deepStrictEqual(properties.cornerRadii, [1, 2, 3, 4]);
   });
 });

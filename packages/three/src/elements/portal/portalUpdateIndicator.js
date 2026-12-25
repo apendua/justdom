@@ -1,7 +1,9 @@
+import * as THREE from "three";
 import { frameFor, getBorderBoxSize, measureClientRect } from "justdom-mirror";
 import { noteStructureChange } from "../../structureChanges.js";
-import { markMoved } from "../place.js";
-import { createUpdateIndicator } from "./updateIndicator.js";
+import { markMoved, matrixWithin } from "../place.js";
+import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
+import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
 
 /**
  * @import {PortalState} from './portalState.js';
@@ -18,6 +20,18 @@ import { createUpdateIndicator } from "./updateIndicator.js";
 const PRESS_WINDOW = 500;
 
 /**
+ * The box the indicator is drawn round: the panel's surface, as last
+ * committed.
+ *
+ * @typedef {object} SurfaceBox
+ * @property {HTMLElement} element
+ * @property {boolean} marked Whether the page marked it, or it is the root
+ *   for want of one that is.
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
  * Put an update indicator on a loaded panel: told by the pump's
  * `afterTick` whether each tick left the update unfinished, it begins at
  * the first tick that did, follows the share of the update read so far,
@@ -29,21 +43,74 @@ const PRESS_WINDOW = 500;
  * still has to build. Both fall as the update is read; the most the two
  * have added up to in this update is the whole of it.
  *
+ * What it is drawn round is the panel's surface (`surfaceStyle.js`) as the
+ * player sees it, not as the page has it: during an atomic update the page
+ * is already ahead. So the surface is looked up and sized at each commit, and
+ * its place is read off the object the panel drew for it, on each frame the
+ * indicator draws, which follows a transform animating outside the channel
+ * too. Once the indicator is up it stays with the surface it came up round,
+ * through commits that resize it, and a surface the commit replaced leaves it
+ * where it was. The style is the page's own, which is the update's.
+ *
  * @param {PortalState} state
  * @param {UpdateIndicatorOptions} options
  * @param {"world" | "overlay" | "hud"} layer
  */
 export function bindUpdateIndicator(state, options, layer) {
-  const indicator = createUpdateIndicator(options);
+  registerSurfaceProperties(UPDATE_PROPERTIES);
+  const root = state.containerElement;
+  const toPanel = new THREE.Matrix4();
+  const scratch = new THREE.Matrix4();
+
+  /** @returns {SurfaceBox} */
+  const measure = () => {
+    const found = findMarkedSurface(root);
+    const drawn = found !== null && (found === root || placeOf(found) !== null);
+    const element = drawn ? found : root;
+    const { width, height } = getBorderBoxSize(element);
+    return { element, marked: drawn, width, height };
+  };
+
+  /**
+   * Where a surface other than the root is drawn, or null while it is not.
+   *
+   * @param {HTMLElement} element
+   */
+  const placeOf = (element) => {
+    const object = state.nodeToObject.get(element);
+    return object ? matrixWithin(object, state.containerObject, scratch) : null;
+  };
+
+  /** The surface as last committed, and the one the indicator is round. */
+  let committed = measure();
+  let framed = committed;
+
+  const layout = () => {
+    if (framed.element === root) {
+      toPanel.identity();
+    } else {
+      const place = placeOf(framed.element);
+      if (place) {
+        toPanel.copy(place);
+      }
+    }
+    indicator.layout(framed.width, framed.height, toPanel);
+  };
+
+  const indicator = createUpdateIndicator(options, () => {
+    framed = committed;
+    layout();
+    const { element, marked, width } = framed;
+    // Not the cached read, which would tie the indicator to the panel's
+    // channel, and that is what it is drawn outside of.
+    return { style: element.isConnected ? window.getComputedStyle(element) : null, marked, width };
+  });
   if (layer !== "world") {
     state.layerOrder.holdInSlot(indicator.object);
   }
   state.containerObject.add(indicator.object);
   noteStructureChange(state.containerObject);
   markMoved(indicator.object);
-
-  /** The size the panel was drawn at when it last committed. */
-  let committed = getBorderBoxSize(state.containerElement);
 
   /** Where the last click landed, and when. Only the `press` look asks. */
   let press = /** @type {{ x: number, y: number, at: number } | null} */ (null);
@@ -75,7 +142,7 @@ export function bindUpdateIndicator(state, options, layer) {
   /** @type {(() => void) | null} */
   let stopFrames = null;
   const draw = () => {
-    indicator.layout(committed.width, committed.height);
+    layout();
     if (!indicator.tick(performance.now())) {
       stopFrames?.();
       stopFrames = null;
@@ -92,7 +159,10 @@ export function bindUpdateIndicator(state, options, layer) {
       if (settled) {
         // The mount's own commit included, so the first update has the
         // size to draw at.
-        committed = getBorderBoxSize(state.containerElement);
+        committed = measure();
+        if (committed.element === framed.element) {
+          framed = committed;
+        }
         // A click whose update landed in one tick is not the next one's.
         press = null;
       }

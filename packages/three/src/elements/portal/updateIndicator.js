@@ -1,9 +1,30 @@
 import * as THREE from "three";
-import { rectGeometry } from "../paint/sdfRect.js";
-import { placeAndScale } from "../place.js";
+import { rectGeometry, SDF_GLSL } from "../paint/sdfRect.js";
+import { markMoved } from "../place.js";
+import {
+  ownBorderWidth,
+  readColor,
+  readLength,
+  resolveCorners,
+  resolveField,
+  writeColor,
+} from "./surfaceStyle.js";
+
+/**
+ * @import {CornerRadii} from '../VisualProperties.js';
+ * @import {RGBA} from '../css/cssColor.js';
+ * @import {SurfaceField, SurfaceSource} from './surfaceStyle.js';
+ */
 
 /**
  * @typedef {"border" | "comet" | "bar" | "glow" | "press"} UpdateIndicatorLook
+ *
+ * What an update indicator is told by the panel's options. A look's fields
+ * can come from the page's stylesheet as well: each says where it is taken
+ * from when the option leaves it out, on the panel's surface, which is the
+ * element marked `data-xr-surface` or else the panel's root (see
+ * `surfaceStyle.js`). The page is read once each time the indicator comes
+ * up, never a frame.
  *
  * @typedef {object} UpdateIndicatorOptions
  * @property {UpdateIndicatorLook} [look] How the panel says it is reading an
@@ -13,14 +34,19 @@ import { placeAndScale } from "../place.js";
  *   the top edge; `glow` pulses the border and a glow round it, with no
  *   progress; `press` fills a small ring under the control the last press
  *   landed on, or falls back to `border` when the update did not start
- *   with a press. `border` by default.
- * @property {string} [color] Anything `THREE.Color` reads. A light blue by
- *   default.
+ *   with a press. Else `--xr-update-look`, which also takes `none`, for no
+ *   indicator, and not `press`; else `border`.
+ * @property {string} [color] A CSS colour. Its alpha multiplies the
+ *   indicator's. Else `--xr-update-color`; else a light blue. Never the
+ *   border's own colour, which is usually too quiet to be seen to fill.
  * @property {number} [width] The border's, the bar's and the ring's width,
- *   in the panel's px. 4 by default.
- * @property {number} [radius] The panel's corner radius, in its px, which
- *   the border and the glow follow. 22 by default; the indicator does not
- *   read the panel's own `border-radius`.
+ *   in the panel's px. Else `--xr-update-width`; else, for the looks that
+ *   lie on the border (`border`, `comet`, `glow`), the surface's
+ *   `border-top-width`, 2 at the least; else 4.
+ * @property {number | CornerRadii} [radius] The corner radius the border and
+ *   the glow follow, in the panel's px: one for all four, or top left, top
+ *   right, bottom right and bottom left. Else the surface's own
+ *   `border-radius`, if the surface is marked or has one; else 12.
  * @property {number} [delay] How long an update may take before the
  *   indicator comes up at all, in milliseconds from the first frame that
  *   ends with the update unfinished. An update that lands within it shows
@@ -38,7 +64,8 @@ import { placeAndScale } from "../place.js";
  */
 
 /** What the indicator draws with unless the options say otherwise. */
-const DEFAULT_COLOR = "#5cc8ff";
+const DEFAULT_COLOR = /** @type {RGBA} */ ([0x5c / 255, 0xc8 / 255, 1, 1]);
+const DEFAULT_WIDTH = 4;
 
 /**
  * How far outside the panel the quad reaches, for the glow and for a ring
@@ -72,9 +99,54 @@ const RING_GAP = 16;
 /** @type {Record<UpdateIndicatorLook, number>} */
 const LOOKS = { border: 0, comet: 1, bar: 2, glow: 3, press: 4 };
 
+/** The properties to register before the first read of a page. */
+export const UPDATE_PROPERTIES = /** @type {const} */ ({
+  "--xr-update-color": "color",
+  "--xr-update-width": "length",
+});
+
+/**
+ * The looks a stylesheet can name. Not `press`, whose ring needs the click
+ * before the update, and so a listener bound with the panel.
+ */
+const CSS_LOOKS = /** @type {const} */ (["border", "comet", "bar", "glow", "none"]);
+
+/** @type {SurfaceField<UpdateIndicatorLook | "none">} */
+const LOOK = {
+  property: "--xr-update-look",
+  parse: (text) => CSS_LOOKS.find((look) => look === text.toLowerCase()) ?? null,
+  fallback: "border",
+};
+
+/** @type {SurfaceField<RGBA>} */
+const COLOR = { property: "--xr-update-color", parse: readColor, fallback: DEFAULT_COLOR };
+
+/** @type {SurfaceField<number>} */
+const WIDTH = { property: "--xr-update-width", parse: readLength, fallback: DEFAULT_WIDTH };
+
+/** For the looks that lie on the border, and so are as wide as it is. */
+const WIDTH_ON_BORDER = { ...WIDTH, own: ownBorderWidth };
+
+/**
+ * What the indicator is drawn with, by the order in `surfaceStyle.js`.
+ *
+ * @param {UpdateIndicatorOptions} options
+ * @param {SurfaceSource} source
+ */
+export function resolveUpdateStyle({ look, color, width, radius }, source) {
+  const drawn = resolveField(LOOK, look, source);
+  const onBorder = drawn === "border" || drawn === "comet" || drawn === "glow";
+  return {
+    look: drawn,
+    color: resolveField(COLOR, readColor(color, source.style), source),
+    width: resolveField(onBorder ? WIDTH_ON_BORDER : WIDTH, width, source),
+    radii: resolveCorners(radius, source),
+  };
+}
+
 // The fragment works in the panel's px, top-left origin, y down. `t` is
-// where a point on the border lies along it, 0 to 1, clockwise from the top
-// of the top-left corner's arc, measured as arc length so that a fill moves
+// where a point on the border lies along it, 0 to 1, clockwise from where
+// the left edge meets the top-left corner's arc, measured as arc length so that a fill moves
 // at one speed round corners and edges alike.
 const VERTEX = /* glsl */ `
 varying vec2 vPx;
@@ -89,9 +161,9 @@ void main() {
 const FRAGMENT = /* glsl */ `
 varying vec2 vPx;
 uniform vec2 uSize;
-uniform float uRadius;
+uniform vec4 uRadii;
 uniform float uWidth;
-uniform vec3 uColor;
+uniform vec4 uColor;
 uniform float uProgress;
 uniform float uTime;
 uniform int uLook;
@@ -101,47 +173,41 @@ uniform vec3 uPress;
 
 const float PI = 3.14159265;
 
-float roundedBox(vec2 q, vec2 hs, float r) {
-  vec2 d = abs(q) - hs + r;
-  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0) - r;
-}
+${SDF_GLSL}
 
-float along(vec2 q, vec2 hs, float r) {
-  vec2 inner = hs - r;
-  float top = 2.0 * inner.x;
-  float side = 2.0 * inner.y;
-  float arc = 0.5 * PI * r;
-  float total = 2.0 * top + 2.0 * side + 4.0 * arc;
-  vec2 c = clamp(q, -inner, inner);
-  vec2 d = q - c;
+float along(vec2 q, vec2 hs) {
+  float most = min(hs.x, hs.y);
+  vec4 r = min(uRadii, vec4(most));
+  vec4 arc = 0.5 * PI * r;
+  float top = 2.0 * hs.x - r.x - r.y;
+  float right = 2.0 * hs.y - r.y - r.z;
+  float bottom = 2.0 * hs.x - r.z - r.w;
+  float left = 2.0 * hs.y - r.w - r.x;
+  float atTop = arc.x;
+  float atTopRight = atTop + top;
+  float atRight = atTopRight + arc.y;
+  float atBottomRight = atRight + right;
+  float atBottom = atBottomRight + arc.z;
+  float atBottomLeft = atBottom + bottom;
+  float atLeft = atBottomLeft + arc.w;
+  float total = atLeft + left;
+  vec2 d = abs(q) - hs + cornerRadius(q, hs, uRadii);
   float s;
-  if (d.x == 0.0 && d.y == 0.0) {
+  if (d.x > 0.0 && d.y > 0.0) {
+    float turn = atan(d.y, d.x) / (0.5 * PI);
+    s = q.x < 0.0
+      ? (q.y < 0.0 ? turn * arc.x : atBottomLeft + (1.0 - turn) * arc.w)
+      : (q.y < 0.0 ? atTopRight + (1.0 - turn) * arc.y : atBottomRight + turn * arc.z);
+  } else {
     float toTop = q.y + hs.y;
     float toRight = hs.x - q.x;
     float toBottom = hs.y - q.y;
     float toLeft = q.x + hs.x;
     float m = min(min(toTop, toRight), min(toBottom, toLeft));
-    if (m == toTop) d = vec2(0.0, -1.0);
-    else if (m == toRight) d = vec2(1.0, 0.0);
-    else if (m == toBottom) d = vec2(0.0, 1.0);
-    else d = vec2(-1.0, 0.0);
-  }
-  if (d.x == 0.0 && d.y < 0.0) {
-    s = arc + (q.x + inner.x);
-  } else if (d.x > 0.0 && d.y < 0.0) {
-    s = arc + top + atan(d.x, -d.y) / (0.5 * PI) * arc;
-  } else if (d.y == 0.0 && d.x > 0.0) {
-    s = 2.0 * arc + top + (q.y + inner.y);
-  } else if (d.x > 0.0 && d.y > 0.0) {
-    s = 2.0 * arc + top + side + atan(d.y, d.x) / (0.5 * PI) * arc;
-  } else if (d.x == 0.0 && d.y > 0.0) {
-    s = 3.0 * arc + top + side + (inner.x - q.x);
-  } else if (d.x < 0.0 && d.y > 0.0) {
-    s = 3.0 * arc + 2.0 * top + side + atan(-d.x, d.y) / (0.5 * PI) * arc;
-  } else if (d.y == 0.0 && d.x < 0.0) {
-    s = 4.0 * arc + 2.0 * top + side + (inner.y - q.y);
-  } else {
-    s = atan(-d.y, -d.x) / (0.5 * PI) * arc;
+    if (m == toTop) s = atTop + clamp(toLeft - r.x, 0.0, top);
+    else if (m == toRight) s = atRight + clamp(toTop - r.y, 0.0, right);
+    else if (m == toBottom) s = atBottom + clamp(toRight - r.z, 0.0, bottom);
+    else s = atLeft + clamp(toBottom - r.w, 0.0, left);
   }
   return s / total;
 }
@@ -154,8 +220,7 @@ float band(float d, float lo, float hi) {
 void main() {
   vec2 hs = 0.5 * uSize;
   vec2 q = vPx - hs;
-  float r = min(uRadius, min(hs.x, hs.y));
-  float d = roundedBox(q, hs, r);
+  float d = sdRoundedBox(q, hs, cornerRadius(q, hs, uRadii));
   float w = max(fwidth(d), 1e-4);
   float inside = 1.0 - smoothstep(-w, w, d);
   vec4 color = vec4(0.0);
@@ -170,10 +235,10 @@ void main() {
     look = 0;
   }
   if (look == 0) {
-    float t = along(q, hs, r);
+    float t = along(q, hs);
     ink = stroke * (t <= uProgress ? 1.0 : 0.18);
   } else if (look == 1) {
-    float t = along(q, hs, r);
+    float t = along(q, hs);
     float head = fract(uTime / 1000.0);
     float k = fract(head - t);
     float tail = k < 0.14 ? pow(1.0 - k / 0.14, 2.0) : 0.0;
@@ -197,10 +262,11 @@ void main() {
     float a = atan(v.x, -v.y) / (2.0 * PI);
     a = a < 0.0 ? a + 1.0 : a;
     float filled = a <= uProgress ? 1.0 : 0.25;
-    color = mix(color, vec4(0.02, 0.06, 0.11, 0.85), disc);
+    color = mix(color, vec4(0.02, 0.06, 0.11, 0.85 * uColor.a), disc);
     ink = ring * filled;
   }
-  color.rgb = mix(color.rgb, uColor, ink);
+  ink *= uColor.a;
+  color.rgb = mix(color.rgb, uColor.rgb, ink);
   color.a = max(color.a, ink);
   color.a *= uAlpha;
   if (color.a <= 0.001) {
@@ -213,7 +279,7 @@ void main() {
 
 /**
  * What a panel draws over itself while it reads an update it has yet to
- * show: one quad, the panel's size and a margin, and a shader that draws
+ * show: one quad, its surface's size and a margin, and a shader that draws
  * the chosen look from a progress figure and a clock. Drawn by the portal,
  * outside the panel's channel, so it moves while the update waits for its
  * commit, and nothing in the page changes for it.
@@ -222,18 +288,12 @@ void main() {
  * this keeps the delay, the fades and the dimming, and says when it is
  * done drawing so the caller can stop asking for frames.
  *
- * @param {UpdateIndicatorOptions} [options]
+ * @param {UpdateIndicatorOptions} options
+ * @param {() => SurfaceSource} readSurface Asked once each time the
+ *   indicator comes up from nothing, for the page it takes its look from.
  */
-export function createUpdateIndicator({
-  look = "border",
-  color = DEFAULT_COLOR,
-  width = 4,
-  radius = 22,
-  delay = 150,
-  minimumTime = 0,
-  dimAfter = Infinity,
-} = {}) {
-  const ink = new THREE.Color(color);
+export function createUpdateIndicator(options, readSurface) {
+  const { delay = 150, minimumTime = 0, dimAfter = Infinity } = options;
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX,
     fragmentShader: FRAGMENT,
@@ -245,12 +305,12 @@ export function createUpdateIndicator({
     uniforms: {
       uSize: { value: new THREE.Vector2(1, 1) },
       uMargin: { value: MARGIN },
-      uRadius: { value: radius },
-      uWidth: { value: width },
-      uColor: { value: new THREE.Vector3(ink.r, ink.g, ink.b) },
+      uRadii: { value: new THREE.Vector4() },
+      uWidth: { value: DEFAULT_WIDTH },
+      uColor: { value: new THREE.Vector4() },
       uProgress: { value: 0 },
       uTime: { value: 0 },
-      uLook: { value: LOOKS[look] ?? 0 },
+      uLook: { value: 0 },
       uAlpha: { value: 0 },
       uDim: { value: 0 },
       uPress: { value: new THREE.Vector3(0, 0, 0) },
@@ -265,8 +325,13 @@ export function createUpdateIndicator({
   mesh.visible = false;
   const u = material.uniforms;
 
-  let panelWidth = -1;
-  let panelHeight = -1;
+  let boxWidth = -1;
+  let boxHeight = -1;
+  /** From the box's own px to the panel's, and the quad's place in the box. */
+  const place = new THREE.Matrix4();
+  const quad = new THREE.Matrix4();
+  const toBox = new THREE.Matrix4();
+  const ring = new THREE.Vector3();
   /**
    * The rules, frame by frame. An update is pending from `begin` to `end`.
    * The indicator is wanted while an update is pending and has been for
@@ -285,6 +350,11 @@ export function createUpdateIndicator({
    * once it has landed, going round in no less than half of `minimumTime`.
    * The old page is dimmed only while an update past its delay is pending,
    * so the new page arrives clean.
+   *
+   * The look is latched in the first frame the indicator is wanted with
+   * nothing drawn, and kept until it has faded to nothing, so it does not
+   * change in the middle of a fade. A look of `none` draws nothing and asks
+   * for no more frames, and the next update to begin reads the look again.
    */
   /** When the pending update began, or null while none is. */
   let begunAt = /** @type {number | null} */ (null);
@@ -297,6 +367,11 @@ export function createUpdateIndicator({
   let tickedAt = /** @type {number | null} */ (null);
   /** When the indicator last came up from nothing, for the moving looks. */
   let upSince = 0;
+  /** Whether the look is latched, and whether it is `none`. */
+  let latched = false;
+  let off = false;
+  /** Where the press being rung landed, in the panel's px. */
+  let rung = /** @type {{ x: number, y: number } | null} */ (null);
   /** Whether the pending update has raised the indicator yet. */
   let raised = false;
   /** How much of the minimum time is left, for the last update that did. */
@@ -319,11 +394,37 @@ export function createUpdateIndicator({
     if (alpha === 0) {
       upSince = now;
     }
-    if (press) {
-      u.uPress.value.set(press.x, press.y + RING_GAP, 1);
-    } else {
-      u.uPress.value.set(0, 0, 0);
+    rung = press;
+    placeRing();
+  }
+
+  /**
+   * Put the ring under the press in the box's own px. A press that landed
+   * where the quad does not reach has none, as an update with no press.
+   */
+  function placeRing() {
+    if (rung) {
+      ring.set(rung.x, rung.y, 0).applyMatrix4(toBox.copy(place).invert());
     }
+    const reached =
+      rung !== null &&
+      ring.x >= -MARGIN &&
+      ring.x <= boxWidth + MARGIN &&
+      ring.y >= -MARGIN &&
+      ring.y <= boxHeight + MARGIN;
+    u.uPress.value.set(ring.x, ring.y + RING_GAP, reached ? 1 : 0);
+  }
+
+  function latch() {
+    latched = true;
+    const { look, color, width, radii } = resolveUpdateStyle(options, readSurface());
+    off = look === "none";
+    if (look !== "none") {
+      u.uLook.value = LOOKS[look];
+    }
+    writeColor(u.uColor.value, color);
+    u.uWidth.value = width;
+    u.uRadii.value.fromArray(radii);
   }
 
   return {
@@ -331,30 +432,29 @@ export function createUpdateIndicator({
     object: mesh,
 
     /**
-     * Size the quad to the panel. In the panel's px, top-left origin, y
-     * down. A no-op when nothing changed.
+     * Lay the quad over a box of the given size, top-left origin, y down,
+     * which `matrix` takes into the panel's px. A no-op when nothing changed.
      *
-     * @param {number} nextWidth
-     * @param {number} nextHeight
+     * @param {number} width
+     * @param {number} height
+     * @param {THREE.Matrix4} matrix
      */
-    layout(nextWidth, nextHeight) {
-      if (nextWidth === panelWidth && nextHeight === panelHeight) {
+    layout(width, height, matrix) {
+      if (width === boxWidth && height === boxHeight && place.equals(matrix)) {
         return;
       }
-      panelWidth = nextWidth;
-      panelHeight = nextHeight;
-      u.uSize.value.set(Math.max(panelWidth, 1), Math.max(panelHeight, 1));
+      boxWidth = width;
+      boxHeight = height;
+      place.copy(matrix);
+      u.uSize.value.set(Math.max(width, 1), Math.max(height, 1));
       // Two px toward the viewer, which after the container's flip is
       // negative local z: in front of the panel's own boxes.
-      placeAndScale(
-        mesh,
-        -MARGIN,
-        -MARGIN,
-        -2,
-        Math.max(panelWidth + 2 * MARGIN, 1e-6),
-        Math.max(panelHeight + 2 * MARGIN, 1e-6),
-        1,
-      );
+      quad
+        .makeScale(Math.max(width + 2 * MARGIN, 1e-6), Math.max(height + 2 * MARGIN, 1e-6), 1)
+        .setPosition(-MARGIN, -MARGIN, -2);
+      mesh.matrix.multiplyMatrices(place, quad);
+      markMoved(mesh);
+      placeRing();
     },
 
     /**
@@ -369,6 +469,10 @@ export function createUpdateIndicator({
       raised = false;
       shown = 0;
       press = at;
+      if (off) {
+        off = false;
+        latched = false;
+      }
     },
 
     /** Whether an update is pending. */
@@ -423,10 +527,20 @@ export function createUpdateIndicator({
       if (due && !raised) {
         raise(now);
       }
+      const wanted = due || holdLeft > 0;
+      if (wanted && !latched) {
+        latch();
+      }
+      if (off) {
+        holdLeft = 0;
+        u.uDim.value = 0;
+        mesh.visible = false;
+        tickedAt = null;
+        return false;
+      }
       const dimSince = due ? now - /** @type {number} */ (begunAt) - dimAfter : 0;
       u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
 
-      const wanted = due || holdLeft > 0;
       holdLeft = Math.max(holdLeft - dt, 0);
       alpha = wanted ? Math.min(alpha + dt / FADE_IN, 1) : Math.max(alpha - dt / FADE_OUT, 0);
       const fillStep = minimumTime > 0 ? (2 * dt) / minimumTime : 1;
@@ -435,6 +549,7 @@ export function createUpdateIndicator({
         mesh.visible = false;
         if (!wanted) {
           tickedAt = null;
+          latched = false;
         }
         return begunAt !== null || holdLeft > 0;
       }

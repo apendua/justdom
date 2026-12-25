@@ -22,6 +22,12 @@ installs the runtime without the panels. `?touch` installs it with `justdom-xr`'
 instead, for a phone: a drag turns the head, a tap on a tile pins it, and two fingers pinch the view
 in and out. On a phone `?emulator` installs the touch layer too.
 
+`?indicator=` and one of `border`, `comet`, `bar`, `glow` and `press` shows the panel's update
+indicator with that look while a session's table reads a change, for a second at the least; it is
+there for judging the looks. `&dim=<ms>` dims the old page after that long, and `&css` marks the
+card `data-xr-surface` and leaves the indicator's colour, width and corners to the card's
+stylesheet.
+
 `node tests/xr-check.mjs` first builds the app for production and fails unless its service worker
 precaches exactly the JS the page loads. It then loads the page alone in headless Chromium, which
 can present nothing, and fails if the headset scene is fetched. Then it plays a session on the

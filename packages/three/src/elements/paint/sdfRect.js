@@ -884,14 +884,7 @@ export function writeClipUniforms(uniforms, box) {
 export function writeRectUniforms(uniforms, properties) {
   const { uSize, uRadii, uBorder, uFillColor, uBorderColor } = uniforms;
   let changed = set2(uSize.value, properties.totalWidth, properties.totalHeight);
-  changed =
-    set4(
-      uRadii.value,
-      properties.borderTopLeftRadius,
-      properties.borderTopRightRadius,
-      properties.borderBottomRightRadius,
-      properties.borderBottomLeftRadius,
-    ) || changed;
+  changed = set4(uRadii.value, ...properties.cornerRadii) || changed;
   changed =
     set4(
       uBorder.value,

@@ -9,6 +9,25 @@ import { SESSION_LAYOUT_WIDTH, TABLE_AT, tableScale } from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
+const LOOKS = ["border", "comet", "bar", "glow", "press"] as const;
+type Look = (typeof LOOKS)[number];
+
+/**
+ * The panel's update indicator, from the address: `?indicator=` and one of
+ * `LOOKS` turns it on with that look, and `&dim=` a number of milliseconds
+ * after which the old page dims as well. A prototype, for trying the looks
+ * in a headset; off without the parameter.
+ */
+function indicatorFromAddress() {
+  const params = new URLSearchParams(location.search);
+  const look = params.get("indicator");
+  if (!look || !LOOKS.includes(look as Look)) {
+    return false as const;
+  }
+  const dim = Number(params.get("dim"));
+  return { look: look as Look, ...(dim > 0 ? { dimAfter: dim } : {}) };
+}
+
 /**
  * The scene: the page's own table, mirrored into one panel in front of the
  * viewer, and beside it the atom of the element the table shows.
@@ -60,14 +79,19 @@ export const Scene = (table: HTMLElement, state: TableState) =>
         ]),
         $(new THREE.AmbientLight(0xffffff, 1.6)),
         whilePresenting(ctx, () =>
-          dom(ctx, table, [
-            effects((o) => {
-              // Measured again whenever the card is resized, as it is when
-              // the window is, so the table stays as wide.
-              o.scale.setScalar(tableScale(clientRect(table).width));
-              o.position.set(...TABLE_AT);
-            }),
-          ]),
+          dom(
+            ctx,
+            table,
+            [
+              effects((o) => {
+                // Measured again whenever the card is resized, as it is when
+                // the window is, so the table stays as wide.
+                o.scale.setScalar(tableScale(clientRect(table).width));
+                o.position.set(...TABLE_AT);
+              }),
+            ],
+            { updateIndicator: indicatorFromAddress() },
+          ),
         ),
         whilePresenting(ctx, () => atom(ctx)),
         cursors(ctx, { color: "#5cc8ff" }),

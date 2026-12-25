@@ -95,7 +95,10 @@ import { layoutGradient, parseBackground, parseBackgroundPicture } from "./paint
  * @property {number} borderRightWidth
  * @property {number} borderTopWidth
  * @property {number} borderBottomWidth
- * @property {CornerRadii} cornerRadii
+ * @property {number} borderBottomLeftRadius
+ * @property {number} borderBottomRightRadius
+ * @property {number} borderTopLeftRadius
+ * @property {number} borderTopRightRadius
  * @property {THREE.Color} backgroundColor
  * @property {number} backgroundAlpha
  * @property {GradientLayout | null} backgroundGradient
@@ -126,13 +129,6 @@ import { layoutGradient, parseBackground, parseBackgroundPicture } from "./paint
  */
 
 /**
- * A box's corner radii in px: top left, top right, bottom right, bottom
- * left.
- *
- * @typedef {[number, number, number, number]} CornerRadii
- */
-
-/**
  * @param {string} value
  * @param {Units} units
  * @returns {number}
@@ -154,9 +150,18 @@ function parseSize(value, units) {
 }
 
 /**
- * A style's corner radii as the panel draws them. A percentage is a share of
- * what `units.percent` counts, the width for a box, and an elliptical radius
- * draws its first value.
+ * A box's corner radii in px: top left, top right, bottom right, bottom
+ * left.
+ *
+ * @typedef {[number, number, number, number]} CornerRadii
+ */
+
+/**
+ * A style's corner radii, read as the box's own getters read them: a
+ * percentage is a share of what `units.percent` counts, the width for a
+ * box, and an elliptical radius draws its first value. For a caller outside
+ * the box's effects. The getters keep one number each, so that a box whose
+ * width moves every frame makes no array for it.
  *
  * @param {Pick<CSSStyleDeclaration, "borderTopLeftRadius" | "borderTopRightRadius" |
  *   "borderBottomRightRadius" | "borderBottomLeftRadius">} style
@@ -477,9 +482,20 @@ export default class VisualProperties {
     return this.#props.opacity;
   }
 
-  /** The four corners' radii (`cornerRadii`), in px. */
-  get cornerRadii() {
-    return cornerRadii(this.#props, this.unitsW);
+  get borderBottomLeftRadius() {
+    return parseSize(this.#props.borderBottomLeftRadius, this.unitsW);
+  }
+
+  get borderBottomRightRadius() {
+    return parseSize(this.#props.borderBottomRightRadius, this.unitsW);
+  }
+
+  get borderTopLeftRadius() {
+    return parseSize(this.#props.borderTopLeftRadius, this.unitsW);
+  }
+
+  get borderTopRightRadius() {
+    return parseSize(this.#props.borderTopRightRadius, this.unitsW);
   }
 
   get backgroundColor() {
@@ -713,11 +729,10 @@ decorate(VisualProperties.prototype, "borderRightWidth", memo());
 decorate(VisualProperties.prototype, "borderTopWidth", memo());
 decorate(VisualProperties.prototype, "borderBottomWidth", memo());
 decorate(VisualProperties.prototype, "opacity", memo());
-decorate(
-  VisualProperties.prototype,
-  "cornerRadii",
-  memo((a, b) => a.every((radius, corner) => radius === b[corner])),
-);
+decorate(VisualProperties.prototype, "borderBottomLeftRadius", memo());
+decorate(VisualProperties.prototype, "borderBottomRightRadius", memo());
+decorate(VisualProperties.prototype, "borderTopLeftRadius", memo());
+decorate(VisualProperties.prototype, "borderTopRightRadius", memo());
 decorate(VisualProperties.prototype, "backgroundColor", memo());
 decorate(VisualProperties.prototype, "backgroundAlpha", memo());
 decorate(VisualProperties.prototype, "background", memo());

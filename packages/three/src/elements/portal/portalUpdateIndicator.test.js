@@ -177,4 +177,36 @@ describe("the surface the indicator is drawn round", () => {
       await land();
       assert.deepStrictEqual(drawnBox(quad), [20, 10, 200, 160], "with the page it landed");
     }));
+
+  test("is the root when what is marked is not drawn", () =>
+    withPanel(async ({ card, rects, quad, update, land }) => {
+      await update(() => {
+        card.toggleAttribute("data-xr-surface", true);
+        card.style.display = "none";
+        rects.delete(card);
+      });
+      await land();
+      await update(() => {
+        card.after(document.createElement("p"), document.createElement("p"));
+      });
+      assert.deepStrictEqual(drawnBox(quad), [0, 0, 400, 300]);
+      assert.deepStrictEqual(quad.material.uniforms.uRadii.value.toArray(), [12, 12, 12, 12]);
+    }));
+
+  test("one the update takes off the page is still framed, with the default look", () =>
+    withPanel(async ({ card, root, quad, update, land }) => {
+      await update(() => {
+        card.toggleAttribute("data-xr-surface", true);
+        card.style.setProperty("--xr-update-color", "#00ff00");
+      });
+      await land();
+      await update(() => {
+        root.append(document.createElement("p"), document.createElement("p"));
+        card.remove();
+      });
+      assert.deepStrictEqual(drawnBox(quad), [20, 10, 200, 100]);
+      const { uColor, uRadii } = quad.material.uniforms;
+      assert.ok(uColor.value.x > 0.1 && uColor.value.z === 1, "light blue");
+      assert.deepStrictEqual(uRadii.value.toArray(), [12, 12, 12, 12]);
+    }));
 });

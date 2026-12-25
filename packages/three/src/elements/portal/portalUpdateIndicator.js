@@ -62,13 +62,21 @@ export function bindUpdateIndicator(state, options, layer) {
   const toPanel = new THREE.Matrix4();
   const scratch = new THREE.Matrix4();
 
-  /** @returns {SurfaceBox} */
-  const measure = () => {
+  /**
+   * Read the surface into a box that is kept, since a panel may commit on
+   * every frame.
+   *
+   * @param {SurfaceBox} out
+   */
+  const measure = (out) => {
     const found = findMarkedSurface(root);
-    const drawn = found !== null && (found === root || placeOf(found) !== null);
+    const drawn = found !== null && (found === root || isDrawn(found));
     const element = drawn ? found : root;
     const { width, height } = getBorderBoxSize(element);
-    return { element, marked: drawn, width, height };
+    out.element = element;
+    out.marked = drawn;
+    out.width = width;
+    out.height = height;
   };
 
   /**
@@ -81,9 +89,21 @@ export function bindUpdateIndicator(state, options, layer) {
     return object ? matrixWithin(object, state.containerObject, scratch) : null;
   };
 
+  /**
+   * Whether the player sees the surface. One the page hides with
+   * `display: none` still has an object, of no size.
+   *
+   * @param {HTMLElement} element
+   */
+  const isDrawn = (element) => {
+    const { width, height } = getBorderBoxSize(element);
+    return width > 0 && height > 0 && placeOf(element) !== null;
+  };
+
   /** The surface as last committed, and the one the indicator is round. */
-  let committed = measure();
-  let framed = committed;
+  const committed = { element: root, marked: false, width: 0, height: 0 };
+  measure(committed);
+  const framed = { ...committed };
 
   const layout = () => {
     if (framed.element === root) {
@@ -98,7 +118,7 @@ export function bindUpdateIndicator(state, options, layer) {
   };
 
   const indicator = createUpdateIndicator(options, () => {
-    framed = committed;
+    Object.assign(framed, committed);
     layout();
     const { element, marked, width } = framed;
     // Not the cached read, which would tie the indicator to the panel's
@@ -159,9 +179,9 @@ export function bindUpdateIndicator(state, options, layer) {
       if (settled) {
         // The mount's own commit included, so the first update has the
         // size to draw at.
-        committed = measure();
+        measure(committed);
         if (committed.element === framed.element) {
-          framed = committed;
+          Object.assign(framed, committed);
         }
         // A click whose update landed in one tick is not the next one's.
         press = null;

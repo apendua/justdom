@@ -10,12 +10,10 @@ import { createUpdateIndicator } from "./updateIndicator.js";
 
 /**
  * How long a click may come before the update it started, in
- * milliseconds, and still be the press the `press` look rings and
- * `onlyAfterPress` looks for. A click runs its handlers in the frame it
- * lands in, and the first tick that finds the update unfinished is the
- * next one. Counted from the click, which is what the page acts on, so a
- * press held long still counts. It bounds a click that changes nothing:
- * one that starts an update belongs to it and is spent as it lands.
+ * milliseconds, and still be the press the `press` look rings. A click
+ * runs its handlers in the frame it lands in, and the first tick that
+ * finds the update unfinished is the next one. Counted from the click,
+ * which is what the page acts on, so a press held long is still rung.
  */
 const PRESS_WINDOW = 500;
 
@@ -29,9 +27,7 @@ const PRESS_WINDOW = 500;
  * What counts as read: the panel's channel counts the queued effects it
  * still has to read (`UpdateChannel.coldCount`), and the pump the nodes it
  * still has to build. Both fall as the update is read; the most the two
- * have added up to in this update is the whole of it. Until that reaches
- * `minimumWork`, and without a press behind it under `onlyAfterPress`, the
- * indicator is not told of the update at all.
+ * have added up to in this update is the whole of it.
  *
  * @param {PortalState} state
  * @param {UpdateIndicatorOptions} options
@@ -39,7 +35,6 @@ const PRESS_WINDOW = 500;
  */
 export function bindUpdateIndicator(state, options, layer) {
   const indicator = createUpdateIndicator(options);
-  const { minimumWork = 0, onlyAfterPress = false } = options;
   if (layer !== "world") {
     state.layerOrder.holdInSlot(indicator.object);
   }
@@ -50,19 +45,9 @@ export function bindUpdateIndicator(state, options, layer) {
   /** The size the panel was drawn at when it last committed. */
   let committed = getBorderBoxSize(state.containerElement);
 
-  /**
-   * Where the last click landed, and when. Only the `press` look and
-   * `onlyAfterPress` ask.
-   */
+  /** Where the last click landed, and when. Only the `press` look asks. */
   let press = /** @type {{ x: number, y: number, at: number } | null} */ (null);
-  /**
-   * The press behind the update being read, shown or not: a click just
-   * before it, or while it is read, whose changes join it. Taken at the
-   * tick after the click and dropped as the update lands, so the next
-   * update, a hover's say, does not inherit it.
-   */
-  let updatePress = /** @type {typeof press} */ (null);
-  const followsPresses = onlyAfterPress || options.look === "press";
+  const ringsPresses = options.look === "press";
   /** @param {Event} event */
   const onClick = (event) => {
     const target = event.target;
@@ -80,7 +65,7 @@ export function bindUpdateIndicator(state, options, layer) {
       at: performance.now(),
     };
   };
-  if (followsPresses) {
+  if (ringsPresses) {
     state.containerElement.addEventListener("click", onClick, true);
   }
 
@@ -108,8 +93,8 @@ export function bindUpdateIndicator(state, options, layer) {
         // The mount's own commit included, so the first update has the
         // size to draw at.
         committed = getBorderBoxSize(state.containerElement);
+        // A click whose update landed in one tick is not the next one's.
         press = null;
-        updatePress = null;
       }
       if (state.loading.get()) {
         return;
@@ -119,25 +104,17 @@ export function bindUpdateIndicator(state, options, layer) {
         indicator.end(now);
         return;
       }
-      if (press) {
-        if (now - press.at < PRESS_WINDOW) {
-          updatePress = press;
-        }
-        press = null;
-      }
-      const channel = state.channel;
-      const nodes = state.pump?.queuedNodes() ?? 0;
-      const work = nodes + (channel?.pendingCount ?? 0);
       if (!indicator.isPending()) {
-        if (work < minimumWork || (onlyAfterPress && !updatePress)) {
-          return;
-        }
-        indicator.begin(now, updatePress);
+        const recent = press && now - press.at < PRESS_WINDOW ? press : null;
+        indicator.begin(now, recent);
+        press = null;
         whole = 0;
         stopFrames ??= state.requestFrames(draw);
       }
+      const channel = state.channel;
+      const nodes = state.pump?.queuedNodes() ?? 0;
       const left = nodes + (channel?.coldCount ?? 0);
-      whole = Math.max(whole, work);
+      whole = Math.max(whole, nodes + (channel?.pendingCount ?? 0));
       indicator.progress(whole > 0 ? 1 - left / whole : 0);
     },
 

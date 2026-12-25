@@ -715,6 +715,8 @@ of a big panel can take half a second or more. `updateIndicator` has the panel s
 is working on it, with nothing for the page to change:
 
 ```js
+import { dom } from "justdom-three";
+
 dom(ctx, table, [], { updateIndicator: {} });
 dom(ctx, table, [], { updateIndicator: { look: "comet", color: "tomato", dimAfter: 1500 } });
 ```
@@ -746,9 +748,10 @@ these that sets it: the option, the custom property, the surface's own style, th
   `--xr-update-look` also takes `none`, for a panel that wants no indicator, and does not take
   `press`, which only the option can ask for.
 - **The surface** is the element that is the panel's visible card: the first one in the panel with
-  the attribute `data-xr-surface`, or the panel's root when none has it. The indicator is drawn
-  round it, and `dimAfter` dims it alone. The root is often a plain `<div>` round the card, whose
-  style says nothing and which does not inherit what the card's rule sets, so mark the card.
+  the attribute `data-xr-surface`, or the panel's root when none has it or the one that has is not
+  drawn. The indicator is drawn round it, and `dimAfter` dims it alone. The root is often a plain
+  `<div>` round the card, whose style says nothing and which does not inherit what the card's rule
+  sets, so mark the card.
 - **CSS styles an indicator and does not turn one on.** Only the option does.
 - **The option wins** wherever it is set, in [`withPanelOptions`](#panel-defaults) as well. Leave a
   field out there to let each panel's stylesheet say.

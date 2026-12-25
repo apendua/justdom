@@ -176,8 +176,12 @@ const float PI = 3.14159265;
 ${SDF_GLSL}
 
 float along(vec2 q, vec2 hs) {
-  float most = min(hs.x, hs.y);
-  vec4 r = min(uRadii, vec4(most));
+  vec4 r = vec4(
+    cornerRadius(vec2(-1.0, -1.0), hs, uRadii),
+    cornerRadius(vec2(1.0, -1.0), hs, uRadii),
+    cornerRadius(vec2(1.0, 1.0), hs, uRadii),
+    cornerRadius(vec2(-1.0, 1.0), hs, uRadii)
+  );
   vec4 arc = 0.5 * PI * r;
   float top = 2.0 * hs.x - r.x - r.y;
   float right = 2.0 * hs.y - r.y - r.z;

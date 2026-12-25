@@ -272,13 +272,20 @@ describe("cornerRadii", () => {
     assert.deepStrictEqual(cornerRadii(style, units), [3, 40, 20, 0]);
   });
 
-  test("a box draws the radii of its style", () => {
-    const properties = propertiesOf({
+  test("gives the four numbers the box's getters do", () => {
+    const style = {
       borderTopLeftRadius: "1px",
-      borderTopRightRadius: "2px",
-      borderBottomRightRadius: "3px",
-      borderBottomLeftRadius: "4px",
-    });
-    assert.deepStrictEqual(properties.cornerRadii, [1, 2, 3, 4]);
+      borderTopRightRadius: "10%",
+      borderBottomRightRadius: "3px 9px",
+      borderBottomLeftRadius: "2em",
+      fontSize: "20px",
+    };
+    const properties = propertiesOf(style);
+    assert.deepStrictEqual(cornerRadii(style, properties.unitsW), [
+      properties.borderTopLeftRadius,
+      properties.borderTopRightRadius,
+      properties.borderBottomRightRadius,
+      properties.borderBottomLeftRadius,
+    ]);
   });
 });

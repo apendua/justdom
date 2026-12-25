@@ -60,6 +60,46 @@ describe("bindUpdateIndicator", () => {
     bound.dispose();
   });
 
+  test("a click is spent by its own update, though that is not shown", () => {
+    const { work, bound, click, isDrawing } = bind({
+      delay: 0,
+      onlyAfterPress: true,
+      minimumWork: 100,
+    });
+    click();
+    work.pendingCount = 50;
+    bound.afterTick(false);
+    bound.afterTick(true);
+    work.pendingCount = 200;
+    bound.afterTick(false);
+    assert.ok(!isDrawing(), "after an update under minimumWork");
+    bound.afterTick(true);
+
+    click();
+    bound.afterTick(true);
+    bound.afterTick(false);
+    assert.ok(!isDrawing(), "after an update that landed in one tick");
+    bound.dispose();
+  });
+
+  test("an update keeps its press however long it takes to reach minimumWork", (t) => {
+    let now = 1000;
+    t.mock.method(performance, "now", () => now);
+    const { work, bound, click, isDrawing } = bind({
+      delay: 0,
+      onlyAfterPress: true,
+      minimumWork: 100,
+    });
+    click();
+    work.pendingCount = 50;
+    bound.afterTick(false);
+    now += 2000;
+    work.pendingCount = 200;
+    bound.afterTick(false);
+    assert.ok(isDrawing());
+    bound.dispose();
+  });
+
   test("without either option any unfinished update is shown", () => {
     const { work, bound, isDrawing } = bind({ delay: 0 });
     work.pendingCount = 1;

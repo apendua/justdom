@@ -14,7 +14,8 @@ import { createUpdateIndicator } from "./updateIndicator.js";
  * `onlyAfterPress` looks for. A click runs its handlers in the frame it
  * lands in, and the first tick that finds the update unfinished is the
  * next one. Counted from the click, which is what the page acts on, so a
- * press held long still counts.
+ * press held long still counts. It bounds a click that changes nothing:
+ * one that starts an update belongs to it and is spent as it lands.
  */
 const PRESS_WINDOW = 500;
 
@@ -54,6 +55,13 @@ export function bindUpdateIndicator(state, options, layer) {
    * `onlyAfterPress` ask.
    */
   let press = /** @type {{ x: number, y: number, at: number } | null} */ (null);
+  /**
+   * The press behind the update being read, shown or not: a click just
+   * before it, or while it is read, whose changes join it. Taken at the
+   * tick after the click and dropped as the update lands, so the next
+   * update, a hover's say, does not inherit it.
+   */
+  let updatePress = /** @type {typeof press} */ (null);
   const followsPresses = onlyAfterPress || options.look === "press";
   /** @param {Event} event */
   const onClick = (event) => {
@@ -100,6 +108,8 @@ export function bindUpdateIndicator(state, options, layer) {
         // The mount's own commit included, so the first update has the
         // size to draw at.
         committed = getBorderBoxSize(state.containerElement);
+        press = null;
+        updatePress = null;
       }
       if (state.loading.get()) {
         return;
@@ -109,19 +119,20 @@ export function bindUpdateIndicator(state, options, layer) {
         indicator.end(now);
         return;
       }
+      if (press) {
+        if (now - press.at < PRESS_WINDOW) {
+          updatePress = press;
+        }
+        press = null;
+      }
       const channel = state.channel;
       const nodes = state.pump?.queuedNodes() ?? 0;
       const work = nodes + (channel?.pendingCount ?? 0);
       if (!indicator.isPending()) {
-        if (work < minimumWork) {
+        if (work < minimumWork || (onlyAfterPress && !updatePress)) {
           return;
         }
-        const recent = press && now - press.at < PRESS_WINDOW ? press : null;
-        if (onlyAfterPress && !recent) {
-          return;
-        }
-        indicator.begin(now, recent);
-        press = null;
+        indicator.begin(now, updatePress);
         whole = 0;
         stopFrames ??= state.requestFrames(draw);
       }

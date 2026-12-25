@@ -31,7 +31,8 @@ The cases:
 - **Note typing.** A simulated controller types "hello desk" and Enter on the Desk's keyboard.
 - **Desk hover** and **ray sweep.** A simulated ray moves over three disks and the note field.
 - **Tile hover, view switch, Play.** The periodic table: a ray rests on 18 tiles in turn, a press
-  picks another view, and the Discovery view plays through the years.
+  picks another view, and the Discovery view plays through the years. The table now shows an update
+  indicator, which these runs did not have; `?indicator=off` leaves it out.
 
 "Callback" is the time the page spends in one XR frame, before the browser takes over. At 120 Hz a
 frame has 8.3 ms, at 72 Hz 13.9 ms.

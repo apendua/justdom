@@ -26,7 +26,7 @@ in and out. On a phone `?emulator` installs the touch layer too.
 indicator with that look while a session's table reads a change, for a second at the least; it is
 there for judging the looks. `&dim=<ms>` dims the old page after that long, and `&css` marks the
 card `data-xr-surface` and leaves the indicator's colour, width and corners to the card's
-stylesheet.
+stylesheet. The card styles the loading frame then, too.
 
 `node tests/xr-check.mjs` first builds the app for production and fails unless its service worker
 precaches exactly the JS the page loads. It then loads the page alone in headless Chromium, which

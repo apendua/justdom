@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The loading frame takes its colours, width and corners from the option, from --xr-loading-* custom properties or from the panel's surface, and stands round that surface",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

@@ -12,7 +12,9 @@ import {
   createAnimationClock,
   createMirror,
   getBorderBoxSize,
+  getReflowContext,
   OBSERVER_OPTIONS,
+  untransformedOffset,
   watchAncestorAnimations,
   watchAncestorAttributes,
   watchDocumentStyles,
@@ -32,7 +34,8 @@ import { textWork } from "../textWork.js";
 import { keepSubtreeMatrices, markMoved } from "../place.js";
 import { createPanelScrollDrags, ScrollDragsContext } from "../input/scroll.js";
 import { createFrameRequester } from "./frameRequester.js";
-import { createLoadingFrame } from "./loadingFrame.js";
+import { createLoadingFrame, LOADING_PROPERTIES } from "./loadingFrame.js";
+import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
 import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 import { createPortalPump } from "./portalPump.js";
 import { createPortalScheduler, portalSchedulerOf } from "./portalScheduler.js";
@@ -216,8 +219,8 @@ import {
  *   handle is the reactive way to ask.
  * @property {false | LoadingFrameOptions} [loadingFrame] What the player
  *   sees where the panel is going to be while it mounts, if the mount takes
- *   long enough to be noticed: a translucent, rounded frame the panel's
- *   size with a black border, and three dots in the middle that brighten in
+ *   long enough to be noticed: a translucent, rounded frame the size of the
+ *   panel's surface with a black border, and three dots in the middle that brighten in
  *   turn. A panel that settles within the frame's `delay` — 250 ms by
  *   default — appears the moment it is built and never shows one. On by
  *   default — a mount that does outrun the delay is a panel appearing from
@@ -755,6 +758,33 @@ function buildPortal(ctx, ownOptions = {}) {
   // and a property read inside a closure loses what the `if` proved.
   const loadingFrameObject = state.loadingFrameObject;
   if (loadingFrameObject) {
+    registerSurfaceProperties(LOADING_PROPERTIES);
+    /**
+     * What the frame stands round, found as it is shown: the page's marked
+     * surface, or the root for want of one. Nothing is drawn yet to take its
+     * place from, so it is where the page lays it out, transforms aside:
+     * where a card that scales in will stand once it has.
+     *
+     * @type {HTMLElement | null}
+     */
+    let surface = null;
+    let offset = { x: 0, y: 0 };
+    /** The reflow the offset was last read at. */
+    let offsetAt = NaN;
+    const layoutLoadingFrame = () => {
+      if (!surface || !surface.isConnected) {
+        const { width, height } = getBorderBoxSize(state.containerElement);
+        loadingFrameObject.layout(0, 0, width, height);
+        return;
+      }
+      const reflow = getReflowContext(surface);
+      if (reflow !== offsetAt) {
+        offsetAt = reflow;
+        offset = untransformedOffset(surface, state.containerElement);
+      }
+      const { width, height } = getBorderBoxSize(surface);
+      loadingFrameObject.layout(offset.x, offset.y, width, height);
+    };
     state.showLoadingFrame = () => {
       const now = performance.now();
       if (loadingFrameObject.isShown() || !loadingFrameObject.isOverdue(now)) {
@@ -763,7 +793,15 @@ function buildPortal(ctx, ownOptions = {}) {
       state.containerObject.add(loadingFrameObject.object);
       noteStructureChange(state.containerObject);
       markMoved(loadingFrameObject.object);
-      loadingFrameObject.show(now);
+      const marked = findMarkedSurface(state.containerElement);
+      const element = marked ?? state.containerElement;
+      surface = marked === state.containerElement ? null : marked;
+      loadingFrameObject.show(now, {
+        style: window.getComputedStyle(element),
+        marked: marked !== null,
+        width: getBorderBoxSize(element).width,
+      });
+      layoutLoadingFrame();
       markDrawn(state);
     };
     /** @type {(() => void) | null} */
@@ -777,7 +815,7 @@ function buildPortal(ctx, ownOptions = {}) {
       stopFrames = state.requestFrames(() => {
         const size = getBorderBoxSize(state.containerElement);
         placeContainer(state, size.width, size.height);
-        loadingFrameObject.layout(size.width, size.height);
+        layoutLoadingFrame();
         loadingFrameObject.tick(performance.now());
       });
     };

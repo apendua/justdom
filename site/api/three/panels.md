@@ -615,6 +615,7 @@ frame keeps its rate however large the mount.
 | `budget`           | `5`                                               | Milliseconds per frame for a portal built outside a rendering context, which paces itself; ignored under `render()`.                                                                                     |
 | `atomic`           | `true`                                            | An update lands whole, in the frame that finds nothing left to read; `false` runs the writes under the budget and lets the panel change in instalments.                                                  |
 | `loadingFrame`     | `{ delay: 250, minimumTime: 500 }`                | The frame shown where the panel will be while a long mount runs; `false` for none. Also `color` (black), `fill` (white), `fillOpacity` (0.2), `borderWidth` (2), `radius` (12).                          |
+| `updateIndicator`  | `false`                                           | What the panel draws over itself while it reads an update that takes long; an object turns it on, `{}` with the defaults. See [the update indicator](#the-update-indicator).                             |
 | `onLoadingChanged` | none                                              | Called once, with `false`, when everything the initial content brought has been built and settled.                                                                                                       |
 
 ```js
@@ -706,6 +707,71 @@ dom(ctx, menu, [effects((panel) => panel.position.copy(position))], {
   100 ms frame in Chromium and costs one of 33 to 50 ms, the rest of which is the update before the
   commit. A row put back before its teardown has run takes its own teardown with its build, and
   leaves the others to their frames. `portalTeardown.js` has the rules.
+
+### The update indicator
+
+An atomic panel stands as it was until an update has been read, which for a press that changes most
+of a big panel can take half a second or more. `updateIndicator` has the panel say meanwhile that it
+is working on it, with nothing for the page to change:
+
+```js
+import { dom } from "justdom-three";
+
+dom(ctx, table, [], { updateIndicator: {} });
+dom(ctx, table, [], { updateIndicator: { look: "comet", color: "tomato", dimAfter: 1500 } });
+```
+
+It comes up once an update has taken longer than `delay`, and is drawn on frames of its own, so it
+moves while the update is read. The initial mount has its own, the loading frame.
+
+When it shows is for the options alone:
+
+| Option        | Default | What it does                                                                                                                            |
+| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `delay`       | `150`   | Milliseconds an update may take before anything is shown. One that lands sooner shows nothing.                                          |
+| `minimumTime` | `0`     | The least time the indicator stays up once an update has outlasted `delay`, over the new page if that has landed. The page is not held. |
+| `dimAfter`    | none    | Milliseconds after which the old page dims too, until the new one lands.                                                                |
+
+How it looks can come from the page's stylesheet as well. Each field is taken from the first of
+these that sets it: the option, the custom property, the surface's own style, the default.
+
+| Option   | Custom property     | The surface's own style                                                                       | Default   |
+| -------- | ------------------- | --------------------------------------------------------------------------------------------- | --------- |
+| `look`   | `--xr-update-look`  |                                                                                               | `border`  |
+| `color`  | `--xr-update-color` |                                                                                               | `#5cc8ff` |
+| `width`  | `--xr-update-width` | `border-top-width`, 2 px at the least, for the looks on the border: `border`, `comet`, `glow` | 4 px      |
+| `radius` |                     | `border-radius`, if the surface is marked or the root has one                                 | 12 px     |
+
+- **The looks.** `border` fills the border clockwise as the update is read; `comet` runs a light
+  round it; `bar` fills a bar along the top edge; `glow` pulses the border; `press` fills a ring
+  under the control that was pressed, and is `border` for an update no press began.
+  `--xr-update-look` also takes `none`, for a panel that wants no indicator, and does not take
+  `press`, which only the option can ask for.
+- **The surface** is the element that is the panel's visible card: the first one in the panel with
+  the attribute `data-xr-surface`, or the panel's root when none has it or the one that has is not
+  drawn. The indicator is drawn round it, and `dimAfter` dims it alone. The root is often a plain
+  `<div>` round the card, whose style says nothing and which does not inherit what the card's rule
+  sets, so mark the card.
+- **CSS styles an indicator and does not turn one on.** Only the option does.
+- **The option wins** wherever it is set, in [`withPanelOptions`](#panel-defaults) as well. Leave a
+  field out there to let each panel's stylesheet say.
+- **The colour is never the border's own**, which is usually too quiet for the fill to be seen. Set
+  both from one variable to have them match. Its alpha multiplies the indicator's.
+
+```html
+<div class="card" data-xr-surface>…</div>
+```
+
+```css
+.card {
+  border: 1px solid #2a3658;
+  border-radius: 22px;
+  --xr-update-color: #ffd166;
+}
+```
+
+The style is read once each time the indicator comes up, from the page the update is bringing in, so
+`var()`, `calc()` and a class the update itself changes all work.
 
 ### Dragging and dropping
 

@@ -41,6 +41,10 @@ const card = stylesheet`
     font-family: ${FONT};
   }
 
+  .${CLASS_NAME}[data-xr-surface] {
+    --xr-update-color: #ffd166;
+  }
+
   .${CLASS_NAME}[data-session],
   .${CLASS_NAME}[data-session] * {
     transition: none !important;
@@ -113,8 +117,12 @@ const ACTINIDES = { label: "89–103", tone: CATEGORY_TONES.actinide };
 
 export function PeriodicTable(state: TableState) {
   const pointer = createPointer(state);
+  const styledByCss = new URLSearchParams(location.search).has("css");
   return $("div", [
     attr("class", card),
+    // What the panel's update indicator is drawn round and styled by, for
+    // trying that in a headset: `?indicator=border&css` (see `Scene.ts`).
+    attr("data-xr-surface", () => (styledByCss ? "" : undefined)),
     attr("data-session", () => (xrSession.get() ? "" : undefined)),
     children(
       Controls(state),

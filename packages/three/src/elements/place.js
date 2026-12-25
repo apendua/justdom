@@ -86,6 +86,30 @@ export function placeAndScale(object, x, y, z, scaleX, scaleY, scaleZ) {
 }
 
 /**
+ * The matrix from `object`'s own space to `container`'s, into `out`, or
+ * null when the object is not shown under the container: detached, or
+ * under something hidden.
+ *
+ * @param {Object3D} object
+ * @param {Object3D} container
+ * @param {THREE.Matrix4} out
+ * @returns {THREE.Matrix4 | null}
+ */
+export function matrixWithin(object, container, out) {
+  out.identity();
+  /** @type {Object3D | null} */
+  let current = object;
+  while (current && current !== container) {
+    if (!current.visible) {
+      return null;
+    }
+    out.premultiply(current.matrix);
+    current = current.parent;
+  }
+  return current === container ? out : null;
+}
+
+/**
  * Say that an object's world matrix is stale: its own matrix was composed by
  * hand, or it was attached under a new parent. The one way code under a panel
  * marks an object, so that the panel's next walk descends to it (see

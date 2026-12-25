@@ -150,6 +150,34 @@ function parseSize(value, units) {
 }
 
 /**
+ * A box's corner radii in px: top left, top right, bottom right, bottom
+ * left.
+ *
+ * @typedef {[number, number, number, number]} CornerRadii
+ */
+
+/**
+ * A style's corner radii, read as the box's own getters read them: a
+ * percentage is a share of what `units.percent` counts, the width for a
+ * box, and an elliptical radius draws its first value. For a caller outside
+ * the box's effects. The getters keep one number each, so that a box whose
+ * width moves every frame makes no array for it.
+ *
+ * @param {Pick<CSSStyleDeclaration, "borderTopLeftRadius" | "borderTopRightRadius" |
+ *   "borderBottomRightRadius" | "borderBottomLeftRadius">} style
+ * @param {Units} units
+ * @returns {CornerRadii}
+ */
+export function cornerRadii(style, units) {
+  return [
+    parseSize(style.borderTopLeftRadius, units),
+    parseSize(style.borderTopRightRadius, units),
+    parseSize(style.borderBottomRightRadius, units),
+    parseSize(style.borderBottomLeftRadius, units),
+  ];
+}
+
+/**
  * A computed CSS colour, as the colour three.js should draw and the alpha it
  * should draw it with. Any colour `parseCssColor` reads, in any space; one it
  * does not read draws opaque white.

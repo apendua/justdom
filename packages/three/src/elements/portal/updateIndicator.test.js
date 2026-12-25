@@ -30,7 +30,7 @@ describe("updateIndicator", () => {
     const indicator = createUpdateIndicator({ delay: 150 });
     indicator.begin(0, null);
     run(indicator, 0, 100);
-    indicator.end();
+    indicator.end(110);
     assert.ok(!run(indicator, 110, 600).some(Boolean));
   });
 
@@ -38,7 +38,7 @@ describe("updateIndicator", () => {
     const indicator = createUpdateIndicator({ delay: 150 });
     indicator.begin(0, null);
     run(indicator, 0, 500);
-    indicator.end();
+    indicator.end(510);
     run(indicator, 510, 550);
     assert.ok(indicator.object.visible, "fading");
     indicator.begin(560, null);
@@ -52,7 +52,7 @@ describe("updateIndicator", () => {
     indicator.begin(0, null);
     run(indicator, 0, 600);
     assert.ok(uniforms(indicator).uDim.value > 0);
-    indicator.end();
+    indicator.end(610);
     indicator.tick(610);
     assert.strictEqual(uniforms(indicator).uDim.value, 0);
     assert.ok(indicator.object.visible, "while the rest still fades");
@@ -65,7 +65,7 @@ describe("updateIndicator", () => {
     indicator.progress(0.4);
     run(indicator, 0, 50);
     assert.strictEqual(uniforms(indicator).uProgress.value, 0.6);
-    indicator.end();
+    indicator.end(60);
     indicator.tick(60);
     assert.strictEqual(uniforms(indicator).uProgress.value, 1);
   });
@@ -74,7 +74,7 @@ describe("updateIndicator", () => {
     const indicator = createUpdateIndicator({ delay: 0, minimumTime: 1000 });
     indicator.begin(0, null);
     run(indicator, 0, 20);
-    indicator.end();
+    indicator.end(30);
     indicator.tick(30);
     assert.ok(uniforms(indicator).uProgress.value < 0.1, "the fill does not jump");
     run(indicator, 40, 600);
@@ -89,7 +89,7 @@ describe("updateIndicator", () => {
     const indicator = createUpdateIndicator({ delay: 0, minimumTime: 500 });
     indicator.begin(0, null);
     run(indicator, 0, 20);
-    indicator.end();
+    indicator.end(1020);
     // The thread was held for longer than the whole minimum time.
     indicator.tick(1020);
     run(indicator, 1030, 1400);
@@ -100,7 +100,36 @@ describe("updateIndicator", () => {
     const indicator = createUpdateIndicator({ delay: 150, minimumTime: 1000 });
     indicator.begin(0, null);
     run(indicator, 0, 100);
-    indicator.end();
+    indicator.end(110);
     assert.ok(!run(indicator, 110, 600).some(Boolean));
+  });
+
+  for (const ticks of [0, 1, 2]) {
+    test(`minimumTime holds for an update that lands after ${ticks} frames`, () => {
+      const indicator = createUpdateIndicator({ delay: 0, minimumTime: 1000 });
+      indicator.begin(0, null);
+      for (let i = 1; i <= ticks; i += 1) {
+        assert.ok(indicator.tick(i * 10));
+      }
+      const landedAt = ticks * 10 + 5;
+      indicator.end(landedAt);
+      let up = 0;
+      let now = landedAt;
+      while (indicator.tick((now += 10))) {
+        up += indicator.object.visible ? 10 : 0;
+      }
+      assert.ok(up >= 1000 && up <= 1300, `up for ${up} ms`);
+    });
+  }
+
+  test("minimumTime is the clock's time on slow frames", () => {
+    const indicator = createUpdateIndicator({ delay: 0, minimumTime: 1000 });
+    indicator.begin(0, null);
+    run(indicator, 0, 100);
+    indicator.end(150);
+    let now = 100;
+    while (indicator.tick((now += 100))) {
+      assert.ok(now < 1700, "still up");
+    }
   });
 });

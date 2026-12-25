@@ -52,11 +52,12 @@ const FADE_IN = 150;
 const FADE_OUT = 250;
 
 /**
- * The most one frame counts for, in milliseconds. The frame that commits an
- * update can hold the thread for longer than a fade, and nothing is seen to
- * move in it: counted whole, it would use the minimum time up on one still.
+ * The most the frame after an update lands counts for, in milliseconds. The
+ * commit can hold the thread for longer than a fade, and nothing is seen to
+ * move meanwhile: counted whole, it would use the minimum time up on one
+ * still.
  */
-const LONGEST_STEP = 50;
+const LANDING_STEP = 50;
 
 /** How long the old page takes to dim once `dimAfter` has passed. */
 const DIM_IN = 300;
@@ -273,9 +274,11 @@ export function createUpdateIndicator({
    * is not, it falls over `FADE_OUT`, from wherever it stands: an update that
    * begins during a fade lets the fade go on through its own delay, rather
    * than cutting it, and takes the indicator back up only if it outlasts
-   * the delay. From the frame an update outlasts its delay, the indicator
-   * stays wanted for `minimumTime` even if the update lands, or another
-   * begins, meanwhile. A frame counts for `LONGEST_STEP` at the most.
+   * the delay. An update that outlasts its delay raises the indicator, in
+   * the first frame that finds it has or, where no frame came between, as
+   * it lands. From then the indicator stays wanted for `minimumTime` even
+   * if the update lands, or another begins, meanwhile. The first frame
+   * after a landing counts for `LANDING_STEP` at the most.
    *
    * What is drawn is the press and the progress of the last update to
    * outlast its delay. The fill starts empty with that update and closes
@@ -294,12 +297,34 @@ export function createUpdateIndicator({
   let tickedAt = /** @type {number | null} */ (null);
   /** When the indicator last came up from nothing, for the moving looks. */
   let upSince = 0;
-  /** Whether the pending update has outlasted its delay in a frame yet. */
+  /** Whether the pending update has raised the indicator yet. */
   let raised = false;
-  /** How long the indicator has been up for the last update that did. */
-  let upFor = 0;
+  /** How much of the minimum time is left, for the last update that did. */
+  let holdLeft = 0;
+  /** Whether an update has landed since the last frame. */
+  let landed = false;
   /** The progress last drawn, which follows `shown` and then closes. */
   let drawnProgress = 0;
+
+  /**
+   * The pending update has outlasted its delay: what is drawn is its own
+   * from here, for `minimumTime` at the least.
+   *
+   * @param {number} now
+   */
+  function raise(now) {
+    raised = true;
+    holdLeft = minimumTime;
+    drawnProgress = 0;
+    if (alpha === 0) {
+      upSince = now;
+    }
+    if (press) {
+      u.uPress.value.set(press.x, press.y + RING_GAP, 1);
+    } else {
+      u.uPress.value.set(0, 0, 0);
+    }
+  }
 
   return {
     /** The thing to put in the scene, in the panel's own frame of reference. */
@@ -363,13 +388,21 @@ export function createUpdateIndicator({
 
     /**
      * The pending update landed: the fill closes and the indicator fades
-     * once its minimum time is up, if it was up at all.
+     * once its minimum time is up, if the update outlasted its delay.
+     *
+     * @param {number} now
      */
-    end() {
+    end(now) {
       if (begunAt === null) {
         return;
       }
+      // No frame may have come since the delay ran out. With no minimum
+      // time there is nothing left to show for it.
+      if (!raised && minimumTime > 0 && now - begunAt >= delay) {
+        raise(now);
+      }
       begunAt = null;
+      landed = true;
     },
 
     /**
@@ -380,39 +413,30 @@ export function createUpdateIndicator({
      * @returns {boolean}
      */
     tick(now) {
-      const dt = tickedAt === null ? 0 : Math.min(now - tickedAt, LONGEST_STEP);
+      let dt = tickedAt === null ? 0 : now - tickedAt;
+      if (landed) {
+        landed = false;
+        dt = Math.min(dt, LANDING_STEP);
+      }
       tickedAt = now;
       const due = begunAt !== null && now - begunAt >= delay;
-      if (due) {
-        if (alpha === 0) {
-          upSince = now;
-        }
-        if (!raised) {
-          raised = true;
-          upFor = 0;
-          drawnProgress = 0;
-        }
-        if (press) {
-          u.uPress.value.set(press.x, press.y + RING_GAP, 1);
-        } else {
-          u.uPress.value.set(0, 0, 0);
-        }
-        const dimSince = now - /** @type {number} */ (begunAt) - dimAfter;
-        u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
-      } else {
-        u.uDim.value = 0;
+      if (due && !raised) {
+        raise(now);
       }
-      const wanted = due || (alpha > 0 && upFor < minimumTime);
-      upFor += dt;
-      const fillStep = minimumTime > 0 ? (2 * dt) / minimumTime : 1;
+      const dimSince = due ? now - /** @type {number} */ (begunAt) - dimAfter : 0;
+      u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
+
+      const wanted = due || holdLeft > 0;
+      holdLeft = Math.max(holdLeft - dt, 0);
       alpha = wanted ? Math.min(alpha + dt / FADE_IN, 1) : Math.max(alpha - dt / FADE_OUT, 0);
+      const fillStep = minimumTime > 0 ? (2 * dt) / minimumTime : 1;
       drawnProgress = Math.min(drawnProgress + fillStep, due ? shown : 1);
       if (alpha === 0) {
         mesh.visible = false;
         if (!wanted) {
           tickedAt = null;
         }
-        return begunAt !== null;
+        return begunAt !== null || holdLeft > 0;
       }
       u.uAlpha.value = alpha;
       u.uProgress.value = drawnProgress;

@@ -99,7 +99,7 @@ export function bindUpdateIndicator(state, options, layer) {
       }
       const now = performance.now();
       if (settled) {
-        indicator.end();
+        indicator.end(now);
         return;
       }
       if (!indicator.isPending()) {

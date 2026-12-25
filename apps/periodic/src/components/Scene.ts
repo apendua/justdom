@@ -25,7 +25,8 @@ function indicatorFromAddress() {
     return false as const;
   }
   const dim = Number(params.get("dim"));
-  // Every view switch shows it for a second, however fast the device: the
+  // Any update the panel does not read in one frame shows it for a second,
+  // however fast the device: a view switch, and pinning an element too. The
   // parameter is for judging the looks, and a quick device can land a switch
   // before an indicator with the default delay has come up.
   return { look: look as Look, delay: 0, minimumTime: 1000, ...(dim > 0 ? { dimAfter: dim } : {}) };

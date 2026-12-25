@@ -9,10 +9,11 @@ import { createUpdateIndicator } from "./updateIndicator.js";
  */
 
 /**
- * How long a press may come before the update it started, in
- * milliseconds, and still be the press the `press` look rings. A press
+ * How long a click may come before the update it started, in
+ * milliseconds, and still be the press the `press` look rings. A click
  * runs its handlers in the frame it lands in, and the first tick that
- * finds the update unfinished is the next one.
+ * finds the update unfinished is the next one. Counted from the click,
+ * which is what the page acts on, so a press held long is still rung.
  */
 const PRESS_WINDOW = 500;
 
@@ -44,10 +45,11 @@ export function bindUpdateIndicator(state, options, layer) {
   /** The size the panel was drawn at when it last committed. */
   let committed = getBorderBoxSize(state.containerElement);
 
-  /** Where the last press landed, and when. */
+  /** Where the last click landed, and when. Only the `press` look asks. */
   let press = /** @type {{ x: number, y: number, at: number } | null} */ (null);
+  const ringsPresses = options.look === "press";
   /** @param {Event} event */
-  const onPress = (event) => {
+  const onClick = (event) => {
     const target = event.target;
     if (!(target instanceof Element)) {
       return;
@@ -63,7 +65,9 @@ export function bindUpdateIndicator(state, options, layer) {
       at: performance.now(),
     };
   };
-  state.containerElement.addEventListener("pointerdown", onPress, true);
+  if (ringsPresses) {
+    state.containerElement.addEventListener("click", onClick, true);
+  }
 
   /** The most the update's work has added up to so far. */
   let whole = 0;
@@ -95,7 +99,7 @@ export function bindUpdateIndicator(state, options, layer) {
       }
       const now = performance.now();
       if (settled) {
-        indicator.end(now);
+        indicator.end();
         return;
       }
       if (!indicator.isPending()) {
@@ -116,7 +120,7 @@ export function bindUpdateIndicator(state, options, layer) {
     dispose() {
       stopFrames?.();
       stopFrames = null;
-      state.containerElement.removeEventListener("pointerdown", onPress, true);
+      state.containerElement.removeEventListener("click", onClick, true);
       indicator.dispose();
     },
   };

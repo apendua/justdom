@@ -27,14 +27,19 @@ import { placeAndScale } from "../place.js";
  *   nothing. 150 by default.
  * @property {number} [dimAfter] How long into an update the old page starts
  *   to dim, in milliseconds, telling the player not to read what is still
- *   shown. Off by default.
+ *   shown. The dim goes in the frame the update lands, so the new page
+ *   arrives clean. Off by default.
  */
 
 /** What the indicator draws with unless the options say otherwise. */
 const DEFAULT_COLOR = "#5cc8ff";
 
-/** How far outside the panel the quad reaches, for the glow and the ring. */
-const MARGIN = 28;
+/**
+ * How far outside the panel the quad reaches, for the glow and for a ring
+ * under a control at the panel's bottom edge, which reaches `RING_GAP` and
+ * `RING_RADIUS` past it.
+ */
+const MARGIN = 36;
 
 /** How long the indicator takes to come up and to go, in milliseconds. */
 const FADE_IN = 150;
@@ -247,12 +252,31 @@ export function createUpdateIndicator({
 
   let panelWidth = -1;
   let panelHeight = -1;
-  /** When the update began, or null while none is under way. */
+  /**
+   * The rules, frame by frame. An update is pending from `begin` to `end`.
+   * The indicator is wanted while an update is pending and has been for
+   * `delay`. While it is wanted its alpha rises over `FADE_IN`, and while it
+   * is not, it falls over `FADE_OUT`, from wherever it stands: an update that
+   * begins during a fade lets the fade go on through its own delay, rather
+   * than cutting it, and takes the indicator back up only if it outlasts
+   * the delay. What is drawn is the wanted update's progress and press;
+   * while the indicator fades, the last update's, with its fill closed. The
+   * old page is dimmed only while the indicator is wanted, so the new page
+   * arrives clean.
+   */
+  /** When the pending update began, or null while none is. */
   let begunAt = /** @type {number | null} */ (null);
-  /** When it ended, or null while it is still under way. */
-  let endedAt = /** @type {number | null} */ (null);
-  /** The furthest the progress has got, so the fill never goes back. */
+  /** The furthest the pending update has got, so the fill never goes back. */
   let shown = 0;
+  /** Where the pending update's press landed, if one started it. */
+  let press = /** @type {{ x: number, y: number } | null} */ (null);
+  /** How much of the indicator is drawn, 0 to 1, and when that was. */
+  let alpha = 0;
+  let tickedAt = /** @type {number | null} */ (null);
+  /** When the indicator last came up from nothing, for the moving looks. */
+  let upSince = 0;
+  /** The progress last drawn, which a fade keeps. */
+  let drawnProgress = 0;
 
   return {
     /** The thing to put in the scene, in the panel's own frame of reference. */
@@ -286,36 +310,26 @@ export function createUpdateIndicator({
     },
 
     /**
-     * An update began at `now`. `press` is the middle of the control the
-     * press that started it landed on, in the panel's px, if one did.
+     * An update began at `now`. `at` is where the press that started it
+     * landed, in the panel's px, if one did.
      *
      * @param {number} now
-     * @param {{ x: number, y: number } | null} press
+     * @param {{ x: number, y: number } | null} at
      */
-    begin(now, press) {
+    begin(now, at) {
       begunAt = now;
-      endedAt = null;
       shown = 0;
-      if (press) {
-        u.uPress.value.set(press.x, press.y + RING_GAP, 1);
-      } else {
-        u.uPress.value.set(0, 0, 0);
-      }
+      press = at;
     },
 
-    /** Whether an update is under way or the indicator is still fading out. */
-    isActive() {
+    /** Whether an update is pending. */
+    isPending() {
       return begunAt !== null;
     },
 
-    /** Whether the update under way has not ended yet. */
-    isPending() {
-      return begunAt !== null && endedAt === null;
-    },
-
     /**
-     * How far the update has got, 0 to 1. The largest figure so far is
-     * what is drawn.
+     * How far the pending update has got, 0 to 1. The largest figure so
+     * far is what is drawn.
      *
      * @param {number} progress
      */
@@ -324,22 +338,17 @@ export function createUpdateIndicator({
     },
 
     /**
-     * The update landed at `now`: the fill closes and the indicator fades.
-     * One that never came up ends at once.
-     *
-     * @param {number} now
+     * The pending update landed: the fill closes and the indicator fades,
+     * if it was up at all.
      */
-    end(now) {
-      if (begunAt === null || endedAt !== null) {
+    end() {
+      if (begunAt === null) {
         return;
       }
-      if (now - begunAt < delay) {
-        begunAt = null;
-        mesh.visible = false;
-        return;
+      begunAt = null;
+      if (alpha > 0) {
+        drawnProgress = 1;
       }
-      endedAt = now;
-      shown = 1;
     },
 
     /**
@@ -350,31 +359,36 @@ export function createUpdateIndicator({
      * @returns {boolean}
      */
     tick(now) {
-      if (begunAt === null) {
-        mesh.visible = false;
-        return false;
-      }
-      const since = now - begunAt - delay;
-      if (since < 0) {
-        mesh.visible = false;
-        return true;
-      }
-      let alpha = Math.min(since / FADE_IN, 1);
-      if (endedAt !== null) {
-        const out = (now - endedAt) / FADE_OUT;
-        if (out >= 1) {
-          begunAt = null;
-          endedAt = null;
-          mesh.visible = false;
-          return false;
+      const dt = tickedAt === null ? 0 : now - tickedAt;
+      tickedAt = now;
+      const wanted = begunAt !== null && now - begunAt >= delay;
+      if (wanted) {
+        if (alpha === 0) {
+          upSince = now;
         }
-        alpha *= 1 - out;
+        alpha = Math.min(alpha + dt / FADE_IN, 1);
+        drawnProgress = shown;
+        if (press) {
+          u.uPress.value.set(press.x, press.y + RING_GAP, 1);
+        } else {
+          u.uPress.value.set(0, 0, 0);
+        }
+        const dimSince = now - /** @type {number} */ (begunAt) - dimAfter;
+        u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
+      } else {
+        alpha = Math.max(alpha - dt / FADE_OUT, 0);
+        u.uDim.value = 0;
       }
-      const dimSince = (endedAt ?? now) - begunAt - dimAfter;
-      u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
+      if (alpha === 0) {
+        mesh.visible = false;
+        if (!wanted) {
+          tickedAt = null;
+        }
+        return begunAt !== null;
+      }
       u.uAlpha.value = alpha;
-      u.uProgress.value = shown;
-      u.uTime.value = now - begunAt;
+      u.uProgress.value = drawnProgress;
+      u.uTime.value = now - upSince;
       mesh.visible = true;
       return true;
     },

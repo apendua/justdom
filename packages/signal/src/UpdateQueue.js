@@ -954,7 +954,9 @@ export default class UpdateQueue {
         cold += 1;
       }
     }
-    lane.cold = cold;
+    // A warm that left the lane empty has looked at nothing still queued,
+    // and the next effect queued has not been looked at either.
+    lane.cold = lane.size === 0 ? -1 : cold;
     return cold === 0;
   }
 

@@ -571,6 +571,41 @@ describe("UpdateChannel, atomic", () => {
     panel.dispose();
   });
 
+  it("counts an effect queued after a warm emptied the lane as cold", () => {
+    // The warm resolves a node that disposes the one queued effect, so the
+    // lane is empty when the warm counts it; the next update must not start
+    // from that count.
+    const channel = new UpdateChannel({
+      name: "atomic-cold",
+      order: 1,
+      manual: true,
+      atomic: true,
+    });
+    const first = Signal.of(0);
+    const second = Signal.of(0);
+    /** @type {Effect | null} */
+    let reader = null;
+    const disposing = new Derived(() => {
+      const value = first.get();
+      if (value === 1) {
+        reader?.dispose();
+      }
+      return value;
+    });
+    reader = new Effect(() => disposing.get(), { channel });
+    const other = new Effect(() => second.get(), { channel });
+
+    first.set(1);
+    channel.warm({ budget: Infinity });
+    assert.strictEqual(channel.pendingCount, 0, "the warm took the lane's one effect away");
+
+    second.set(1);
+    assert.strictEqual(channel.pendingCount, 1);
+    assert.strictEqual(channel.coldCount, 1, "and the next one is cold until a warm looks");
+    channel.flush({ budget: Infinity });
+    other.dispose();
+  });
+
   /**
    * A node that builds a resource and disposes it through `onCleanup`, and an
    * atomic effect that holds whichever one it was last given — a text node's

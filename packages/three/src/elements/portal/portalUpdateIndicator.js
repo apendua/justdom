@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { frameFor, getBorderBoxSize, measureClientRect } from "justdom-mirror";
+import { getBorderBoxSize } from "justdom-mirror";
 import { noteStructureChange } from "../../structureChanges.js";
 import { markMoved, matrixWithin } from "../place.js";
 import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
@@ -137,9 +137,6 @@ export function bindUpdateIndicator(state, options, layer) {
   let ticks = 0;
   /** Whether a click came that is not spent. */
   let pressed = false;
-  /** Where it landed, which only the `press` look asks. */
-  let press = /** @type {{ x: number, y: number } | null} */ (null);
-  const ringsPresses = options.look === "press";
   /** @type {(() => void) | null} */
   let stopWatching = null;
   let disposed = false;
@@ -159,23 +156,9 @@ export function bindUpdateIndicator(state, options, layer) {
       }
     });
   };
-  /** @param {Event} event */
-  const onClick = (event) => {
+  const onClick = () => {
     pressed = true;
     queueMicrotask(watchClick);
-    const target = event.target;
-    if (!ringsPresses || !(target instanceof Element)) {
-      return;
-    }
-    // In the panel's layout px, which is what the indicator is drawn in,
-    // whatever transforms or scales the panel's root on the page.
-    const frame = frameFor(state.containerElement);
-    const box = measureClientRect(target, frame);
-    const panel = measureClientRect(state.containerElement, frame);
-    press = {
-      x: box.left + box.width / 2 - panel.left,
-      y: box.bottom - panel.top,
-    };
   };
   state.containerElement.addEventListener("click", onClick, true);
 
@@ -218,7 +201,7 @@ export function bindUpdateIndicator(state, options, layer) {
       if (indicator.isPending()) {
         indicator.progress(progress);
       } else if (pressed) {
-        indicator.begin(performance.now(), press, progress, ticks);
+        indicator.begin(performance.now(), progress, ticks);
         stopFrames ??= state.requestFrames(draw);
       }
     },

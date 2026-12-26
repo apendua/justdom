@@ -18,7 +18,7 @@ export function drawTiltedBar(lean) {
     () => ({ style: null, marked: true, width: 400 }),
   );
   indicator.layout(400, 300, new THREE.Matrix4());
-  indicator.begin(0, null, 0, 1);
+  indicator.begin(0, 0, 1);
   for (let now = 0; now <= 1000; now += 10) {
     indicator.tick(now);
   }

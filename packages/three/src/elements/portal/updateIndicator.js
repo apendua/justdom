@@ -17,7 +17,7 @@ import {
  */
 
 /**
- * @typedef {"border" | "comet" | "bar" | "glow" | "press"} UpdateIndicatorLook
+ * @typedef {"border" | "comet" | "bar" | "glow"} UpdateIndicatorLook
  *
  * What an update indicator is told by the panel's options. A look's fields
  * can come from the page's stylesheet as well: each says where it is taken
@@ -32,17 +32,15 @@ import {
  *   corner, at an even speed over the time the update looks to need; `comet`
  *   runs a light round the border, one lap a second, and shows no progress;
  *   `bar` fills a thin bar along the top edge; `glow` pulses the border and a
- *   glow round it, with no progress; `press` fills a small ring under the
- *   control the last press landed on, or falls back to `border` when the press
- *   landed outside the surface. Else `--xr-update-look`, which also takes
- *   `none`, for no indicator, and not `press`; else `border`.
+ *   glow round it, with no progress. Else `--xr-update-look`, which also takes
+ *   `none`, for no indicator; else `border`.
  * @property {string} [color] A CSS colour. Its alpha multiplies the
  *   indicator's. Else `--xr-update-color`; else a light blue. Never the
  *   border's own colour, which is usually too quiet to be seen to fill.
- * @property {number} [width] The border's, the bar's and the ring's width,
- *   in the panel's px. Else `--xr-update-width`; else, for the looks that
- *   lie on the border (`border`, `comet`, `glow`), the surface's
- *   `border-top-width`, 2 at the least; else 4.
+ * @property {number} [width] The border's and the bar's width, in the panel's
+ *   px. Else `--xr-update-width`; else, for the looks that lie on the border
+ *   (`border`, `comet`, `glow`), the surface's `border-top-width`, 2 at the
+ *   least; else 4.
  * @property {number | CornerRadii} [radius] The corner radius the border and
  *   the glow follow, in the panel's px: one for all four, or top left, top
  *   right, bottom right and bottom left. Else the surface's own
@@ -69,11 +67,7 @@ import {
 const DEFAULT_COLOR = /** @type {RGBA} */ ([0x5c / 255, 0xc8 / 255, 1, 1]);
 const DEFAULT_WIDTH = 4;
 
-/**
- * How far outside the panel the quad reaches, for the glow and for a ring
- * under a control at the panel's bottom edge, which reaches `RING_GAP` and
- * `RING_RADIUS` past it.
- */
+/** How far outside the panel the quad reaches, for the glow. */
 const MARGIN = 36;
 
 /** How long the indicator takes to come up and to go, in milliseconds. */
@@ -125,12 +119,8 @@ const DIM_IN = 300;
 /** How far the old page dims at the most. */
 const DIM_MAX = 0.55;
 
-/** The ring's radius, and how far below the pressed control it sits. */
-const RING_RADIUS = 16;
-const RING_GAP = 16;
-
 /** @type {Record<UpdateIndicatorLook, number>} */
-const LOOKS = { border: 0, comet: 1, bar: 2, glow: 3, press: 4 };
+const LOOKS = { border: 0, comet: 1, bar: 2, glow: 3 };
 
 /** The properties to register before the first read of a page. */
 export const UPDATE_PROPERTIES = /** @type {const} */ ({
@@ -138,10 +128,7 @@ export const UPDATE_PROPERTIES = /** @type {const} */ ({
   "--xr-update-width": "length",
 });
 
-/**
- * The looks a stylesheet can name. Not `press`, whose ring needs the click
- * before the update, and so a listener bound with the panel.
- */
+/** What a stylesheet can name: the looks, and `none`. */
 const CSS_LOOKS = /** @type {const} */ (["border", "comet", "bar", "glow", "none"]);
 
 /** @type {SurfaceField<UpdateIndicatorLook | "none">} */
@@ -202,7 +189,6 @@ uniform float uTime;
 uniform int uLook;
 uniform float uAlpha;
 uniform float uDim;
-uniform vec3 uPress;
 
 const float PI = 3.14159265;
 
@@ -267,20 +253,16 @@ void main() {
 
   float stroke = band(d, -uWidth, 0.0);
   float ink = 0.0;
-  int look = uLook;
-  if (look == 4 && uPress.z < 0.5) {
-    look = 0;
-  }
-  if (look == 0) {
+  if (uLook == 0) {
     float t = along(q, hs);
     ink = stroke * (t <= uProgress ? 1.0 : 0.18);
-  } else if (look == 1) {
+  } else if (uLook == 1) {
     float t = along(q, hs);
     float head = fract(uTime / 1000.0);
     float k = fract(head - t);
     float tail = k < 0.14 ? pow(1.0 - k / 0.14, 2.0) : 0.0;
     ink = stroke * max(tail, 0.14);
-  } else if (look == 2) {
+  } else if (uLook == 2) {
     float x = vPx.x / uSize.x;
     // Smoothed at the bottom as the panel's edge is at the top: a panel is
     // seldom square to the eye, and a hard edge crosses it in steps.
@@ -289,21 +271,10 @@ void main() {
     float edge = max(fwidth(vPx.x / uSize.x), 1e-4);
     float filled = 1.0 - smoothstep(uProgress - edge, uProgress + edge, x);
     ink = strip * mix(0.15, 1.0, filled);
-  } else if (look == 3) {
+  } else {
     float pulse = 0.5 + 0.5 * sin(2.0 * PI * uTime / 1100.0);
     float glow = d > 0.0 ? exp(-d / 9.0) * 0.6 * pulse : 0.0;
     ink = max(stroke * (0.45 + 0.55 * pulse), glow);
-  } else {
-    vec2 c = uPress.xy;
-    float dc = length(vPx - c);
-    float disc = 1.0 - smoothstep(RING_OUTER - w, RING_OUTER + w, dc);
-    float ring = band(dc, RING_OUTER - uWidth, RING_OUTER);
-    vec2 v = vPx - c;
-    float a = atan(v.x, -v.y) / (2.0 * PI);
-    a = a < 0.0 ? a + 1.0 : a;
-    float filled = a <= uProgress ? 1.0 : 0.25;
-    color = mix(color, vec4(0.02, 0.06, 0.11, 0.85 * uColor.a), disc);
-    ink = ring * filled;
   }
   ink *= uColor.a;
   color.rgb = mix(color.rgb, uColor.rgb, ink);
@@ -315,7 +286,7 @@ void main() {
   gl_FragColor = color;
   #include <colorspace_fragment>
 }
-`.replace(/RING_OUTER/g, `${RING_RADIUS.toFixed(1)}`);
+`;
 
 /**
  * What a panel draws over itself while it reads an update it has yet to
@@ -353,7 +324,6 @@ export function createUpdateIndicator(options, readSurface) {
       uLook: { value: 0 },
       uAlpha: { value: 0 },
       uDim: { value: 0 },
-      uPress: { value: new THREE.Vector3(0, 0, 0) },
     },
   });
   const mesh = new THREE.Mesh(rectGeometry, material);
@@ -370,8 +340,6 @@ export function createUpdateIndicator(options, readSurface) {
   /** From the box's own px to the panel's, and the quad's place in the box. */
   const place = new THREE.Matrix4();
   const quad = new THREE.Matrix4();
-  const toBox = new THREE.Matrix4();
-  const ring = new THREE.Vector3();
   /**
    * The rules, frame by frame. An update is pending from `begin` to `end`. It
    * is worth showing in the first frame that finds it has been pending for
@@ -398,26 +366,26 @@ export function createUpdateIndicator(options, readSurface) {
    * A smaller one leaves the indicator to finish, with no minimum time of its
    * own, so a run of small changes does not keep it up. While it is pending the
    * indicator does not fade below where it stands. Should it prove long after
-   * all, it is shown by what is up already, with its own press rung. The fill
-   * goes on from where it is, or from `FILL_WHEN_DUE` if it had got further, so
-   * that there is a gap to close. So one press never shows an indicator going
-   * and then another starting.
+   * all, it is shown by what is up already. The fill goes on from where it is,
+   * or from `FILL_WHEN_DUE` if it had got further, so that there is a gap to
+   * close. So one press never shows an indicator going and then another
+   * starting.
    *
-   * What is drawn is the press and the fill of the last update shown. The fill
-   * says that the panel is at work and not how much of the work is done, which
-   * comes in fits and starts. It starts empty and moves by the clock, at the
-   * speed that takes it to `FILL_WHEN_DUE` in the time the update looked to
-   * need when it was found worth showing, or in `minimumTime` or `CLOSE` if
-   * those are longer. That is asked once. Until it is known, as for an update
-   * that took the indicator over, the time is `minimumTime`, or `EXPECTED`
-   * without one, and once it is the fill goes on from where it is at the new
-   * speed. Past `FILL_WHEN_DUE` the speed falls with the square of what is
-   * left, so an update that takes three times as long still finds a gap of more
-   * than 2% of the way round, closing. No frame counts for more than
-   * `LATE_FRAME` times the one before it. Once the update has landed the fill
-   * closes at an even speed over what is left of `minimumTime`, `CLOSE` at the
-   * least, and the indicator stays wanted until it has. The old page is dimmed
-   * only while an update being shown is pending, so the new page arrives clean.
+   * What is drawn is the fill of the last update shown, which says that the
+   * panel is at work and not how much of the work is done, which comes in fits
+   * and starts. It starts empty and moves by the clock, at the speed that takes
+   * it to `FILL_WHEN_DUE` in the time the update looked to need when it was
+   * found worth showing, or in `minimumTime` or `CLOSE` if those are longer.
+   * That is asked once. Until it is known, as for an update that took the
+   * indicator over, the time is `minimumTime`, or `EXPECTED` without one, and
+   * once it is the fill goes on from where it is at the new speed. Past
+   * `FILL_WHEN_DUE` the speed falls with the square of what is left, so an
+   * update that takes three times as long still finds a gap of more than 2% of
+   * the way round, closing. No frame counts for more than `LATE_FRAME` times
+   * the one before it. Once the update has landed the fill closes at an even
+   * speed over what is left of `minimumTime`, `CLOSE` at the least, and the
+   * indicator stays wanted until it has. The old page is dimmed only while an
+   * update being shown is pending, so the new page arrives clean.
    *
    * The quad is in the draw, with nothing to see, from the first frame of an
    * update on, worth showing or not. The first draw of a material after a
@@ -440,8 +408,6 @@ export function createUpdateIndicator(options, readSurface) {
   /** How long it has been pending, and the frame that was counted to. */
   let elapsed = 0;
   let countedTo = 0;
-  /** Where the pending update's press landed, if one started it. */
-  let press = /** @type {{ x: number, y: number } | null} */ (null);
   /** How much of the indicator is drawn, 0 to 1, and when that was. */
   let alpha = 0;
   let tickedAt = /** @type {number | null} */ (null);
@@ -450,8 +416,6 @@ export function createUpdateIndicator(options, readSurface) {
   /** Whether the look is latched, and whether it is `none`. */
   let latched = false;
   let off = false;
-  /** Where the press being rung landed, in the panel's px. */
-  let rung = /** @type {{ x: number, y: number } | null} */ (null);
   /** Whether the pending update is being shown. */
   let raised = false;
   /** Whether how long it needs has been asked, once pending for `delay`. */
@@ -506,30 +470,6 @@ export function createUpdateIndicator(options, readSurface) {
     if (alpha === 0) {
       upSince = now;
     }
-    ringPress();
-  }
-
-  /** The ring is round the press of the pending update from here. */
-  function ringPress() {
-    rung = press;
-    placeRing();
-  }
-
-  /**
-   * Put the ring under the press in the box's own px. A press that landed
-   * where the quad does not reach has none, as an update with no press.
-   */
-  function placeRing() {
-    if (rung) {
-      ring.set(rung.x, rung.y, 0).applyMatrix4(toBox.copy(place).invert());
-    }
-    const reached =
-      rung !== null &&
-      ring.x >= -MARGIN &&
-      ring.x <= boxWidth + MARGIN &&
-      ring.y >= -MARGIN &&
-      ring.y <= boxHeight + MARGIN;
-    u.uPress.value.set(ring.x, ring.y + RING_GAP, reached ? 1 : 0);
   }
 
   function latch() {
@@ -571,21 +511,18 @@ export function createUpdateIndicator(options, readSurface) {
         .setPosition(-MARGIN, -MARGIN, -2);
       mesh.matrix.multiplyMatrices(place, quad);
       markMoved(mesh);
-      placeRing();
     },
 
     /**
-     * An update began at `now`. `at` is where the press that started it
-     * landed, in the panel's px, for a look that rings it, and `progress`
-     * how far the `ticks` it has had got it, 0 to 1. It has had more than one
-     * where the press came while the panel was at work on something else.
+     * An update began at `now`. `progress` is how far the `ticks` it has had
+     * got it, 0 to 1. It has had more than one where the press came while the
+     * panel was at work on something else.
      *
      * @param {number} now
-     * @param {{ x: number, y: number } | null} at
      * @param {number} progress
      * @param {number} ticks
      */
-    begin(now, at, progress, ticks) {
+    begin(now, progress, ticks) {
       begunAt = now;
       raised = false;
       read = progress;
@@ -594,7 +531,6 @@ export function createUpdateIndicator(options, readSurface) {
       asked = false;
       shortest = Infinity;
       countedTo = now;
-      press = at;
       if (off) {
         off = false;
         latched = false;
@@ -670,7 +606,6 @@ export function createUpdateIndicator(options, readSurface) {
             raise(now);
           } else if (!raised) {
             fill = Math.min(fill, FILL_WHEN_DUE);
-            ringPress();
           }
           raised = true;
           expect(left);

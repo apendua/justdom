@@ -13,10 +13,8 @@ import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 
 /**
  * An indicator over a state that has only what the binding reads.
- *
- * @param {import("./updateIndicator.js").UpdateIndicatorLook} [look]
  */
-function bind(look = "border", delay = 0) {
+function bind(delay = 0) {
   /** @type {Set<() => void>} */
   const callbacks = new Set();
   let read = 0;
@@ -38,7 +36,7 @@ function bind(look = "border", delay = 0) {
   };
   const bound = bindUpdateIndicator(
     /** @type {import("./portalState.js").PortalState} */ (/** @type {unknown} */ (state)),
-    { look, delay },
+    { delay },
     "world",
   );
   const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
@@ -59,11 +57,6 @@ function bind(look = "border", delay = 0) {
       await new Promise((resolve) => setTimeout(resolve, 5));
       draw();
       return quad.visible && quad.material.uniforms.uAlpha?.value > 0;
-    },
-    /** Whether the frame drawn now rings a press. */
-    ringsPress: () => {
-      draw();
-      return quad.material.uniforms.uPress?.value.z === 1;
     },
   };
 }
@@ -101,7 +94,7 @@ describe("bindUpdateIndicator", () => {
   test("a click in an update's fourth tick is judged by all four", (t) => {
     let now = 1000;
     t.mock.method(performance, "now", () => now);
-    const { bound, click, frame, fill, reads } = bind("border", 150);
+    const { bound, click, frame, fill, reads } = bind(150);
     const tick = (/** @type {number} */ progress) => {
       reads(progress);
       bound.afterTick(false);
@@ -145,14 +138,6 @@ describe("bindUpdateIndicator", () => {
     await nextMacrotask();
     bound.afterTick(false);
     assert.ok(await comesUp());
-    bound.dispose();
-  });
-
-  test("rings the click that began the update", () => {
-    const { bound, click, ringsPress } = bind("press");
-    click();
-    bound.afterTick(false);
-    assert.ok(ringsPress());
     bound.dispose();
   });
 });

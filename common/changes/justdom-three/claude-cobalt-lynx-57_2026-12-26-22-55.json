@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The update indicator has no `press` look, which filled a ring under the pressed control",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

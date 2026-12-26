@@ -9,7 +9,7 @@ import { SESSION_LAYOUT_WIDTH, TABLE_AT, tableScale } from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
-const LOOKS = ["border", "comet", "bar", "glow", "press"] as const;
+const LOOKS = ["border", "comet", "bar", "glow"] as const;
 
 /**
  * The panel's update indicator: the border, filling. Its colour, width and

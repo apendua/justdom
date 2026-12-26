@@ -758,9 +758,8 @@ these that sets it: the option, the custom property, the surface's own style, th
 | `radius` |                     | `border-radius`, if the surface is marked or the root has one                                 | 12 px     |
 
 - **The looks.** `border` fills the border clockwise; `comet` runs a light round it; `bar` fills a
-  bar along the top edge; `glow` pulses the border; `press` fills a ring under the control that was
-  pressed, and is `border` for a press outside the surface. `--xr-update-look` also takes `none`,
-  for a panel that wants no indicator, and does not take `press`, which only the option can ask for.
+  bar along the top edge; `glow` pulses the border. `--xr-update-look` also takes `none`, for a
+  panel that wants no indicator.
 - **How fast it fills.** The fill moves by the clock and not by how much has been read, which comes
   in fits and starts. As the indicator comes up, the panel estimates once how long the update still
   needs, and the fill goes at the even speed that has it four fifths of the way round by then. An

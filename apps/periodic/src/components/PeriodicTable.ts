@@ -39,9 +39,6 @@ const card = stylesheet`
     background-color: ${NIGHT};
     background-image: radial-gradient(circle at 30% 0%, #1b2547 0%, ${NIGHT} 65%);
     font-family: ${FONT};
-  }
-
-  .${CLASS_NAME}[data-xr-surface] {
     --xr-loader-color: #ffd166;
     --xr-update-color: #ffd166;
   }
@@ -118,13 +115,11 @@ const ACTINIDES = { label: "89–103", tone: CATEGORY_TONES.actinide };
 
 export function PeriodicTable(state: TableState) {
   const pointer = createPointer(state);
-  const styledByCss = new URLSearchParams(location.search).has("css");
   return $("div", [
     attr("class", card),
     // What the panel's loading frame and update indicator are drawn round and
-    // styled by, for trying that in a headset: `?indicator=border&css` (see
-    // `Scene.ts`).
-    attr("data-xr-surface", () => (styledByCss ? "" : undefined)),
+    // styled by.
+    attr("data-xr-surface", () => ""),
     attr("data-session", () => (xrSession.get() ? "" : undefined)),
     children(
       Controls(state),

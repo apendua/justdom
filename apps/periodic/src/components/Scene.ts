@@ -10,34 +10,35 @@ import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
 const LOOKS = ["border", "comet", "bar", "glow", "press"] as const;
-type Look = (typeof LOOKS)[number];
 
 /**
- * The panel's update indicator, from the address: `?indicator=` and one of
- * `LOOKS` turns it on with that look, and `&dim=` a number of milliseconds
- * after which the old page dims as well. With `&css` the colour and the
- * corners are the card's to say, from its stylesheet (`PeriodicTable`). A
- * prototype, for trying the looks in a headset; off without the parameter.
+ * The panel's update indicator: the border, filling. Its colour, width and
+ * corners are the card's to say, from its stylesheet (`PeriodicTable`).
+ *
+ * The address changes it, for trying the looks and for recordings:
+ * `?indicator=` and one of `LOOKS` picks another look, `?indicator=off` draws
+ * none, and `&delay=` and `&dim=` take milliseconds: how long an update runs
+ * before the indicator shows, and before the old page dims.
  */
-function indicatorFromAddress() {
+function updateIndicator() {
   const params = new URLSearchParams(location.search);
-  const look = params.get("indicator");
-  if (!look || !LOOKS.includes(look as Look)) {
+  const asked = params.get("indicator");
+  if (asked === "off") {
     return false as const;
   }
+  const delay = parseFloat(params.get("delay") ?? "");
   const dim = Number(params.get("dim"));
   return {
-    look: look as Look,
-    // Long enough to leave most hovers and pins alone, which read a third of
-    // what a view switch does, and short enough for a switch on a quick
-    // device to outlast. A hover over the legend dims every other tile, as
-    // much to read as a switch, so it can still show the indicator.
-    delay: 80,
-    // The parameter is for judging the looks, so what shows stays a second.
+    look: LOOKS.find((look) => look === asked) ?? "border",
+    // Between a small change and a view switch. In the emulator, on a desktop
+    // and with its CPU slowed to half, pointing at a tile or pinning it took
+    // 170 ms at the most and a switch 550 at the least. A hover over the
+    // legend dims every other tile, as much to read as a switch, so it can
+    // still show the indicator.
+    delay: Number.isNaN(delay) ? 300 : delay,
+    // A switch that lands soon after would only flash it.
     minimumTime: 1000,
     ...(dim > 0 ? { dimAfter: dim } : {}),
-    // The card's own corners, which the panel's root does not have.
-    ...(params.has("css") ? {} : { radius: 22 }),
   };
 }
 
@@ -103,7 +104,7 @@ export const Scene = (table: HTMLElement, state: TableState) =>
                 o.position.set(...TABLE_AT);
               }),
             ],
-            { updateIndicator: indicatorFromAddress() },
+            { updateIndicator: updateIndicator() },
           ),
         ),
         whilePresenting(ctx, () => atom(ctx)),

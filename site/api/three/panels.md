@@ -23,28 +23,29 @@ structurally; so does anything else that builds real DOM nodes and knows how to 
 
 The options, each with the section that says what it does:
 
-| Option             | Default     | What it does                                                                                                                                           |
-| ------------------ | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `root`             | none        | An element of the page to mirror where it stands. [Mirroring DOM the page already has](#mirroring-dom-the-page-already-has).                           |
-| `opaqueToRays`     | `true`      | Whether the panel's background stops rays. [The panel's background](#the-panel-s-background).                                                          |
-| `layer`            | `"world"`   | `"overlay"` draws over the world and takes the ray first; `"hud"` draws over the overlays too. [Layers](#layers).                                      |
-| `keyboard`         | the scene's | The keyboard its fields are typed with, or `false`. [Text fields and the keyboard](#text-fields-and-the-keyboard).                                     |
-| `thumbstickWheel`  | `false`     | The thumbstick as a mouse wheel on this panel. [What a ray sends the page](#what-a-ray-sends-the-page).                                                |
-| `haptics`          | the scene's | What the hand feels from the panel's controls, or `false`. [Haptics](#haptics).                                                                        |
-| `loadingFrame`     | the scene's | The frame shown while a long mount runs, or `false`. [Loading, budget and updates](#loading-budget-and-updates).                                       |
-| `onLoadingChanged` | none        | Told once, with `false`, when the initial mount lands. [Loading, budget and updates](#loading-budget-and-updates).                                     |
-| `budget`           | `5`         | Milliseconds per frame, only for a portal outside `render()`. [Loading, budget and updates](#loading-budget-and-updates).                              |
-| `priority`         | `0`         | This panel's say in the scene's shared budget. [Loading, budget and updates](#loading-budget-and-updates).                                             |
-| `atomic`           | `true`      | Whether an update lands whole. [Loading, budget and updates](#loading-budget-and-updates).                                                             |
-| `maxTextScale`     | `4`         | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).                              |
-| `minTextScale`     | `1`         | The floor on it. Equal to `maxTextScale`, the text is drawn once. [A panel that never draws its text again](#a-panel-that-never-draws-its-text-again). |
-| `draggable`        | `false`     | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel).                   |
-| `plugins`          | none        | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                                   |
-| `instrument`       | `false`     | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).                                |
+| Option             | Default                            | What it does                                                                                                                                                              |
+| ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `root`             | none                               | An element of the page to mirror where it stands. [Mirroring DOM the page already has](#mirroring-dom-the-page-already-has).                                              |
+| `opaqueToRays`     | `true`                             | Whether the panel's background stops rays. [The panel's background](#the-panel-s-background).                                                                             |
+| `layer`            | `"world"`                          | `"overlay"` draws over the world and takes the ray first; `"hud"` draws over the overlays too. [Layers](#layers).                                                         |
+| `keyboard`         | the scene's                        | The keyboard its fields are typed with, or `false`. [Text fields and the keyboard](#text-fields-and-the-keyboard).                                                        |
+| `thumbstickWheel`  | `false`                            | The thumbstick as a mouse wheel on this panel. [What a ray sends the page](#what-a-ray-sends-the-page).                                                                   |
+| `haptics`          | the scene's                        | What the hand feels from the panel's controls, or `false`. [Haptics](#haptics).                                                                                           |
+| `loadingFrame`     | `{ delay: 250, minimumTime: 500 }` | The frame shown where the panel will be while a long mount runs; `false` for none. How it looks is under [what styles the loading frame](#what-styles-the-loading-frame). |
+| `updateIndicator`  | `false`                            | What the panel draws over itself while it reads an update that takes long; an object turns it on. [The update indicator](#the-update-indicator).                          |
+| `onLoadingChanged` | none                               | Told once, with `false`, when the initial mount lands. [Loading, budget and updates](#loading-budget-and-updates).                                                        |
+| `budget`           | `5`                                | Milliseconds per frame, only for a portal outside `render()`. [Loading, budget and updates](#loading-budget-and-updates).                                                 |
+| `priority`         | `0`                                | This panel's say in the scene's shared budget. [Loading, budget and updates](#loading-budget-and-updates).                                                                |
+| `atomic`           | `true`                             | Whether an update lands whole. [Loading, budget and updates](#loading-budget-and-updates).                                                                                |
+| `maxTextScale`     | `4`                                | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).                                                 |
+| `minTextScale`     | `1`                                | The floor on it. Equal to `maxTextScale`, the text is drawn once. [A panel that never draws its text again](#a-panel-that-never-draws-its-text-again).                    |
+| `draggable`        | `false`                            | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel).                                      |
+| `plugins`          | none                               | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                                                      |
+| `instrument`       | `false`                            | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).                                                   |
 
-`keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `minTextScale`, `atomic`,
-`opaqueToRays`, `priority` and `budget` can also be set for the whole scene; see
-[Panel defaults](#panel-defaults).
+`keyboard`, `loadingFrame`, `updateIndicator`, `haptics`, `thumbstickWheel`, `maxTextScale`,
+`minTextScale`, `atomic`, `opaqueToRays`, `priority` and `budget` can also be set for the whole
+scene; see [Panel defaults](#panel-defaults).
 
 ### What a ray sends the page
 
@@ -614,7 +615,7 @@ frame keeps its rate however large the mount.
 | `priority`         | `0`                                               | Pumps of higher priority are offered each frame's pool before lower ones; within a priority the offer rotates frame by frame.                                                                            |
 | `budget`           | `5`                                               | Milliseconds per frame for a portal built outside a rendering context, which paces itself; ignored under `render()`.                                                                                     |
 | `atomic`           | `true`                                            | An update lands whole, in the frame that finds nothing left to read; `false` runs the writes under the budget and lets the panel change in instalments.                                                  |
-| `loadingFrame`     | `{ delay: 250, minimumTime: 500 }`                | The frame shown where the panel will be while a long mount runs; `false` for none. Also `color` (black), `fill` (white), `fillOpacity` (0.2), `borderWidth` (2), `radius` (12).                          |
+| `loadingFrame`     | `{ delay: 250, minimumTime: 500 }`                | The frame shown where the panel will be while a long mount runs; `false` for none. Its colours, width and corners are under [what styles the loading frame](#what-styles-the-loading-frame).             |
 | `updateIndicator`  | `false`                                           | What the panel draws over itself while it reads an update that takes long; an object turns it on, `{}` with the defaults. See [the update indicator](#the-update-indicator).                             |
 | `onLoadingChanged` | none                                              | Called once, with `false`, when everything the initial content brought has been built and settled.                                                                                                       |
 
@@ -643,13 +644,13 @@ dom(ctx, menu, [effects((panel) => panel.position.copy(position))], {
   are no frames to slice across — no renderer and no `requestAnimationFrame`, as under a test runner
   — the portal mounts synchronously.
 - **A panel is loading until its initial content is whole.** While that runs it stops no rays and,
-  if the mount outruns `delay`, shows the loading frame: a translucent rounded rectangle the panel's
-  size, with three dots that brighten in turn, placed exactly where the panel will be and replaced
-  by the panel in the same frame. Once shown it stays up for `minimumTime` at the least, the mount
-  held built and unseen until then. Loading ends exactly once; a panel that is already visible never
-  shows the frame again. The container carries `data-xr-loading` from the first content it is given
-  to the load, so a harness can ask `document.querySelector("[data-xr-loading]")`. A panel given
-  nothing to mount never carries it.
+  if the mount outruns `delay`, shows the loading frame: a translucent rounded rectangle its
+  surface's size, with three dots that brighten in turn, placed exactly where the panel will be and
+  replaced by the panel in the same frame. Once shown it stays up for `minimumTime` at the least,
+  the mount held built and unseen until then. Loading ends exactly once; a panel that is already
+  visible never shows the frame again. The container carries `data-xr-loading` from the first
+  content it is given to the load, so a harness can ask
+  `document.querySelector("[data-xr-loading]")`. A panel given nothing to mount never carries it.
 - **A shader is linked once per renderer.** three.js deletes a compiled program when the last
   material using it is disposed, and links it again for the next material that needs it, which costs
   15 to 19 ms on a Quest 3. The package keeps one extra material of each kind it draws, for the
@@ -772,6 +773,31 @@ these that sets it: the option, the custom property, the surface's own style, th
 
 The style is read once each time the indicator comes up, from the page the update is bringing in, so
 `var()`, `calc()` and a class the update itself changes all work.
+
+### What styles the loading frame
+
+The loading frame takes its look as [the update indicator](#the-update-indicator) does, from the
+first of these that sets each field, under names of its own. Neither reads the other's.
+
+| Option        | Custom property            | The surface's own style                                       | Default |
+| ------------- | -------------------------- | ------------------------------------------------------------- | ------- |
+| `color`       | `--xr-loader-color`        |                                                               | black   |
+| `fill`        | `--xr-loader-fill`         |                                                               | white   |
+| `fillOpacity` | `--xr-loader-fill-opacity` |                                                               | 0.2     |
+| `borderWidth` | `--xr-loader-border-width` | `border-top-width`, 2 px at the least                         | 2 px    |
+| `radius`      |                            | `border-radius`, if the surface is marked or the root has one | 12 px   |
+
+`color` is the border's and the dots'. The frame stands round the same surface, the element marked
+`data-xr-surface` or else the root, where the page lays it out: a transform on the surface is not
+followed, so a card that scales in has its frame where it will end up. The style is read once, as
+the frame is shown, and a mount that finishes within `delay` reads nothing.
+
+```css
+.card {
+  --xr-loader-color: var(--accent);
+  --xr-update-color: var(--accent);
+}
+```
 
 ### Dragging and dropping
 
@@ -1245,14 +1271,15 @@ render(Scene, {
 });
 ```
 
-`keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `minTextScale`, `atomic`,
-`opaqueToRays`, `priority` and `budget` can be set this way. A panel's own options are laid over
-them: its value wins, except that a `keyboard`, a `loadingFrame` or a `haptics` given as an object
-is spread over the scene's, so a panel can change one thing about them without restating the rest;
-`false` at either level is none, for those three. `withPanelOptions(ctx, options)` does the same for
-a part of the scene, over whatever is in scope already. `plugins` is not among them — it has
-`portalPlugins`, whose list a panel's own is put in front of rather than in place of — and neither
-are `root`, `draggable` and `onLoadingChanged`, which are only ever one panel's.
+`keyboard`, `loadingFrame`, `updateIndicator`, `haptics`, `thumbstickWheel`, `maxTextScale`,
+`minTextScale`, `atomic`, `opaqueToRays`, `priority` and `budget` can be set this way. A panel's own
+options are laid over them: its value wins, except that a `keyboard`, a `loadingFrame`, an
+`updateIndicator` or a `haptics` given as an object is spread over the scene's, so a panel can
+change one thing about them without restating the rest; `false` at either level is none, for those
+four. `withPanelOptions(ctx, options)` does the same for a part of the scene, over whatever is in
+scope already. `plugins` is not among them — it has `portalPlugins`, whose list a panel's own is put
+in front of rather than in place of — and neither are `root`, `draggable` and `onLoadingChanged`,
+which are only ever one panel's.
 
 ## Element plugins
 

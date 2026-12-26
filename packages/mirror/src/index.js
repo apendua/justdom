@@ -45,6 +45,7 @@ export {
   getStyleFeatures,
   hasBackgroundUrl,
   movesAgainstScroll,
+  untransformedOffset,
 } from "./elements/mirror/geometryReads.js";
 export {
   getBoxOffset,

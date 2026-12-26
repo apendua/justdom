@@ -3,9 +3,9 @@ import { cornerRadii } from "../VisualProperties.js";
 import { parseCssColor } from "../css/cssColor.js";
 
 /**
- * How what the portal draws round a panel (the update indicator) takes its
- * look from the page. Each field is resolved on its own, and the first of
- * these that sets it wins:
+ * How what the portal draws round a panel (the loading frame and the update
+ * indicator) takes its look from the page. Each field is resolved on its
+ * own, and the first of these that sets it wins:
  *
  *   1. The panel option.
  *   2. A CSS custom property on the panel's surface, inherited or its own.
@@ -125,6 +125,17 @@ export function readLength(text) {
 }
 
 /**
+ * A share of one, held to it.
+ *
+ * @param {string} text
+ * @returns {number | null}
+ */
+export function readShare(text) {
+  const value = Number(text);
+  return Number.isFinite(value) ? Math.min(Math.max(value, 0), 1) : null;
+}
+
+/**
  * The surface's border width, wide enough to be seen in a headset. Null
  * for a surface with no border.
  *
@@ -177,7 +188,7 @@ const registered = new Set();
  * arrive resolved, `var()`, `calc()` and `rem` included, and an unset one
  * reads `none`. Where the browser cannot, the raw text is read instead.
  *
- * @param {Record<string, "color" | "length">} syntaxes
+ * @param {Record<string, "color" | "length" | "number">} syntaxes
  */
 export function registerSurfaceProperties(syntaxes) {
   for (const [name, syntax] of Object.entries(syntaxes)) {

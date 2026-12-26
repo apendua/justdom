@@ -42,6 +42,7 @@ const card = stylesheet`
   }
 
   .${CLASS_NAME}[data-xr-surface] {
+    --xr-loader-color: #ffd166;
     --xr-update-color: #ffd166;
   }
 
@@ -120,8 +121,9 @@ export function PeriodicTable(state: TableState) {
   const styledByCss = new URLSearchParams(location.search).has("css");
   return $("div", [
     attr("class", card),
-    // What the panel's update indicator is drawn round and styled by, for
-    // trying that in a headset: `?indicator=border&css` (see `Scene.ts`).
+    // What the panel's loading frame and update indicator are drawn round and
+    // styled by, for trying that in a headset: `?indicator=border&css` (see
+    // `Scene.ts`).
     attr("data-xr-surface", () => (styledByCss ? "" : undefined)),
     attr("data-session", () => (xrSession.get() ? "" : undefined)),
     children(

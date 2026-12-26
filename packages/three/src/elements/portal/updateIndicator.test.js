@@ -572,7 +572,7 @@ describe("resolveUpdateStyle", () => {
     assert.strictEqual(resolve({}, "--xr-update-look: bar").look, "bar");
     assert.strictEqual(resolve({}, "--xr-update-look: none").look, "none");
     assert.strictEqual(resolve({}, "").look, "border");
-    assert.strictEqual(resolve({}, "--xr-update-look: ring").look, "border", "no such look");
+    assert.strictEqual(resolve({}, "--xr-update-look: press").look, "border", "not a look");
   });
 
   test("color: the option, then the property, then light blue, never the border's", () => {

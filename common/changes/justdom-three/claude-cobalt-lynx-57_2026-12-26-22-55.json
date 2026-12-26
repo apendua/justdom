@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "The update indicator has no `press` look, which filled a ring under the pressed control",
+      "comment": "The update indicator's looks are `border`, `comet`, `bar` and `glow`",
       "type": "minor",
       "packageName": "justdom-three"
     }

@@ -133,6 +133,8 @@ export function bindUpdateIndicator(state, options, layer) {
   noteStructureChange(state.containerObject);
   markMoved(indicator.object);
 
+  /** How many ticks the update being read has had. */
+  let ticks = 0;
   /** Whether a click came that is not spent. */
   let pressed = false;
   /** Where it landed, which only the `press` look asks. */
@@ -194,6 +196,7 @@ export function bindUpdateIndicator(state, options, layer) {
      * @param {boolean} settled
      */
     afterTick(settled) {
+      ticks = settled ? 0 : ticks + 1;
       if (settled) {
         // The mount's own commit included, so the first update has the
         // size to draw at.
@@ -215,7 +218,7 @@ export function bindUpdateIndicator(state, options, layer) {
       if (indicator.isPending()) {
         indicator.progress(progress);
       } else if (pressed) {
-        indicator.begin(performance.now(), press, progress);
+        indicator.begin(performance.now(), press, progress, ticks);
         stopFrames ??= state.requestFrames(draw);
       }
     },

@@ -383,14 +383,20 @@ export function createUpdateIndicator(options, readSurface) {
    * after a landing count for `LANDING_STEP` each at the most.
    *
    * An update that begins while the indicator is still up takes it over at once
-   * if it looks to need `delay` or more: the fill starts again and the minimum
-   * time with it. Were it to wait, the player who presses twice would see the
-   * old fill go on as if it answered the second press, start to fade, and only
-   * then start again. How long it needs is judged as it begins, by the share of
-   * it that its first tick read: as much again takes one frame, as long as the
-   * frames of the last update that was found worth showing. A smaller one
-   * leaves the indicator to finish and waits as it would with nothing up, so a
-   * run of small changes does not keep it up.
+   * if it looks long enough to be shown by itself, which takes `delay` twice:
+   * the fill starts again and the minimum time with it. How long it needs is
+   * judged as it begins, by how far the ticks it has had got it: what is left
+   * takes ticks at the same rate, each as long as the shortest frame of the
+   * last update shown. The shortest, since the frame that first draws the
+   * indicator often stalls. One tick is little to go by, so once it has been
+   * pending for `delay` the speed of the fill is set again, by the rate it has
+   * gone at.
+   *
+   * A smaller one leaves the indicator to finish, with no minimum time of its
+   * own, so a run of small changes does not keep it up. While it is pending the
+   * indicator does not fade below where it stands. Should it prove long after
+   * all, it is shown by what is up already and the fill goes on from where it
+   * is. So one press never shows an indicator going and then another starting.
    *
    * What is drawn is the press and the fill of the last update shown. The fill
    * says that the panel is at work and not how much of the work is done, which
@@ -443,11 +449,10 @@ export function createUpdateIndicator(options, readSurface) {
   let rung = /** @type {{ x: number, y: number } | null} */ (null);
   /** Whether the pending update is being shown. */
   let raised = false;
-  /**
-   * How many frames it has been asked about, the first aside, and how long
-   * those of the last update found worth showing were.
-   */
-  let frames = 0;
+  /** Whether how long it needs has been asked, once pending for `delay`. */
+  let asked = false;
+  /** Its shortest frame, and that of the last one shown and asked so. */
+  let shortest = Infinity;
   let pendingFrame = 0;
   /** How much of the minimum time is left, for the last update shown. */
   let holdLeft = 0;
@@ -562,19 +567,22 @@ export function createUpdateIndicator(options, readSurface) {
     /**
      * An update began at `now`. `at` is where the press that started it
      * landed, in the panel's px, for a look that rings it, and `progress`
-     * how far its first tick got, 0 to 1.
+     * how far the `ticks` it has had got it, 0 to 1. It has had more than one
+     * where the press came while the panel was at work on something else.
      *
      * @param {number} now
      * @param {{ x: number, y: number } | null} at
      * @param {number} progress
+     * @param {number} ticks
      */
-    begin(now, at, progress) {
+    begin(now, at, progress, ticks) {
       begunAt = now;
       raised = false;
       read = progress;
       readAtBegin = progress;
       elapsed = 0;
-      frames = 0;
+      asked = false;
+      shortest = Infinity;
       countedTo = now;
       press = at;
       if (off) {
@@ -582,8 +590,8 @@ export function createUpdateIndicator(options, readSurface) {
         latched = false;
       }
       if (alpha > 0) {
-        const left = progress > 0 ? (pendingFrame * (1 - progress)) / progress : Infinity;
-        if (left >= delay) {
+        const left = (pendingFrame * ticks * (1 - progress)) / progress;
+        if (left >= 2 * delay) {
           raise(now);
           expect(left);
         }
@@ -628,24 +636,31 @@ export function createUpdateIndicator(options, readSurface) {
      * @returns {boolean}
      */
     tick(now) {
-      let dt = tickedAt === null ? 0 : now - tickedAt;
+      const since = tickedAt;
+      let dt = since === null ? 0 : now - since;
       if (landingFrames > 0) {
         landingFrames -= 1;
         dt = Math.min(dt, LANDING_STEP);
       }
       tickedAt = now;
-      if (begunAt !== null && !raised) {
+      if (begunAt !== null && !asked) {
         const frame = now - countedTo;
         elapsed += Math.min(frame, SLOWEST_FRAME);
+        // From the frame before, where there was one: the update may have
+        // begun late in it.
+        shortest = Math.min(shortest, now - (since ?? begunAt));
         countedTo = now;
         const left = timeLeft();
-        if (elapsed >= delay && left >= delay) {
-          pendingFrame = elapsed / Math.max(frames, 1);
-          frameBefore = frame;
-          raise(now);
+        if (elapsed >= delay && (raised || left >= delay)) {
+          asked = true;
+          pendingFrame = shortest;
+          if (!raised && alpha === 0) {
+            frameBefore = frame;
+            raise(now);
+          }
+          raised = true;
           expect(left);
         }
-        frames += 1;
       }
       const due = begunAt !== null && raised;
       const wanted = due || closeLeft > 0;
@@ -662,7 +677,11 @@ export function createUpdateIndicator(options, readSurface) {
       const dimSince = due ? now - /** @type {number} */ (begunAt) - dimAfter : 0;
       u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
 
-      alpha = wanted ? Math.min(alpha + dt / FADE_IN, 1) : Math.max(alpha - dt / FADE_OUT, 0);
+      if (wanted) {
+        alpha = Math.min(alpha + dt / FADE_IN, 1);
+      } else if (begunAt === null) {
+        alpha = Math.max(alpha - dt / FADE_OUT, 0);
+      }
       if (due) {
         holdLeft = Math.max(holdLeft - dt, 0);
         const slowing = Math.min((1 - fill) / (1 - FILL_WHEN_DUE), 1);

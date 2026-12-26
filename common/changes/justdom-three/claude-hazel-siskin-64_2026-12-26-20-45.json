@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "A press while the update indicator is still up starts it over at once whenever its own update looks long, and not first after the old one has begun to fade.",
+      "comment": "A press while the update indicator is still up starts it over at once if its own update looks long enough to be shown by itself. A smaller one leaves the indicator to finish, and one that proves long after all goes on with the same indicator, so one press never shows one going and another starting.",
       "type": "patch",
       "packageName": "justdom-three"
     }

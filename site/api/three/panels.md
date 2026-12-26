@@ -733,9 +733,10 @@ own, the loading frame. Two things decide whether an update gets one:
   land, so with the default an update of less than about 300 ms shows nothing.
 
 A press while the indicator is still up for the update before it, held by `minimumTime` or fading,
-takes it over at once if its own update looks to need `delay` or more, going by how much of it the
-first frame got through: the fill starts again, and so does the minimum time. A smaller update
-leaves the indicator to finish, so a run of small changes does not keep it up.
+takes it over at once if its own update looks long enough to get one by itself, going by how much of
+it the first frame got through: the fill starts again, and so does the minimum time. A smaller
+update leaves the indicator to finish and only holds it from fading until it lands, so a run of
+small changes does not keep it up. If it proves long after all, the same indicator stays for it.
 
 When it shows is for the options alone:
 

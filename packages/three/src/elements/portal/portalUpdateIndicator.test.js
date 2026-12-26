@@ -16,9 +16,10 @@ import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
  *
  * @param {import("./updateIndicator.js").UpdateIndicatorLook} [look]
  */
-function bind(look = "border") {
+function bind(look = "border", delay = 0) {
   /** @type {Set<() => void>} */
   const callbacks = new Set();
+  let read = 0;
   const draw = () => {
     for (const callback of [...callbacks]) {
       callback();
@@ -28,7 +29,7 @@ function bind(look = "border") {
     containerObject: new THREE.Group(),
     containerElement: document.createElement("div"),
     loading: { get: () => false },
-    pump: { progress: () => 0 },
+    pump: { progress: () => read },
     nodeToObject: new WeakMap(),
     requestFrames: (/** @type {() => void} */ callback) => {
       callbacks.add(callback);
@@ -37,7 +38,7 @@ function bind(look = "border") {
   };
   const bound = bindUpdateIndicator(
     /** @type {import("./portalState.js").PortalState} */ (/** @type {unknown} */ (state)),
-    { look, delay: 0 },
+    { look, delay },
     "world",
   );
   const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
@@ -46,6 +47,11 @@ function bind(look = "border") {
   return {
     bound,
     frame: draw,
+    fill: () => quad.material.uniforms.uProgress?.value,
+    /** How far the pump says it has got. @param {number} progress */
+    reads: (progress) => {
+      read = progress;
+    },
     click: () => state.containerElement.dispatchEvent(new Event("click")),
     /** Whether the indicator is up in the second of the next two frames. */
     comesUp: async () => {
@@ -89,6 +95,35 @@ describe("bindUpdateIndicator", () => {
     click();
     bound.afterTick(false);
     assert.ok(await comesUp());
+    bound.dispose();
+  });
+
+  test("a click in an update's fourth tick is judged by all four", (t) => {
+    let now = 1000;
+    t.mock.method(performance, "now", () => now);
+    const { bound, click, frame, fill, reads } = bind("border", 150);
+    const tick = (/** @type {number} */ progress) => {
+      reads(progress);
+      bound.afterTick(false);
+      now += 60;
+      frame();
+    };
+    // A click's update, shown.
+    click();
+    for (let i = 0; i < 10; i += 1) {
+      tick(0.1);
+    }
+    const shown = fill();
+    assert.ok(shown > 0.1);
+    bound.afterTick(true);
+    // A hover's, which a click finds with eight ticks of 60 ms to go.
+    for (let i = 1; i <= 3; i += 1) {
+      tick(i / 12);
+    }
+    assert.ok(fill() > shown, "closing");
+    click();
+    tick(4 / 12);
+    assert.ok(fill() < shown, "started again");
     bound.dispose();
   });
 

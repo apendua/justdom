@@ -54,17 +54,93 @@ describe("updateIndicator", () => {
     assert.ok(!run(indicator, 110, 600).some(Boolean));
   });
 
-  test("an update begun during the fade lets the fade go on, without a blink", () => {
-    const indicator = create({ delay: 150 });
+  /** The fill and the alpha last drawn. @param {ReturnType<typeof create>} indicator */
+  const drawn = (indicator) => {
+    const { uProgress, uAlpha } = uniforms(indicator);
+    return [uProgress?.value, uAlpha?.value];
+  };
+
+  /**
+   * An indicator with a delay of 150 and a minimum time of 600, up for an
+   * update that began at 0 and landed at 300, at `to`.
+   *
+   * @param {number} to
+   */
+  const upUntil = (to) => {
+    const indicator = create({ delay: 150, minimumTime: 600 });
     indicator.begin(0, null);
-    run(indicator, 0, 500);
+    run(indicator, 0, 300);
     indicator.end();
-    run(indicator, 510, 550);
-    assert.ok(indicator.object.visible, "fading");
-    indicator.begin(560, null);
-    // The new update's delay runs to 710, before the fade from 510 would
-    // have reached nothing, and from there it is taken back up.
-    assert.ok(run(indicator, 560, 900).every(Boolean), "no gap");
+    run(indicator, 310, to);
+    return indicator;
+  };
+
+  for (const [when, at] of /** @type {const} */ ([
+    ["holds", 700],
+    ["fades", 900],
+  ])) {
+    test(`an update begun while the indicator ${when} takes it over at once`, () => {
+      const indicator = upUntil(at);
+      assert.equal(drawn(indicator)[0], 1, "full, for the update before");
+      const alpha = drawn(indicator)[1] ?? 0;
+      assert.ok(when === "holds" ? alpha === 1 : alpha > 0 && alpha < 1, `${alpha}`);
+      indicator.begin(at + 5, null);
+      indicator.tick(at + 10);
+      assert.ok(drawn(indicator)[0] < 0.1, "empty, in the first frame");
+      assert.ok(drawn(indicator)[1] >= alpha, "and not fading");
+      let filled = 0;
+      for (let now = at + 20; now <= at + 400; now += 10) {
+        indicator.progress((now - at) / 800);
+        indicator.tick(now);
+        const [fill, shown] = drawn(indicator);
+        assert.ok(fill >= filled, "filling, once");
+        assert.ok(shown >= alpha, "without a dip");
+        filled = fill;
+      }
+    });
+  }
+
+  test("an update that takes the indicator over has the minimum time of its own", () => {
+    const indicator = upUntil(850);
+    indicator.begin(860, null);
+    run(indicator, 860, 880);
+    // Well within the delay.
+    indicator.end();
+    assert.ok(run(indicator, 890, 1450).every(Boolean));
+    assert.equal(drawn(indicator)[1], 1, "not fading yet");
+    run(indicator, 1460, 1900);
+    assert.ok(!indicator.object.visible);
+  });
+
+  test("a run of short updates does not keep the indicator up", () => {
+    const indicator = upUntil(700);
+    // The first takes the indicator over; those after it leave it alone.
+    for (const at of [710, 1210, 1410]) {
+      indicator.begin(at, null);
+      run(indicator, at, at + 50);
+      indicator.end();
+      run(indicator, at + 60, at + 190);
+    }
+    assert.ok(!indicator.object.visible, "gone a minimum time and a fade after the first");
+  });
+
+  test("an update that took the indicator over and proves long can be taken over", () => {
+    const indicator = upUntil(700);
+    indicator.begin(710, null);
+    run(indicator, 710, 1400);
+    indicator.end();
+    run(indicator, 1410, 1500);
+    assert.ok(drawn(indicator)[0] > 0.2, "closing");
+    indicator.begin(1505, null);
+    indicator.tick(1510);
+    assert.ok(drawn(indicator)[0] < 0.1, "and started again");
+  });
+
+  test("an update begun once the indicator is gone waits for its delay", () => {
+    const indicator = upUntil(1200);
+    assert.ok(!indicator.object.visible);
+    indicator.begin(1210, null);
+    assert.ok(!run(indicator, 1210, 1350).some(Boolean));
   });
 
   /**
@@ -173,6 +249,19 @@ describe("updateIndicator", () => {
     // The thread was held for longer than the whole minimum time.
     indicator.tick(1020);
     run(indicator, 1030, 1400);
+    assert.strictEqual(uniforms(indicator).uAlpha.value, 1);
+  });
+
+  test("nor does the frame that first draws the new page", () => {
+    const indicator = create({ delay: 0, minimumTime: 500 });
+    indicator.begin(0, null);
+    run(indicator, 0, 20);
+    indicator.end();
+    indicator.tick(30);
+    // The frame above uploaded and drew the page, and held the thread.
+    indicator.tick(1030);
+    assert.ok(uniforms(indicator).uProgress.value < 1, "the fill is seen to close");
+    run(indicator, 1040, 1300);
     assert.strictEqual(uniforms(indicator).uAlpha.value, 1);
   });
 

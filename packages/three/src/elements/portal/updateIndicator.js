@@ -80,12 +80,16 @@ const FADE_IN = 150;
 const FADE_OUT = 250;
 
 /**
- * The most the frame after an update lands counts for, in milliseconds. The
- * commit can hold the thread for longer than a fade, and nothing is seen to
- * move meanwhile: counted whole, it would use the minimum time up on one
- * still.
+ * The most each of the `LANDING_FRAMES` after an update lands counts for, in
+ * milliseconds. The commit can hold the thread for longer than a fade, and so
+ * can the first drawing of the new page, which uploads its text and pictures.
+ * Nothing is seen to move meanwhile: counted whole, either would use the
+ * minimum time up on one still.
  */
 const LANDING_STEP = 50;
+
+/** The frame the commit held up, and the one its drawing did. */
+const LANDING_FRAMES = 2;
 
 /**
  * The most a frame counts for toward an update's `delay`, in milliseconds. A
@@ -345,26 +349,32 @@ export function createUpdateIndicator(options, readSurface) {
   const toBox = new THREE.Matrix4();
   const ring = new THREE.Vector3();
   /**
-   * The rules, frame by frame. An update is pending from `begin` to `end`.
-   * It is worth showing in the first frame that finds it has been pending
-   * for `delay` and will be for as long again, at the rate it has gone so
-   * far. Until a frame finds so it is asked of every frame, and once one has
-   * it is not asked again. Both times are of frames that count for
-   * `SLOWEST_FRAME` at the most. The indicator is wanted while an update
-   * worth showing is pending. While it is wanted its alpha rises over
-   * `FADE_IN`, and while it is not, it falls over `FADE_OUT`, from wherever
-   * it stands: an update that begins during a fade lets the fade go on
-   * through its own delay, rather than cutting it, and takes the indicator
-   * back up only if it is worth showing. From the frame that finds one is,
-   * the indicator stays wanted for `minimumTime` even if the update lands, or
-   * another begins, meanwhile. The first frame after a landing counts for
-   * `LANDING_STEP` at the most.
+   * The rules, frame by frame. An update is pending from `begin` to `end`. It
+   * is worth showing in the first frame that finds it has been pending for
+   * `delay` and will be for as long again, at the rate it has gone so far.
+   * Until a frame finds so it is asked of every frame, and once one has it is
+   * not asked again. Both times are of frames that count for `SLOWEST_FRAME` at
+   * the most. An update is shown from the frame that finds it worth showing.
+   * The indicator is wanted while an update being shown is pending, and for
+   * `minimumTime` from when it was first shown even if it lands meanwhile.
+   * While it is wanted its alpha rises over `FADE_IN`, and while it is not, it
+   * falls over `FADE_OUT`, from wherever it stands. The first `LANDING_FRAMES`
+   * after a landing count for `LANDING_STEP` each at the most.
    *
-   * What is drawn is the press and the progress of the last update worth
-   * showing. The fill starts empty with that update and closes once it has
-   * landed, going round in no less than half of `minimumTime`. The old page
-   * is dimmed only while an update worth showing is pending, so the new page
-   * arrives clean.
+   * An update that begins while the indicator is still up takes it over at
+   * once, however short it is: the fill starts again and the minimum time
+   * with it. Were it to wait for its delay, the player who presses twice
+   * would see the old fill go on as if it answered the second press, start
+   * to fade, and only then start again. This is so only if the update the
+   * indicator is up for was itself found worth showing, which is asked of an
+   * update that took it over too. After one that never was, the next update
+   * waits as it would with nothing up, so a run of short ones does not keep
+   * the indicator there.
+   *
+   * What is drawn is the press and the progress of the last update shown. The
+   * fill starts empty with that update and closes once it has landed, going
+   * round in no less than half of `minimumTime`. The old page is dimmed only
+   * while an update being shown is pending, so the new page arrives clean.
    *
    * The look is latched in the first frame the indicator is wanted with
    * nothing drawn, and kept until it has faded to nothing, so it does not
@@ -396,12 +406,17 @@ export function createUpdateIndicator(options, readSurface) {
   let off = false;
   /** Where the press being rung landed, in the panel's px. */
   let rung = /** @type {{ x: number, y: number } | null} */ (null);
-  /** Whether the pending update was found worth showing. */
+  /** Whether the pending update is being shown. */
   let raised = false;
+  /**
+   * Whether the update last shown was found worth showing, and is not only
+   * up because it took the indicator over.
+   */
+  let foundWorth = false;
   /** How much of the minimum time is left, for the last update that did. */
   let holdLeft = 0;
-  /** Whether an update has landed since the last frame. */
-  let landed = false;
+  /** How many of the frames after the last landing are still to come. */
+  let landingFrames = 0;
   /** The progress last drawn, which follows `shown` and then closes. */
   let drawnProgress = 0;
 
@@ -416,8 +431,8 @@ export function createUpdateIndicator(options, readSurface) {
   }
 
   /**
-   * The pending update is worth showing: what is drawn is its own from
-   * here, for `minimumTime` at the least.
+   * The pending update is shown: what is drawn is its own from here, for
+   * `minimumTime` at the least.
    *
    * @param {number} now
    */
@@ -511,6 +526,10 @@ export function createUpdateIndicator(options, readSurface) {
         off = false;
         latched = false;
       }
+      if (alpha > 0 && foundWorth) {
+        raise(now);
+        foundWorth = false;
+      }
     },
 
     /** Whether an update is pending. */
@@ -537,7 +556,7 @@ export function createUpdateIndicator(options, readSurface) {
     end() {
       if (begunAt !== null) {
         begunAt = null;
-        landed = true;
+        landingFrames = LANDING_FRAMES;
       }
     },
 
@@ -550,16 +569,19 @@ export function createUpdateIndicator(options, readSurface) {
      */
     tick(now) {
       let dt = tickedAt === null ? 0 : now - tickedAt;
-      if (landed) {
-        landed = false;
+      if (landingFrames > 0) {
+        landingFrames -= 1;
         dt = Math.min(dt, LANDING_STEP);
       }
       tickedAt = now;
-      if (begunAt !== null && !raised) {
+      if (begunAt !== null && !(raised && foundWorth)) {
         elapsed += Math.min(now - countedTo, SLOWEST_FRAME);
         countedTo = now;
         if (isWorthShowing()) {
-          raise(now);
+          foundWorth = true;
+          if (!raised) {
+            raise(now);
+          }
         }
       }
       const due = begunAt !== null && raised;

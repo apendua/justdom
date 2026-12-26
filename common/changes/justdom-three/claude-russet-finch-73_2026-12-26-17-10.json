@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A press while the update indicator is still up for the update before it takes the indicator over at once, rather than letting it fade and start again",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

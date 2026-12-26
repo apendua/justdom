@@ -38,10 +38,9 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
  * observer have run by then, so it began nothing, and what comes later is
  * not its own.
  *
- * What counts as read: the panel's channel counts the queued effects it
- * still has to read (`UpdateChannel.coldCount`), and the pump the nodes it
- * still has to build. Both fall as the update is read; the most the two
- * have added up to in this update is the whole of it.
+ * How far the update has got is the pump's to say (`progress` in
+ * `portalPump.js`): the time it has taken, of that and what the nodes still
+ * to build and the effects still to read look to take.
  *
  * What it is drawn round is the panel's surface (`surfaceStyle.js`) as the
  * player sees it, not as the page has it: during an atomic update the page
@@ -176,9 +175,6 @@ export function bindUpdateIndicator(state, options, layer) {
   };
   state.containerElement.addEventListener("click", onClick, true);
 
-  /** The most the update's work has added up to so far. */
-  let whole = 0;
-
   /** @type {(() => void) | null} */
   let stopFrames = null;
   const draw = () => {
@@ -218,14 +214,9 @@ export function bindUpdateIndicator(state, options, layer) {
           return;
         }
         indicator.begin(performance.now(), press);
-        whole = 0;
         stopFrames ??= state.requestFrames(draw);
       }
-      const channel = state.channel;
-      const nodes = state.pump?.queuedNodes() ?? 0;
-      const left = nodes + (channel?.coldCount ?? 0);
-      whole = Math.max(whole, nodes + (channel?.pendingCount ?? 0));
-      indicator.progress(whole > 0 ? 1 - left / whole : 0);
+      indicator.progress(state.pump?.progress() ?? 0);
     },
 
     /** The panel is coming down. */

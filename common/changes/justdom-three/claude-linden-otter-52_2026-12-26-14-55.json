@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The update indicator fills by the time an update has taken against what is left, so it no longer stalls while the panel builds new elements",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

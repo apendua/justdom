@@ -192,8 +192,8 @@ describe("createLoadingFrame", () => {
 
   test("each field: the option, then its property, then the surface, then the default", () => {
     const css = `border: 5px solid lime; border-top-left-radius: 7px; background: red;
-      --xr-loading-color: #00ff00; --xr-loading-fill: #0000ff;
-      --xr-loading-fill-opacity: 0.5; --xr-loading-width: 1px`;
+      --xr-loader-color: #00ff00; --xr-loader-fill: #0000ff;
+      --xr-loader-fill-opacity: 0.5; --xr-loader-width: 1px`;
     assert.deepEqual(
       drawnWith(
         { color: "#ff0000", fill: "#ff0000", fillOpacity: 0.4, borderWidth: 9, radius: 3 },
@@ -226,7 +226,7 @@ describe("createLoadingFrame", () => {
   });
 
   test("a colour's alpha multiplies the fill's opacity, the border's and the dots'", () => {
-    const css = "--xr-loading-color: rgb(0 0 0 / 0.5); --xr-loading-fill: rgb(0 0 0 / 0.5)";
+    const css = "--xr-loader-color: rgb(0 0 0 / 0.5); --xr-loader-fill: rgb(0 0 0 / 0.5)";
     const drawn = drawnWith({ fillOpacity: 0.4 }, surfaceOf(css));
     assert.equal(drawn.color[3], 0.5);
     assert.equal(drawn.fill[3], 0.2);

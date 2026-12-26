@@ -42,7 +42,7 @@ const card = stylesheet`
   }
 
   .${CLASS_NAME}[data-xr-surface] {
-    --xr-loading-color: #ffd166;
+    --xr-loader-color: #ffd166;
     --xr-update-color: #ffd166;
   }
 

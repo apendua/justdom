@@ -26,17 +26,17 @@ import {
  *
  * @typedef {object} LoadingFrameOptions
  * @property {string} [color] The border and the dots, as a CSS colour, whose
- *   alpha counts. Else `--xr-loading-color`; else black. Never the surface's
+ *   alpha counts. Else `--xr-loader-color`; else black. Never the surface's
  *   own border colour.
  * @property {string} [fill] What the frame is filled with, on the same
- *   terms: else `--xr-loading-fill`; else white. Mostly see-through, by
+ *   terms: else `--xr-loader-fill`; else white. Mostly see-through, by
  *   `fillOpacity`, which its alpha multiplies. Never the surface's own
  *   background, which would read as an empty panel.
  * @property {number} [fillOpacity] How opaque the fill is, 0 to 1. Else
- *   `--xr-loading-fill-opacity`; else 0.2, enough to say "a panel goes here"
+ *   `--xr-loader-fill-opacity`; else 0.2, enough to say "a panel goes here"
  *   without being a panel.
  * @property {number} [borderWidth] The border's width in the panel's px.
- *   Else `--xr-loading-width`; else the surface's `border-top-width`, 2 at
+ *   Else `--xr-loader-width`; else the surface's `border-top-width`, 2 at
  *   the least; else 2.
  * @property {number | CornerRadii} [radius] The corners' radius in the
  *   panel's px: one for all four, or top left, top right, bottom right and
@@ -59,25 +59,25 @@ import {
  */
 
 /** The properties to register before the first read of a page. */
-export const LOADING_PROPERTIES = /** @type {const} */ ({
-  "--xr-loading-color": "color",
-  "--xr-loading-fill": "color",
-  "--xr-loading-fill-opacity": "number",
-  "--xr-loading-width": "length",
+export const LOADER_PROPERTIES = /** @type {const} */ ({
+  "--xr-loader-color": "color",
+  "--xr-loader-fill": "color",
+  "--xr-loader-fill-opacity": "number",
+  "--xr-loader-width": "length",
 });
 
 /** @type {SurfaceField<RGBA>} */
-const COLOR = { property: "--xr-loading-color", parse: readColor, fallback: [0, 0, 0, 1] };
+const COLOR = { property: "--xr-loader-color", parse: readColor, fallback: [0, 0, 0, 1] };
 
 /** @type {SurfaceField<RGBA>} */
-const FILL = { property: "--xr-loading-fill", parse: readColor, fallback: [1, 1, 1, 1] };
+const FILL = { property: "--xr-loader-fill", parse: readColor, fallback: [1, 1, 1, 1] };
 
 /** @type {SurfaceField<number>} */
-const FILL_OPACITY = { property: "--xr-loading-fill-opacity", parse: readShare, fallback: 0.2 };
+const FILL_OPACITY = { property: "--xr-loader-fill-opacity", parse: readShare, fallback: 0.2 };
 
 /** @type {SurfaceField<number>} */
 const WIDTH = {
-  property: "--xr-loading-width",
+  property: "--xr-loader-width",
   parse: readLength,
   own: ownBorderWidth,
   fallback: 2,

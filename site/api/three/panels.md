@@ -32,6 +32,7 @@ The options, each with the section that says what it does:
 | `thumbstickWheel`  | `false`                            | The thumbstick as a mouse wheel on this panel. [What a ray sends the page](#what-a-ray-sends-the-page).                                                                   |
 | `haptics`          | the scene's                        | What the hand feels from the panel's controls, or `false`. [Haptics](#haptics).                                                                                           |
 | `loadingFrame`     | `{ delay: 250, minimumTime: 500 }` | The frame shown where the panel will be while a long mount runs; `false` for none. How it looks is under [what styles the loading frame](#what-styles-the-loading-frame). |
+| `updateIndicator`  | `false`                            | What the panel draws over itself while it reads an update that a press began and that takes long; an object turns it on. [The update indicator](#the-update-indicator).   |
 | `onLoadingChanged` | none                               | Told once, with `false`, when the initial mount lands. [Loading, budget and updates](#loading-budget-and-updates).                                                        |
 | `budget`           | `5`                                | Milliseconds per frame, only for a portal outside `render()`. [Loading, budget and updates](#loading-budget-and-updates).                                                 |
 | `priority`         | `0`                                | This panel's say in the scene's shared budget. [Loading, budget and updates](#loading-budget-and-updates).                                                                |
@@ -42,9 +43,9 @@ The options, each with the section that says what it does:
 | `plugins`          | none                               | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                                                      |
 | `instrument`       | `false`                            | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).                                                   |
 
-`keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `minTextScale`, `atomic`,
-`opaqueToRays`, `priority` and `budget` can also be set for the whole scene; see
-[Panel defaults](#panel-defaults).
+`keyboard`, `loadingFrame`, `updateIndicator`, `haptics`, `thumbstickWheel`, `maxTextScale`,
+`minTextScale`, `atomic`, `opaqueToRays`, `priority` and `budget` can also be set for the whole
+scene; see [Panel defaults](#panel-defaults).
 
 ### What a ray sends the page
 
@@ -615,6 +616,7 @@ frame keeps its rate however large the mount.
 | `budget`           | `5`                                               | Milliseconds per frame for a portal built outside a rendering context, which paces itself; ignored under `render()`.                                                                                     |
 | `atomic`           | `true`                                            | An update lands whole, in the frame that finds nothing left to read; `false` runs the writes under the budget and lets the panel change in instalments.                                                  |
 | `loadingFrame`     | `{ delay: 250, minimumTime: 500 }`                | The frame shown where the panel will be while a long mount runs; `false` for none. Its colours, width and corners are under [what styles the loading frame](#what-styles-the-loading-frame).             |
+| `updateIndicator`  | `false`                                           | What the panel draws over itself while it reads an update that a press began and that takes long; an object turns it on, `{}` with the defaults. See [the update indicator](#the-update-indicator).      |
 | `onLoadingChanged` | none                                              | Called once, with `false`, when everything the initial content brought has been built and settled.                                                                                                       |
 
 ```js
@@ -707,11 +709,94 @@ dom(ctx, menu, [effects((panel) => panel.position.copy(position))], {
   commit. A row put back before its teardown has run takes its own teardown with its build, and
   leaves the others to their frames. `portalTeardown.js` has the rules.
 
+### The update indicator
+
+An atomic panel stands as it was until an update has been read, which for a press that changes most
+of a big panel can take half a second or more. `updateIndicator` has the panel say meanwhile that it
+is working on it, with nothing for the page to change:
+
+```js
+import { dom } from "justdom-three";
+
+dom(ctx, table, [], { updateIndicator: {} });
+dom(ctx, table, [], { updateIndicator: { look: "comet", color: "tomato", dimAfter: 1500 } });
+```
+
+It is drawn on frames of its own, so it moves while the update is read. The initial mount has its
+own, the loading frame. Two things decide whether an update gets one:
+
+- **A press began it.** Only a click on something in the panel does: the player pressed and is
+  waiting for the answer. A hover, a timer or data that arrives shows nothing, however much there is
+  to read, and neither does what a click brings later, such as the answer to a request it sent.
+- **It has a while to go.** Once an update has taken `delay`, the panel goes by how far it has got,
+  and shows the indicator only if it looks to need as long again. One that is about to land is let
+  land, so with the default an update of less than about 300 ms shows nothing.
+
+A press while the indicator is still up for the update before it, held by `minimumTime` or fading,
+takes it over at once if its own update looks long enough to get one by itself, going by how much of
+it the first frame got through: the fill starts again, and so does the minimum time. A smaller
+update leaves the indicator to finish and only holds it from fading until it lands, so a run of
+small changes does not keep it up. If it proves long after all, the same indicator stays for it and
+fills on from most of the way.
+
+When it shows is for the options alone:
+
+| Option        | Default | What it does                                                                                                                    |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `delay`       | `150`   | Milliseconds an update may take before anything is shown, and must still look to need then. A frame counts for 100 at the most. |
+| `minimumTime` | `0`     | The least time the indicator stays up once it is up, over the new page if that has landed. The page is not held.                |
+| `dimAfter`    | none    | Milliseconds after which the old page dims too, until the new one lands.                                                        |
+
+How it looks can come from the page's stylesheet as well. Each field is taken from the first of
+these that sets it: the option, the custom property, the surface's own style, the default.
+
+| Option   | Custom property     | The surface's own style                                                                       | Default   |
+| -------- | ------------------- | --------------------------------------------------------------------------------------------- | --------- |
+| `look`   | `--xr-update-look`  |                                                                                               | `border`  |
+| `color`  | `--xr-update-color` |                                                                                               | `#5cc8ff` |
+| `width`  | `--xr-update-width` | `border-top-width`, 2 px at the least, for the looks on the border: `border`, `comet`, `glow` | 4 px      |
+| `radius` |                     | `border-radius`, if the surface is marked or the root has one                                 | 12 px     |
+
+- **The looks.** `border` fills the border clockwise; `comet` runs a light round it; `bar` fills a
+  bar along the top edge; `glow` pulses the border. `--xr-update-look` also takes `none`, for a
+  panel that wants no indicator.
+- **How fast it fills.** The fill moves by the clock and not by how much has been read, which comes
+  in fits and starts. As the indicator comes up, the panel estimates once how long the update still
+  needs, and the fill goes at the even speed that has it four fifths of the way round by then. An
+  update that takes longer slows it down and never stops it. Once the update has landed the fill
+  closes over what is left of `minimumTime`, a quarter of a second at the least, and then the
+  indicator fades. So a full border says that the page is there, and a border half way round says
+  only that the panel is at work.
+- **The surface** is the element that is the panel's visible card: the first one in the panel with
+  the attribute `data-xr-surface`, or the panel's root when none has it or the one that has is not
+  drawn. The indicator is drawn round it, and `dimAfter` dims it alone. The root is often a plain
+  `<div>` round the card, whose style says nothing and which does not inherit what the card's rule
+  sets, so mark the card.
+- **CSS styles an indicator and does not turn one on.** Only the option does.
+- **The option wins** wherever it is set, in [`withPanelOptions`](#panel-defaults) as well. Leave a
+  field out there to let each panel's stylesheet say.
+- **The colour is never the border's own**, which is usually too quiet for the fill to be seen. Set
+  both from one variable to have them match. Its alpha multiplies the indicator's.
+
+```html
+<div class="card" data-xr-surface>…</div>
+```
+
+```css
+.card {
+  border: 1px solid #2a3658;
+  border-radius: 22px;
+  --xr-update-color: #ffd166;
+}
+```
+
+The style is read once each time the indicator comes up, from the page the update is bringing in, so
+`var()`, `calc()` and a class the update itself changes all work.
+
 ### What styles the loading frame
 
-How the loading frame looks can come from the page's stylesheet as well. Each field is taken from
-the first of these that sets it: the option, the custom property, the surface's own style, the
-default.
+The loading frame takes its look as [the update indicator](#the-update-indicator) does, from the
+first of these that sets each field, under names of its own. Neither reads the other's.
 
 | Option        | Custom property            | The surface's own style                                       | Default |
 | ------------- | -------------------------- | ------------------------------------------------------------- | ------- |
@@ -721,14 +806,15 @@ default.
 | `borderWidth` | `--xr-loader-border-width` | `border-top-width`, 2 px at the least                         | 2 px    |
 | `radius`      |                            | `border-radius`, if the surface is marked or the root has one | 12 px   |
 
-`color` is the border's and the dots'. The frame stands round the panel's surface, the first element
-in it marked `data-xr-surface` or else the root, where the page lays it out: a transform on the
-surface is not followed, so a card that scales in has its frame where it will end up. The style is
-read once, as the frame is shown, and a mount that finishes within `delay` reads nothing.
+`color` is the border's and the dots'. The frame stands round the same surface, the element marked
+`data-xr-surface` or else the root, where the page lays it out: a transform on the surface is not
+followed, so a card that scales in has its frame where it will end up. The style is read once, as
+the frame is shown, and a mount that finishes within `delay` reads nothing.
 
 ```css
 .card {
   --xr-loader-color: var(--accent);
+  --xr-update-color: var(--accent);
 }
 ```
 
@@ -1204,14 +1290,15 @@ render(Scene, {
 });
 ```
 
-`keyboard`, `loadingFrame`, `haptics`, `thumbstickWheel`, `maxTextScale`, `minTextScale`, `atomic`,
-`opaqueToRays`, `priority` and `budget` can be set this way. A panel's own options are laid over
-them: its value wins, except that a `keyboard`, a `loadingFrame` or a `haptics` given as an object
-is spread over the scene's, so a panel can change one thing about them without restating the rest;
-`false` at either level is none, for those three. `withPanelOptions(ctx, options)` does the same for
-a part of the scene, over whatever is in scope already. `plugins` is not among them — it has
-`portalPlugins`, whose list a panel's own is put in front of rather than in place of — and neither
-are `root`, `draggable` and `onLoadingChanged`, which are only ever one panel's.
+`keyboard`, `loadingFrame`, `updateIndicator`, `haptics`, `thumbstickWheel`, `maxTextScale`,
+`minTextScale`, `atomic`, `opaqueToRays`, `priority` and `budget` can be set this way. A panel's own
+options are laid over them: its value wins, except that a `keyboard`, a `loadingFrame`, an
+`updateIndicator` or a `haptics` given as an object is spread over the scene's, so a panel can
+change one thing about them without restating the rest; `false` at either level is none, for those
+four. `withPanelOptions(ctx, options)` does the same for a part of the scene, over whatever is in
+scope already. `plugins` is not among them — it has `portalPlugins`, whose list a panel's own is put
+in front of rather than in place of — and neither are `root`, `draggable` and `onLoadingChanged`,
+which are only ever one panel's.
 
 ## Element plugins
 

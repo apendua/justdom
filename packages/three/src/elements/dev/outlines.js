@@ -11,7 +11,7 @@ import {
   takeTallies,
   unprobed,
 } from "justdom-mirror";
-import { markMoved } from "../place.js";
+import { markMoved, matrixWithin } from "../place.js";
 
 /**
  * @import {Tally} from 'justdom-mirror';
@@ -279,30 +279,6 @@ function outlineBox(element) {
   }
   const size = getBorderBoxSize(/** @type {HTMLElement} */ (element));
   return { x: 0, y: 0, width: size.width, height: size.height };
-}
-
-/**
- * The matrix from `object`'s own space to `container`'s, into `out`, or
- * null when the object is not shown under the container: detached, or
- * under something hidden.
- *
- * @param {THREE.Object3D} object
- * @param {THREE.Object3D} container
- * @param {THREE.Matrix4} out
- * @returns {THREE.Matrix4 | null}
- */
-function matrixWithin(object, container, out) {
-  out.identity();
-  /** @type {THREE.Object3D | null} */
-  let current = object;
-  while (current && current !== container) {
-    if (!current.visible) {
-      return null;
-    }
-    out.premultiply(current.matrix);
-    current = current.parent;
-  }
-  return current === container ? out : null;
 }
 
 /**

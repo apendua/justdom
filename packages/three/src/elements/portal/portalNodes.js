@@ -650,3 +650,36 @@ export function buildQueuedNode(state, node) {
   });
   return true;
 }
+
+/**
+ * How many nodes a queued node still stands for: itself and what its turn
+ * will queue, comments included, since each takes a turn. None for one that
+ * left the panel, and none for one under a node that is not built yet, which
+ * is queued or under one that is, and counts it.
+ *
+ * @param {PortalState} state
+ * @param {Node} node
+ * @returns {number}
+ */
+export function countNodesLeft(state, node) {
+  const parent = node.parentNode;
+  return parent && state.nodeToObject.has(parent) && state.containerElement.contains(node)
+    ? countUnbuilt(state, node)
+    : 0;
+}
+
+/**
+ * @param {PortalState} state
+ * @param {Node} node
+ * @returns {number}
+ */
+function countUnbuilt(state, node) {
+  if (state.nodeToObject.has(node)) {
+    return 0;
+  }
+  let count = 1;
+  for (let child = node.firstChild; child; child = child.nextSibling) {
+    count += countUnbuilt(state, child);
+  }
+  return count;
+}

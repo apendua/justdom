@@ -1,0 +1,220 @@
+import * as THREE from "three";
+import { getBorderBoxSize } from "justdom-mirror";
+import { noteStructureChange } from "../../structureChanges.js";
+import { markMoved, matrixWithin } from "../place.js";
+import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
+import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
+
+/**
+ * @import {PortalState} from './portalState.js';
+ * @import {UpdateIndicatorOptions} from './updateIndicator.js';
+ */
+
+/**
+ * The box the indicator is drawn round: the panel's surface, as last
+ * committed.
+ *
+ * @typedef {object} SurfaceBox
+ * @property {HTMLElement} element
+ * @property {boolean} marked Whether the page marked it, or it is the root
+ *   for want of one that is.
+ * @property {number} width
+ * @property {number} height
+ */
+
+/**
+ * Put an update indicator on a loaded panel: told by the pump's
+ * `afterTick` whether each tick left the update unfinished, it begins at
+ * the first tick that did, and ends at the tick that commits. It draws on
+ * frames of its own, by the clock, so it moves while the panel's channel
+ * holds the update back.
+ *
+ * Only a click makes an update one to show: the player pressed something and
+ * waits to see it answered, and nobody waits for a hover, a timer or data
+ * that arrived. A click counts for the update it began. One that lands while
+ * an update is being read is read in with it, and that counts from the
+ * click. A click is spent when an update lands, and in the first frame after
+ * it that finds the pump with nothing queued: its handlers and the mutation
+ * observer have run by then, so it began nothing, and what comes later is
+ * not its own.
+ *
+ * How far the update has got is the pump's to say (`progress` in
+ * `portalPump.js`): the time it has taken, of that and what the nodes still
+ * to build and the effects still to read look to take. The indicator goes by
+ * it for whether the update is worth showing and, once, for how long it looks
+ * to need; the fill does not follow it.
+ *
+ * What it is drawn round is the panel's surface (`surfaceStyle.js`) as the
+ * player sees it, not as the page has it: during an atomic update the page
+ * is already ahead. So the surface is looked up and sized at each commit, and
+ * its place is read off the object the panel drew for it, on each frame the
+ * indicator draws, which follows a transform animating outside the channel
+ * too. Once the indicator is up it stays with the surface it came up round,
+ * through commits that resize it, and a surface the commit replaced leaves it
+ * where it was. The style is the page's own, which is the update's.
+ *
+ * @param {PortalState} state
+ * @param {UpdateIndicatorOptions} options
+ * @param {"world" | "overlay" | "hud"} layer
+ */
+export function bindUpdateIndicator(state, options, layer) {
+  registerSurfaceProperties(UPDATE_PROPERTIES);
+  const root = state.containerElement;
+  const toPanel = new THREE.Matrix4();
+  const scratch = new THREE.Matrix4();
+
+  /**
+   * Read the surface into a box that is kept, since a panel may commit on
+   * every frame.
+   *
+   * @param {SurfaceBox} out
+   */
+  const measure = (out) => {
+    const found = findMarkedSurface(root);
+    const drawn = found !== null && (found === root || isDrawn(found));
+    const element = drawn ? found : root;
+    const { width, height } = getBorderBoxSize(element);
+    out.element = element;
+    out.marked = drawn;
+    out.width = width;
+    out.height = height;
+  };
+
+  /**
+   * Where a surface other than the root is drawn, or null while it is not.
+   *
+   * @param {HTMLElement} element
+   */
+  const placeOf = (element) => {
+    const object = state.nodeToObject.get(element);
+    return object ? matrixWithin(object, state.containerObject, scratch) : null;
+  };
+
+  /**
+   * Whether the player sees the surface. One the page hides with
+   * `display: none` still has an object, of no size.
+   *
+   * @param {HTMLElement} element
+   */
+  const isDrawn = (element) => {
+    const { width, height } = getBorderBoxSize(element);
+    return width > 0 && height > 0 && placeOf(element) !== null;
+  };
+
+  /** The surface as last committed, and the one the indicator is round. */
+  const committed = { element: root, marked: false, width: 0, height: 0 };
+  measure(committed);
+  const framed = { ...committed };
+
+  const layout = () => {
+    if (framed.element === root) {
+      toPanel.identity();
+    } else {
+      const place = placeOf(framed.element);
+      if (place) {
+        toPanel.copy(place);
+      }
+    }
+    indicator.layout(framed.width, framed.height, toPanel);
+  };
+
+  const indicator = createUpdateIndicator(options, () => {
+    Object.assign(framed, committed);
+    layout();
+    const { element, marked, width } = framed;
+    // Not the cached read, which would tie the indicator to the panel's
+    // channel, and that is what it is drawn outside of.
+    return { style: element.isConnected ? window.getComputedStyle(element) : null, marked, width };
+  });
+  if (layer !== "world") {
+    state.layerOrder.holdInSlot(indicator.object);
+  }
+  state.containerObject.add(indicator.object);
+  noteStructureChange(state.containerObject);
+  markMoved(indicator.object);
+
+  /** How many ticks the update being read has had. */
+  let ticks = 0;
+  /** Whether a click came that is not spent. */
+  let pressed = false;
+  /** @type {(() => void) | null} */
+  let stopWatching = null;
+  let disposed = false;
+  // Asked for in a microtask: a click may be dispatched inside a frame, and
+  // that frame could come round to the check before the mutation observer has
+  // been told what the click changed.
+  const watchClick = () => {
+    if (disposed) {
+      return;
+    }
+    stopWatching ??= state.requestFrames(() => {
+      stopWatching?.();
+      stopWatching = null;
+      // With the pump queued, the tick that lands its work spends the click.
+      if (!state.pumpQueued) {
+        pressed = false;
+      }
+    });
+  };
+  const onClick = () => {
+    pressed = true;
+    queueMicrotask(watchClick);
+  };
+  state.containerElement.addEventListener("click", onClick, true);
+
+  /** @type {(() => void) | null} */
+  let stopFrames = null;
+  const draw = () => {
+    layout();
+    if (!indicator.tick(performance.now())) {
+      stopFrames?.();
+      stopFrames = null;
+    }
+  };
+
+  return {
+    /**
+     * The pump's tick ended, with the update landed (`settled`) or not.
+     *
+     * @param {boolean} settled
+     */
+    afterTick(settled) {
+      ticks = settled ? 0 : ticks + 1;
+      if (settled) {
+        // The mount's own commit included, so the first update has the
+        // size to draw at.
+        measure(committed);
+        if (committed.element === framed.element) {
+          Object.assign(framed, committed);
+        }
+        // A click whose update landed in one tick is not the next one's.
+        pressed = false;
+      }
+      if (state.loading.get()) {
+        return;
+      }
+      if (settled) {
+        indicator.end();
+        return;
+      }
+      const progress = state.pump?.progress() ?? 0;
+      if (indicator.isPending()) {
+        indicator.progress(progress);
+      } else if (pressed) {
+        indicator.begin(performance.now(), progress, ticks);
+        stopFrames ??= state.requestFrames(draw);
+      }
+    },
+
+    /** The panel is coming down. */
+    dispose() {
+      disposed = true;
+      stopWatching?.();
+      stopWatching = null;
+      stopFrames?.();
+      stopFrames = null;
+      state.containerElement.removeEventListener("click", onClick, true);
+      indicator.dispose();
+    },
+  };
+}

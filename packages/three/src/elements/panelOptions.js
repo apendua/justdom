@@ -3,6 +3,7 @@ import { PanelOptionsContext } from "../panelContexts.js";
 /**
  * @import {HapticOptions} from './input/haptics.js';
  * @import {LoadingFrameOptions} from './portal/loadingFrame.js';
+ * @import {UpdateIndicatorOptions} from './portal/updateIndicator.js';
  * @import {PortalKeyboardOptions} from './portal/portalKeyboard.js';
  */
 
@@ -31,6 +32,9 @@ import { PanelOptionsContext } from "../panelContexts.js";
  * @property {false | LoadingFrameOptions} [loadingFrame] Two objects are
  *   spread one over the other; `false`, at either level, is no frame. There
  *   is no `true` (see `PortalOptions.loadingFrame`).
+ * @property {false | UpdateIndicatorOptions} [updateIndicator] Two objects
+ *   are spread one over the other; `false`, at either level, is none (see
+ *   `PortalOptions.updateIndicator`).
  * @property {false | HapticOptions} [haptics] What the panel's controls
  *   feel like. Two objects are spread one over the other,
  *   so a scene can pick the flavor and a panel only turn hover off;
@@ -46,7 +50,7 @@ import { PanelOptionsContext } from "../panelContexts.js";
  */
 
 /** The options that are spread one over the other rather than replaced. */
-const SPREAD_OPTIONS = new Set(["keyboard", "loadingFrame", "haptics"]);
+const SPREAD_OPTIONS = new Set(["keyboard", "loadingFrame", "updateIndicator", "haptics"]);
 
 /**
  * @param {unknown} value
@@ -59,9 +63,9 @@ function isObject(value) {
 /**
  * `own` laid over `base`: what a panel ends up with, or what a nested scope
  * does. An option `own` leaves out, or sets to `undefined`, is `base`'s.
- * `keyboard`, `loadingFrame` and `haptics` are spread when both sides are
- * objects, so a panel can change one thing about them without restating
- * the rest.
+ * `keyboard`, `loadingFrame`, `updateIndicator` and `haptics` are spread
+ * when both sides are objects, so a panel can change one thing about them
+ * without restating the rest.
  *
  * @template {PanelOptions} T
  * @param {PanelOptions} base

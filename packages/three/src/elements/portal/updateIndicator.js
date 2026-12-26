@@ -413,7 +413,7 @@ export function createUpdateIndicator(options, readSurface) {
    * up because it took the indicator over.
    */
   let foundWorth = false;
-  /** How much of the minimum time is left, for the last update that did. */
+  /** How much of the minimum time is left, for the last update shown. */
   let holdLeft = 0;
   /** How many of the frames after the last landing are still to come. */
   let landingFrames = 0;

@@ -778,13 +778,13 @@ The style is read once each time the indicator comes up, from the page the updat
 The loading frame takes its look as [the update indicator](#the-update-indicator) does, from the
 first of these that sets each field, under names of its own. Neither reads the other's.
 
-| Option        | Custom property             | The surface's own style                                       | Default |
-| ------------- | --------------------------- | ------------------------------------------------------------- | ------- |
-| `color`       | `--xr-loading-color`        |                                                               | black   |
-| `fill`        | `--xr-loading-fill`         |                                                               | white   |
-| `fillOpacity` | `--xr-loading-fill-opacity` |                                                               | 0.2     |
-| `borderWidth` | `--xr-loading-width`        | `border-top-width`, 2 px at the least                         | 2 px    |
-| `radius`      |                             | `border-radius`, if the surface is marked or the root has one | 12 px   |
+| Option        | Custom property            | The surface's own style                                       | Default |
+| ------------- | -------------------------- | ------------------------------------------------------------- | ------- |
+| `color`       | `--xr-loader-color`        |                                                               | black   |
+| `fill`        | `--xr-loader-fill`         |                                                               | white   |
+| `fillOpacity` | `--xr-loader-fill-opacity` |                                                               | 0.2     |
+| `borderWidth` | `--xr-loader-width`        | `border-top-width`, 2 px at the least                         | 2 px    |
+| `radius`      |                            | `border-radius`, if the surface is marked or the root has one | 12 px   |
 
 `color` is the border's and the dots'. The frame stands round the same surface, the element marked
 `data-xr-surface` or else the root, where the page lays it out: a transform on the surface is not
@@ -793,7 +793,7 @@ the frame is shown, and a mount that finishes within `delay` reads nothing.
 
 ```css
 .card {
-  --xr-loading-color: var(--accent);
+  --xr-loader-color: var(--accent);
   --xr-update-color: var(--accent);
 }
 ```

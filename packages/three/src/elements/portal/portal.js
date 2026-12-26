@@ -34,7 +34,7 @@ import { textWork } from "../textWork.js";
 import { keepSubtreeMatrices, markMoved } from "../place.js";
 import { createPanelScrollDrags, ScrollDragsContext } from "../input/scroll.js";
 import { createFrameRequester } from "./frameRequester.js";
-import { createLoadingFrame, LOADING_PROPERTIES } from "./loadingFrame.js";
+import { createLoadingFrame, LOADER_PROPERTIES } from "./loadingFrame.js";
 import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
 import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 import { createPortalPump } from "./portalPump.js";
@@ -758,7 +758,7 @@ function buildPortal(ctx, ownOptions = {}) {
   // and a property read inside a closure loses what the `if` proved.
   const loadingFrameObject = state.loadingFrameObject;
   if (loadingFrameObject) {
-    registerSurfaceProperties(LOADING_PROPERTIES);
+    registerSurfaceProperties(LOADER_PROPERTIES);
     /**
      * What the frame stands round, found as it is shown: the page's marked
      * surface, or the root for want of one. Nothing is drawn yet to take its

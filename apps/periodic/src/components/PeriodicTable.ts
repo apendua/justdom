@@ -39,7 +39,7 @@ const card = stylesheet`
     background-color: ${NIGHT};
     background-image: radial-gradient(circle at 30% 0%, #1b2547 0%, ${NIGHT} 65%);
     font-family: ${FONT};
-    --xr-loading-color: #ffd166;
+    --xr-loader-color: #ffd166;
     --xr-update-color: #ffd166;
   }
 

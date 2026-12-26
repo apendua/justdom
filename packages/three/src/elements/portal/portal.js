@@ -240,11 +240,11 @@ import {
  *   once that has taken the indicator's `delay` and looks to need as long
  *   again: a border that fills, a light running round it, a bar along the
  *   top edge, a pulsing glow, or a ring under the pressed control (`look`),
- *   and, with `dimAfter`, the old page dimmed. Drawn by the portal over the panel on
- *   frames of its own, so it moves while an atomic update waits for its
- *   commit, and the page has nothing to change for it. Off by default; an
- *   object turns it on, `{}` with the defaults. Not for the initial mount,
- *   which `loadingFrame` covers. See `UpdateIndicatorOptions` in
+ *   and, with `dimAfter`, the old page dimmed. Drawn by the portal over the
+ *   panel on frames of its own, so it moves while an atomic update waits for
+ *   its commit, and the page has nothing to change for it. Off by default;
+ *   an object turns it on, `{}` with the defaults. Not for the initial
+ *   mount, which `loadingFrame` covers. See `UpdateIndicatorOptions` in
  *   `updateIndicator.js`.
  * @property {false | HapticOptions} [haptics] What the hand feels from the
  *   controls in this panel, every element with `cursor: pointer`, the rule

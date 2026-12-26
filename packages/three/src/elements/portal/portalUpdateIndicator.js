@@ -11,15 +11,6 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
  */
 
 /**
- * How long a click may come before the update it started, in
- * milliseconds, and still count as its press. A click runs its handlers in
- * the frame it lands in, and the first tick that finds the update unfinished
- * is the next one. Counted from the click, which is what the page acts on,
- * so a press held long still counts.
- */
-const PRESS_WINDOW = 500;
-
-/**
  * The box the indicator is drawn round: the panel's surface, as last
  * committed.
  *
@@ -42,7 +33,10 @@ const PRESS_WINDOW = 500;
  * waits to see it answered, and nobody waits for a hover, a timer or data
  * that arrived. A click counts for the update it began. One that lands while
  * an update is being read is read in with it, and that counts from the
- * click. One whose update landed in a tick is spent.
+ * click. A click is spent when an update lands, and in the first frame after
+ * it that finds the pump with nothing queued: its handlers and the mutation
+ * observer have run by then, so it began nothing, and what comes later is
+ * not its own.
  *
  * What counts as read: the panel's channel counts the queued effects it
  * still has to read (`UpdateChannel.coldCount`), and the pump the nodes it
@@ -138,14 +132,34 @@ export function bindUpdateIndicator(state, options, layer) {
   noteStructureChange(state.containerObject);
   markMoved(indicator.object);
 
-  /** When the last click came, until its update begins or something lands. */
-  let pressedAt = -Infinity;
+  /** Whether a click came that is not spent. */
+  let pressed = false;
   /** Where it landed, which only the `press` look asks. */
   let press = /** @type {{ x: number, y: number } | null} */ (null);
   const ringsPresses = options.look === "press";
+  /** @type {(() => void) | null} */
+  let stopWatching = null;
+  let disposed = false;
+  // Asked for in a microtask: a click may be dispatched inside a frame, and
+  // that frame could come round to the check before the mutation observer has
+  // been told what the click changed.
+  const watchClick = () => {
+    if (disposed) {
+      return;
+    }
+    stopWatching ??= state.requestFrames(() => {
+      stopWatching?.();
+      stopWatching = null;
+      // With the pump queued, the tick that lands its work spends the click.
+      if (!state.pumpQueued) {
+        pressed = false;
+      }
+    });
+  };
   /** @param {Event} event */
   const onClick = (event) => {
-    pressedAt = performance.now();
+    pressed = true;
+    queueMicrotask(watchClick);
     const target = event.target;
     if (!ringsPresses || !(target instanceof Element)) {
       return;
@@ -190,7 +204,7 @@ export function bindUpdateIndicator(state, options, layer) {
           Object.assign(framed, committed);
         }
         // A click whose update landed in one tick is not the next one's.
-        pressedAt = -Infinity;
+        pressed = false;
       }
       if (state.loading.get()) {
         return;
@@ -200,12 +214,10 @@ export function bindUpdateIndicator(state, options, layer) {
         return;
       }
       if (!indicator.isPending()) {
-        const now = performance.now();
-        if (now - pressedAt >= PRESS_WINDOW) {
+        if (!pressed) {
           return;
         }
-        indicator.begin(now, press);
-        pressedAt = -Infinity;
+        indicator.begin(performance.now(), press);
         whole = 0;
         stopFrames ??= state.requestFrames(draw);
       }
@@ -218,6 +230,9 @@ export function bindUpdateIndicator(state, options, layer) {
 
     /** The panel is coming down. */
     dispose() {
+      disposed = true;
+      stopWatching?.();
+      stopWatching = null;
       stopFrames?.();
       stopFrames = null;
       state.containerElement.removeEventListener("click", onClick, true);

@@ -53,11 +53,11 @@ import {
  *   It comes up then only if the update looks to need as long again, going
  *   by how far it has got; one about to land is let land. 150 by default.
  * @property {number} [minimumTime] The least time the indicator stays up
- *   once it has come up, in milliseconds. An update that
- *   lands sooner lands all the same, and the indicator goes on over the new
- *   page until its time is up. The fill takes at least half of it to go
- *   round, so a quick update is seen to fill and not only to flash. 0 by
- *   default: the indicator goes as the update lands.
+ *   once it has come up, in milliseconds. An update that lands sooner lands
+ *   all the same, and the indicator goes on over the new page until its time
+ *   is up. The fill takes at least half of it to go round, so a quick update
+ *   is seen to fill and not only to flash. 0 by default: the indicator goes
+ *   as the update lands.
  * @property {number} [dimAfter] How long into an update the old page starts
  *   to dim, in milliseconds, telling the player not to read what is still
  *   shown. The dim goes in the frame the update lands, so the new page
@@ -351,20 +351,20 @@ export function createUpdateIndicator(options, readSurface) {
    * far. Until a frame finds so it is asked of every frame, and once one has
    * it is not asked again. Both times are of frames that count for
    * `SLOWEST_FRAME` at the most. The indicator is wanted while an update
-   * worth showing is pending. While it is wanted its alpha rises over `FADE_IN`, and while it
-   * is not, it falls over `FADE_OUT`, from wherever it stands: an update that
-   * begins during a fade lets the fade go on through its own delay, rather
-   * than cutting it, and takes the indicator back up only if it is worth
-   * showing. From the frame that finds one is, the indicator stays wanted
-   * for `minimumTime` even if the update lands, or another begins,
-   * meanwhile. The first frame after a landing counts for `LANDING_STEP` at
-   * the most.
+   * worth showing is pending. While it is wanted its alpha rises over
+   * `FADE_IN`, and while it is not, it falls over `FADE_OUT`, from wherever
+   * it stands: an update that begins during a fade lets the fade go on
+   * through its own delay, rather than cutting it, and takes the indicator
+   * back up only if it is worth showing. From the frame that finds one is,
+   * the indicator stays wanted for `minimumTime` even if the update lands, or
+   * another begins, meanwhile. The first frame after a landing counts for
+   * `LANDING_STEP` at the most.
    *
    * What is drawn is the press and the progress of the last update worth
-   * showing. The fill starts empty with that update and closes
-   * once it has landed, going round in no less than half of `minimumTime`.
-   * The old page is dimmed only while an update worth showing is pending,
-   * so the new page arrives clean.
+   * showing. The fill starts empty with that update and closes once it has
+   * landed, going round in no less than half of `minimumTime`. The old page
+   * is dimmed only while an update worth showing is pending, so the new page
+   * arrives clean.
    *
    * The look is latched in the first frame the indicator is wanted with
    * nothing drawn, and kept until it has faded to nothing, so it does not

@@ -17,7 +17,13 @@ import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
  * @param {import("./updateIndicator.js").UpdateIndicatorLook} [look]
  */
 function bind(look = "border") {
-  let draw = () => {};
+  /** @type {Set<() => void>} */
+  const callbacks = new Set();
+  const draw = () => {
+    for (const callback of [...callbacks]) {
+      callback();
+    }
+  };
   const state = {
     containerObject: new THREE.Group(),
     containerElement: document.createElement("div"),
@@ -26,8 +32,8 @@ function bind(look = "border") {
     channel: null,
     nodeToObject: new WeakMap(),
     requestFrames: (/** @type {() => void} */ callback) => {
-      draw = callback;
-      return () => {};
+      callbacks.add(callback);
+      return () => callbacks.delete(callback);
     },
   };
   const bound = bindUpdateIndicator(
@@ -40,6 +46,7 @@ function bind(look = "border") {
   );
   return {
     bound,
+    frame: draw,
     click: () => state.containerElement.dispatchEvent(new Event("click")),
     /** Whether the indicator is up in the second of the next two frames. */
     comesUp: async () => {
@@ -81,6 +88,27 @@ describe("bindUpdateIndicator", () => {
     const { bound, click, comesUp } = bind();
     bound.afterTick(false);
     click();
+    bound.afterTick(false);
+    assert.ok(await comesUp());
+    bound.dispose();
+  });
+
+  test("a click that began nothing is spent in the next frame", async () => {
+    const { bound, click, comesUp } = bind();
+    click();
+    await nextMacrotask();
+    await comesUp();
+    bound.afterTick(false);
+    assert.ok(!(await comesUp()));
+    bound.dispose();
+  });
+
+  test("a click is not spent by the frame it was dispatched in", async () => {
+    const { bound, click, comesUp, frame } = bind();
+    click();
+    // No microtask yet, so the observer has not been told of the change.
+    frame();
+    await nextMacrotask();
     bound.afterTick(false);
     assert.ok(await comesUp());
     bound.dispose();
@@ -167,6 +195,28 @@ const drawnBox = (quad) => {
   const { elements } = quad.matrix;
   return [elements[12] + margin, elements[13] + margin, ...quad.material.uniforms.uSize.value];
 };
+
+describe("the click an update needs", () => {
+  /** @param {HTMLElement} card */
+  const changeUnasked = async (card) => {
+    card.style.backgroundColor = "red";
+    await nextMacrotask();
+    for (let index = 0; index < 4; index++) {
+      flushFrame();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+
+  test("is spent when it changed nothing, so a later change shows nothing", () =>
+    withPanel(async ({ card, root, quad }) => {
+      root.click();
+      await nextMacrotask();
+      flushFrame();
+      await changeUnasked(card);
+      assert.ok(root.hasAttribute("data-xr-busy"), "the update is still being read");
+      assert.ok(!quad.visible);
+    }));
+});
 
 describe("the surface the indicator is drawn round", () => {
   test("is the root, whole, when nothing is marked", () =>

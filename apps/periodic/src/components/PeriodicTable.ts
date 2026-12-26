@@ -39,6 +39,8 @@ const card = stylesheet`
     background-color: ${NIGHT};
     background-image: radial-gradient(circle at 30% 0%, #1b2547 0%, ${NIGHT} 65%);
     font-family: ${FONT};
+    --xr-loader-color: #ffd166;
+    --xr-update-color: #ffd166;
   }
 
   .${CLASS_NAME}[data-session],
@@ -115,6 +117,9 @@ export function PeriodicTable(state: TableState) {
   const pointer = createPointer(state);
   return $("div", [
     attr("class", card),
+    // What the panel's loading frame and update indicator are drawn round and
+    // styled by.
+    attr("data-xr-surface", () => ""),
     attr("data-session", () => (xrSession.get() ? "" : undefined)),
     children(
       Controls(state),

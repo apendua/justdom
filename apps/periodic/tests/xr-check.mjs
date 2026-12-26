@@ -118,7 +118,9 @@ async function main() {
     });
     // The renderer, for the GPU memory three keeps count of.
     await observeThree(page);
-    await page.goto(`${url}?emulator=bare`, { waitUntil: "load" });
+    // No update indicator: it shows or not by how long an update took, which
+    // the photos should not depend on.
+    await page.goto(`${url}?emulator=bare&indicator=off`, { waitUntil: "load" });
     await page.waitForSelector("button[aria-label=Oganesson]");
     await page.waitForSelector("#ARButton, #VRButton");
     // The tiles' entrance is over before the session starts.

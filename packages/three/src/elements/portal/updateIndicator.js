@@ -80,12 +80,16 @@ const FADE_IN = 150;
 const FADE_OUT = 250;
 
 /**
- * The most the frame after an update lands counts for, in milliseconds. The
- * commit can hold the thread for longer than a fade, and nothing is seen to
- * move meanwhile: counted whole, it would use the minimum time up on one
- * still.
+ * The most each of the `LANDING_FRAMES` after an update lands counts for, in
+ * milliseconds. The commit can hold the thread for longer than a fade, and so
+ * can the first drawing of the new page, which uploads its text and pictures.
+ * Nothing is seen to move meanwhile: counted whole, either would use the
+ * minimum time up on one still.
  */
 const LANDING_STEP = 50;
+
+/** The frame the commit held up, and the one its drawing did. */
+const LANDING_FRAMES = 2;
 
 /**
  * The most a frame counts for toward an update's `delay`, in milliseconds. A
@@ -353,12 +357,16 @@ export function createUpdateIndicator(options, readSurface) {
    * `SLOWEST_FRAME` at the most. The indicator is wanted while an update
    * worth showing is pending. While it is wanted its alpha rises over
    * `FADE_IN`, and while it is not, it falls over `FADE_OUT`, from wherever
-   * it stands: an update that begins during a fade lets the fade go on
-   * through its own delay, rather than cutting it, and takes the indicator
-   * back up only if it is worth showing. From the frame that finds one is,
-   * the indicator stays wanted for `minimumTime` even if the update lands, or
-   * another begins, meanwhile. The first frame after a landing counts for
-   * `LANDING_STEP` at the most.
+   * it stands. From the frame that finds an update worth showing, the
+   * indicator stays wanted for `minimumTime` even if the update lands
+   * meanwhile. The first `LANDING_FRAMES` after a landing count for
+   * `LANDING_STEP` each at the most.
+   *
+   * An update that begins while the indicator is still up for the one before
+   * is worth showing at once, however short it is: the fill starts again and
+   * the minimum time with it. Were it to wait for its delay, the player who
+   * presses twice would see the old fill go on as if it answered the second
+   * press, start to fade, and only then start again.
    *
    * What is drawn is the press and the progress of the last update worth
    * showing. The fill starts empty with that update and closes once it has
@@ -400,8 +408,8 @@ export function createUpdateIndicator(options, readSurface) {
   let raised = false;
   /** How much of the minimum time is left, for the last update that did. */
   let holdLeft = 0;
-  /** Whether an update has landed since the last frame. */
-  let landed = false;
+  /** How many of the frames after the last landing are still to come. */
+  let landingFrames = 0;
   /** The progress last drawn, which follows `shown` and then closes. */
   let drawnProgress = 0;
 
@@ -511,6 +519,9 @@ export function createUpdateIndicator(options, readSurface) {
         off = false;
         latched = false;
       }
+      if (alpha > 0) {
+        raise(now);
+      }
     },
 
     /** Whether an update is pending. */
@@ -537,7 +548,7 @@ export function createUpdateIndicator(options, readSurface) {
     end() {
       if (begunAt !== null) {
         begunAt = null;
-        landed = true;
+        landingFrames = LANDING_FRAMES;
       }
     },
 
@@ -550,8 +561,8 @@ export function createUpdateIndicator(options, readSurface) {
      */
     tick(now) {
       let dt = tickedAt === null ? 0 : now - tickedAt;
-      if (landed) {
-        landed = false;
+      if (landingFrames > 0) {
+        landingFrames -= 1;
         dt = Math.min(dt, LANDING_STEP);
       }
       tickedAt = now;

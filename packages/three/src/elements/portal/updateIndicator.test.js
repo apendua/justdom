@@ -17,7 +17,7 @@ function run(indicator, from, to) {
   const drawn = [];
   for (let now = from; now <= to; now += 10) {
     indicator.tick(now);
-    drawn.push(indicator.object.visible);
+    drawn.push(isUp(indicator));
   }
   return drawn;
 }
@@ -44,6 +44,14 @@ function create(options, css = "") {
 /** @param {ReturnType<typeof createUpdateIndicator>} indicator */
 const uniforms = (indicator) =>
   /** @type {import("three").ShaderMaterial} */ (indicator.object.material).uniforms;
+
+/**
+ * Whether there is anything of the indicator to see. An update pending has
+ * it in the draw before that.
+ *
+ * @param {ReturnType<typeof createUpdateIndicator>} indicator
+ */
+const isUp = (indicator) => indicator.object.visible && uniforms(indicator).uAlpha?.value > 0;
 
 describe("updateIndicator", () => {
   test("shows nothing for an update that lands within the delay", () => {
@@ -81,7 +89,7 @@ describe("updateIndicator", () => {
   ])) {
     test(`an update begun while the indicator ${when} takes it over at once`, () => {
       const indicator = upUntil(at);
-      assert.equal(drawn(indicator)[0], 1, "full, for the update before");
+      assert.ok(drawn(indicator)[0] > 0.8, "closing, for the update before");
       const alpha = drawn(indicator)[1] ?? 0;
       assert.ok(when === "holds" ? alpha === 1 : alpha > 0 && alpha < 1, `${alpha}`);
       indicator.begin(at + 5, null);
@@ -109,7 +117,7 @@ describe("updateIndicator", () => {
     assert.ok(run(indicator, 890, 1450).every(Boolean));
     assert.equal(drawn(indicator)[1], 1, "not fading yet");
     run(indicator, 1460, 1900);
-    assert.ok(!indicator.object.visible);
+    assert.ok(!isUp(indicator));
   });
 
   test("a run of short updates does not keep the indicator up", () => {
@@ -121,7 +129,7 @@ describe("updateIndicator", () => {
       indicator.end();
       run(indicator, at + 60, at + 190);
     }
-    assert.ok(!indicator.object.visible, "gone a minimum time and a fade after the first");
+    assert.ok(!isUp(indicator), "gone a minimum time and a fade after the first");
   });
 
   test("an update that took the indicator over and proves long can be taken over", () => {
@@ -138,7 +146,7 @@ describe("updateIndicator", () => {
 
   test("an update begun once the indicator is gone waits for its delay", () => {
     const indicator = upUntil(1200);
-    assert.ok(!indicator.object.visible);
+    assert.ok(!isUp(indicator));
     indicator.begin(1210, null);
     assert.ok(!run(indicator, 1210, 1350).some(Boolean));
   });
@@ -155,7 +163,7 @@ describe("updateIndicator", () => {
     for (let now = 0; now < total; now += step) {
       indicator.progress(start + ((1 - start) * now) / total);
       indicator.tick(now);
-      if (indicator.object.visible) {
+      if (isUp(indicator)) {
         return true;
       }
     }
@@ -187,7 +195,7 @@ describe("updateIndicator", () => {
     ]) {
       indicator.progress(read);
       indicator.tick(now);
-      assert.ok(!indicator.object.visible, `at ${now}`);
+      assert.ok(!isUp(indicator), `at ${now}`);
     }
   });
 
@@ -198,9 +206,9 @@ describe("updateIndicator", () => {
     run(indicator, 0, 100);
     indicator.progress(0.8);
     run(indicator, 110, 500);
-    assert.ok(!indicator.object.visible);
+    assert.ok(!isUp(indicator));
     run(indicator, 510, 900);
-    assert.ok(indicator.object.visible);
+    assert.ok(isUp(indicator));
   });
 
   test("the dim goes in the frame the update lands", () => {
@@ -211,19 +219,85 @@ describe("updateIndicator", () => {
     indicator.end();
     indicator.tick(610);
     assert.strictEqual(uniforms(indicator).uDim.value, 0);
-    assert.ok(indicator.object.visible, "while the rest still fades");
+    assert.ok(isUp(indicator), "while the rest still fades");
   });
 
-  test("the fill never goes back, and closes as the update lands", () => {
-    const indicator = create({ delay: 0 });
+  /**
+   * The fill of each frame of an indicator with a delay of 150, over an
+   * update that is read at an even rate up to `delay` and looks to need 1000
+   * more, and then as `read` says, for `length` ms from its beginning.
+   *
+   * @param {(now: number) => number} read
+   * @param {number} length
+   * @param {number} [step]
+   */
+  const fillsOf = (read, length, step = 10) => {
+    const indicator = create({ delay: 150 });
     indicator.begin(0, null);
-    indicator.progress(0.6);
-    indicator.progress(0.4);
-    run(indicator, 0, 50);
-    assert.strictEqual(uniforms(indicator).uProgress.value, 0.6);
+    /** @type {number[]} */
+    const fills = [];
+    for (let now = 0; now <= length; now += step) {
+      indicator.progress(now <= 150 ? now / 1150 : read(now));
+      indicator.tick(now);
+      if (isUp(indicator)) {
+        fills.push(drawn(indicator)[0]);
+      }
+    }
+    return { indicator, fills };
+  };
+
+  /** How far the fill moves in each frame. @param {number[]} fills */
+  const stepsOf = (fills) => fills.slice(1).map((fill, i) => fill - (fills[i] ?? 0));
+
+  test("the fill moves by the clock, whatever is read when", () => {
+    // Nothing is read for a while, then everything at once.
+    const { fills } = fillsOf((now) => (now < 900 ? 0.2 : 0.99), 1140);
+    assert.ok(fills.length > 50);
+    for (const step of stepsOf(fills)) {
+      assert.ok(Math.abs(step - 0.8 / 100) < 1e-9, `${step}`);
+    }
+    assert.ok(Math.abs((fills.at(-1) ?? 0) - 0.8) < 0.02, "most of the way when it is due");
+  });
+
+  test("an update that takes longer than it looked slows the fill and does not stop it", () => {
+    const { fills } = fillsOf(() => 0.9, 3000);
+    const steps = stepsOf(fills);
+    assert.ok(steps.every((step, i) => step > 0 && step <= (steps[i - 1] ?? 1) + 1e-9));
+    assert.ok((fills.at(-1) ?? 1) < 1);
+  });
+
+  test("a late frame does not make the fill leap", () => {
+    const { indicator, fills } = fillsOf(() => 0.5, 400);
+    indicator.tick(1400);
+    assert.ok(drawn(indicator)[0] - (fills.at(-1) ?? 0) < 0.07);
+  });
+
+  test("the fill closes over a quarter of a second once the update lands, and then goes", () => {
+    const { indicator, fills } = fillsOf(() => 0.5, 400);
     indicator.end();
-    indicator.tick(60);
-    assert.strictEqual(uniforms(indicator).uProgress.value, 1);
+    let last = fills.at(-1) ?? 0;
+    const closing = (1 - last) / 25;
+    for (let now = 410; now <= 650; now += 10) {
+      indicator.tick(now);
+      const [fill, alpha] = drawn(indicator);
+      assert.ok(Math.abs(fill - last - closing) < 1e-9, "at an even speed");
+      assert.equal(alpha, 1);
+      last = fill;
+    }
+    assert.ok(Math.abs(last - 1) < 1e-9);
+    run(indicator, 660, 950);
+    assert.ok(!indicator.object.visible);
+  });
+
+  test("is in the draw with nothing to see from the update's first frame", () => {
+    const indicator = create({ delay: 150 });
+    indicator.begin(0, null);
+    indicator.tick(0);
+    assert.ok(indicator.object.visible);
+    assert.equal(drawn(indicator)[1], 0);
+    indicator.end();
+    indicator.tick(10);
+    assert.ok(!indicator.object.visible, "and out of it once that lands unshown");
   });
 
   test("minimumTime keeps the indicator up, filling, past an update that lands", () => {
@@ -232,13 +306,13 @@ describe("updateIndicator", () => {
     run(indicator, 0, 20);
     indicator.end();
     indicator.tick(30);
-    assert.ok(uniforms(indicator).uProgress.value < 0.1, "the fill does not jump");
-    run(indicator, 40, 600);
-    assert.strictEqual(uniforms(indicator).uProgress.value, 1);
-    run(indicator, 610, 990);
+    assert.ok(drawn(indicator)[0] < 0.1, "the fill does not jump");
+    run(indicator, 40, 500);
+    assert.ok(Math.abs(drawn(indicator)[0] - 0.5) < 0.05, "and takes all of it to close");
+    run(indicator, 510, 990);
     assert.strictEqual(uniforms(indicator).uAlpha.value, 1);
     run(indicator, 1000, 1300);
-    assert.ok(!indicator.object.visible, "and gone after it");
+    assert.ok(!isUp(indicator), "and gone after it");
   });
 
   test("the frame that commits does not use the minimum time up", () => {
@@ -285,7 +359,7 @@ describe("updateIndicator", () => {
       let up = 0;
       let now = landedAt;
       while (indicator.tick((now += 10))) {
-        up += indicator.object.visible ? 10 : 0;
+        up += isUp(indicator) ? 10 : 0;
       }
       assert.ok(up >= 1000 && up <= 1300, `up for ${up} ms`);
     });
@@ -337,7 +411,7 @@ describe("updateIndicator", () => {
     indicator.begin(0, null);
     assert.ok(!indicator.tick(0), "no more frames");
     assert.ok(!indicator.tick(400));
-    assert.ok(!indicator.object.visible);
+    assert.ok(!isUp(indicator));
     assert.strictEqual(uniforms(indicator).uDim.value, 0);
     indicator.end();
     indicator.element.style.setProperty("--xr-update-look", "bar");

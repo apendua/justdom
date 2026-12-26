@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The update indicator fills by the clock, at the speed a single estimate of the wait gives, rather than by how much of the update has been read",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

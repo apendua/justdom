@@ -755,15 +755,17 @@ these that sets it: the option, the custom property, the surface's own style, th
 | `width`  | `--xr-update-width` | `border-top-width`, 2 px at the least, for the looks on the border: `border`, `comet`, `glow` | 4 px      |
 | `radius` |                     | `border-radius`, if the surface is marked or the root has one                                 | 12 px     |
 
-- **The looks.** `border` fills the border clockwise as the update is read; `comet` runs a light
-  round it; `bar` fills a bar along the top edge; `glow` pulses the border; `press` fills a ring
-  under the control that was pressed, and is `border` for a press outside the surface.
-  `--xr-update-look` also takes `none`, for a panel that wants no indicator, and does not take
-  `press`, which only the option can ask for.
-- **How fast it fills.** The fill follows the time the update has taken against what is left, going
-  by what building an element and reading a change have cost in this panel so far. So it moves
-  through a page of new elements too. It is an estimate: an update the panel lands in one long
-  frame, as it does once it has read for a second, closes the fill from wherever it stood.
+- **The looks.** `border` fills the border clockwise; `comet` runs a light round it; `bar` fills a
+  bar along the top edge; `glow` pulses the border; `press` fills a ring under the control that was
+  pressed, and is `border` for a press outside the surface. `--xr-update-look` also takes `none`,
+  for a panel that wants no indicator, and does not take `press`, which only the option can ask for.
+- **How fast it fills.** The fill moves by the clock and not by how much has been read, which comes
+  in fits and starts. As the indicator comes up, the panel estimates once how long the update still
+  needs, and the fill goes at the even speed that has it four fifths of the way round by then. An
+  update that takes longer slows it down and never stops it. Once the update has landed the fill
+  closes over what is left of `minimumTime`, a quarter of a second at the least, and then the
+  indicator fades. So a full border says that the page is there, and a border half way round says
+  only that the panel is at work.
 - **The surface** is the element that is the panel's visible card: the first one in the panel with
   the attribute `data-xr-surface`, or the panel's root when none has it or the one that has is not
   drawn. The indicator is drawn round it, and `dimAfter` dims it alone. The root is often a plain

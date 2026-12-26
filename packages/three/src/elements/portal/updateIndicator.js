@@ -29,13 +29,13 @@ import {
  * @typedef {object} UpdateIndicatorOptions
  * @property {UpdateIndicatorLook} [look] How the panel says it is reading an
  *   update. `border` fills the panel's border clockwise from its top-left
- *   corner as the update is read; `comet` runs a light round the border,
- *   one lap a second, and shows no progress; `bar` fills a thin bar along
- *   the top edge; `glow` pulses the border and a glow round it, with no
- *   progress; `press` fills a small ring under the control the last press
- *   landed on, or falls back to `border` when the press landed outside the
- *   surface. Else `--xr-update-look`, which also takes `none`, for no
- *   indicator, and not `press`; else `border`.
+ *   corner, at an even speed over the time the update looks to need; `comet`
+ *   runs a light round the border, one lap a second, and shows no progress;
+ *   `bar` fills a thin bar along the top edge; `glow` pulses the border and a
+ *   glow round it, with no progress; `press` fills a small ring under the
+ *   control the last press landed on, or falls back to `border` when the press
+ *   landed outside the surface. Else `--xr-update-look`, which also takes
+ *   `none`, for no indicator, and not `press`; else `border`.
  * @property {string} [color] A CSS colour. Its alpha multiplies the
  *   indicator's. Else `--xr-update-color`; else a light blue. Never the
  *   border's own colour, which is usually too quiet to be seen to fill.
@@ -55,9 +55,10 @@ import {
  * @property {number} [minimumTime] The least time the indicator stays up
  *   once it has come up, in milliseconds. An update that lands sooner lands
  *   all the same, and the indicator goes on over the new page until its time
- *   is up. The fill takes at least half of it to go round, so a quick update
- *   is seen to fill and not only to flash. 0 by default: the indicator goes
- *   as the update lands.
+ *   is up. The fill takes all of it to go round, so a quick update is seen to
+ *   fill and not only to flash. 0 by default: the indicator goes once the
+ *   update has landed and the fill has closed, which takes a quarter of a
+ *   second.
  * @property {number} [dimAfter] How long into an update the old page starts
  *   to dim, in milliseconds, telling the player not to read what is still
  *   shown. The dim goes in the frame the update lands, so the new page
@@ -97,6 +98,25 @@ const LANDING_FRAMES = 2;
  * and counted whole it would make a small update look like a long one.
  */
 const SLOWEST_FRAME = 100;
+
+/**
+ * The most a frame moves the fill of a pending update by, in milliseconds. A
+ * frame that comes late moves it as far as a slow one would, so the player
+ * sees it wait and go on, and not leap to where it would have been.
+ */
+const FILL_STEP = 50;
+
+/** How long the fill takes to close once the update has landed, at the least. */
+const CLOSE = 250;
+
+/** How long an update is taken to need when nothing says, in milliseconds. */
+const EXPECTED = 600;
+
+/**
+ * How full the indicator is when an update has taken as long as it looked to
+ * need. Past it the fill slows down, and never gets all the way round.
+ */
+const FILL_WHEN_DUE = 0.8;
 
 /** How long the old page takes to dim once `dimAfter` has passed. */
 const DIM_IN = 300;
@@ -371,10 +391,25 @@ export function createUpdateIndicator(options, readSurface) {
    * waits as it would with nothing up, so a run of short ones does not keep
    * the indicator there.
    *
-   * What is drawn is the press and the progress of the last update shown. The
-   * fill starts empty with that update and closes once it has landed, going
-   * round in no less than half of `minimumTime`. The old page is dimmed only
-   * while an update being shown is pending, so the new page arrives clean.
+   * What is drawn is the press and the fill of the last update shown. The fill
+   * says that the panel is at work and not how much of the work is done, which
+   * comes in fits and starts. It starts empty and moves by the clock, at the
+   * speed that takes it to `FILL_WHEN_DUE` in the time the update looked to
+   * need when it was found worth showing, or in `minimumTime` or `CLOSE` if
+   * those are longer. That is asked once. Until it is known, as for an update
+   * that took the indicator over, the time is `minimumTime`, or `EXPECTED`
+   * without one. Past `FILL_WHEN_DUE` the speed falls with what is left, so an
+   * update that takes longer never finds the fill full or still. No frame
+   * counts for more than `FILL_STEP` toward it. Once the update has landed the
+   * fill closes at an even speed over what is left of `minimumTime`, `CLOSE` at
+   * the least, and the indicator stays wanted until it has. The old page is
+   * dimmed only while an update being shown is pending, so the new page arrives
+   * clean.
+   *
+   * The quad is in the draw, with nothing to see, from the first frame of an
+   * update on, worth showing or not. The first draw of a material after a
+   * while without one can hold a frame up as the driver gets it ready, and
+   * then it does so before anything moves.
    *
    * The look is latched in the first frame the indicator is wanted with
    * nothing drawn, and kept until it has faded to nothing, so it does not
@@ -383,8 +418,6 @@ export function createUpdateIndicator(options, readSurface) {
    */
   /** When the pending update began, or null while none is. */
   let begunAt = /** @type {number | null} */ (null);
-  /** The furthest the pending update has got, so the fill never goes back. */
-  let shown = 0;
   /**
    * How far the pending update has got, and had when it began, which is
    * what the tick that found it unfinished had read; null until told.
@@ -417,17 +450,30 @@ export function createUpdateIndicator(options, readSurface) {
   let holdLeft = 0;
   /** How many of the frames after the last landing are still to come. */
   let landingFrames = 0;
-  /** The progress last drawn, which follows `shown` and then closes. */
-  let drawnProgress = 0;
+  /** How full the indicator is, 0 to 1. */
+  let fill = 0;
+  /** How long the update shown is taken to need, from when it is. */
+  let expected = EXPECTED;
+  /** How long the fill has left to close in, once the update has landed. */
+  let closeLeft = 0;
 
-  /** Whether the pending update has taken `delay` and will take it again. */
-  function isWorthShowing() {
-    if (elapsed < delay) {
-      return false;
-    }
+  /**
+   * How long the pending update looks to need yet, at the rate it has gone so
+   * far. Nothing gained is no rate to go by, and no sign of an end either.
+   */
+  function timeLeft() {
     const gained = read - (readAtBegin ?? 0);
-    // Nothing gained is no rate to go by, and no sign of an end either.
-    return gained <= 0 || (elapsed * (1 - read)) / gained >= delay;
+    return gained > 0 ? (elapsed * (1 - read)) / gained : Infinity;
+  }
+
+  /**
+   * Set how long the update shown is taken to need.
+   *
+   * @param {number} time `Infinity` for one there is no telling of.
+   */
+  function expect(time) {
+    const known = time === Infinity ? minimumTime || EXPECTED : time;
+    expected = Math.max(known, minimumTime, CLOSE);
   }
 
   /**
@@ -439,7 +485,9 @@ export function createUpdateIndicator(options, readSurface) {
   function raise(now) {
     raised = true;
     holdLeft = minimumTime;
-    drawnProgress = 0;
+    closeLeft = 0;
+    fill = 0;
+    expect(Infinity);
     if (alpha === 0) {
       upSince = now;
     }
@@ -516,7 +564,6 @@ export function createUpdateIndicator(options, readSurface) {
     begin(now, at) {
       begunAt = now;
       raised = false;
-      shown = 0;
       read = 0;
       readAtBegin = null;
       elapsed = 0;
@@ -538,25 +585,27 @@ export function createUpdateIndicator(options, readSurface) {
     },
 
     /**
-     * How far the pending update has got, 0 to 1. The largest figure so
-     * far is what is drawn, and the latest says how long is left.
+     * How far the pending update has got, 0 to 1, which says how long is
+     * left.
      *
      * @param {number} progress
      */
     progress(progress) {
       read = Math.min(Math.max(progress, 0), 1);
       readAtBegin ??= read;
-      shown = Math.max(shown, read);
     },
 
     /**
      * The pending update landed: the fill closes and the indicator fades
-     * once its minimum time is up, if the update raised it.
+     * once it has, if the update raised it.
      */
     end() {
       if (begunAt !== null) {
         begunAt = null;
         landingFrames = LANDING_FRAMES;
+        if (raised) {
+          closeLeft = Math.max(holdLeft, CLOSE);
+        }
       }
     },
 
@@ -577,20 +626,22 @@ export function createUpdateIndicator(options, readSurface) {
       if (begunAt !== null && !(raised && foundWorth)) {
         elapsed += Math.min(now - countedTo, SLOWEST_FRAME);
         countedTo = now;
-        if (isWorthShowing()) {
+        const left = timeLeft();
+        if (elapsed >= delay && left >= delay) {
           foundWorth = true;
           if (!raised) {
             raise(now);
           }
+          expect(left);
         }
       }
       const due = begunAt !== null && raised;
-      const wanted = due || holdLeft > 0;
+      const wanted = due || closeLeft > 0;
       if (wanted && !latched) {
         latch();
       }
       if (off) {
-        holdLeft = 0;
+        closeLeft = 0;
         u.uDim.value = 0;
         mesh.visible = false;
         tickedAt = null;
@@ -599,20 +650,25 @@ export function createUpdateIndicator(options, readSurface) {
       const dimSince = due ? now - /** @type {number} */ (begunAt) - dimAfter : 0;
       u.uDim.value = dimSince > 0 ? DIM_MAX * Math.min(dimSince / DIM_IN, 1) : 0;
 
-      holdLeft = Math.max(holdLeft - dt, 0);
       alpha = wanted ? Math.min(alpha + dt / FADE_IN, 1) : Math.max(alpha - dt / FADE_OUT, 0);
-      const fillStep = minimumTime > 0 ? (2 * dt) / minimumTime : 1;
-      drawnProgress = Math.min(drawnProgress + fillStep, due ? shown : 1);
+      if (due) {
+        holdLeft = Math.max(holdLeft - dt, 0);
+        const slowing = Math.min((1 - fill) / (1 - FILL_WHEN_DUE), 1);
+        fill += (Math.min(dt, FILL_STEP) / expected) * FILL_WHEN_DUE * slowing;
+      } else if (closeLeft > 0) {
+        fill += (1 - fill) * Math.min(dt / closeLeft, 1);
+        closeLeft = Math.max(closeLeft - dt, 0);
+      }
+      u.uAlpha.value = alpha;
       if (alpha === 0) {
-        mesh.visible = false;
         if (!wanted) {
           tickedAt = null;
           latched = false;
         }
-        return begunAt !== null || holdLeft > 0;
+        mesh.visible = begunAt !== null;
+        return begunAt !== null || closeLeft > 0;
       }
-      u.uAlpha.value = alpha;
-      u.uProgress.value = drawnProgress;
+      u.uProgress.value = fill;
       u.uTime.value = now - upSince;
       mesh.visible = true;
       return true;

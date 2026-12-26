@@ -52,7 +52,7 @@ function bind(look = "border") {
       draw();
       await new Promise((resolve) => setTimeout(resolve, 5));
       draw();
-      return quad.visible;
+      return quad.visible && quad.material.uniforms.uAlpha?.value > 0;
     },
     /** Whether the frame drawn now rings a press. */
     ringsPress: () => {

@@ -736,7 +736,8 @@ A press while the indicator is still up for the update before it, held by `minim
 takes it over at once if its own update looks long enough to get one by itself, going by how much of
 it the first frame got through: the fill starts again, and so does the minimum time. A smaller
 update leaves the indicator to finish and only holds it from fading until it lands, so a run of
-small changes does not keep it up. If it proves long after all, the same indicator stays for it.
+small changes does not keep it up. If it proves long after all, the same indicator stays for it and
+fills on from most of the way.
 
 When it shows is for the options alone:
 

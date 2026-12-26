@@ -218,13 +218,23 @@ describe("updateIndicator", () => {
     for (const at of [700, 900]) {
       const indicator = upUntil(at);
       const before = drawn(indicator);
-      indicator.begin(at + 5, null, 0.2, 1);
+      indicator.begin(at + 5, { x: 250, y: 150 }, 0.2, 1);
+      /** @type {number[]} */
+      const fills = [];
       for (let now = at + 10; now <= at + 900; now += 10) {
         indicator.tick(now);
         const [fill, alpha] = drawn(indicator);
-        assert.ok(fill >= before[0], "never from empty again");
+        assert.ok(fill > 0.79, "never from empty again");
         assert.ok(alpha >= (before[1] ?? 0), "nor going first");
+        fills.push(fill);
       }
+      const late = fills.slice(-60);
+      assert.ok(
+        stepsOf(late).every((step) => step > 0),
+        "and still moving",
+      );
+      assert.ok((late.at(-1) ?? 1) < 0.99, "with a gap to close");
+      assert.deepStrictEqual(uniforms(indicator).uPress.value.toArray().slice(0, 1), [250]);
       assert.equal(drawn(indicator)[1], 1);
       indicator.end();
       run(indicator, at + 910, at + 1500);

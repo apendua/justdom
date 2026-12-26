@@ -395,8 +395,10 @@ export function createUpdateIndicator(options, readSurface) {
    * A smaller one leaves the indicator to finish, with no minimum time of its
    * own, so a run of small changes does not keep it up. While it is pending the
    * indicator does not fade below where it stands. Should it prove long after
-   * all, it is shown by what is up already and the fill goes on from where it
-   * is. So one press never shows an indicator going and then another starting.
+   * all, it is shown by what is up already, with its own press rung. The fill
+   * goes on from where it is, or from `FILL_WHEN_DUE` if it had got further, so
+   * that there is a gap to close. So one press never shows an indicator going
+   * and then another starting.
    *
    * What is drawn is the press and the fill of the last update shown. The fill
    * says that the panel is at work and not how much of the work is done, which
@@ -501,6 +503,11 @@ export function createUpdateIndicator(options, readSurface) {
     if (alpha === 0) {
       upSince = now;
     }
+    ringPress();
+  }
+
+  /** The ring is round the press of the pending update from here. */
+  function ringPress() {
     rung = press;
     placeRing();
   }
@@ -646,8 +653,9 @@ export function createUpdateIndicator(options, readSurface) {
       if (begunAt !== null && !asked) {
         const frame = now - countedTo;
         elapsed += Math.min(frame, SLOWEST_FRAME);
-        // From the frame before, where there was one: the update may have
-        // begun late in it.
+        // From the frame before, where the indicator was drawn in it: the
+        // update may have begun late in that one. With nothing up it is from
+        // `begin` to the first draw, a frame less what the pump's tick took.
         shortest = Math.min(shortest, now - (since ?? begunAt));
         countedTo = now;
         const left = timeLeft();
@@ -657,6 +665,9 @@ export function createUpdateIndicator(options, readSurface) {
           if (!raised && alpha === 0) {
             frameBefore = frame;
             raise(now);
+          } else if (!raised) {
+            fill = Math.min(fill, FILL_WHEN_DUE);
+            ringPress();
           }
           raised = true;
           expect(left);

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The update indicator's `bar` has a smooth lower edge on a panel seen at an angle, where it was cut into steps",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

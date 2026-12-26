@@ -282,7 +282,10 @@ void main() {
     ink = stroke * max(tail, 0.14);
   } else if (look == 2) {
     float x = vPx.x / uSize.x;
-    float strip = (vPx.y >= 0.0 && vPx.y <= uWidth) ? inside : 0.0;
+    // Smoothed at the bottom as the panel's edge is at the top: a panel is
+    // seldom square to the eye, and a hard edge crosses it in steps.
+    float below = max(fwidth(vPx.y), 1e-4);
+    float strip = inside * (1.0 - smoothstep(uWidth - below, uWidth + below, vPx.y));
     float edge = max(fwidth(vPx.x / uSize.x), 1e-4);
     float filled = 1.0 - smoothstep(uProgress - edge, uProgress + edge, x);
     ink = strip * mix(0.15, 1.0, filled);

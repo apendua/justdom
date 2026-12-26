@@ -193,7 +193,7 @@ describe("createLoadingFrame", () => {
   test("each field: the option, then its property, then the surface, then the default", () => {
     const css = `border: 5px solid lime; border-top-left-radius: 7px; background: red;
       --xr-loader-color: #00ff00; --xr-loader-fill: #0000ff;
-      --xr-loader-fill-opacity: 0.5; --xr-loader-width: 1px`;
+      --xr-loader-fill-opacity: 0.5; --xr-loader-border-width: 1px`;
     assert.deepEqual(
       drawnWith(
         { color: "#ff0000", fill: "#ff0000", fillOpacity: 0.4, borderWidth: 9, radius: 3 },

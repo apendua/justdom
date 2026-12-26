@@ -36,8 +36,8 @@ import {
  *   `--xr-loader-fill-opacity`; else 0.2, enough to say "a panel goes here"
  *   without being a panel.
  * @property {number} [borderWidth] The border's width in the panel's px.
- *   Else `--xr-loader-width`; else the surface's `border-top-width`, 2 at
- *   the least; else 2.
+ *   Else `--xr-loader-border-width`; else the surface's
+ *   `border-top-width`, 2 at the least; else 2.
  * @property {number | CornerRadii} [radius] The corners' radius in the
  *   panel's px: one for all four, or top left, top right, bottom right and
  *   bottom left. Else the surface's own `border-radius`, if the surface is
@@ -63,7 +63,7 @@ export const LOADER_PROPERTIES = /** @type {const} */ ({
   "--xr-loader-color": "color",
   "--xr-loader-fill": "color",
   "--xr-loader-fill-opacity": "number",
-  "--xr-loader-width": "length",
+  "--xr-loader-border-width": "length",
 });
 
 /** @type {SurfaceField<RGBA>} */
@@ -77,7 +77,7 @@ const FILL_OPACITY = { property: "--xr-loader-fill-opacity", parse: readShare, f
 
 /** @type {SurfaceField<number>} */
 const WIDTH = {
-  property: "--xr-loader-width",
+  property: "--xr-loader-border-width",
   parse: readLength,
   own: ownBorderWidth,
   fallback: 2,

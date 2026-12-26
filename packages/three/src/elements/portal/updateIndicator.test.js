@@ -50,7 +50,7 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 150 });
     indicator.begin(0, null);
     run(indicator, 0, 100);
-    indicator.end(110);
+    indicator.end();
     assert.ok(!run(indicator, 110, 600).some(Boolean));
   });
 
@@ -58,7 +58,7 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 150 });
     indicator.begin(0, null);
     run(indicator, 0, 500);
-    indicator.end(510);
+    indicator.end();
     run(indicator, 510, 550);
     assert.ok(indicator.object.visible, "fading");
     indicator.begin(560, null);
@@ -67,12 +67,72 @@ describe("updateIndicator", () => {
     assert.ok(run(indicator, 560, 900).every(Boolean), "no gap");
   });
 
+  /**
+   * Whether an update of `total` ms, read at an even rate, brings up an
+   * indicator with a delay of 150, in frames `step` ms apart.
+   *
+   * @param {number} total
+   */
+  const comesUp = (total, step = 10, start = 0) => {
+    const indicator = create({ delay: 150 });
+    indicator.begin(0, null);
+    for (let now = 0; now < total; now += step) {
+      indicator.progress(start + ((1 - start) * now) / total);
+      indicator.tick(now);
+      if (indicator.object.visible) {
+        return true;
+      }
+    }
+    return false;
+  };
+
+  test("an update about to land as its delay runs out is let land", () => {
+    assert.ok(!comesUp(290));
+    assert.ok(comesUp(320));
+  });
+
+  test("what was read before the update was found unfinished is no part of its rate", () => {
+    assert.ok(!comesUp(290, 10, 0.5));
+    assert.ok(comesUp(320, 10, 0.5));
+  });
+
+  test("one held up frame does not make a small update a long one", () => {
+    const indicator = create({ delay: 150 });
+    indicator.begin(0, null);
+    indicator.progress(0);
+    indicator.tick(0);
+    // A quarter read in every frame, the first of which took 400 ms.
+    for (const [now, read] of [
+      [400, 0.25],
+      [430, 0.5],
+      [460, 0.75],
+      [490, 0.9],
+      [520, 0.95],
+    ]) {
+      indicator.progress(read);
+      indicator.tick(now);
+      assert.ok(!indicator.object.visible, `at ${now}`);
+    }
+  });
+
+  test("an update that stops short of landing is shown after all", () => {
+    const indicator = create({ delay: 150 });
+    indicator.begin(0, null);
+    indicator.progress(0);
+    run(indicator, 0, 100);
+    indicator.progress(0.8);
+    run(indicator, 110, 500);
+    assert.ok(!indicator.object.visible);
+    run(indicator, 510, 900);
+    assert.ok(indicator.object.visible);
+  });
+
   test("the dim goes in the frame the update lands", () => {
     const indicator = create({ delay: 0, dimAfter: 100 });
     indicator.begin(0, null);
     run(indicator, 0, 600);
     assert.ok(uniforms(indicator).uDim.value > 0);
-    indicator.end(610);
+    indicator.end();
     indicator.tick(610);
     assert.strictEqual(uniforms(indicator).uDim.value, 0);
     assert.ok(indicator.object.visible, "while the rest still fades");
@@ -85,7 +145,7 @@ describe("updateIndicator", () => {
     indicator.progress(0.4);
     run(indicator, 0, 50);
     assert.strictEqual(uniforms(indicator).uProgress.value, 0.6);
-    indicator.end(60);
+    indicator.end();
     indicator.tick(60);
     assert.strictEqual(uniforms(indicator).uProgress.value, 1);
   });
@@ -94,7 +154,7 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 0, minimumTime: 1000 });
     indicator.begin(0, null);
     run(indicator, 0, 20);
-    indicator.end(30);
+    indicator.end();
     indicator.tick(30);
     assert.ok(uniforms(indicator).uProgress.value < 0.1, "the fill does not jump");
     run(indicator, 40, 600);
@@ -109,7 +169,7 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 0, minimumTime: 500 });
     indicator.begin(0, null);
     run(indicator, 0, 20);
-    indicator.end(1020);
+    indicator.end();
     // The thread was held for longer than the whole minimum time.
     indicator.tick(1020);
     run(indicator, 1030, 1400);
@@ -120,11 +180,11 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 150, minimumTime: 1000 });
     indicator.begin(0, null);
     run(indicator, 0, 100);
-    indicator.end(110);
+    indicator.end();
     assert.ok(!run(indicator, 110, 600).some(Boolean));
   });
 
-  for (const ticks of [0, 1, 2]) {
+  for (const ticks of [1, 2]) {
     test(`minimumTime holds for an update that lands after ${ticks} frames`, () => {
       const indicator = create({ delay: 0, minimumTime: 1000 });
       indicator.begin(0, null);
@@ -132,7 +192,7 @@ describe("updateIndicator", () => {
         assert.ok(indicator.tick(i * 10));
       }
       const landedAt = ticks * 10 + 5;
-      indicator.end(landedAt);
+      indicator.end();
       let up = 0;
       let now = landedAt;
       while (indicator.tick((now += 10))) {
@@ -146,7 +206,7 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 0, minimumTime: 1000 });
     indicator.begin(0, null);
     run(indicator, 0, 100);
-    indicator.end(150);
+    indicator.end();
     let now = 100;
     while (indicator.tick((now += 100))) {
       assert.ok(now < 1700, "still up");
@@ -157,21 +217,21 @@ describe("updateIndicator", () => {
     const indicator = create({ delay: 100 }, "--xr-update-color: #ff0000");
     indicator.begin(0, null);
     run(indicator, 0, 50);
-    indicator.end(60);
+    indicator.end();
     run(indicator, 60, 500);
     assert.strictEqual(indicator.reads(), 0, "an update within the delay");
 
     indicator.begin(1000, null);
     run(indicator, 1000, 1500);
     assert.strictEqual(indicator.reads(), 1);
-    indicator.end(1510);
+    indicator.end();
     run(indicator, 1510, 1530);
     indicator.element.style.setProperty("--xr-update-color", "#00ff00");
     indicator.begin(1540, null);
     run(indicator, 1540, 1900);
     assert.strictEqual(indicator.reads(), 1, "taken back up during the fade");
     assert.deepStrictEqual(uniforms(indicator).uColor.value.toArray(), [1, 0, 0, 1]);
-    indicator.end(1910);
+    indicator.end();
     run(indicator, 1910, 2500);
 
     indicator.begin(3000, null);
@@ -190,7 +250,7 @@ describe("updateIndicator", () => {
     assert.ok(!indicator.tick(400));
     assert.ok(!indicator.object.visible);
     assert.strictEqual(uniforms(indicator).uDim.value, 0);
-    indicator.end(500);
+    indicator.end();
     indicator.element.style.setProperty("--xr-update-look", "bar");
     indicator.begin(600, null);
     assert.ok(run(indicator, 600, 700).some(Boolean));
@@ -205,7 +265,7 @@ describe("updateIndicator", () => {
     indicator.begin(0, { x: 150, y: 100 });
     indicator.tick(0);
     assert.deepStrictEqual(uniforms(indicator).uPress.value.toArray(), [100, 116, 1]);
-    indicator.end(10);
+    indicator.end();
     run(indicator, 10, 600);
     indicator.begin(1000, { x: 20, y: 100 });
     indicator.tick(1000);

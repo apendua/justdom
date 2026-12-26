@@ -236,11 +236,11 @@ import {
  *   would only throw away a frame the scene's `PanelOptions` had tuned.
  *   Pass `{}` to ask for the defaults outright.
  * @property {false | UpdateIndicatorOptions} [updateIndicator] What the
- *   player sees while the panel reads an update it has yet to draw, once the
- *   update has taken longer than the indicator's `delay`: a border that
- *   fills, a light running round it, a bar along the top edge, a pulsing
- *   glow, or a ring under the pressed control (`look`), and, with
- *   `dimAfter`, the old page dimmed. Drawn by the portal over the panel on
+ *   player sees after a press while the panel reads the update it began,
+ *   once that has taken the indicator's `delay` and looks to need as long
+ *   again: a border that fills, a light running round it, a bar along the
+ *   top edge, a pulsing glow, or a ring under the pressed control (`look`),
+ *   and, with `dimAfter`, the old page dimmed. Drawn by the portal over the panel on
  *   frames of its own, so it moves while an atomic update waits for its
  *   commit, and the page has nothing to change for it. Off by default; an
  *   object turns it on, `{}` with the defaults. Not for the initial mount,

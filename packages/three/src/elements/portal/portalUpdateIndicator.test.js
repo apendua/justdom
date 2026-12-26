@@ -12,9 +12,11 @@ import {
 import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 
 /**
- * A `press` indicator over a state that has only what the binding reads.
+ * An indicator over a state that has only what the binding reads.
+ *
+ * @param {import("./updateIndicator.js").UpdateIndicatorLook} [look]
  */
-function bindPress() {
+function bind(look = "border") {
   let draw = () => {};
   const state = {
     containerObject: new THREE.Group(),
@@ -30,7 +32,7 @@ function bindPress() {
   };
   const bound = bindUpdateIndicator(
     /** @type {import("./portalState.js").PortalState} */ (/** @type {unknown} */ (state)),
-    { look: "press", delay: 0 },
+    { look, delay: 0 },
     "world",
   );
   const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
@@ -39,6 +41,13 @@ function bindPress() {
   return {
     bound,
     click: () => state.containerElement.dispatchEvent(new Event("click")),
+    /** Whether the indicator is up in the second of the next two frames. */
+    comesUp: async () => {
+      draw();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      draw();
+      return quad.visible;
+    },
     /** Whether the frame drawn now rings a press. */
     ringsPress: () => {
       draw();
@@ -48,20 +57,40 @@ function bindPress() {
 }
 
 describe("bindUpdateIndicator", () => {
-  test("rings the click that began the update", () => {
-    const { bound, click, ringsPress } = bindPress();
+  test("shows an update a click began, and no other", async () => {
+    const { bound, click, comesUp } = bind();
+    bound.afterTick(false);
+    assert.ok(!(await comesUp()), "no click");
+    bound.afterTick(true);
     click();
     bound.afterTick(false);
-    assert.ok(ringsPress());
+    assert.ok(await comesUp(), "a click");
     bound.dispose();
   });
 
-  test("a click whose update landed in one tick is not rung for the next", () => {
-    const { bound, click, ringsPress } = bindPress();
+  test("a click whose update landed in one tick does not show the next", async () => {
+    const { bound, click, comesUp } = bind();
     click();
     bound.afterTick(true);
     bound.afterTick(false);
-    assert.ok(!ringsPress());
+    assert.ok(!(await comesUp()));
+    bound.dispose();
+  });
+
+  test("a click while an update is being read shows it from there", async () => {
+    const { bound, click, comesUp } = bind();
+    bound.afterTick(false);
+    click();
+    bound.afterTick(false);
+    assert.ok(await comesUp());
+    bound.dispose();
+  });
+
+  test("rings the click that began the update", () => {
+    const { bound, click, ringsPress } = bind("press");
+    click();
+    bound.afterTick(false);
+    assert.ok(ringsPress());
     bound.dispose();
   });
 });
@@ -115,6 +144,7 @@ async function withPanel(run) {
       rects,
       quad,
       update: async (change) => {
+        root.click();
         change();
         await nextMacrotask();
         await frame();

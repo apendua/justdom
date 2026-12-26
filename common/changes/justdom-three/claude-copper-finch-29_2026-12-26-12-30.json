@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The update indicator shows only for an update a click began, and only if the update looks to need as long again once it has taken the delay",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

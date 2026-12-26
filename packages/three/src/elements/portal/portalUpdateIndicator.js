@@ -12,10 +12,10 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
 
 /**
  * How long a click may come before the update it started, in
- * milliseconds, and still be the press the `press` look rings. A click
- * runs its handlers in the frame it lands in, and the first tick that
- * finds the update unfinished is the next one. Counted from the click,
- * which is what the page acts on, so a press held long is still rung.
+ * milliseconds, and still count as its press. A click runs its handlers in
+ * the frame it lands in, and the first tick that finds the update unfinished
+ * is the next one. Counted from the click, which is what the page acts on,
+ * so a press held long still counts.
  */
 const PRESS_WINDOW = 500;
 
@@ -37,6 +37,12 @@ const PRESS_WINDOW = 500;
  * the first tick that did, follows the share of the update read so far,
  * and ends at the tick that commits. It draws on frames of its own, so it
  * moves while the panel's channel holds the update back.
+ *
+ * Only a click makes an update one to show: the player pressed something and
+ * waits to see it answered, and nobody waits for a hover, a timer or data
+ * that arrived. A click counts for the update it began. One that lands while
+ * an update is being read is read in with it, and that counts from the
+ * click. One whose update landed in a tick is spent.
  *
  * What counts as read: the panel's channel counts the queued effects it
  * still has to read (`UpdateChannel.coldCount`), and the pump the nodes it
@@ -132,13 +138,16 @@ export function bindUpdateIndicator(state, options, layer) {
   noteStructureChange(state.containerObject);
   markMoved(indicator.object);
 
-  /** Where the last click landed, and when. Only the `press` look asks. */
-  let press = /** @type {{ x: number, y: number, at: number } | null} */ (null);
+  /** When the last click came, until its update begins or something lands. */
+  let pressedAt = -Infinity;
+  /** Where it landed, which only the `press` look asks. */
+  let press = /** @type {{ x: number, y: number } | null} */ (null);
   const ringsPresses = options.look === "press";
   /** @param {Event} event */
   const onClick = (event) => {
+    pressedAt = performance.now();
     const target = event.target;
-    if (!(target instanceof Element)) {
+    if (!ringsPresses || !(target instanceof Element)) {
       return;
     }
     // In the panel's layout px, which is what the indicator is drawn in,
@@ -149,12 +158,9 @@ export function bindUpdateIndicator(state, options, layer) {
     press = {
       x: box.left + box.width / 2 - panel.left,
       y: box.bottom - panel.top,
-      at: performance.now(),
     };
   };
-  if (ringsPresses) {
-    state.containerElement.addEventListener("click", onClick, true);
-  }
+  state.containerElement.addEventListener("click", onClick, true);
 
   /** The most the update's work has added up to so far. */
   let whole = 0;
@@ -184,20 +190,22 @@ export function bindUpdateIndicator(state, options, layer) {
           Object.assign(framed, committed);
         }
         // A click whose update landed in one tick is not the next one's.
-        press = null;
+        pressedAt = -Infinity;
       }
       if (state.loading.get()) {
         return;
       }
-      const now = performance.now();
       if (settled) {
-        indicator.end(now);
+        indicator.end();
         return;
       }
       if (!indicator.isPending()) {
-        const recent = press && now - press.at < PRESS_WINDOW ? press : null;
-        indicator.begin(now, recent);
-        press = null;
+        const now = performance.now();
+        if (now - pressedAt >= PRESS_WINDOW) {
+          return;
+        }
+        indicator.begin(now, press);
+        pressedAt = -Infinity;
         whole = 0;
         stopFrames ??= state.requestFrames(draw);
       }

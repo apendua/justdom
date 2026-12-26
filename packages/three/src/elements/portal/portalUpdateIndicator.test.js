@@ -28,8 +28,7 @@ function bind(look = "border") {
     containerObject: new THREE.Group(),
     containerElement: document.createElement("div"),
     loading: { get: () => false },
-    pump: { queuedNodes: () => 1 },
-    channel: null,
+    pump: { progress: () => 0 },
     nodeToObject: new WeakMap(),
     requestFrames: (/** @type {() => void} */ callback) => {
       callbacks.add(callback);

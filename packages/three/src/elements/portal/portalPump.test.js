@@ -1,7 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
-import { Effect, Signal, UpdateChannel, withChannel } from "justdom-signal";
+import { Object3D } from "three";
+import { Derived, Effect, Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { createPortalPump, MAX_BUILD_WAIT, MAX_COMMIT_WAIT } from "./portalPump.js";
+import { countNodesLeft } from "./portalNodes.js";
 import { fakeClock } from "justdom-mirror/testing";
 
 /** A stand-in for a DOM node: the pump only keeps and hands them back. */
@@ -207,6 +209,335 @@ describe("portal pump", () => {
       }
       pump.dispose();
       clock.restore();
+    }
+  });
+});
+
+/**
+ * A pump over a page in `root`, whose nodes and effects take what `costs`
+ * says, in ms, by a clock of its own. The first effect read after a node
+ * takes `layout` more, as the page lays the new node out for it. A tick past
+ * its deadline still builds one node and reads one effect, so `frame(0)` is
+ * one step.
+ */
+function costedPump() {
+  const clock = fakeClock();
+  const channel = new UpdateChannel({
+    name: "pump-test",
+    manual: true,
+    atomic: true,
+    maxStalePasses: Infinity,
+  });
+  const source = Signal.of(0);
+  const costs = { node: 0, effect: 0, layout: 0 };
+  let laidOut = true;
+  /** @type {Effect[]} */
+  const effects = [];
+  const root = document.createElement("div");
+  const state = /** @type {import("./portalState.js").PortalState} */ (
+    /** @type {unknown} */ ({ containerElement: root, nodeToObject: new WeakMap([[root, {}]]) })
+  );
+  /** @type {{ tick: (deadline: number) => boolean } | undefined} */
+  let ticker;
+  const pump = createPortalPump({
+    channel,
+    scheduler: {
+      schedule: (handed) => {
+        ticker = handed;
+      },
+      remove: () => {},
+    },
+    priority: 0,
+    buildNode: (node) => {
+      clock.advance(costs.node);
+      laidOut = false;
+      state.nodeToObject.set(node, new Object3D());
+      node.childNodes.forEach((child) => pump.enqueue(child));
+      return true;
+    },
+    nodesLeft: (node) => countNodesLeft(state, node),
+    onCommit: () => true,
+    onSettled: () => {},
+    afterTick: () => {},
+  });
+  return {
+    pump,
+    root,
+    costs,
+    channel,
+    /**
+     * Effects on what `change` changes. Answers what changes them alone.
+     *
+     * @param {number} count
+     */
+    addEffects(count) {
+      const own = Signal.of(0);
+      withChannel(channel, () => {
+        for (let index = 0; index < count; index++) {
+          const read = new Derived(() => {
+            clock.advance(costs.effect + (laidOut ? 0 : costs.layout));
+            laidOut = true;
+            return source.get() + own.get();
+          });
+          effects.push(new Effect(() => read.get()));
+        }
+      });
+      return () => {
+        own.set(own.get() + 1);
+        pump.schedule();
+      };
+    },
+    /** Cool every effect, as an update that changes them all does. */
+    change() {
+      source.set(source.get() + 1);
+      pump.schedule();
+    },
+    /** @param {number} budget */
+    frame(budget) {
+      return /** @type {{ tick: (deadline: number) => boolean }} */ (ticker).tick(
+        clock.now() + budget,
+      );
+    },
+    dispose() {
+      for (const effect of effects) {
+        effect.dispose();
+      }
+      pump.dispose();
+      clock.restore();
+    },
+  };
+}
+
+/** Lists of `rows` rows of a cell each: `1 + 2 * rows` nodes. @param {number} rows */
+function list(rows) {
+  const top = document.createElement("ul");
+  for (let index = 0; index < rows; index++) {
+    top.append(document.createElement("li"));
+    top.lastElementChild?.append(document.createElement("b"));
+  }
+  return top;
+}
+
+describe("how far the pump has got", () => {
+  test("counts what is under a queued node, not only what is queued", () => {
+    const panel = costedPump();
+    try {
+      panel.costs.node = 10;
+      const top = list(10);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.pump.schedule();
+      assert.equal(panel.pump.progress(), 0, "nothing done yet");
+      for (let done = 1; done < 21; done++) {
+        panel.frame(0);
+        assert.ok(Math.abs(panel.pump.progress() - done / 21) < 1e-9, `${done} of 21`);
+      }
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("counts a node queued under a queued one once", () => {
+    const panel = costedPump();
+    try {
+      panel.costs.node = 10;
+      const first = document.createElement("i");
+      const top = list(4);
+      panel.root.append(first, top);
+      panel.pump.enqueue(first);
+      panel.pump.enqueue(top);
+      // The page put these in after their parent, so the observer has a
+      // record of each.
+      top.childNodes.forEach((row) => panel.pump.enqueue(row));
+      panel.pump.schedule();
+      panel.frame(0);
+      assert.ok(Math.abs(panel.pump.progress() - 1 / 10) < 1e-9);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("does not count what the page took out, nor what is built already", () => {
+    const panel = costedPump();
+    try {
+      panel.costs.node = 10;
+      const gone = list(10);
+      const kept = document.createElement("ul");
+      panel.root.append(gone, kept);
+      panel.pump.enqueue(gone);
+      panel.pump.enqueue(kept);
+      panel.pump.schedule();
+      // Built, with its rows queued, and out again.
+      panel.frame(0);
+      gone.remove();
+      assert.ok(Math.abs(panel.pump.progress() - 1 / 2) < 1e-9, "taken out");
+      // Back under one that is not built: its rows count, as they were
+      // queued, and it does not.
+      kept.append(gone);
+      assert.ok(Math.abs(panel.pump.progress() - 1 / 22) < 1e-9, "built");
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("a small update does not outweigh a large one in what an effect costs", () => {
+    const panel = costedPump();
+    try {
+      const land = () => {
+        while (!panel.frame(9)) {
+          // Read on.
+        }
+      };
+      panel.addEffects(1000);
+      panel.costs.effect = 0.1;
+      panel.change();
+      land();
+      // A hover: a few effects that cost thirty times as much each.
+      const hovered = panel.addEffects(20);
+      panel.costs.effect = 3;
+      hovered();
+      land();
+      // 100 ms to read, and 210 to build.
+      panel.costs.effect = 0.1;
+      panel.costs.node = 10;
+      const top = list(10);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      for (let index = 0; index < 20; index++) {
+        panel.frame(0);
+      }
+      const progress = panel.pump.progress();
+      assert.ok(progress > 0.5, `20 of 21 nodes: ${progress}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("goes by this update's own costs once it has some", () => {
+    const panel = costedPump();
+    try {
+      const page = (/** @type {number} */ rows) => {
+        const top = list(rows);
+        panel.root.append(top);
+        panel.pump.enqueue(top);
+        panel.pump.schedule();
+      };
+      panel.costs.node = 1;
+      page(50);
+      while (!panel.frame(9)) {
+        // Build on.
+      }
+      panel.costs.node = 10;
+      page(10);
+      for (let index = 0; index < 10; index++) {
+        panel.frame(0);
+      }
+      const progress = panel.pump.progress();
+      assert.ok(progress < 0.65, `10 of 21 nodes: ${progress}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("the tick that ends the build past its deadline does not price the reading", () => {
+    const panel = costedPump();
+    try {
+      panel.addEffects(100);
+      panel.costs.effect = 1;
+      panel.change();
+      while (!panel.frame(9)) {
+        // Read on.
+      }
+      panel.costs.node = 10;
+      panel.costs.layout = 40;
+      const top = list(1);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      panel.frame(0);
+      panel.frame(0);
+      const before = panel.pump.progress();
+      panel.frame(0);
+      const after = panel.pump.progress();
+      assert.ok(after > before, `${before} to ${after}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("weighs nodes and effects by what each has cost", () => {
+    const panel = costedPump();
+    try {
+      // An update that only reads, which teaches what an effect costs.
+      panel.addEffects(100);
+      panel.costs.effect = 1;
+      panel.change();
+      while (!panel.frame(9)) {
+        // Read on.
+      }
+      // Then one that also builds 21 nodes at 50 ms. What is left to read
+      // is a tenth of a second and what is left to build a whole one.
+      panel.costs.node = 50;
+      const top = list(10);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      for (let index = 0; index < 11; index++) {
+        panel.frame(0);
+      }
+      const halfway = panel.pump.progress();
+      assert.ok(halfway > 0.4 && halfway < 0.6, `half built: ${halfway}`);
+      while (panel.channel.coldCount > 50) {
+        panel.frame(0);
+      }
+      const reading = panel.pump.progress();
+      assert.ok(reading > 0.9 && reading < 1, `half read: ${reading}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("counts the layout a new node costs as building", () => {
+    const panel = costedPump();
+    try {
+      panel.addEffects(100);
+      panel.costs.effect = 1;
+      panel.change();
+      while (!panel.frame(9)) {
+        // Read on.
+      }
+      panel.costs.node = 10;
+      panel.costs.layout = 40;
+      const top = list(10);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      for (let index = 0; index < 5; index++) {
+        panel.frame(0);
+      }
+      const progress = panel.pump.progress();
+      assert.ok(progress > 0.18 && progress < 0.26, `5 of 21 nodes: ${progress}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("starts again with the next update", () => {
+    const panel = costedPump();
+    try {
+      panel.addEffects(20);
+      panel.costs.effect = 5;
+      for (let update = 0; update < 2; update++) {
+        panel.change();
+        panel.frame(0);
+        assert.ok(panel.pump.progress() < 0.2, `${panel.pump.progress()}`);
+        while (!panel.frame(0)) {
+          // Read on.
+        }
+      }
+    } finally {
+      panel.dispose();
     }
   });
 });

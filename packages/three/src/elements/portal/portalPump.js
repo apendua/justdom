@@ -29,6 +29,9 @@ import { UNMEASURED } from "../../frameTiming.js";
  *   to draw — reports false, and the pump does not count it against the
  *   at-least-one-per-frame guarantee, or a queue headed by such entries
  *   would spend whole frames building nothing.
+ * @property {(node: Node) => number} [nodesLeft] How many nodes a queued
+ *   node's turn and those that come of it are still to build. Asked by
+ *   `progress`, of each queued node. One by default.
  * @property {() => boolean} onCommit Told when a tick has brought the scene
  *   up to date as a whole — the node queue empty and the channel's effects
  *   swept — and before `afterTick`: the portal's cue to put into the scene
@@ -139,6 +142,58 @@ export const MAX_COMMIT_WAIT = 1000;
 export const MAX_BUILD_WAIT = 5000;
 
 /**
+ * How many pieces of this update what is remembered of earlier ones counts
+ * for, towards what a piece costs in it; see `createCost`.
+ */
+const CARRIED = 8;
+
+/** How many pieces a cost is remembered from; see `createCost`. */
+const REMEMBERED = 10000;
+
+/**
+ * What one piece of a kind of work costs, in milliseconds: the average over
+ * this update's, with the average remembered from before it counting for as
+ * much as `CARRIED` of them.
+ *
+ * What is remembered is an average over pieces and not over updates, of the
+ * last `REMEMBERED` or so. A hover reads a few dozen effects and shares the
+ * price of a tick and a layout among them, so each looks to cost ten times
+ * what it does among the thousands of a page turn, and a hover is what comes
+ * before most clicks. The mount is an update like any other, so by the time a
+ * panel is asked how far one has got, it has a cost from its mount.
+ */
+function createCost() {
+  let time = 0;
+  let count = 0;
+  let rememberedTime = 0;
+  let rememberedCount = 0;
+  return {
+    /**
+     * @param {number} spent
+     * @param {number} pieces
+     */
+    add(spent, pieces) {
+      time += spent;
+      count += pieces;
+    },
+    /** The update landed: what it taught is remembered. */
+    remember() {
+      const kept = Math.min(1, Math.max(REMEMBERED - count, 0) / Math.max(rememberedCount, 1));
+      rememberedTime = rememberedTime * kept + time;
+      rememberedCount = rememberedCount * kept + count;
+      time = 0;
+      count = 0;
+    },
+    each() {
+      if (rememberedCount === 0) {
+        return count > 0 ? time / count : 0;
+      }
+      return (time + (CARRIED * rememberedTime) / rememberedCount) / (count + CARRIED);
+    },
+  };
+}
+
+/**
  * The machinery that spreads a portal's work across frames: a queue of DOM
  * nodes waiting to be built, a tick that spends each frame's slice on them
  * and on the channel, and a watcher that asks for frames whenever work lands.
@@ -157,6 +212,7 @@ export function createPortalPump({
   work = UNMEASURED,
   beforeTick = () => {},
   buildNode,
+  nodesLeft = () => 1,
   onCommit,
   commitsEarly = () => false,
   commitDue = () => true,
@@ -245,6 +301,11 @@ export function createPortalPump({
   /** Whether the tick is building, so that what it queues is not an arrival. */
   let building = false;
 
+  /** What this update has taken so far, in milliseconds of ticks. */
+  let spent = 0;
+  const buildCost = createCost();
+  const readCost = createCost();
+
   /**
    * This portal's slice of a frame: build queued nodes until the deadline,
    * hand what is left to the channel, and when both are empty, say so. At
@@ -302,6 +363,7 @@ export function createPortalPump({
       if (overdue) {
         onForced();
       }
+      let turns = 0;
       if (pendingNodes.length > 0) {
         batch(() => {
           withChannel(channel, () => {
@@ -315,6 +377,7 @@ export function createPortalPump({
               while (pendingNodes.length > 0 && (!progressed || overdue || now() < deadline)) {
                 const node = /** @type {Node} */ (pendingNodes.shift());
                 pendingSet.delete(node);
+                turns += 1;
                 if (buildNode(node)) {
                   progressed = true;
                 }
@@ -327,6 +390,8 @@ export function createPortalPump({
           });
         });
       }
+      const builtAt = now();
+      const cold = channel.coldCount;
       // In the channel, because draining can build: a node re-deriving its
       // layout constructs computations of its own, and those belong to the
       // panel's region like everything else here.
@@ -350,6 +415,18 @@ export function createPortalPump({
       // the scene behind the graph, and the tick has to come round again.
       const built = pendingNodes.length === 0;
       const drained = built && channel.pendingCount === 0;
+      const readAt = now();
+      spent += readAt - tickStart;
+      // A tick the build leaves no time in reads one effect, and what that one
+      // makes the page lay out is the build's doing, so all of it is the
+      // build's cost.
+      const reads = turns === 0 || overdue || builtAt < deadline;
+      if (turns > 0) {
+        buildCost.add((reads ? builtAt : readAt) - tickStart, turns);
+      }
+      if (reads) {
+        readCost.add(readAt - builtAt, Math.max(cold - channel.coldCount, 0));
+      }
       const early = commitsEarly();
       let settled = drained && onCommit();
       if (!drained && built && hasPendingCommit() && early) {
@@ -392,6 +469,9 @@ export function createPortalPump({
     afterTick(settled);
     let finished = false;
     if (settled) {
+      spent = 0;
+      buildCost.remember();
+      readCost.remember();
       onSettled();
       finished = pendingNodes.length === 0 && channel.pendingCount === 0;
       if (finished) {
@@ -458,8 +538,23 @@ export function createPortalPump({
     /** Ask the scheduler for frame time, if there is any work to spend it on. */
     schedule,
 
-    /** How many nodes are queued to be built, for a progress readout. */
-    queuedNodes: () => pendingNodes.length,
+    /**
+     * How far the update has got, 0 to 1: the time its ticks have taken, of
+     * that and what is left at what a node and an effect have cost so far.
+     * A node takes a hundred times as long as an effect in one panel and
+     * twice as long in another, so their numbers alone say nothing.
+     *
+     * What is left to build is every node under a queued one (`nodesLeft`),
+     * since a queue of roots grows while it is worked down.
+     */
+    progress() {
+      let nodes = 0;
+      for (const node of pendingNodes) {
+        nodes += nodesLeft(node);
+      }
+      const left = nodes * buildCost.each() + channel.coldCount * readCost.each();
+      return spent > 0 ? spent / (spent + left) : 0;
+    },
 
     /** A closed panel must not go on being offered frames. */
     dispose() {

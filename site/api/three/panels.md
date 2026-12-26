@@ -734,7 +734,8 @@ own, the loading frame. Two things decide whether an update gets one:
 
 A press while the indicator is still up for the update before it, held by `minimumTime` or fading,
 takes it over at once, however short its own update is: the fill starts again, and so does the
-minimum time.
+minimum time. If that update turns out too short to show on its own, the press after it waits for
+`delay` as usual, so a run of small changes does not keep the indicator up.
 
 When it shows is for the options alone:
 

@@ -112,6 +112,30 @@ describe("updateIndicator", () => {
     assert.ok(!indicator.object.visible);
   });
 
+  test("a run of short updates does not keep the indicator up", () => {
+    const indicator = upUntil(700);
+    // The first takes the indicator over; those after it leave it alone.
+    for (const at of [710, 1210, 1410]) {
+      indicator.begin(at, null);
+      run(indicator, at, at + 50);
+      indicator.end();
+      run(indicator, at + 60, at + 190);
+    }
+    assert.ok(!indicator.object.visible, "gone a minimum time and a fade after the first");
+  });
+
+  test("an update that took the indicator over and proves long can be taken over", () => {
+    const indicator = upUntil(700);
+    indicator.begin(710, null);
+    run(indicator, 710, 1400);
+    indicator.end();
+    run(indicator, 1410, 1500);
+    assert.ok(drawn(indicator)[0] > 0.2, "closing");
+    indicator.begin(1505, null);
+    indicator.tick(1510);
+    assert.ok(drawn(indicator)[0] < 0.1, "and started again");
+  });
+
   test("an update begun once the indicator is gone waits for its delay", () => {
     const indicator = upUntil(1200);
     assert.ok(!indicator.object.visible);

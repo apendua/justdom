@@ -264,6 +264,7 @@ function costedPump() {
     pump,
     root,
     costs,
+    clock,
     channel,
     /**
      * Effects on what `change` changes. Answers what changes them alone.
@@ -493,6 +494,29 @@ describe("how far the pump has got", () => {
       }
       const reading = panel.pump.progress();
       assert.ok(reading > 0.9 && reading < 1, `half read: ${reading}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("counts no more reading than there is time for before the pump lands it", () => {
+    const panel = costedPump();
+    try {
+      // 20 s of reading, in ticks of 10 ms and frames of 40.
+      panel.addEffects(2000);
+      panel.costs.effect = 10;
+      panel.change();
+      let took = 0;
+      let halfway = 0;
+      while (!panel.frame(0)) {
+        panel.clock.advance(30);
+        took += 40;
+        if (took === 520) {
+          halfway = panel.pump.progress();
+        }
+      }
+      assert.ok(took > 1000 && took < 1100, `landed by the bound, after ${took} ms`);
+      assert.ok(Math.abs(halfway - 0.5) < 0.03, `half the time: ${halfway}`);
     } finally {
       panel.dispose();
     }

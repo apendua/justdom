@@ -25,9 +25,9 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
 /**
  * Put an update indicator on a loaded panel: told by the pump's
  * `afterTick` whether each tick left the update unfinished, it begins at
- * the first tick that did, follows the share of the update read so far,
- * and ends at the tick that commits. It draws on frames of its own, so it
- * moves while the panel's channel holds the update back.
+ * the first tick that did, and ends at the tick that commits. It draws on
+ * frames of its own, by the clock, so it moves while the panel's channel
+ * holds the update back.
  *
  * Only a click makes an update one to show: the player pressed something and
  * waits to see it answered, and nobody waits for a hover, a timer or data
@@ -40,7 +40,9 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
  *
  * How far the update has got is the pump's to say (`progress` in
  * `portalPump.js`): the time it has taken, of that and what the nodes still
- * to build and the effects still to read look to take.
+ * to build and the effects still to read look to take. The indicator goes by
+ * it for whether the update is worth showing and, once, for how long it looks
+ * to need; the fill does not follow it.
  *
  * What it is drawn round is the panel's surface (`surfaceStyle.js`) as the
  * player sees it, not as the page has it: during an atomic update the page

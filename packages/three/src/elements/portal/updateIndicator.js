@@ -100,11 +100,12 @@ const LANDING_FRAMES = 2;
 const SLOWEST_FRAME = 100;
 
 /**
- * The most a frame moves the fill of a pending update by, in milliseconds. A
- * frame that comes late moves it as far as a slow one would, so the player
- * sees it wait and go on, and not leap to where it would have been.
+ * How many times as long as the frame before it a frame may count for toward
+ * the fill of a pending update. One that comes late then moves it little more
+ * than any other, so the player sees it wait and go on, and not leap to where
+ * it would have been. On a device where every frame is slow none is late.
  */
-const FILL_STEP = 50;
+const LATE_FRAME = 2;
 
 /** How long the fill takes to close once the update has landed, at the least. */
 const CLOSE = 250;
@@ -114,7 +115,7 @@ const EXPECTED = 600;
 
 /**
  * How full the indicator is when an update has taken as long as it looked to
- * need. Past it the fill slows down, and never gets all the way round.
+ * need. Past it the fill slows down, and does not get all the way round.
  */
 const FILL_WHEN_DUE = 0.8;
 
@@ -398,13 +399,14 @@ export function createUpdateIndicator(options, readSurface) {
    * need when it was found worth showing, or in `minimumTime` or `CLOSE` if
    * those are longer. That is asked once. Until it is known, as for an update
    * that took the indicator over, the time is `minimumTime`, or `EXPECTED`
-   * without one. Past `FILL_WHEN_DUE` the speed falls with what is left, so an
-   * update that takes longer never finds the fill full or still. No frame
-   * counts for more than `FILL_STEP` toward it. Once the update has landed the
-   * fill closes at an even speed over what is left of `minimumTime`, `CLOSE` at
-   * the least, and the indicator stays wanted until it has. The old page is
-   * dimmed only while an update being shown is pending, so the new page arrives
-   * clean.
+   * without one, and once it is the fill goes on from where it is at the new
+   * speed. Past `FILL_WHEN_DUE` the speed falls with the square of what is
+   * left, so an update that takes three times as long still finds a gap of more
+   * than 2% of the way round, closing. No frame counts for more than
+   * `LATE_FRAME` times the one before it. Once the update has landed the fill
+   * closes at an even speed over what is left of `minimumTime`, `CLOSE` at the
+   * least, and the indicator stays wanted until it has. The old page is dimmed
+   * only while an update being shown is pending, so the new page arrives clean.
    *
    * The quad is in the draw, with nothing to see, from the first frame of an
    * update on, worth showing or not. The first draw of a material after a
@@ -450,6 +452,8 @@ export function createUpdateIndicator(options, readSurface) {
   let holdLeft = 0;
   /** How many of the frames after the last landing are still to come. */
   let landingFrames = 0;
+  /** How long the last frame took. */
+  let frameBefore = 0;
   /** How full the indicator is, 0 to 1. */
   let fill = 0;
   /** How long the update shown is taken to need, from when it is. */
@@ -603,7 +607,8 @@ export function createUpdateIndicator(options, readSurface) {
       if (begunAt !== null) {
         begunAt = null;
         landingFrames = LANDING_FRAMES;
-        if (raised) {
+        // With a look of `none` there is nothing to close.
+        if (raised && !off) {
           closeLeft = Math.max(holdLeft, CLOSE);
         }
       }
@@ -624,12 +629,14 @@ export function createUpdateIndicator(options, readSurface) {
       }
       tickedAt = now;
       if (begunAt !== null && !(raised && foundWorth)) {
-        elapsed += Math.min(now - countedTo, SLOWEST_FRAME);
+        const frame = now - countedTo;
+        elapsed += Math.min(frame, SLOWEST_FRAME);
         countedTo = now;
         const left = timeLeft();
         if (elapsed >= delay && left >= delay) {
           foundWorth = true;
           if (!raised) {
+            frameBefore = frame;
             raise(now);
           }
           expect(left);
@@ -654,11 +661,14 @@ export function createUpdateIndicator(options, readSurface) {
       if (due) {
         holdLeft = Math.max(holdLeft - dt, 0);
         const slowing = Math.min((1 - fill) / (1 - FILL_WHEN_DUE), 1);
-        fill += (Math.min(dt, FILL_STEP) / expected) * FILL_WHEN_DUE * slowing;
+        fill +=
+          (Math.min(dt, LATE_FRAME * frameBefore) / expected) * FILL_WHEN_DUE * slowing * slowing;
       } else if (closeLeft > 0) {
         fill += (1 - fill) * Math.min(dt / closeLeft, 1);
         closeLeft = Math.max(closeLeft - dt, 0);
       }
+      // The frame that brings the indicator up from nothing has no `dt`.
+      frameBefore = dt || frameBefore;
       u.uAlpha.value = alpha;
       if (alpha === 0) {
         if (!wanted) {

@@ -546,13 +546,25 @@ export function createPortalPump({
      *
      * What is left to build is every node under a queued one (`nodesLeft`),
      * since a queue of roots grows while it is worked down.
+     *
+     * What is left to read counts for no more than the ticks get to before
+     * `MAX_COMMIT_WAIT` runs out and the pump lands the update anyway, at the
+     * share of the clock they have had of this update so far. On a slow device
+     * that is what lands a large one, long before its reading would be done.
      */
     progress() {
       let nodes = 0;
       for (const node of pendingNodes) {
         nodes += nodesLeft(node);
       }
-      const left = nodes * buildCost.each() + channel.coldCount * readCost.each();
+      let reading = channel.coldCount * readCost.each();
+      if (commitWaitingSince !== null) {
+        const now = channel.now();
+        const bound = MAX_COMMIT_WAIT - waited - (waitingSince === null ? 0 : now - waitingSince);
+        const share = spent / Math.max(now - commitWaitingSince, spent, 1);
+        reading = Math.min(reading, Math.max(bound, 0) * share);
+      }
+      const left = nodes * buildCost.each() + reading;
       return spent > 0 ? spent / (spent + left) : 0;
     },
 

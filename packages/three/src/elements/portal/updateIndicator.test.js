@@ -260,16 +260,26 @@ describe("updateIndicator", () => {
   });
 
   test("an update that takes longer than it looked slows the fill and does not stop it", () => {
-    const { fills } = fillsOf(() => 0.9, 3000);
+    // Three times the 1000 ms it looked to need.
+    const { fills } = fillsOf(() => 0.9, 3150);
     const steps = stepsOf(fills);
     assert.ok(steps.every((step, i) => step > 0 && step <= (steps[i - 1] ?? 1) + 1e-9));
-    assert.ok((fills.at(-1) ?? 1) < 1);
+    const gap = 1 - (fills.at(-1) ?? 1);
+    assert.ok(gap > 0.02 && gap < 0.03, `${gap} to go`);
+    assert.ok((steps.at(-1) ?? 0) * 100 > 0.005, "and still seen to move");
   });
 
   test("a late frame does not make the fill leap", () => {
     const { indicator, fills } = fillsOf(() => 0.5, 400);
     indicator.tick(1400);
-    assert.ok(drawn(indicator)[0] - (fills.at(-1) ?? 0) < 0.07);
+    const step = 0.8 / 100;
+    assert.ok(Math.abs(drawn(indicator)[0] - (fills.at(-1) ?? 0) - 2 * step) < 1e-9, "two frames'");
+  });
+
+  test("where every frame is slow the fill keeps to the clock", () => {
+    const { fills } = fillsOf((now) => now / 1150, 1000, 100);
+    // Up at 200, so 800 of the 950 ms it looked to need are gone.
+    assert.ok(Math.abs((fills.at(-1) ?? 0) - (0.8 * 800) / 950) < 0.01, `${fills.at(-1)}`);
   });
 
   test("the fill closes over a quarter of a second once the update lands, and then goes", () => {
@@ -418,6 +428,19 @@ describe("updateIndicator", () => {
     indicator.begin(600, null);
     assert.ok(run(indicator, 600, 700).some(Boolean));
     assert.strictEqual(uniforms(indicator).uLook.value, 2);
+  });
+
+  test("an update that lands under none leaves nothing for the next one", () => {
+    const indicator = create({ delay: 150 }, "--xr-update-look: none");
+    indicator.begin(0, null);
+    run(indicator, 0, 400);
+    indicator.end();
+    indicator.element.style.setProperty("--xr-update-look", "border");
+    indicator.begin(5000, null);
+    const up = run(indicator, 5000, 5040);
+    indicator.end();
+    up.push(...run(indicator, 5050, 5600));
+    assert.ok(!up.some(Boolean), "well within the delay");
   });
 
   test("the ring sits by the press in the box's own px, and is left out past the quad", () => {

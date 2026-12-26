@@ -382,15 +382,15 @@ export function createUpdateIndicator(options, readSurface) {
    * falls over `FADE_OUT`, from wherever it stands. The first `LANDING_FRAMES`
    * after a landing count for `LANDING_STEP` each at the most.
    *
-   * An update that begins while the indicator is still up takes it over at
-   * once, however short it is: the fill starts again and the minimum time
-   * with it. Were it to wait for its delay, the player who presses twice
-   * would see the old fill go on as if it answered the second press, start
-   * to fade, and only then start again. This is so only if the update the
-   * indicator is up for was itself found worth showing, which is asked of an
-   * update that took it over too. After one that never was, the next update
-   * waits as it would with nothing up, so a run of short ones does not keep
-   * the indicator there.
+   * An update that begins while the indicator is still up takes it over at once
+   * if it looks to need `delay` or more: the fill starts again and the minimum
+   * time with it. Were it to wait, the player who presses twice would see the
+   * old fill go on as if it answered the second press, start to fade, and only
+   * then start again. How long it needs is judged as it begins, by the share of
+   * it that its first tick read: as much again takes one frame, as long as the
+   * frames of the last update that was found worth showing. A smaller one
+   * leaves the indicator to finish and waits as it would with nothing up, so a
+   * run of small changes does not keep it up.
    *
    * What is drawn is the press and the fill of the last update shown. The fill
    * says that the panel is at work and not how much of the work is done, which
@@ -422,10 +422,10 @@ export function createUpdateIndicator(options, readSurface) {
   let begunAt = /** @type {number | null} */ (null);
   /**
    * How far the pending update has got, and had when it began, which is
-   * what the tick that found it unfinished had read; null until told.
+   * what the tick that found it unfinished had read.
    */
   let read = 0;
-  let readAtBegin = /** @type {number | null} */ (null);
+  let readAtBegin = 0;
   /** How long it has been pending, and the frame that was counted to. */
   let elapsed = 0;
   let countedTo = 0;
@@ -444,10 +444,11 @@ export function createUpdateIndicator(options, readSurface) {
   /** Whether the pending update is being shown. */
   let raised = false;
   /**
-   * Whether the update last shown was found worth showing, and is not only
-   * up because it took the indicator over.
+   * How many frames it has been asked about, the first aside, and how long
+   * those of the last update found worth showing were.
    */
-  let foundWorth = false;
+  let frames = 0;
+  let pendingFrame = 0;
   /** How much of the minimum time is left, for the last update shown. */
   let holdLeft = 0;
   /** How many of the frames after the last landing are still to come. */
@@ -466,7 +467,7 @@ export function createUpdateIndicator(options, readSurface) {
    * far. Nothing gained is no rate to go by, and no sign of an end either.
    */
   function timeLeft() {
-    const gained = read - (readAtBegin ?? 0);
+    const gained = read - readAtBegin;
     return gained > 0 ? (elapsed * (1 - read)) / gained : Infinity;
   }
 
@@ -560,26 +561,32 @@ export function createUpdateIndicator(options, readSurface) {
 
     /**
      * An update began at `now`. `at` is where the press that started it
-     * landed, in the panel's px, for a look that rings it.
+     * landed, in the panel's px, for a look that rings it, and `progress`
+     * how far its first tick got, 0 to 1.
      *
      * @param {number} now
      * @param {{ x: number, y: number } | null} at
+     * @param {number} progress
      */
-    begin(now, at) {
+    begin(now, at, progress) {
       begunAt = now;
       raised = false;
-      read = 0;
-      readAtBegin = null;
+      read = progress;
+      readAtBegin = progress;
       elapsed = 0;
+      frames = 0;
       countedTo = now;
       press = at;
       if (off) {
         off = false;
         latched = false;
       }
-      if (alpha > 0 && foundWorth) {
-        raise(now);
-        foundWorth = false;
+      if (alpha > 0) {
+        const left = progress > 0 ? (pendingFrame * (1 - progress)) / progress : Infinity;
+        if (left >= delay) {
+          raise(now);
+          expect(left);
+        }
       }
     },
 
@@ -596,7 +603,6 @@ export function createUpdateIndicator(options, readSurface) {
      */
     progress(progress) {
       read = Math.min(Math.max(progress, 0), 1);
-      readAtBegin ??= read;
     },
 
     /**
@@ -628,19 +634,18 @@ export function createUpdateIndicator(options, readSurface) {
         dt = Math.min(dt, LANDING_STEP);
       }
       tickedAt = now;
-      if (begunAt !== null && !(raised && foundWorth)) {
+      if (begunAt !== null && !raised) {
         const frame = now - countedTo;
         elapsed += Math.min(frame, SLOWEST_FRAME);
         countedTo = now;
         const left = timeLeft();
         if (elapsed >= delay && left >= delay) {
-          foundWorth = true;
-          if (!raised) {
-            frameBefore = frame;
-            raise(now);
-          }
+          pendingFrame = elapsed / Math.max(frames, 1);
+          frameBefore = frame;
+          raise(now);
           expect(left);
         }
+        frames += 1;
       }
       const due = begunAt !== null && raised;
       const wanted = due || closeLeft > 0;

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A press while the update indicator is still up starts it over at once whenever its own update looks long, and not first after the old one has begun to fade.",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

@@ -211,14 +211,13 @@ export function bindUpdateIndicator(state, options, layer) {
         indicator.end();
         return;
       }
-      if (!indicator.isPending()) {
-        if (!pressed) {
-          return;
-        }
-        indicator.begin(performance.now(), press);
+      const progress = state.pump?.progress() ?? 0;
+      if (indicator.isPending()) {
+        indicator.progress(progress);
+      } else if (pressed) {
+        indicator.begin(performance.now(), press, progress);
         stopFrames ??= state.requestFrames(draw);
       }
-      indicator.progress(state.pump?.progress() ?? 0);
     },
 
     /** The panel is coming down. */

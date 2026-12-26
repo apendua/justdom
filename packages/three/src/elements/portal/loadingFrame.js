@@ -1,18 +1,47 @@
 import * as THREE from "three";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { placeAndScale } from "../place.js";
+import {
+  ownBorderWidth,
+  readColor,
+  readLength,
+  readShare,
+  resolveCorners,
+  resolveField,
+  writeColor,
+} from "./surfaceStyle.js";
 
 /**
+ * @import {CornerRadii} from '../VisualProperties.js';
+ * @import {RGBA} from '../css/cssColor.js';
+ * @import {SurfaceField, SurfaceSource} from './surfaceStyle.js';
+ */
+
+/**
+ * What a loading frame is told by the panel's options. How it looks can come
+ * from the page's stylesheet as well: each field says where it is taken from
+ * when the option leaves it out, on the panel's surface, which is the element
+ * marked `data-xr-surface` or else the panel's root (see `surfaceStyle.js`).
+ * The page is read once, as the frame is shown.
+ *
  * @typedef {object} LoadingFrameOptions
- * @property {string} [color] The border and the dots: anything `THREE.Color`
- *   reads — a name, a hex string, an `rgb()`. Black by default.
- * @property {string} [fill] What the frame is filled with, on the same terms.
- *   White by default, and mostly see-through — see `fillOpacity`.
- * @property {number} [fillOpacity] How much of the scene the fill lets
- *   through, 0 to 1. 0.2 by default: enough to say "a panel goes here"
+ * @property {string} [color] The border and the dots, as a CSS colour, whose
+ *   alpha counts. Else `--xr-loader-color`; else black. Never the surface's
+ *   own border colour.
+ * @property {string} [fill] What the frame is filled with, on the same
+ *   terms: else `--xr-loader-fill`; else white. Mostly see-through, by
+ *   `fillOpacity`, which its alpha multiplies. Never the surface's own
+ *   background, which would read as an empty panel.
+ * @property {number} [fillOpacity] How opaque the fill is, 0 to 1. Else
+ *   `--xr-loader-fill-opacity`; else 0.2, enough to say "a panel goes here"
  *   without being a panel.
- * @property {number} [borderWidth] The border's width in the panel's px. 2.
- * @property {number} [radius] The corners' radius in the panel's px. 12.
+ * @property {number} [borderWidth] The border's width in the panel's px.
+ *   Else `--xr-loader-border-width`; else the surface's
+ *   `border-top-width`, 2 at the least; else 2.
+ * @property {number | CornerRadii} [radius] The corners' radius in the
+ *   panel's px: one for all four, or top left, top right, bottom right and
+ *   bottom left. Else the surface's own `border-radius`, if the surface is
+ *   marked or has one; else 12.
  * @property {number} [delay] How long a mount may take before the frame is
  *   shown at all, in milliseconds from the mount's start. A panel that
  *   settles within it appears the moment it is built, with no frame and no
@@ -28,6 +57,31 @@ import { placeAndScale } from "../place.js";
  *   moment it is built. A frame that was never shown — the mount finished
  *   within `delay` — holds nothing.
  */
+
+/** The properties to register before the first read of a page. */
+export const LOADER_PROPERTIES = /** @type {const} */ ({
+  "--xr-loader-color": "color",
+  "--xr-loader-fill": "color",
+  "--xr-loader-fill-opacity": "number",
+  "--xr-loader-border-width": "length",
+});
+
+/** @type {SurfaceField<RGBA>} */
+const COLOR = { property: "--xr-loader-color", parse: readColor, fallback: [0, 0, 0, 1] };
+
+/** @type {SurfaceField<RGBA>} */
+const FILL = { property: "--xr-loader-fill", parse: readColor, fallback: [1, 1, 1, 1] };
+
+/** @type {SurfaceField<number>} */
+const FILL_OPACITY = { property: "--xr-loader-fill-opacity", parse: readShare, fallback: 0.2 };
+
+/** @type {SurfaceField<number>} */
+const WIDTH = {
+  property: "--xr-loader-border-width",
+  parse: readLength,
+  own: ownBorderWidth,
+  fallback: 2,
+};
 
 /** How many dots the indicator has. */
 const DOT_COUNT = 3;
@@ -69,7 +123,7 @@ function wave(elapsed, index) {
 
 /**
  * What the player sees where a panel is going to be, while the panel is
- * still being built: a translucent rounded rectangle the panel's size, with
+ * still being built: a translucent rounded rectangle its surface's size, with
  * a border, and three dots in the middle that brighten in turn.
  *
  * Drawn with the same distance-field material as every box in the panel —
@@ -84,11 +138,11 @@ function wave(elapsed, index) {
  * @param {LoadingFrameOptions} [options]
  */
 export function createLoadingFrame({
-  color = "black",
-  fill = "white",
-  fillOpacity = 0.2,
-  borderWidth = 2,
-  radius = 12,
+  color,
+  fill,
+  fillOpacity,
+  borderWidth,
+  radius,
   delay = 250,
   minimumTime = 500,
 } = {}) {
@@ -100,17 +154,7 @@ export function createLoadingFrame({
   // Not placed: built loose; the portal marks it when it attaches it.
   group.updateMatrix();
 
-  const lineColor = new THREE.Color(color);
-  const fillColor = new THREE.Color(fill);
-
   const frameMaterial = createRectMaterial();
-  {
-    const { uRadii, uBorder, uFillColor, uBorderColor } = frameMaterial.uniforms;
-    uRadii.value.set(radius, radius, radius, radius);
-    uBorder.value.set(borderWidth, borderWidth, borderWidth, borderWidth);
-    uFillColor.value.set(fillColor.r, fillColor.g, fillColor.b, fillOpacity);
-    uBorderColor.value.set(lineColor.r, lineColor.g, lineColor.b, 1);
-  }
   const frame = new THREE.Mesh(rectGeometry, frameMaterial);
   group.add(frame);
 
@@ -118,11 +162,9 @@ export function createLoadingFrame({
   const dots = [];
   for (let index = 0; index < DOT_COUNT; index += 1) {
     const material = createRectMaterial();
-    const { uSize, uRadii, uFillColor } = material.uniforms;
+    const { uSize, uRadii } = material.uniforms;
     uSize.value.set(DOT_SIZE, DOT_SIZE);
     uRadii.value.set(DOT_SIZE / 2, DOT_SIZE / 2, DOT_SIZE / 2, DOT_SIZE / 2);
-    // Faded out until the first tick says otherwise.
-    uFillColor.value.set(lineColor.r, lineColor.g, lineColor.b, 0);
     const dot = new THREE.Mesh(rectGeometry, material);
     // After the frame, whose fill it composites over.
     dot.renderOrder = 1;
@@ -130,8 +172,30 @@ export function createLoadingFrame({
     group.add(dot);
   }
 
+  /** @param {SurfaceSource} source */
+  const restyle = (source) => {
+    const { uRadii, uBorder, uFillColor, uBorderColor } = frameMaterial.uniforms;
+    uRadii.value.fromArray(resolveCorners(radius, source));
+    uBorder.value.setScalar(resolveField(WIDTH, borderWidth, source));
+    writeColor(uFillColor.value, resolveField(FILL, readColor(fill, source.style), source));
+    uFillColor.value.w *= resolveField(FILL_OPACITY, fillOpacity, source);
+    const line = resolveField(COLOR, readColor(color, source.style), source);
+    writeColor(uBorderColor.value, line);
+    dotAlpha = line[3];
+    for (const dot of dots) {
+      const dotColor = dot.material.uniforms.uFillColor.value;
+      writeColor(dotColor, line);
+      // Faded out until the first tick says otherwise.
+      dotColor.w = 0;
+    }
+  };
+
+  let left = 0;
+  let top = 0;
   let width = -1;
   let height = -1;
+  /** How opaque the dots' colour is, which their breath multiplies. */
+  let dotAlpha = 1;
   /**
    * When the frame was shown, on the caller's clock — and whether it has
    * been: a frame that was never shown holds nothing and draws nothing.
@@ -178,14 +242,17 @@ export function createLoadingFrame({
     /**
      * Start the frame's clock: it is in the scene from `now`, its dots fade
      * in from `now`, and its minimum time counts from `now`. The caller
-     * puts `object` in the scene alongside; this only says when.
+     * puts `object` in the scene alongside; this only says when, and takes
+     * its look from the page as it is then. Only the first call counts.
      *
      * @param {number} now milliseconds
+     * @param {SurfaceSource} source
      * @returns {void}
      */
-    show(now) {
+    show(now, source) {
       if (startedAt === null) {
         startedAt = now;
+        restyle(source);
       }
     },
 
@@ -199,32 +266,36 @@ export function createLoadingFrame({
     },
 
     /**
-     * Size the frame to the panel and centre the dots in it. In the panel's
+     * Place the frame round a box and centre the dots in it. In the panel's
      * px, top-left origin, y down — the convention every box in a portal is
      * placed in. A no-op when nothing changed, so a tick can call it freely.
      *
+     * @param {number} nextLeft
+     * @param {number} nextTop
      * @param {number} nextWidth
      * @param {number} nextHeight
      * @returns {void}
      */
-    layout(nextWidth, nextHeight) {
-      if (nextWidth === width && nextHeight === height) {
+    layout(nextLeft, nextTop, nextWidth, nextHeight) {
+      if (nextLeft === left && nextTop === top && nextWidth === width && nextHeight === height) {
         return;
       }
+      left = nextLeft;
+      top = nextTop;
       width = nextWidth;
       height = nextHeight;
       frameMaterial.uniforms.uSize.value.set(width, height);
       // A quad scaled to nothing has no surface to draw, and a zero scale is
       // not invertible; an empty panel is better described as very small —
       // the convention the blocker and every box follow.
-      placeAndScale(frame, 0, 0, 0, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
-      const left = width / 2 - ((DOT_COUNT - 1) * DOT_SPACING) / 2 - DOT_SIZE / 2;
-      const top = height / 2 - DOT_SIZE / 2;
+      placeAndScale(frame, left, top, 0, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
+      const firstDot = left + width / 2 - ((DOT_COUNT - 1) * DOT_SPACING) / 2 - DOT_SIZE / 2;
+      const dotTop = top + height / 2 - DOT_SIZE / 2;
       dots.forEach((dot, index) => {
         // One px toward the viewer, which after the container's flip is
         // negative local z — the same side of the frame the panel's own
         // content will be on.
-        placeAndScale(dot, left + index * DOT_SPACING, top, -1, DOT_SIZE, DOT_SIZE, 1);
+        placeAndScale(dot, firstDot + index * DOT_SPACING, dotTop, -1, DOT_SIZE, DOT_SIZE, 1);
       });
     },
 
@@ -244,7 +315,7 @@ export function createLoadingFrame({
       const fade = Math.min(elapsed / FADE_IN, 1);
       dots.forEach((dot, index) => {
         const breath = DOT_ALPHA_MIN + (DOT_ALPHA_MAX - DOT_ALPHA_MIN) * wave(elapsed, index);
-        dot.material.uniforms.uFillColor.value.w = fade * breath;
+        dot.material.uniforms.uFillColor.value.w = fade * breath * dotAlpha;
       });
     },
 

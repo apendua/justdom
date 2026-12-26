@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "untransformedOffset is exported, for the loading frame's place before the panel is drawn",
+      "type": "minor",
+      "packageName": "justdom-mirror"
+    }
+  ],
+  "packageName": "justdom-mirror",
+  "email": "noreply@anthropic.com"
+}

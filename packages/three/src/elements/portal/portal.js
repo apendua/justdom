@@ -53,6 +53,7 @@ import { claimRoot, createContainerElement, disconnect } from "./portalContainer
 import {
   attach,
   buildQueuedNode,
+  countNodesLeft,
   commit,
   commitDue,
   getOrCreateObjectForNode,
@@ -1078,7 +1079,7 @@ function buildPortal(ctx, ownOptions = {}) {
             }
           },
           buildNode: (node) => buildQueuedNode(state, node),
-          isBuilt: (node) => state.nodeToObject.has(node),
+          nodesLeft: (node) => countNodesLeft(state, node),
           onCommit: () => commit(state),
           // Not atomic, the panel changes by instalments anyway; a row built
           // after the mount goes in as soon as it is, rather than when a

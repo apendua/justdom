@@ -756,8 +756,9 @@ these that sets it: the option, the custom property, the surface's own style, th
   `--xr-update-look` also takes `none`, for a panel that wants no indicator, and does not take
   `press`, which only the option can ask for.
 - **How fast it fills.** The fill follows the time the update has taken against what is left, going
-  by what building an element and reading a change have cost in this panel so far. So it moves at
-  about the same pace through a page of new elements as through one that only changes colours.
+  by what building an element and reading a change have cost in this panel so far. So it moves
+  through a page of new elements too. It is an estimate: an update the panel lands in one long
+  frame, as it does once it has read for a second, closes the fill from wherever it stood.
 - **The surface** is the element that is the panel's visible card: the first one in the panel with
   the attribute `data-xr-surface`, or the panel's root when none has it or the one that has is not
   drawn. The indicator is drawn round it, and `dimAfter` dims it alone. The root is often a plain

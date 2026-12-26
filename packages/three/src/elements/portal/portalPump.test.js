@@ -1,7 +1,9 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
+import { Object3D } from "three";
 import { Derived, Effect, Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { createPortalPump, MAX_BUILD_WAIT, MAX_COMMIT_WAIT } from "./portalPump.js";
+import { countNodesLeft } from "./portalNodes.js";
 import { fakeClock } from "justdom-mirror/testing";
 
 /** A stand-in for a DOM node: the pump only keeps and hands them back. */
@@ -232,8 +234,9 @@ function costedPump() {
   /** @type {Effect[]} */
   const effects = [];
   const root = document.createElement("div");
-  /** @type {Set<Node>} */
-  const built = new Set([root]);
+  const state = /** @type {import("./portalState.js").PortalState} */ (
+    /** @type {unknown} */ ({ containerElement: root, nodeToObject: new WeakMap([[root, {}]]) })
+  );
   /** @type {{ tick: (deadline: number) => boolean } | undefined} */
   let ticker;
   const pump = createPortalPump({
@@ -248,11 +251,11 @@ function costedPump() {
     buildNode: (node) => {
       clock.advance(costs.node);
       laidOut = false;
-      built.add(node);
+      state.nodeToObject.set(node, new Object3D());
       node.childNodes.forEach((child) => pump.enqueue(child));
       return true;
     },
-    isBuilt: (node) => built.has(node),
+    nodesLeft: (node) => countNodesLeft(state, node),
     onCommit: () => true,
     onSettled: () => {},
     afterTick: () => {},
@@ -262,18 +265,27 @@ function costedPump() {
     root,
     costs,
     channel,
-    /** @param {number} count */
+    /**
+     * Effects on what `change` changes. Answers what changes them alone.
+     *
+     * @param {number} count
+     */
     addEffects(count) {
+      const own = Signal.of(0);
       withChannel(channel, () => {
         for (let index = 0; index < count; index++) {
           const read = new Derived(() => {
             clock.advance(costs.effect + (laidOut ? 0 : costs.layout));
             laidOut = true;
-            return source.get();
+            return source.get() + own.get();
           });
           effects.push(new Effect(() => read.get()));
         }
       });
+      return () => {
+        own.set(own.get() + 1);
+        pump.schedule();
+      };
     },
     /** Cool every effect, as an update that changes them all does. */
     change() {
@@ -340,6 +352,115 @@ describe("how far the pump has got", () => {
       panel.pump.schedule();
       panel.frame(0);
       assert.ok(Math.abs(panel.pump.progress() - 1 / 10) < 1e-9);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("does not count what the page took out, nor what is built already", () => {
+    const panel = costedPump();
+    try {
+      panel.costs.node = 10;
+      const gone = list(10);
+      const kept = document.createElement("ul");
+      panel.root.append(gone, kept);
+      panel.pump.enqueue(gone);
+      panel.pump.enqueue(kept);
+      panel.pump.schedule();
+      // Built, with its rows queued, and out again.
+      panel.frame(0);
+      gone.remove();
+      assert.ok(Math.abs(panel.pump.progress() - 1 / 2) < 1e-9, "taken out");
+      // Back under one that is not built: its rows count, as they were
+      // queued, and it does not.
+      kept.append(gone);
+      assert.ok(Math.abs(panel.pump.progress() - 1 / 22) < 1e-9, "built");
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("a small update does not outweigh a large one in what an effect costs", () => {
+    const panel = costedPump();
+    try {
+      const land = () => {
+        while (!panel.frame(9)) {
+          // Read on.
+        }
+      };
+      panel.addEffects(1000);
+      panel.costs.effect = 0.1;
+      panel.change();
+      land();
+      // A hover: a few effects that cost thirty times as much each.
+      const hovered = panel.addEffects(20);
+      panel.costs.effect = 3;
+      hovered();
+      land();
+      // 100 ms to read, and 210 to build.
+      panel.costs.effect = 0.1;
+      panel.costs.node = 10;
+      const top = list(10);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      for (let index = 0; index < 20; index++) {
+        panel.frame(0);
+      }
+      const progress = panel.pump.progress();
+      assert.ok(progress > 0.5, `20 of 21 nodes: ${progress}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("goes by this update's own costs once it has some", () => {
+    const panel = costedPump();
+    try {
+      const page = (/** @type {number} */ rows) => {
+        const top = list(rows);
+        panel.root.append(top);
+        panel.pump.enqueue(top);
+        panel.pump.schedule();
+      };
+      panel.costs.node = 1;
+      page(50);
+      while (!panel.frame(9)) {
+        // Build on.
+      }
+      panel.costs.node = 10;
+      page(10);
+      for (let index = 0; index < 10; index++) {
+        panel.frame(0);
+      }
+      const progress = panel.pump.progress();
+      assert.ok(progress < 0.65, `10 of 21 nodes: ${progress}`);
+    } finally {
+      panel.dispose();
+    }
+  });
+
+  test("the tick that ends the build past its deadline does not price the reading", () => {
+    const panel = costedPump();
+    try {
+      panel.addEffects(100);
+      panel.costs.effect = 1;
+      panel.change();
+      while (!panel.frame(9)) {
+        // Read on.
+      }
+      panel.costs.node = 10;
+      panel.costs.layout = 40;
+      const top = list(1);
+      panel.root.append(top);
+      panel.pump.enqueue(top);
+      panel.change();
+      panel.frame(0);
+      panel.frame(0);
+      const before = panel.pump.progress();
+      panel.frame(0);
+      const after = panel.pump.progress();
+      assert.ok(after > before, `${before} to ${after}`);
     } finally {
       panel.dispose();
     }

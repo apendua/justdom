@@ -22,14 +22,14 @@ installs the runtime without the panels. `?touch` installs it with `justdom-xr`'
 instead, for a phone: a drag turns the head, a tap on a tile pins it, and two fingers pinch the view
 in and out. On a phone `?emulator` installs the touch layer too.
 
-While a session's table reads a change that takes it a moment, such as another view, a line fills
-the card's border, and stays for a second at the least. That is the panel's update indicator. The
-card is marked `data-xr-surface`, so its stylesheet gives the indicator and the loading frame before
-it their colour, width and corners. `?indicator=` and one of `border`, `comet`, `bar`, `glow` and
-`press` picks the look, `&delay=<ms>` is how long a change runs before the line shows, 300 by
-default, `&dim=<ms>` dims the old page after that long, and `?indicator=off` draws no indicator. The
-check below and the site's clips use `off`, so that what they photograph does not depend on how long
-an update took.
+While a session's table reads what a press changed and that takes it a moment, such as another view,
+a line fills the card's border, and stays for a second at the least. That is the panel's update
+indicator. The card is marked `data-xr-surface`, so its stylesheet gives the indicator and the
+loading frame before it their colour, width and corners. `?indicator=` and one of `border`, `comet`,
+`bar`, `glow` and `press` picks the look, `&delay=<ms>` is how long a change runs before the line
+shows, 200 by default, `&dim=<ms>` dims the old page after that long, and `?indicator=off` draws no
+indicator. The check below and the site's clips use `off`, so that what they photograph does not
+depend on how long an update took.
 
 `node tests/xr-check.mjs` first builds the app for production and fails unless its service worker
 precaches exactly the JS the page loads. It then loads the page alone in headless Chromium, which

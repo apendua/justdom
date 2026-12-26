@@ -12,10 +12,18 @@ import {
 import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 
 /**
- * A `press` indicator over a state that has only what the binding reads.
+ * An indicator over a state that has only what the binding reads.
+ *
+ * @param {import("./updateIndicator.js").UpdateIndicatorLook} [look]
  */
-function bindPress() {
-  let draw = () => {};
+function bind(look = "border") {
+  /** @type {Set<() => void>} */
+  const callbacks = new Set();
+  const draw = () => {
+    for (const callback of [...callbacks]) {
+      callback();
+    }
+  };
   const state = {
     containerObject: new THREE.Group(),
     containerElement: document.createElement("div"),
@@ -24,13 +32,13 @@ function bindPress() {
     channel: null,
     nodeToObject: new WeakMap(),
     requestFrames: (/** @type {() => void} */ callback) => {
-      draw = callback;
-      return () => {};
+      callbacks.add(callback);
+      return () => callbacks.delete(callback);
     },
   };
   const bound = bindUpdateIndicator(
     /** @type {import("./portalState.js").PortalState} */ (/** @type {unknown} */ (state)),
-    { look: "press", delay: 0 },
+    { look, delay: 0 },
     "world",
   );
   const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
@@ -38,7 +46,15 @@ function bindPress() {
   );
   return {
     bound,
+    frame: draw,
     click: () => state.containerElement.dispatchEvent(new Event("click")),
+    /** Whether the indicator is up in the second of the next two frames. */
+    comesUp: async () => {
+      draw();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      draw();
+      return quad.visible;
+    },
     /** Whether the frame drawn now rings a press. */
     ringsPress: () => {
       draw();
@@ -48,20 +64,61 @@ function bindPress() {
 }
 
 describe("bindUpdateIndicator", () => {
-  test("rings the click that began the update", () => {
-    const { bound, click, ringsPress } = bindPress();
+  test("shows an update a click began, and no other", async () => {
+    const { bound, click, comesUp } = bind();
+    bound.afterTick(false);
+    assert.ok(!(await comesUp()), "no click");
+    bound.afterTick(true);
     click();
     bound.afterTick(false);
-    assert.ok(ringsPress());
+    assert.ok(await comesUp(), "a click");
     bound.dispose();
   });
 
-  test("a click whose update landed in one tick is not rung for the next", () => {
-    const { bound, click, ringsPress } = bindPress();
+  test("a click whose update landed in one tick does not show the next", async () => {
+    const { bound, click, comesUp } = bind();
     click();
     bound.afterTick(true);
     bound.afterTick(false);
-    assert.ok(!ringsPress());
+    assert.ok(!(await comesUp()));
+    bound.dispose();
+  });
+
+  test("a click while an update is being read shows it from there", async () => {
+    const { bound, click, comesUp } = bind();
+    bound.afterTick(false);
+    click();
+    bound.afterTick(false);
+    assert.ok(await comesUp());
+    bound.dispose();
+  });
+
+  test("a click that began nothing is spent in the next frame", async () => {
+    const { bound, click, comesUp } = bind();
+    click();
+    await nextMacrotask();
+    await comesUp();
+    bound.afterTick(false);
+    assert.ok(!(await comesUp()));
+    bound.dispose();
+  });
+
+  test("a click is not spent by the frame it was dispatched in", async () => {
+    const { bound, click, comesUp, frame } = bind();
+    click();
+    // No microtask yet, so the observer has not been told of the change.
+    frame();
+    await nextMacrotask();
+    bound.afterTick(false);
+    assert.ok(await comesUp());
+    bound.dispose();
+  });
+
+  test("rings the click that began the update", () => {
+    const { bound, click, ringsPress } = bind("press");
+    click();
+    bound.afterTick(false);
+    assert.ok(ringsPress());
     bound.dispose();
   });
 });
@@ -115,6 +172,7 @@ async function withPanel(run) {
       rects,
       quad,
       update: async (change) => {
+        root.click();
         change();
         await nextMacrotask();
         await frame();
@@ -137,6 +195,28 @@ const drawnBox = (quad) => {
   const { elements } = quad.matrix;
   return [elements[12] + margin, elements[13] + margin, ...quad.material.uniforms.uSize.value];
 };
+
+describe("the click an update needs", () => {
+  /** @param {HTMLElement} card */
+  const changeUnasked = async (card) => {
+    card.style.backgroundColor = "red";
+    await nextMacrotask();
+    for (let index = 0; index < 4; index++) {
+      flushFrame();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+  };
+
+  test("is spent when it changed nothing, so a later change shows nothing", () =>
+    withPanel(async ({ card, root, quad }) => {
+      root.click();
+      await nextMacrotask();
+      flushFrame();
+      await changeUnasked(card);
+      assert.ok(root.hasAttribute("data-xr-busy"), "the update is still being read");
+      assert.ok(!quad.visible);
+    }));
+});
 
 describe("the surface the indicator is drawn round", () => {
   test("is the root, whole, when nothing is marked", () =>

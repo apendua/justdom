@@ -30,12 +30,9 @@ function updateIndicator() {
   const dim = Number(params.get("dim"));
   return {
     look: LOOKS.find((look) => look === asked) ?? "border",
-    // Between a small change and a view switch. In the emulator, on a desktop
-    // and with its CPU slowed to half, pointing at a tile or pinning it took
-    // 170 ms at the most and a switch 550 at the least. A hover over the
-    // legend dims every other tile, as much to read as a switch, so it can
-    // still show the indicator.
-    delay: Number.isNaN(delay) ? 300 : delay,
+    // Shows a press that takes 400 ms or more. In the emulator every view
+    // switch does, and pinning an element only with the CPU at a quarter.
+    delay: Number.isNaN(delay) ? 200 : delay,
     // A switch that lands soon after would only flash it.
     minimumTime: 1000,
     ...(dim > 0 ? { dimAfter: dim } : {}),

@@ -32,7 +32,7 @@ The options, each with the section that says what it does:
 | `thumbstickWheel`  | `false`                            | The thumbstick as a mouse wheel on this panel. [What a ray sends the page](#what-a-ray-sends-the-page).                                                                   |
 | `haptics`          | the scene's                        | What the hand feels from the panel's controls, or `false`. [Haptics](#haptics).                                                                                           |
 | `loadingFrame`     | `{ delay: 250, minimumTime: 500 }` | The frame shown where the panel will be while a long mount runs; `false` for none. How it looks is under [what styles the loading frame](#what-styles-the-loading-frame). |
-| `updateIndicator`  | `false`                            | What the panel draws over itself while it reads an update that takes long; an object turns it on. [The update indicator](#the-update-indicator).                          |
+| `updateIndicator`  | `false`                            | What the panel draws over itself while it reads an update that a press began and that takes long; an object turns it on. [The update indicator](#the-update-indicator).   |
 | `onLoadingChanged` | none                               | Told once, with `false`, when the initial mount lands. [Loading, budget and updates](#loading-budget-and-updates).                                                        |
 | `budget`           | `5`                                | Milliseconds per frame, only for a portal outside `render()`. [Loading, budget and updates](#loading-budget-and-updates).                                                 |
 | `priority`         | `0`                                | This panel's say in the scene's shared budget. [Loading, budget and updates](#loading-budget-and-updates).                                                                |
@@ -616,7 +616,7 @@ frame keeps its rate however large the mount.
 | `budget`           | `5`                                               | Milliseconds per frame for a portal built outside a rendering context, which paces itself; ignored under `render()`.                                                                                     |
 | `atomic`           | `true`                                            | An update lands whole, in the frame that finds nothing left to read; `false` runs the writes under the budget and lets the panel change in instalments.                                                  |
 | `loadingFrame`     | `{ delay: 250, minimumTime: 500 }`                | The frame shown where the panel will be while a long mount runs; `false` for none. Its colours, width and corners are under [what styles the loading frame](#what-styles-the-loading-frame).             |
-| `updateIndicator`  | `false`                                           | What the panel draws over itself while it reads an update that takes long; an object turns it on, `{}` with the defaults. See [the update indicator](#the-update-indicator).                             |
+| `updateIndicator`  | `false`                                           | What the panel draws over itself while it reads an update that a press began and that takes long; an object turns it on, `{}` with the defaults. See [the update indicator](#the-update-indicator).      |
 | `onLoadingChanged` | none                                              | Called once, with `false`, when everything the initial content brought has been built and settled.                                                                                                       |
 
 ```js
@@ -722,16 +722,23 @@ dom(ctx, table, [], { updateIndicator: {} });
 dom(ctx, table, [], { updateIndicator: { look: "comet", color: "tomato", dimAfter: 1500 } });
 ```
 
-It comes up once an update has taken longer than `delay`, and is drawn on frames of its own, so it
-moves while the update is read. The initial mount has its own, the loading frame.
+It is drawn on frames of its own, so it moves while the update is read. The initial mount has its
+own, the loading frame. Two things decide whether an update gets one:
+
+- **A press began it.** Only a click on something in the panel does: the player pressed and is
+  waiting for the answer. A hover, a timer or data that arrives shows nothing, however much there is
+  to read, and neither does what a click brings later, such as the answer to a request it sent.
+- **It has a while to go.** Once an update has taken `delay`, the panel goes by how far it has got,
+  and shows the indicator only if it looks to need as long again. One that is about to land is let
+  land, so with the default an update of less than about 300 ms shows nothing.
 
 When it shows is for the options alone:
 
-| Option        | Default | What it does                                                                                                                            |
-| ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `delay`       | `150`   | Milliseconds an update may take before anything is shown. One that lands sooner shows nothing.                                          |
-| `minimumTime` | `0`     | The least time the indicator stays up once an update has outlasted `delay`, over the new page if that has landed. The page is not held. |
-| `dimAfter`    | none    | Milliseconds after which the old page dims too, until the new one lands.                                                                |
+| Option        | Default | What it does                                                                                                                    |
+| ------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| `delay`       | `150`   | Milliseconds an update may take before anything is shown, and must still look to need then. A frame counts for 100 at the most. |
+| `minimumTime` | `0`     | The least time the indicator stays up once it is up, over the new page if that has landed. The page is not held.                |
+| `dimAfter`    | none    | Milliseconds after which the old page dims too, until the new one lands.                                                        |
 
 How it looks can come from the page's stylesheet as well. Each field is taken from the first of
 these that sets it: the option, the custom property, the surface's own style, the default.
@@ -745,7 +752,7 @@ these that sets it: the option, the custom property, the surface's own style, th
 
 - **The looks.** `border` fills the border clockwise as the update is read; `comet` runs a light
   round it; `bar` fills a bar along the top edge; `glow` pulses the border; `press` fills a ring
-  under the control that was pressed, and is `border` for an update no press began.
+  under the control that was pressed, and is `border` for a press outside the surface.
   `--xr-update-look` also takes `none`, for a panel that wants no indicator, and does not take
   `press`, which only the option can ask for.
 - **The surface** is the element that is the panel's visible card: the first one in the panel with

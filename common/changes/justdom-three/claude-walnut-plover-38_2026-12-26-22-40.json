@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "The update indicator's `bar` has a smooth lower edge on a panel seen at an angle, where it was cut into steps",
+      "comment": "The update indicator's `bar` has smooth edges on a panel seen at an angle",
       "type": "patch",
       "packageName": "justdom-three"
     }

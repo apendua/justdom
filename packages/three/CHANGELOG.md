@@ -1,6 +1,14 @@
 # Change Log - justdom-three
 
-This log was last generated on Thu, 24 Dec 2026 10:05:00 GMT and should not be manually modified.
+This log was last generated on Sun, 27 Dec 2026 13:24:54 GMT and should not be manually modified.
+
+## 0.47.0
+Sun, 27 Dec 2026 13:24:54 GMT
+
+### Minor changes
+
+- The loading frame takes its colours, width and corners from the option, from --xr-loader-* custom properties or from the panel's surface, the element marked data-xr-surface, and stands round that surface
+- A panel can show an update indicator while it reads what a press changed (PortalOptions.updateIndicator): a border or a bar that fills, a light running round the border or a pulsing glow. The option sets when it shows; its look can come from --xr-update-* custom properties and the panel's surface
 
 ## 0.46.0
 Thu, 24 Dec 2026 10:05:00 GMT

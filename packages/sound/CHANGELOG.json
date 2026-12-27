@@ -2,6 +2,30 @@
   "name": "@apendua/sound",
   "entries": [
     {
+      "version": "0.2.17",
+      "tag": "@apendua/sound_v0.2.17",
+      "date": "Sun, 27 Dec 2026 13:24:54 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.6.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.47.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.10`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.6.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.47.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.2.16",
       "tag": "@apendua/sound_v0.2.16",
       "date": "Thu, 24 Dec 2026 10:05:00 GMT",

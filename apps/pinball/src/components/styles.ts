@@ -4,16 +4,13 @@
  * with one side put back, since a panel reads one border colour for the box.
  * Sizes are in pixels, which are millimetres on the panels as they are
  * placed: nothing to read is under 14px and nothing to press is under 46.
- * apps/marblerun's styles explain both at length.
  */
 import type { DropdownClasses } from "justdom-three-ui";
-import { fontFace, renderText, stylesheet, CLASS_NAME } from "justdom-core";
-import titleFontFile from "@apendua.dev/media/fonts/ZenDots-Regular.ttf";
-import bodyFontFile from "@apendua.dev/media/fonts/Quicksand-wght.ttf";
+import { renderText, stylesheet, CLASS_NAME } from "justdom-core";
 import { palette } from "../palette.ts";
 
-export const titleFont = fontFace(titleFontFile);
-export const bodyFont = fontFace(bodyFontFile, { fontWeight: "300 700" });
+/** The system's own font, so that no font file has to load. */
+const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 
 /** The smallest a ray should be asked to hit. */
 const TARGET = "46px";
@@ -24,7 +21,7 @@ export const CONTROLS_WIDTH = 320;
 export const card = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
-    font-family: '${bodyFont}';
+    font-family: ${FONT};
     font-weight: 500;
     font-size: 15px;
     background: ${palette.panel};
@@ -50,7 +47,7 @@ export const controls = stylesheet`
 
 export const title = stylesheet`
   .${CLASS_NAME} {
-    font-family: '${titleFont}';
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.18em;
     font-size: 26px;
@@ -72,10 +69,10 @@ export const subtitle = stylesheet`
   }
 `;
 
-/** The score, in the machined face, as a backglass would light it. */
+/** The score, large and lit as on a backglass. */
 export const score = stylesheet`
   .${CLASS_NAME} {
-    font-family: '${titleFont}';
+    font-weight: 700;
     font-size: 48px;
     line-height: 1.1;
     letter-spacing: 0.06em;
@@ -137,7 +134,7 @@ export const status = stylesheet`
 
 export const panelTitle = stylesheet`
   .${CLASS_NAME} {
-    font-family: '${titleFont}';
+    font-weight: 700;
     text-transform: uppercase;
     letter-spacing: 0.15em;
     font-size: 13px;

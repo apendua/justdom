@@ -4,11 +4,11 @@ A pinball machine in WebXR, and the first step towards designing your own: the m
 in data, the physics and the scene are both built from it, and there are two drawings so far, the
 Comet table and the demo table.
 
-Built on the monorepo's own stack: `justdom-signal` for reactivity, `justdom-three` for the reactive
-three.js renderer and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
+It is built on `justdom-signal` for reactivity, `justdom-three` for the reactive three.js renderer
+and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
 
 ```
-rush build --to @apendua.dev/pinball
+rush build --to pinball
 cd apps/pinball && npm run dev
 ```
 
@@ -371,8 +371,8 @@ gamepad's actuator interfaces.
 ## Things worth picking up next
 
 - **The designer.** The data model is there; what is missing is a way to draw into it: pull a part
-  off a tray, put it on the playfield, move it, and save the drawing. Marble Run's builder is the
-  pattern. The style dresses whatever it is handed, so an edit only needs it called again.
+  off a tray, put it on the playfield, move it, and save the drawing. The style dresses whatever it
+  is handed, so an edit only needs it called again.
 - **More styles.** A second style is another function from a machine to its decor, and the machine's
   data would name which one it wears.
 - **More parts.** Drop targets, rollover lanes, a gate on the lane so the ball cannot come back down
@@ -380,6 +380,5 @@ gamepad's actuator interfaces.
 - **The ball rolling.** A rumble under the ball that follows its speed, which is a loop rather than
   a note and so needs a voice of its own that the frame turns up and down.
 - **Nudging.** A push on the cabinet, with a tilt that ends the ball if it is abused.
-- **Carrying the cabinet.** It stands where it is put; a grip on its sides could move it, as Marble
-  Run's board moves.
-- **A screenshot script**, through the bare emulator, for the labs page.
+- **Carrying the cabinet.** It stands where it is put; a grip on its sides could move it, as
+  Castle's floor carries its board.

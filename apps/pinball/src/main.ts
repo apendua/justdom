@@ -38,10 +38,7 @@ const TOUCH = {
 // that cannot be fetched is logged rather than thrown, so the game mounts
 // regardless.
 installEmulator({ touch: TOUCH }).then(() => {
-  render(App, {
-    // From this app's own origin, where `vite.config.mts` serves them.
-    ...inputModels(`${import.meta.env.BASE_URL}profiles`),
-  }).subscribe({
+  render(App, inputModels()).subscribe({
     next: (renderer) => {
       createXRButton(renderer, {
         ar: { optionalFeatures: ["hand-tracking"] },

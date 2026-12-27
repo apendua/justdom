@@ -39,6 +39,7 @@
     "knights": "workspace:*",
     "minesweeper": "workspace:*",
     "periodic": "workspace:*",
+    "pinball": "workspace:*",
     "playwright-core": "^1.56.0",
     "rxjs": "^7.8.2",
     "showcase": "workspace:*",

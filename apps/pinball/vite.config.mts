@@ -1,18 +1,9 @@
 import { defineConfig } from "vitest/config";
-import { manualChunks } from "@apendua.dev/vite-chunks";
 import HMRPlugin from "justdom-vite-hmr/plugin";
-import XRProfilesPlugin from "@apendua.dev/media/vite";
 import wasm from "vite-plugin-wasm";
 
 export default defineConfig({
-  plugins: [
-    wasm(),
-    HMRPlugin(),
-    // The controller and hand models, from this repository rather than a
-    // CDN: they are served at `<base>profiles/`, where `inputModels` from
-    // `justdom-xr/scene` points three's factories.
-    XRProfilesPlugin(),
-  ],
+  plugins: [wasm(), HMRPlugin()],
   test: {
     // Rapier's wasm reads its clock through the page's `performance`, which
     // the plain node environment leaves it without.
@@ -38,7 +29,7 @@ export default defineConfig({
     // writes to stderr is a warning to rush, which makes CI exit nonzero. It
     // is silenced in the worker that does the importing rather than
     // repo-wide, so a genuine warning from any other project still fails the
-    // build. apps/marblerun does the same for the same reason.
+    // build.
     poolOptions: {
       forks: {
         execArgv: ["--disable-warning=ExperimentalWarning"],
@@ -61,8 +52,18 @@ export default defineConfig({
         }
         warn(warning);
       },
-      output: { manualChunks },
+      output: {
+        // three goes in a chunk of its own, as in castle: it changes only
+        // when three is bumped, and the app's own chunk stays well under the
+        // limit above.
+        manualChunks(id) {
+          if (id.includes("/node_modules/three/")) {
+            return "three";
+          }
+          return undefined;
+        },
+      },
     },
   },
-  base: "/apps/pinball/",
+  base: "/demos/pinball/",
 });

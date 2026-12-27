@@ -93,6 +93,8 @@ headset also open in a desktop browser, with an emulated headset.
   and Meteor.
 - [Castle](https://justdom.dev/demos/castle/): build a castle out of bricks in passthrough AR, then
   knock it down with a slingshot.
+- [Pinball](https://justdom.dev/demos/pinball/): a full-size pinball cabinet with two tables, each
+  one a drawing in data that the physics and the scene are both built from.
 - [Hex Minesweeper](https://justdom.dev/demos/minesweeper/): minesweeper on a hexagonal grid, one
   `<svg>` wired to signals.
 - [Periodic Table](https://justdom.dev/demos/periodic/): the 118 elements, coloured by category,

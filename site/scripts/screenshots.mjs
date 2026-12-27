@@ -636,6 +636,18 @@ const setups = {
     // see-through reach of a stack not at all.
     headset: false,
   },
+  // A game started and played by the keys, which work in a session as well.
+  // The physics steps by the time each frame took, so the ball runs a
+  // different course every run.
+  pinball: {
+    page: { act: (page) => pinball(page) },
+    // The head looks down at the table, turned a little to the right to have
+    // the control panel in view too.
+    headset: {
+      view: { pitch: -0.5, yaw: -0.12, zoom: 0.75 },
+      act: (page) => pinball(page),
+    },
+  },
   // The deck stepped through a few of its panels, the way its Prev and Next
   // and its switcher step it, ending on the SVG paint panel, which is the
   // still.
@@ -712,6 +724,38 @@ async function pointAt(page, name) {
       .querySelector(`button[aria-label="${name}"]`)
       ?.dispatchEvent(new PointerEvent("pointerenter", init));
   }, name);
+}
+
+/** How long the pinball clips play for, in ms. */
+const PINBALL_PLAY = 12_000;
+
+/**
+ * Plays pinball by its keys for `PINBALL_PLAY` ms. Each ball is shot with a
+ * full pull, which sends it round the arc and down the left side onto the
+ * left flipper, and that flipper goes up as it arrives. After that the two
+ * flippers go up in turn until the ball drains and the next one is shot.
+ *
+ * @param {Page} page
+ */
+async function pinball(page) {
+  const press = async (/** @type {string} */ key, /** @type {number} */ held) => {
+    await page.keyboard.down(key);
+    await page.waitForTimeout(held);
+    await page.keyboard.up(key);
+  };
+  const ready = page.getByText("Pull the plunger", { exact: true });
+  const end = Date.now() + PINBALL_PLAY;
+  await page.keyboard.press("Enter");
+  await page.waitForTimeout(300);
+  while (Date.now() < end) {
+    // The plunger takes 1.2 s to charge.
+    await press("Space", 1300);
+    await page.waitForTimeout(1700);
+    for (let i = 0; Date.now() < end && !(await ready.count()); i++) {
+      await press(i % 2 ? "Slash" : "KeyZ", 180);
+      await page.waitForTimeout(320);
+    }
+  }
 }
 
 /** The showcase panels its clips show, in order, by their ids. */

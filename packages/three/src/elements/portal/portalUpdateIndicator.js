@@ -55,9 +55,8 @@ import { createUpdateIndicator, UPDATE_PROPERTIES } from "./updateIndicator.js";
  *
  * @param {PortalState} state
  * @param {UpdateIndicatorOptions} options
- * @param {"world" | "overlay" | "hud"} layer
  */
-export function bindUpdateIndicator(state, options, layer) {
+export function bindUpdateIndicator(state, options) {
   registerSurfaceProperties(UPDATE_PROPERTIES);
   const root = state.containerElement;
   const toPanel = new THREE.Matrix4();
@@ -126,9 +125,7 @@ export function bindUpdateIndicator(state, options, layer) {
     // channel, and that is what it is drawn outside of.
     return { style: element.isConnected ? window.getComputedStyle(element) : null, marked, width };
   });
-  if (layer !== "world") {
-    state.layerOrder.holdInSlot(indicator.object);
-  }
+  state.layerOrder.holdOver(indicator.object);
   state.containerObject.add(indicator.object);
   noteStructureChange(state.containerObject);
   markMoved(indicator.object);
@@ -197,10 +194,15 @@ export function bindUpdateIndicator(state, options, layer) {
         indicator.end();
         return;
       }
+      const pending = indicator.isPending();
+      if (!pending && !pressed) {
+        // Not one to show, and asking how far it has got walks its nodes.
+        return;
+      }
       const progress = state.pump?.progress() ?? 0;
-      if (indicator.isPending()) {
+      if (pending) {
         indicator.progress(progress);
-      } else if (pressed) {
+      } else {
         indicator.begin(performance.now(), progress, ticks);
         stopFrames ??= state.requestFrames(draw);
       }

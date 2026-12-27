@@ -330,8 +330,8 @@ export function bandBase(order) {
 }
 
 /**
- * How many places a panel's slot holds: a piece each, and the last for the
- * panel's depth quad. A panel whose walk has more pieces draws the rest at
+ * How many places a panel's slot holds: a piece each, and the last for what
+ * the panel draws over itself and its depth quad. A panel whose walk has more pieces draws the rest at
  * the last place before the quad's, whole: a layer with a piece there is
  * not cut, since its pieces would share a band with other layers', and
  * the cut is found by band (`LayerCut`'s `#meshesOf`).

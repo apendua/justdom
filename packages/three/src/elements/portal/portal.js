@@ -1124,7 +1124,7 @@ function buildPortal(ctx, ownOptions = {}) {
    * frames: without them an update lands in the task that made it.
    */
   state.updateIndicator =
-    updateIndicator && state.hasFrames ? bindUpdateIndicator(state, updateIndicator, layer) : null;
+    updateIndicator && state.hasFrames ? bindUpdateIndicator(state, updateIndicator) : null;
 
   // An `Effect` and not `observable(resizeCallback).subscribe()`, which it
   // was: that spelling wraps the callback in a `Derived` and reads it from

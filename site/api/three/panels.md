@@ -722,8 +722,10 @@ dom(ctx, table, [], { updateIndicator: {} });
 dom(ctx, table, [], { updateIndicator: { look: "comet", color: "tomato", dimAfter: 1500 } });
 ```
 
-It is drawn on frames of its own, so it moves while the update is read. The initial mount has its
-own, the loading frame. Two things decide whether an update gets one:
+It is drawn on frames of its own, so it moves while the update is read. A panel that is not
+[atomic](#loading-budget-and-updates) shows it just the same, over a page that changes in
+instalments under it; leave `dimAfter` out there, since it would dim what is already new. The
+initial mount has its own, the loading frame. Two things decide whether an update gets one:
 
 - **A press began it.** Only a click on something in the panel does: the player pressed and is
   waiting for the answer. A hover, a timer or data that arrives shows nothing, however much there is

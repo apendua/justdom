@@ -9,6 +9,8 @@ import {
   nextMacrotask,
   settle,
 } from "../../test/portalHarness.js";
+import { PANEL_PIECES, slotOf } from "../../drawOrder.js";
+import { getLayerOrder } from "../paint/layerOrder.js";
 import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 
 /**
@@ -18,6 +20,7 @@ function bind(delay = 0) {
   /** @type {Set<() => void>} */
   const callbacks = new Set();
   let read = 0;
+  let asked = 0;
   const draw = () => {
     for (const callback of [...callbacks]) {
       callback();
@@ -27,7 +30,13 @@ function bind(delay = 0) {
     containerObject: new THREE.Group(),
     containerElement: document.createElement("div"),
     loading: { get: () => false },
-    pump: { progress: () => read },
+    pump: {
+      progress: () => {
+        asked += 1;
+        return read;
+      },
+    },
+    layerOrder: { holdOver: () => {} },
     nodeToObject: new WeakMap(),
     requestFrames: (/** @type {() => void} */ callback) => {
       callbacks.add(callback);
@@ -37,7 +46,6 @@ function bind(delay = 0) {
   const bound = bindUpdateIndicator(
     /** @type {import("./portalState.js").PortalState} */ (/** @type {unknown} */ (state)),
     { delay },
-    "world",
   );
   const quad = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>} */ (
     state.containerObject.children[0]
@@ -50,6 +58,8 @@ function bind(delay = 0) {
     reads: (progress) => {
       read = progress;
     },
+    /** How many times the pump was asked how far it has got. */
+    asked: () => asked,
     click: () => state.containerElement.dispatchEvent(new Event("click")),
     /** Whether the indicator is up in the second of the next two frames. */
     comesUp: async () => {
@@ -70,6 +80,18 @@ describe("bindUpdateIndicator", () => {
     click();
     bound.afterTick(false);
     assert.ok(await comesUp(), "a click");
+    bound.dispose();
+  });
+
+  test("asks how far an update has got only for one a click began", () => {
+    const { bound, click, asked } = bind();
+    bound.afterTick(false);
+    bound.afterTick(false);
+    assert.strictEqual(asked(), 0);
+    click();
+    bound.afterTick(false);
+    bound.afterTick(false);
+    assert.strictEqual(asked(), 2);
     bound.dispose();
   });
 
@@ -154,8 +176,9 @@ describe("bindUpdateIndicator", () => {
  *   update: (change: () => void) => Promise<void>,
  *   land: () => Promise<void>,
  * }) => Promise<void>} run
+ * @param {import("../../drawOrder.js").PanelLayer} [layer]
  */
-async function withPanel(run) {
+async function withPanel(run, layer = "world") {
   const originalRect = window.Element.prototype.getBoundingClientRect;
   /** @type {Map<Element, number[]>} */
   const rects = new Map();
@@ -172,6 +195,7 @@ async function withPanel(run) {
   const portal = createPortal(InteractionContext.set({}, new InteractionManager()), {
     root,
     budget: 0,
+    layer,
     updateIndicator: { delay: 0 },
   });
   const parent = new THREE.Group();
@@ -235,6 +259,47 @@ describe("the click an update needs", () => {
       assert.ok(root.hasAttribute("data-xr-busy"), "the update is still being read");
       assert.ok(!quad.visible);
     }));
+});
+
+describe("where the indicator draws", () => {
+  for (const layer of /** @type {const} */ (["world", "overlay", "hud"])) {
+    test(`is after all of a ${layer} panel but its depth quad, in its slot`, () =>
+      // Goes red with an order of the quad's own, which a world panel's walk
+      // takes into the root's band, and which puts an overlay's past the HUD.
+      withPanel(async ({ card, root, quad, update, land }) => {
+        await update(() => {
+          card.style.backgroundColor = "red";
+          // A layer of its own, which the walk puts after the root's.
+          card.style.transform = "matrix3d(1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 10, 1)";
+        });
+        await land();
+        const order = /** @type {import("../paint/layerOrder.js").LayerOrder} */ (
+          getLayerOrder(root)
+        );
+        const renderer = /** @type {THREE.WebGLRenderer} */ (
+          /** @type {unknown} */ ({ xr: { isPresenting: false } })
+        );
+        const panel = /** @type {THREE.Object3D} */ (quad.parent);
+        // The first walk moves what it finds to the root's first base, and
+        // the second finds it there.
+        for (let walk = 0; walk < 2; walk += 1) {
+          order.frame(walk, renderer, new THREE.PerspectiveCamera());
+          /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.Material>[]} */
+          const meshes = [];
+          panel.traverse((mesh) => {
+            if (mesh instanceof THREE.Mesh) {
+              meshes.push(mesh);
+            }
+          });
+          meshes.sort((a, b) => a.renderOrder - b.renderOrder);
+          const [over, last] = meshes.slice(-2);
+          assert.ok(over === quad, `${over?.renderOrder} over ${quad.renderOrder}`);
+          assert.ok(last?.material.depthWrite, "the depth quad after it");
+          assert.ok(over.renderOrder < last.renderOrder);
+          assert.equal(slotOf(quad.renderOrder), order.panelSlots.offset / PANEL_PIECES);
+        }
+      }, layer));
+  }
 });
 
 describe("the surface the indicator is drawn round", () => {

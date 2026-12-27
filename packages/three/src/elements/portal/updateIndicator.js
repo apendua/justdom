@@ -116,8 +116,9 @@ const FILL_WHEN_DUE = 0.8;
 /** How long the old page takes to dim once `dimAfter` has passed. */
 const DIM_IN = 300;
 
-/** How far the old page dims at the most. */
+/** How far the old page dims at the most, and what to: a near black. */
 const DIM_MAX = 0.55;
+const DIM_COLOR = 0x050a17;
 
 /** @type {Record<UpdateIndicatorLook, number>} */
 const LOOKS = { border: 0, comet: 1, bar: 2, glow: 3 };
@@ -189,6 +190,7 @@ uniform float uTime;
 uniform int uLook;
 uniform float uAlpha;
 uniform float uDim;
+uniform vec3 uDimColor;
 
 const float PI = 3.14159265;
 
@@ -248,7 +250,7 @@ void main() {
   float inside = 1.0 - smoothstep(-w, w, d);
 
   // The old page dims under whatever the look draws.
-  vec4 color = vec4(vec3(0.02, 0.04, 0.09), uDim * inside);
+  vec4 color = vec4(uDimColor, uDim * inside);
 
   float stroke = band(d, -uWidth, 0.0);
   float ink = 0.0;
@@ -323,14 +325,13 @@ export function createUpdateIndicator(options, readSurface) {
       uLook: { value: 0 },
       uAlpha: { value: 0 },
       uDim: { value: 0 },
+      uDimColor: { value: new THREE.Color(DIM_COLOR) },
     },
   });
   const mesh = new THREE.Mesh(rectGeometry, material);
   mesh.name = "update-indicator";
   mesh.matrixAutoUpdate = false;
   mesh.frustumCulled = false;
-  // After everything the panel draws: it is drawn over the panel.
-  mesh.renderOrder = 1e9;
   mesh.visible = false;
   const u = material.uniforms;
 
@@ -375,16 +376,17 @@ export function createUpdateIndicator(options, readSurface) {
    * and starts. It starts empty and moves by the clock, at the speed that takes
    * it to `FILL_WHEN_DUE` in the time the update looked to need when it was
    * found worth showing, or in `minimumTime` or `CLOSE` if those are longer.
-   * That is asked once. Until it is known, as for an update that took the
-   * indicator over, the time is `minimumTime`, or `EXPECTED` without one, and
-   * once it is the fill goes on from where it is at the new speed. Past
-   * `FILL_WHEN_DUE` the speed falls with the square of what is left, so an
-   * update that takes three times as long still finds a gap of more than 2% of
-   * the way round, closing. No frame counts for more than `LATE_FRAME` times
-   * the one before it. Once the update has landed the fill closes at an even
-   * speed over what is left of `minimumTime`, `CLOSE` at the least, and the
-   * indicator stays wanted until it has. The old page is dimmed only while an
-   * update being shown is pending, so the new page arrives clean.
+   * That is asked once. For an update that took the indicator over, the time
+   * is the one it was judged by until then, and the fill goes on from where it
+   * is at the new speed. One that has got nowhere when it is asked says
+   * nothing of the time, which is then `minimumTime`, or `EXPECTED` without
+   * one. Past `FILL_WHEN_DUE` the speed falls with the square of what is left,
+   * so an update that takes three times as long still finds a gap of more than
+   * 2% of the way round, closing. No frame counts for more than `LATE_FRAME`
+   * times the one before it. Once the update has landed the fill closes at an
+   * even speed over what is left of `minimumTime`, `CLOSE` at the least, and
+   * the indicator stays wanted until it has. The old page is dimmed only while
+   * an update being shown is pending, so the new page arrives clean.
    *
    * The quad is in the draw, with nothing to see, from the first frame of an
    * update on, worth showing or not. The first draw of a material after a
@@ -465,7 +467,6 @@ export function createUpdateIndicator(options, readSurface) {
     holdLeft = minimumTime;
     closeLeft = 0;
     fill = 0;
-    expect(Infinity);
     if (alpha === 0) {
       upSince = now;
     }

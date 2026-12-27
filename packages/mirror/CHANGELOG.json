@@ -2,6 +2,29 @@
   "name": "justdom-mirror",
   "entries": [
     {
+      "version": "0.2.0",
+      "tag": "justdom-mirror_v0.2.0",
+      "date": "Sun, 27 Dec 2026 13:24:54 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "untransformedOffset is exported, for the loading frame's place before the panel is drawn"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-core\" to `0.9.4`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.6.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.6.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.1.0",
       "tag": "justdom-mirror_v0.1.0",
       "date": "Thu, 24 Dec 2026 10:05:00 GMT",

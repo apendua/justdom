@@ -2,6 +2,38 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.47.0",
+      "tag": "justdom-three_v0.47.0",
+      "date": "Sun, 27 Dec 2026 13:24:54 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "The loading frame takes its colours, width and corners from the option, from --xr-loader-* custom properties or from the panel's surface, the element marked data-xr-surface, and stands round that surface"
+          },
+          {
+            "comment": "A panel can show an update indicator while it reads what a press changed (PortalOptions.updateIndicator): a border or a bar that fills, a light running round the border or a pulsing glow. The option sets when it shows; its look can come from --xr-update-* custom properties and the panel's surface"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.2.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-core\" to `0.9.4`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `1.6.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-vite-hmr\" to `0.5.10`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-signal\" to `^1.6.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.46.0",
       "tag": "justdom-three_v0.46.0",
       "date": "Thu, 24 Dec 2026 10:05:00 GMT",

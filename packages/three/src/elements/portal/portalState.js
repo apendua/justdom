@@ -18,6 +18,7 @@
  * @import {OutlineHost} from '../dev/outlines.js';
  * @import {PanelHandles} from '../panelHandles.js';
  * @import {createLoadingFrame} from './loadingFrame.js';
+ * @import {bindUpdateIndicator} from './portalUpdateIndicator.js';
  * @import {PortalScheduler} from './portalScheduler.js';
  * @import {KeyboardHost} from '../input/keyboardHost.js';
  * @import {bindPortalKeyboard} from './portalKeyboard.js';
@@ -73,6 +74,7 @@
  * @property {() => void} stopLoadingFrame
  * @property {() => void} showLoadingFrame
  * @property {() => void} startLoadingFrame
+ * @property {ReturnType<typeof bindUpdateIndicator> | null} updateIndicator
  * @property {UpdateChannel | null} channel
  * @property {UpdateChannel | null} motionChannel
  * @property {PortalScheduler | null} sceneScheduler

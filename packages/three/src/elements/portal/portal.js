@@ -12,7 +12,9 @@ import {
   createAnimationClock,
   createMirror,
   getBorderBoxSize,
+  getReflowContext,
   OBSERVER_OPTIONS,
+  untransformedOffset,
   watchAncestorAnimations,
   watchAncestorAttributes,
   watchDocumentStyles,
@@ -32,7 +34,9 @@ import { textWork } from "../textWork.js";
 import { keepSubtreeMatrices, markMoved } from "../place.js";
 import { createPanelScrollDrags, ScrollDragsContext } from "../input/scroll.js";
 import { createFrameRequester } from "./frameRequester.js";
-import { createLoadingFrame } from "./loadingFrame.js";
+import { createLoadingFrame, LOADER_PROPERTIES } from "./loadingFrame.js";
+import { findMarkedSurface, registerSurfaceProperties } from "./surfaceStyle.js";
+import { bindUpdateIndicator } from "./portalUpdateIndicator.js";
 import { createPortalPump } from "./portalPump.js";
 import { createPortalScheduler, portalSchedulerOf } from "./portalScheduler.js";
 import { mergePanelOptions, resolveKeyboard } from "../panelOptions.js";
@@ -49,6 +53,7 @@ import { claimRoot, createContainerElement, disconnect } from "./portalContainer
 import {
   attach,
   buildQueuedNode,
+  countNodesLeft,
   commit,
   commitDue,
   getOrCreateObjectForNode,
@@ -78,6 +83,7 @@ import {
  * @import {Object3D, Texture} from 'three';
  * @import {HapticOptions} from '../input/haptics.js';
  * @import {LoadingFrameOptions} from './loadingFrame.js';
+ * @import {UpdateIndicatorOptions} from './updateIndicator.js';
  * @import {PortalScheduler} from './portalScheduler.js';
  * @import {PortalKeyboardOptions} from './portalKeyboard.js';
  * @import {PortalPlugin} from '../plugins.js';
@@ -214,14 +220,14 @@ import {
  *   handle is the reactive way to ask.
  * @property {false | LoadingFrameOptions} [loadingFrame] What the player
  *   sees where the panel is going to be while it mounts, if the mount takes
- *   long enough to be noticed: a translucent, rounded frame the panel's
- *   size with a black border, and three dots in the middle that brighten in
- *   turn. A panel that settles within the frame's `delay` — 250 ms by
- *   default — appears the moment it is built and never shows one. On by
- *   default — a mount that does outrun the delay is a panel appearing from
- *   nothing where nothing was, which is what the frame is there to soften —
- *   and `false` shows nothing until the panel is whole, which is what a
- *   readout that is never in anybody's way wants. An object tunes the
+ *   long enough to be noticed: a translucent, rounded frame the size of the
+ *   panel's surface with a black border, and three dots in the middle that
+ *   brighten in turn. A panel that settles within the frame's `delay` —
+ *   250 ms by default — appears the moment it is built and never shows one.
+ *   On by default — a mount that does outrun the delay is a panel appearing
+ *   from nothing where nothing was, which is what the frame is there to
+ *   soften — and `false` shows nothing until the panel is whole, which is
+ *   what a readout that is never in anybody's way wants. An object tunes the
  *   frame's colours, border and corners, its delay, and how long it stays
  *   up at the least once shown — half a second by default, because a frame
  *   that flashed and was gone reads as a glitch rather than as a panel
@@ -230,6 +236,17 @@ import {
  *   `true`: the frame is already on when this is left out, and a `true`
  *   would only throw away a frame the scene's `PanelOptions` had tuned.
  *   Pass `{}` to ask for the defaults outright.
+ * @property {false | UpdateIndicatorOptions} [updateIndicator] What the
+ *   player sees after a press while the panel reads the update it began,
+ *   once that has taken the indicator's `delay` and looks to need as
+ *   long again: a border that fills, a light running round it, a bar
+ *   along the top edge or a pulsing glow (`look`), and, with `dimAfter`,
+ *   the old page dimmed. Drawn by the portal over the panel on frames of
+ *   its own, so it moves while an atomic update waits for its commit,
+ *   and the page has nothing to change for it. Off by default; an object
+ *   turns it on, `{}` with the defaults. Not for the initial mount,
+ *   which `loadingFrame` covers. See `UpdateIndicatorOptions` in
+ *   `updateIndicator.js`.
  * @property {false | HapticOptions} [haptics] What the hand feels from the
  *   controls in this panel, every element with `cursor: pointer`, the rule
  *   that makes one a ray target: a pulse of the controller's motors when
@@ -318,6 +335,7 @@ function buildPortal(ctx, ownOptions = {}) {
     minTextScale,
     onLoadingChanged,
     loadingFrame = {},
+    updateIndicator = false,
     haptics = {},
     thumbstickWheel = false,
     draggable = false,
@@ -741,6 +759,50 @@ function buildPortal(ctx, ownOptions = {}) {
   // and a property read inside a closure loses what the `if` proved.
   const loadingFrameObject = state.loadingFrameObject;
   if (loadingFrameObject) {
+    registerSurfaceProperties(LOADER_PROPERTIES);
+    /**
+     * What the frame stands round, found as it is shown: the page's marked
+     * surface, or the root for want of one. Nothing is drawn yet to take its
+     * place from, so it is where the page lays it out, transforms aside:
+     * where a card that scales in will stand once it has.
+     *
+     * @type {HTMLElement | null}
+     */
+    let surface = null;
+    let offset = { x: 0, y: 0 };
+    /** The reflow the offset was last read at. */
+    let offsetAt = NaN;
+    /**
+     * What `untransformedOffset` follows. A box's own count does not say
+     * that its parent was pushed, so the counts of every box between the
+     * surface and the root are added up.
+     *
+     * @param {HTMLElement} from
+     */
+    const reflowUpToRoot = (from) => {
+      let sum = 0;
+      /** @type {HTMLElement | null} */
+      let box = from;
+      while (box && box !== state.containerElement) {
+        sum += getReflowContext(box);
+        box = box.parentElement;
+      }
+      return sum;
+    };
+    const layoutLoadingFrame = () => {
+      if (!surface || !surface.isConnected) {
+        const { width, height } = getBorderBoxSize(state.containerElement);
+        loadingFrameObject.layout(0, 0, width, height);
+        return;
+      }
+      const reflow = reflowUpToRoot(surface);
+      if (reflow !== offsetAt) {
+        offsetAt = reflow;
+        offset = untransformedOffset(surface, state.containerElement);
+      }
+      const { width, height } = getBorderBoxSize(surface);
+      loadingFrameObject.layout(offset.x, offset.y, width, height);
+    };
     state.showLoadingFrame = () => {
       const now = performance.now();
       if (loadingFrameObject.isShown() || !loadingFrameObject.isOverdue(now)) {
@@ -749,7 +811,20 @@ function buildPortal(ctx, ownOptions = {}) {
       state.containerObject.add(loadingFrameObject.object);
       noteStructureChange(state.containerObject);
       markMoved(loadingFrameObject.object);
-      loadingFrameObject.show(now);
+      const root = state.containerElement;
+      const found = findMarkedSurface(root);
+      if (found && found !== root) {
+        const { width, height } = getBorderBoxSize(found);
+        // One the page hides has no box to stand round.
+        surface = width > 0 && height > 0 ? found : null;
+      }
+      const element = surface ?? root;
+      loadingFrameObject.show(now, {
+        style: window.getComputedStyle(element),
+        marked: element === found,
+        width: getBorderBoxSize(element).width,
+      });
+      layoutLoadingFrame();
       markDrawn(state);
     };
     /** @type {(() => void) | null} */
@@ -763,7 +838,7 @@ function buildPortal(ctx, ownOptions = {}) {
       stopFrames = state.requestFrames(() => {
         const size = getBorderBoxSize(state.containerElement);
         placeContainer(state, size.width, size.height);
-        loadingFrameObject.layout(size.width, size.height);
+        layoutLoadingFrame();
         loadingFrameObject.tick(performance.now());
       });
     };
@@ -1004,6 +1079,7 @@ function buildPortal(ctx, ownOptions = {}) {
             }
           },
           buildNode: (node) => buildQueuedNode(state, node),
+          nodesLeft: (node) => countNodesLeft(state, node),
           onCommit: () => commit(state),
           // Not atomic, the panel changes by instalments anyway; a row built
           // after the mount goes in as soon as it is, rather than when a
@@ -1028,6 +1104,7 @@ function buildPortal(ctx, ownOptions = {}) {
             // above the root waits out (justdom-mirror's
             // `ancestorAnimations.js`).
             state.pumpBehind = !settled;
+            state.updateIndicator?.afterTick(settled);
             if (!settled && state.loading.get()) {
               // The mount needs another frame. Once it has needed them for
               // longer than the frame's delay, the player is looking at
@@ -1040,6 +1117,14 @@ function buildPortal(ctx, ownOptions = {}) {
           },
         })
       : null;
+
+  /**
+   * What the panel draws over itself while it reads an update, if asked
+   * for one; see `PortalOptions.updateIndicator`. Only where there are
+   * frames: without them an update lands in the task that made it.
+   */
+  state.updateIndicator =
+    updateIndicator && state.hasFrames ? bindUpdateIndicator(state, updateIndicator) : null;
 
   // An `Effect` and not `observable(resizeCallback).subscribe()`, which it
   // was: that spelling wraps the callback in a `Derived` and reads it from

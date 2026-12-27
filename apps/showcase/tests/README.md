@@ -161,6 +161,14 @@ Removing the frame loop's reporting from `packages/three/src/render.js` fails it
 property that makes it worth running: the session stays open and no panel appears, while the
 assertion that the window heard nothing goes on passing.
 
+## Drawing one thing by itself
+
+`updateIndicator.test.js` checks a shader the photographs cannot catch: a panel's update indicator
+is up only while an update is read. `indicatorAlone.js` draws it alone in the page. One test draws
+the `bar` look on a panel that leans a little, and fails if the bar moves by more than a tenth of a
+pixel from one column to the next beyond the lean, which is what an edge with no smoothing does. The
+other dims a dark page and a white one, and fails if either gets lighter.
+
 ## When it fails
 
 `tests/output/` holds what this run photographed, and a `.diff.png` beside a photograph, such as

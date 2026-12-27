@@ -352,6 +352,15 @@ export class LayerOrder {
   }
 
   /**
+   * Draw `mesh` over the panel, after its layers (`PanelSlots.holdOver`).
+   *
+   * @param {THREE.Mesh} mesh
+   */
+  holdOver(mesh) {
+    this.#panelSlots.holdOver(mesh);
+  }
+
+  /**
    * Cut the layers the last walk found cut in pieces: their meshes as the
    * first piece, a proxy of each for every further one. After the batches
    * flush, so that the draws cut are the ones this frame draws.

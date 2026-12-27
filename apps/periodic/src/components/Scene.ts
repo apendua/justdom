@@ -9,6 +9,36 @@ import { SESSION_LAYOUT_WIDTH, TABLE_AT, tableScale } from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
+const LOOKS = ["border", "comet", "bar", "glow"] as const;
+
+/**
+ * The panel's update indicator: the border, filling. Its colour, width and
+ * corners are the card's to say, from its stylesheet (`PeriodicTable`).
+ *
+ * The address changes it, for trying the looks and for recordings:
+ * `?indicator=` and one of `LOOKS` picks another look, `?indicator=off` draws
+ * none, and `&delay=` and `&dim=` take milliseconds: how long an update runs
+ * before the indicator shows, and before the old page dims.
+ */
+function updateIndicator() {
+  const params = new URLSearchParams(location.search);
+  const asked = params.get("indicator");
+  if (asked === "off") {
+    return false as const;
+  }
+  const delay = parseFloat(params.get("delay") ?? "");
+  const dim = Number(params.get("dim"));
+  return {
+    look: LOOKS.find((look) => look === asked) ?? "border",
+    // Shows a press that takes 400 ms or more. In the emulator every view
+    // switch does, and pinning an element only with the CPU at a quarter.
+    delay: Number.isNaN(delay) ? 200 : delay,
+    // A switch that lands soon after would only flash it.
+    minimumTime: 1000,
+    ...(dim > 0 ? { dimAfter: dim } : {}),
+  };
+}
+
 /**
  * The scene: the page's own table, mirrored into one panel in front of the
  * viewer, and beside it the atom of the element the table shows.
@@ -60,14 +90,19 @@ export const Scene = (table: HTMLElement, state: TableState) =>
         ]),
         $(new THREE.AmbientLight(0xffffff, 1.6)),
         whilePresenting(ctx, () =>
-          dom(ctx, table, [
-            effects((o) => {
-              // Measured again whenever the card is resized, as it is when
-              // the window is, so the table stays as wide.
-              o.scale.setScalar(tableScale(clientRect(table).width));
-              o.position.set(...TABLE_AT);
-            }),
-          ]),
+          dom(
+            ctx,
+            table,
+            [
+              effects((o) => {
+                // Measured again whenever the card is resized, as it is when
+                // the window is, so the table stays as wide.
+                o.scale.setScalar(tableScale(clientRect(table).width));
+                o.position.set(...TABLE_AT);
+              }),
+            ],
+            { updateIndicator: updateIndicator() },
+          ),
         ),
         whilePresenting(ctx, () => atom(ctx)),
         cursors(ctx, { color: "#5cc8ff" }),

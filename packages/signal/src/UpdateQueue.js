@@ -73,6 +73,15 @@ class Lane {
   stalePasses = 0;
 
   /**
+   * How many queued entries the last warm of this lane found still to be
+   * read, or -1 while no warm has looked since the lane last emptied. See
+   * `coldCountOf`.
+   *
+   * @type {number}
+   */
+  cold = -1;
+
+  /**
    * The teardowns of values a warm of this lane replaced while its effects
    * were still holding them, run once the lane has nothing left to run — see
    * `holdCleanups` in `core.js`.
@@ -508,6 +517,7 @@ export default class UpdateQueue {
   #emptied(lane) {
     lane.queue.length = 0;
     lane.head = 0;
+    lane.cold = -1;
     this.#reportPending(lane);
   }
 
@@ -664,6 +674,25 @@ export default class UpdateQueue {
    */
   pendingCountOf(channel) {
     return this.#lanes.get(channel)?.size ?? 0;
+  }
+
+  /**
+   * How many of the channel's queued effects still have something to read,
+   * as the last warm of its lane counted them: what an atomic channel has
+   * left before it can sweep. Every queued effect counts as cold until a
+   * warm has looked, and none does once the lane is empty. Not reactive, and
+   * as fresh as the last warm, which is as fresh as an atomic channel's
+   * owner needs it. For a progress readout.
+   *
+   * @param {UpdateChannel} channel
+   * @returns {number}
+   */
+  coldCountOf(channel) {
+    const lane = this.#lanes.get(channel);
+    if (!lane || lane.size === 0) {
+      return 0;
+    }
+    return lane.cold < 0 ? lane.size : Math.min(lane.cold, lane.size);
   }
 
   /**
@@ -919,12 +948,16 @@ export default class UpdateQueue {
     if (lane.size === 0 && lane.running === 0) {
       this.#release(lane);
     }
+    let cold = 0;
     for (let index = lane.head; index < queue.length; index += 1) {
       if (queue[index].queued && !queue[index].warmed) {
-        return false;
+        cold += 1;
       }
     }
-    return true;
+    // A warm that left the lane empty has looked at nothing still queued,
+    // and the next effect queued has not been looked at either.
+    lane.cold = lane.size === 0 ? -1 : cold;
+    return cold === 0;
   }
 
   /**
@@ -1128,6 +1161,7 @@ export default class UpdateQueue {
       const had = lane.size;
       lane.size = 0;
       lane.stalePasses = 0;
+      lane.cold = -1;
       // `running` is left alone: every run on the stack puts its own count
       // back in a `finally`, including one outside this drain — a run
       // `flushTask` started, whose body began the drain that failed. Zeroing

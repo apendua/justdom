@@ -453,6 +453,7 @@ function encode(frames, file, stall = Infinity) {
  *
  * @typedef {object} Headset what a headset clip adds to a clip
  * @property {View} [view] where the head stands and looks
+ * @property {string} [query] goes on the end of the demo's address
  * @property {boolean} [steady] keeps the head from swaying, for a demo whose
  *   act moves the head itself
  *
@@ -602,6 +603,9 @@ const setups = {
     // left to have both.
     headset: {
       view: { yaw: 0.2, zoom: 0.75 },
+      // The update indicator shows by how long an update took here, which is
+      // far longer than on a headset.
+      query: "&indicator=off",
       act: async (page) => {
         for (const name of PERIODIC_TOUR) {
           await pointAt(page, name);
@@ -845,6 +849,7 @@ async function demo(browser, origin, slug, kind) {
   const setup = setups[slug];
   const clip = setup?.[kind];
   if (clip === false) return;
+  const headset = kind === "headset" ? /** @type {Headset | undefined} */ (clip) : undefined;
   const page = await browser.newPage({ viewport });
   try {
     await setup?.before?.(page);
@@ -856,7 +861,9 @@ async function demo(browser, origin, slug, kind) {
       await pointer(page);
     } else {
       // `bare` asks for the emulated headset without its controls on the page.
-      await page.goto(`${origin}/demos/${slug}/?emulator=bare`, { waitUntil: "networkidle" });
+      await page.goto(`${origin}/demos/${slug}/?emulator=bare${headset?.query ?? ""}`, {
+        waitUntil: "networkidle",
+      });
       await page.click("#ARButton, #VRButton");
       await page.waitForFunction(() => document.querySelector("canvas"));
       await frames(page, 60);
@@ -866,7 +873,6 @@ async function demo(browser, origin, slug, kind) {
       await look(page, /** @type {Headset | undefined} */ (clip)?.view ?? {});
     }
     await page.waitForTimeout(500);
-    const headset = kind === "headset" ? /** @type {Headset | undefined} */ (clip) : undefined;
     const rest = kind === "page" || headset?.steady ? undefined : sway(page, headset?.view ?? {});
     const act = clip?.act;
     /** @type {{ data: Buffer, time: number }[]} */

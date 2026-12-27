@@ -46,7 +46,10 @@ import { createDepthClear } from "../blocker.js";
  *   (`createDepthClear`), so what was drawn in a lower layer hides none of
  *   its panels. What an overlay or HUD panel draws outside its layers, its
  *   loading frame, is held in its first slot (`holdInSlot`), after the
- *   clear.
+ *   clear. What a panel of any layer draws over itself, its update
+ *   indicator, is held after everything in its last slot but its depth quad
+ *   (`holdOver`), so that a panel drawn later hides it where it hides the
+ *   panel.
  */
 
 /**
@@ -258,6 +261,8 @@ export class PanelSlots {
    * @type {Map<THREE.Mesh, number>}
    */
   #held = new Map();
+  /** What the panel draws over itself (`holdOver`). @type {THREE.Mesh | null} */
+  #over = null;
   /** What takes the layer's mark off its container. @type {(() => void) | null} */
   #removeLayer = null;
   /** The rank of the panel's layer (`PortalOptions.layer`, `LAYER_RANK`). */
@@ -364,14 +369,20 @@ export class PanelSlots {
 
   /**
    * Put what the panel draws at the edges of its slots: the depth quad last
-   * in its last slot, the depth clear before its layer's first, and the
-   * held meshes in its first.
+   * in its last slot, after what it draws over itself, the depth clear
+   * before its layer's first, and the held meshes in its first.
    */
   place() {
+    // The place after every piece's in the panel's last slot, the only one
+    // these two draw in.
+    const end = (this.#slots[this.#slots.length - 1] + PANEL_PIECES - 1) * PIECE_BAND;
+    if (this.#over) {
+      // Each frame, since a walk that moves the root's base takes the mesh
+      // for one of the root's (`LayerOrder`'s `#rebaseMesh`).
+      this.#over.renderOrder = end;
+    }
     if (this.#depthQuad) {
-      // Last in the panel's last slot, the only one it draws in.
-      const last = this.#slots[this.#slots.length - 1];
-      this.#depthQuad.renderOrder = (last + PANEL_PIECES - 1) * PIECE_BAND;
+      this.#depthQuad.renderOrder = end + 1;
     }
     if (this.#depthClear) {
       // Before the layer's first slot, after the last slot of the layer
@@ -405,6 +416,16 @@ export class PanelSlots {
         this.#held.set(child, child.renderOrder);
       }
     });
+  }
+
+  /**
+   * Draw `mesh` over the panel: after every layer of it, in its last slot,
+   * and before its depth quad.
+   *
+   * @param {THREE.Mesh} mesh
+   */
+  holdOver(mesh) {
+    this.#over = mesh;
   }
 
   /**
@@ -488,6 +509,7 @@ export class PanelSlots {
     panels.delete(this.#root);
     this.panelOrder?.leave(this);
     this.#held.clear();
+    this.#over = null;
     this.#depthClear?.removeFromParent();
     this.#depthClear = null;
     this.#removeLayer?.();

@@ -86,7 +86,7 @@ describe("programKeeper", () => {
   test("a loading frame after the last one went links nothing", () => {
     const { scene, counts, draw } = stage();
     const first = createLoadingFrame();
-    first.layout(200, 100);
+    first.layout(0, 0, 200, 100);
     scene.add(first.object);
     draw();
     assert.equal(counts.programs, 1, "the frame and its dots are one program");
@@ -94,7 +94,7 @@ describe("programKeeper", () => {
     first.dispose();
     draw();
     const second = createLoadingFrame();
-    second.layout(200, 100);
+    second.layout(0, 0, 200, 100);
     scene.add(second.object);
     draw();
     assert.deepEqual([counts.programs, counts.programsFreed], [1, 0]);

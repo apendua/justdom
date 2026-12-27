@@ -1,0 +1,106 @@
+import type { Actions } from "./actions.ts";
+
+/**
+ * The controllers, read off their gamepads once a frame: the trigger of the
+ * hand on each side is that side's flipper, a grip is the plunger, and the
+ * lower face button (A or X) starts a game. Each is reported on the frame it
+ * changes and not again, so a trigger held across a hundred frames is one
+ * press and one release.
+ *
+ * A source can go while a button is down, when a controller sleeps or loses
+ * tracking or the hands take over from it, and it then sends no release of
+ * its own: what it held is dropped for it, on the first poll it is missing
+ * from, a flipper lowered and a grip's pull dropped rather than shot. A
+ * session that ends is the same for every source at once, and `release()`,
+ * called as it ends, drops everything held, so that the page and the next
+ * session start from nothing. Each source holds as itself.
+ *
+ * The poll runs in the headset's frame loop and allocates nothing: a
+ * source's buttons are written into the one record kept for it, and the
+ * records are walked with `forEach` rather than an iterator.
+ */
+
+/** The buttons, by their place in a WebXR gamepad's `buttons`. */
+const TRIGGER = 0;
+const GRIP = 1;
+const FACE = 4;
+
+interface Pressed {
+  trigger: boolean;
+  grip: boolean;
+  face: boolean;
+  /** The poll that last found the source. */
+  seen: number;
+}
+
+export class ControllerInput {
+  private readonly pressed = new Map<XRInputSource, Pressed>();
+  private frame = 0;
+
+  constructor(private readonly actions: Actions) {}
+
+  poll(session: XRSession): void {
+    this.frame += 1;
+    const sources = session.inputSources;
+    for (let i = 0; i < sources.length; i++) {
+      const source = sources[i];
+      const buttons = source.gamepad?.buttons;
+      if (!buttons) {
+        continue;
+      }
+      let state = this.pressed.get(source);
+      if (!state) {
+        state = { trigger: false, grip: false, face: false, seen: 0 };
+        this.pressed.set(source, state);
+      }
+      state.seen = this.frame;
+      this.update(
+        source,
+        state,
+        buttons[TRIGGER]?.pressed ?? false,
+        buttons[GRIP]?.pressed ?? false,
+        buttons[FACE]?.pressed ?? false,
+      );
+    }
+    this.pressed.forEach(this.letGoIfGone);
+  }
+
+  /** Let go of everything every source holds, and forget the sources. */
+  release(): void {
+    this.frame += 1;
+    this.pressed.forEach(this.letGoIfGone);
+  }
+
+  private readonly letGoIfGone = (state: Pressed, source: XRInputSource): void => {
+    if (state.seen !== this.frame) {
+      this.update(source, state, false, false, false, true);
+      this.pressed.delete(source);
+    }
+  };
+
+  /**
+   * Take the buttons as the source's, acting on what changed; `lost` when
+   * the source has gone rather than let go.
+   */
+  private update(
+    source: XRInputSource,
+    state: Pressed,
+    trigger: boolean,
+    grip: boolean,
+    face: boolean,
+    lost = false,
+  ): void {
+    if (trigger !== state.trigger && source.handedness !== "none") {
+      this.actions.flipper(source.handedness === "left" ? 0 : 1, trigger, source);
+    }
+    if (grip !== state.grip) {
+      this.actions.plunger(grip ? "pull" : lost ? "drop" : "shoot", source);
+    }
+    if (face && !state.face) {
+      this.actions.newGame();
+    }
+    state.trigger = trigger;
+    state.grip = grip;
+    state.face = face;
+  }
+}

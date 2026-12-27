@@ -1,0 +1,127 @@
+import { describe, expect, it } from "vitest";
+import { createControls } from "../game/controls.ts";
+import { Game } from "../game/Game.ts";
+import { fakeTable, recorder } from "../test/fakes.ts";
+import { ControllerInput } from "./controllers.ts";
+
+/** A controller with its trigger, grip and lower face button, all up. */
+function controller(handedness: XRHandedness) {
+  const buttons = [false, false, false, false, false];
+  const source = {
+    handedness,
+    gamepad: { buttons: buttons.map((pressed) => ({ pressed })) },
+    toString: () => handedness,
+  };
+  const press = (index: number, pressed: boolean) => {
+    source.gamepad.buttons[index].pressed = pressed;
+  };
+  return {
+    source: source as unknown as XRInputSource,
+    trigger: (pressed: boolean) => press(0, pressed),
+    grip: (pressed: boolean) => press(1, pressed),
+    face: (pressed: boolean) => press(4, pressed),
+  };
+}
+
+function session(...sources: XRInputSource[]): XRSession {
+  return { inputSources: sources } as unknown as XRSession;
+}
+
+describe("the controllers", () => {
+  it("report a trigger on the frame it changes, for the hand's side, as the source", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const right = controller("right");
+    const xr = session(right.source);
+    input.poll(xr);
+    right.trigger(true);
+    input.poll(xr);
+    input.poll(xr);
+    right.trigger(false);
+    input.poll(xr);
+    expect(actions.calls).toEqual(["flipper 1 true by right", "flipper 1 false by right"]);
+  });
+
+  it("pull on a grip closing and shoot on it opening", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const left = controller("left");
+    const xr = session(left.source);
+    left.grip(true);
+    input.poll(xr);
+    left.grip(false);
+    input.poll(xr);
+    expect(actions.calls).toEqual(["plunger pull by left", "plunger shoot by left"]);
+  });
+
+  it("start a game on the face button's press alone", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const left = controller("left");
+    const xr = session(left.source);
+    left.face(true);
+    input.poll(xr);
+    input.poll(xr);
+    left.face(false);
+    input.poll(xr);
+    expect(actions.calls).toEqual(["new game"]);
+  });
+
+  it("drop what a source held when it goes", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const left = controller("left");
+    const right = controller("right");
+    left.trigger(true);
+    right.grip(true);
+    input.poll(session(left.source, right.source));
+    expect(actions.calls).toEqual(["flipper 0 true by left", "plunger pull by right"]);
+    // Both go to sleep: the left with its trigger down, the right mid-pull.
+    input.poll(session());
+    expect(actions.calls.slice(2)).toEqual(["flipper 0 false by left", "plunger drop by right"]);
+  });
+
+  it("drop everything when the session ends, and start the next from nothing", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const right = controller("right");
+    right.grip(true);
+    right.trigger(true);
+    input.poll(session(right.source));
+    input.release();
+    expect(actions.calls).toEqual([
+      "flipper 1 true by right",
+      "plunger pull by right",
+      "flipper 1 false by right",
+      "plunger drop by right",
+    ]);
+    // A new session with a new controller, nothing down: nothing is said.
+    input.poll(session(controller("right").source));
+    expect(actions.calls).toHaveLength(4);
+  });
+
+  it("shoot on the last grip to open, through the app's own controls", () => {
+    // The app's wiring, not a recorder: the rule that one grip opening does
+    // not shoot while the other is closed lives in `createControls`.
+    const table = fakeTable();
+    const game = new Game(table, 3);
+    game.start();
+    table.calls.length = 0;
+    const input = new ControllerInput(createControls(game, table));
+    const left = controller("left");
+    const right = controller("right");
+    const xr = session(left.source, right.source);
+    left.grip(true);
+    input.poll(xr);
+    right.grip(true);
+    input.poll(xr);
+    left.grip(false);
+    input.poll(xr);
+    expect(game.state.pulling).toBe(true);
+    expect(table.calls).toEqual([]);
+    right.grip(false);
+    input.poll(xr);
+    expect(game.state.pulling).toBe(false);
+    expect(table.calls[0]).toMatch(/^launch/);
+  });
+});

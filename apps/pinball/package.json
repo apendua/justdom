@@ -1,0 +1,35 @@
+{
+  "name": "@apendua.dev/pinball",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "build": "npm run --loglevel=warn test && npm run --loglevel=warn compile && vite build",
+    "build:watch": "",
+    "compile": "tsc",
+    "dev": "vite",
+    "generate:pwa-assets": "pwa-assets-generator",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@apendua.dev/media": "workspace:*",
+    "@apendua.dev/vite-chunks": "workspace:*",
+    "@apendua/sound": "0.2.15",
+    "@dimforge/rapier3d": "~0.19.3",
+    "@types/node": "^24.7.0",
+    "@types/three": "~0.185.0",
+    "@vite-pwa/assets-generator": "^1.0.1",
+    "justdom-core": "0.9.4",
+    "justdom-signal": "1.6.0",
+    "justdom-three": "0.47.0",
+    "justdom-three-ui": "0.10.3",
+    "justdom-vite-hmr": "0.5.10",
+    "justdom-xr": "0.8.4",
+    "three": "~0.185.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.1.9",
+    "vite-plugin-wasm": "^3.5.0",
+    "vitest": "^3.2.4"
+  }
+}

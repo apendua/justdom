@@ -1,0 +1,57 @@
+import { render, createXRButton } from "justdom-three";
+import { followOutlinesQuery, followThemingQuery } from "justdom-xr/theming";
+import { installEmulator } from "justdom-xr/offer";
+import { inputModels } from "justdom-xr/scene";
+import "./index.css";
+import App from "./App.ts";
+import { KEYS } from "./input/keyboard.ts";
+
+const root = document.querySelector<HTMLDivElement>("#root");
+if (!root) {
+  throw new Error("Root element not found");
+}
+
+const query = new URLSearchParams(location.search);
+followThemingQuery(query);
+followOutlinesQuery(query);
+
+/**
+ * The keyboard's controls, as the buttons along the bottom of a phone's touch
+ * layer: the layer sends the keys themselves (`input/keyboard.ts`), so a
+ * button does what its key does. The flippers and the plunger are held, as
+ * the keys are. A tap on the scene pulls the right controller's trigger, and
+ * so flips the right flipper, the same as the key.
+ */
+const TOUCH = {
+  buttons: [
+    { label: "Left", code: KEYS.left[0], hold: true },
+    { label: "Plunger", code: KEYS.plunger[0], hold: true },
+    { label: "Right", code: KEYS.right[0], hold: true },
+    { label: "New game", code: KEYS.newGame[0] },
+  ],
+};
+
+// Available in production builds too, so the deployed game can be played
+// from an ordinary browser: `?emulator` puts an emulated Quest 3 in the tab,
+// and `?touch`, or `?emulator` on a phone, puts the touch layer in front of
+// it. Each is a chunk of its own, fetched only when it is asked for, and one
+// that cannot be fetched is logged rather than thrown, so the game mounts
+// regardless.
+installEmulator({ touch: TOUCH }).then(() => {
+  render(App, {
+    // From this app's own origin, where `vite.config.mts` serves them.
+    ...inputModels(`${import.meta.env.BASE_URL}profiles`),
+  }).subscribe({
+    next: (renderer) => {
+      createXRButton(renderer, {
+        ar: { optionalFeatures: ["hand-tracking"] },
+        vr: { optionalFeatures: ["hand-tracking"] },
+      }).then((button) => {
+        root.replaceChildren(renderer.domElement, button);
+      });
+    },
+    error: (err) => {
+      console.error("Could not start the scene:", err);
+    },
+  });
+});

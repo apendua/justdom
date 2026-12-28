@@ -332,8 +332,8 @@ the ball's knock is that package's click. Each noise has a few `PositionalAudio`
 package's `createVoices`. They sit in the table's own frame. A part's own noise (a flipper's coil, a
 bumper, a slingshot's kick, the plunger) plays from that part, and a contact plays from where the
 ball was on the step the hit was reported, just after it met the part. The listener rides the
-camera. The pulses go through freedom's `playHaptic` and `playHapticAll`, which know both of the
-gamepad's actuator interfaces.
+camera. The pulses go through `justdom-three`'s `playHaptic` and `playHapticAll`, which know both of
+the gamepad's actuator interfaces.
 
 ## Layout of the code
 

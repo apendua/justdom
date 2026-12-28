@@ -27,7 +27,7 @@ import {
  *
  * It stays up because, rebuilt with the cabinet, unmounting it lost the
  * knobs' rotated dial marks from the control panel's projection. That is a
- * bug in freedom's mirror: unmounting one `dom()` panel loses the elements
+ * bug in `justdom-mirror`: unmounting one `dom()` panel loses the elements
  * of another in the same portal that a CSS transform turns. Keeping this
  * panel mounted does not fix that. The diagnostics panel, which a session
  * opens and closes from the control panel, mounts and unmounts the same way

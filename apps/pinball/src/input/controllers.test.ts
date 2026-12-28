@@ -4,9 +4,9 @@ import { Game } from "../game/Game.ts";
 import { fakeTable, recorder } from "../test/fakes.ts";
 import { ControllerInput } from "./controllers.ts";
 
-/** A controller with its trigger, grip and lower face button, all up. */
+/** A controller with its trigger, grip and two face buttons, all up. */
 function controller(handedness: XRHandedness) {
-  const buttons = [false, false, false, false, false];
+  const buttons = [false, false, false, false, false, false];
   const source = {
     handedness,
     gamepad: { buttons: buttons.map((pressed) => ({ pressed })) },
@@ -20,6 +20,7 @@ function controller(handedness: XRHandedness) {
     trigger: (pressed: boolean) => press(0, pressed),
     grip: (pressed: boolean) => press(1, pressed),
     face: (pressed: boolean) => press(4, pressed),
+    upperFace: (pressed: boolean) => press(5, pressed),
   };
 }
 
@@ -123,5 +124,16 @@ describe("the controllers", () => {
     input.poll(xr);
     expect(game.state.pulling).toBe(false);
     expect(table.calls[0]).toMatch(/^launch/);
+  });
+
+  it("open the menu once for a press of the upper face button", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions);
+    const left = controller("left");
+    const xr = session(left.source);
+    left.upperFace(true);
+    input.poll(xr);
+    input.poll(xr);
+    expect(actions.calls).toEqual(["menu"]);
   });
 });

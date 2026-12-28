@@ -5,6 +5,7 @@ import { inputModels } from "justdom-xr/scene";
 import "./index.css";
 import App from "./App.ts";
 import { KEYS } from "./input/keyboard.ts";
+import { PAGE_FOV } from "./placement.ts";
 
 const root = document.querySelector<HTMLDivElement>("#root");
 if (!root) {
@@ -20,14 +21,15 @@ followOutlinesQuery(query);
  * layer: the layer sends the keys themselves (`input/keyboard.ts`), so a
  * button does what its key does. The flippers and the plunger are held, as
  * the keys are. A tap on the scene pulls the right controller's trigger, and
- * so flips the right flipper, the same as the key.
+ * so flips the right flipper, the same as the key, or presses what it lands
+ * on in the menu, which is where a new game starts.
  */
 const TOUCH = {
   buttons: [
     { label: "Left", code: KEYS.left[0], hold: true },
     { label: "Plunger", code: KEYS.plunger[0], hold: true },
     { label: "Right", code: KEYS.right[0], hold: true },
-    { label: "New game", code: KEYS.newGame[0] },
+    { label: "Menu", code: KEYS.menu[0] },
   ],
 };
 
@@ -38,7 +40,7 @@ const TOUCH = {
 // that cannot be fetched is logged rather than thrown, so the game mounts
 // regardless.
 installEmulator({ touch: TOUCH }).then(() => {
-  render(App, inputModels()).subscribe({
+  render(App, { ...inputModels(), camera: { fov: PAGE_FOV }, pointer: true }).subscribe({
     next: (renderer) => {
       createXRButton(renderer, {
         ar: { optionalFeatures: ["hand-tracking"] },

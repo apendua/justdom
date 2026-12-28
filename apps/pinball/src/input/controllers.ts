@@ -3,7 +3,8 @@ import type { Actions } from "./actions.ts";
 /**
  * The controllers, read off their gamepads once a frame: the trigger of the
  * hand on each side is that side's flipper, a grip is the plunger, and the
- * lower face button (A or X) starts a game. Each is reported on the frame it
+ * lower face button (A or X) starts a game and the upper one (B or Y) opens
+ * the menu. Each is reported on the frame it
  * changes and not again, so a trigger held across a hundred frames is one
  * press and one release.
  *
@@ -24,11 +25,13 @@ import type { Actions } from "./actions.ts";
 const TRIGGER = 0;
 const GRIP = 1;
 const FACE = 4;
+const UPPER_FACE = 5;
 
 interface Pressed {
   trigger: boolean;
   grip: boolean;
   face: boolean;
+  upperFace: boolean;
   /** The poll that last found the source. */
   seen: number;
 }
@@ -50,7 +53,7 @@ export class ControllerInput {
       }
       let state = this.pressed.get(source);
       if (!state) {
-        state = { trigger: false, grip: false, face: false, seen: 0 };
+        state = { trigger: false, grip: false, face: false, upperFace: false, seen: 0 };
         this.pressed.set(source, state);
       }
       state.seen = this.frame;
@@ -60,6 +63,7 @@ export class ControllerInput {
         buttons[TRIGGER]?.pressed ?? false,
         buttons[GRIP]?.pressed ?? false,
         buttons[FACE]?.pressed ?? false,
+        buttons[UPPER_FACE]?.pressed ?? false,
       );
     }
     this.pressed.forEach(this.letGoIfGone);
@@ -73,7 +77,7 @@ export class ControllerInput {
 
   private readonly letGoIfGone = (state: Pressed, source: XRInputSource): void => {
     if (state.seen !== this.frame) {
-      this.update(source, state, false, false, false, true);
+      this.update(source, state, false, false, false, false, true);
       this.pressed.delete(source);
     }
   };
@@ -88,6 +92,7 @@ export class ControllerInput {
     trigger: boolean,
     grip: boolean,
     face: boolean,
+    upperFace: boolean,
     lost = false,
   ): void {
     if (trigger !== state.trigger && source.handedness !== "none") {
@@ -99,8 +104,12 @@ export class ControllerInput {
     if (face && !state.face) {
       this.actions.newGame();
     }
+    if (upperFace && !state.upperFace) {
+      this.actions.menu();
+    }
     state.trigger = trigger;
     state.grip = grip;
     state.face = face;
+    state.upperFace = upperFace;
   }
 }

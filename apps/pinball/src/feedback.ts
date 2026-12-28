@@ -9,7 +9,7 @@ import type { Sounds } from "./sounds.ts";
  * What the player hears and feels of a frame: the events a step of the table
  * reports, turned into the machine's noises and into pulses of the
  * controllers' motors. The table says what happened; this is the one place
- * that says what each event sounds and feels like, so the keys, the panel and
+ * that says what each event sounds and feels like, so the keys, the deck and
  * the controllers all get the same machine.
  *
  * The rule for the hands: a flipper is felt in the hand on its side, which is
@@ -25,7 +25,7 @@ import type { Sounds } from "./sounds.ts";
  * is already beside, is not heard at all. A pop bumper and a slingshot's
  * face are coils that fire whenever they are touched, so they sound at full
  * however lightly the ball came. The Volume and
- * Rumble knobs scale everything on top. A contact sounds from where the ball
+ * Rumble settings scale everything on top. A contact sounds from where the ball
  * was on the step the table reported it, which it reports with the hit.
  *
  * It runs once a frame in the render loop, so it allocates nothing of its
@@ -98,7 +98,7 @@ export function createFeedback(
   };
 
   /**
-   * Play `effect`, at `strength` of itself and the Rumble knob, on the hand
+   * Play `effect`, at `strength` of itself and the Rumble setting, on the hand
    * on `side`, or on every hand for `"both"`.
    */
   const feel = (

@@ -11,7 +11,7 @@ describe("the tables", () => {
     expect(TABLES.demo).toBe(demoMachine);
   });
 
-  it("names every table apart, as the panel lists them by name", () => {
+  it("names every table apart, as the menu lists them by name", () => {
     const names = TABLE_IDS.map((id) => TABLES[id].name);
     expect(new Set(names).size).toBe(names.length);
   });

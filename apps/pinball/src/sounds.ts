@@ -115,7 +115,7 @@ export function createDrainWaveform(sampleRate: number): Float32Array<ArrayBuffe
 
 /**
  * Each noise, played at a point in the table's frame, at a loudness from 0
- * to 1 on top of the player's Volume knob.
+ * to 1 on top of the player's Volume setting.
  */
 export interface Sounds {
   /**
@@ -145,7 +145,7 @@ export interface Sounds {
  */
 const REF_DISTANCE = 0.6;
 
-/** `volume` is the Volume knob, read as each sound is played. */
+/** `volume` is the Volume setting, read as each sound is played. */
 export function createSounds(listener: THREE.AudioListener, volume: () => number): Sounds {
   const object = new THREE.Group();
   const rate = listener.context.sampleRate;

@@ -21,26 +21,30 @@ dev UI and with the `XRDevice` on `window.xrDevice` for a script to drive. The e
 emulator without its panels, and `justdom-xr`'s touch layer in front of it, where a drag turns the
 head, a tap points the right controller and pulls its trigger, a hold and then a drag carries what
 the finger landed on, and a long press is a press of the grip. `?emulator` on a phone gives the
-touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and New game, held as
-the keys are; a tap on the scene is the right trigger, and so flips the right flipper.
+touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and Menu, held as the
+keys are; a tap on the scene is the right trigger, which presses what it lands on and otherwise
+flips the right flipper. Without `?touch` a phone plays the page itself, with a finger on the
+buttons at the foot of the table.
 
 ## Playing
 
-Press **New game** and pull the plunger: hold it and let go. A short pull does not get the ball to
-the top of the lane, and it rolls back down for another go. The flippers are the two triggers, the
-left hand's for the left flipper, and the plunger is either grip. Three balls to a game; a ball
-through the gap between the flippers is lost. Pop bumpers score 100, and the posts and the
-slingshots 10 each.
+The app opens on the menu. Choose a table, press **Play** and pull the plunger: hold it and let go.
+A short pull does not get the ball to the top of the lane, and it rolls back down for another go.
+The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
+grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
+100, and the posts and the slingshots 10 each.
 
-| Input               | What it does                           |
-| ------------------- | -------------------------------------- |
-| Trigger, each hand  | That side's flipper, while held        |
-| Grip, either hand   | Pull the plunger; let go to shoot      |
-| A or X              | New game                               |
-| Shift keys, Z and / | The flippers, on a keyboard            |
-| Space               | The plunger, on a keyboard             |
-| Enter or N          | New game, on a keyboard                |
-| The control panel   | All of the above, for a ray or a mouse |
+| Input               | What it does                                                           |
+| ------------------- | ---------------------------------------------------------------------- |
+| Trigger, each hand  | That side's flipper, while held                                        |
+| Grip, either hand   | Pull the plunger; let go to shoot                                      |
+| A or X              | New game, or carry on with a paused one                                |
+| B or Y              | The menu, which pauses the game                                        |
+| Shift keys, Z and / | The flippers, on a keyboard                                            |
+| Space               | The plunger, on a keyboard                                             |
+| Enter or N          | New game or carry on, on a keyboard                                    |
+| Esc or P            | The menu, on a keyboard                                                |
+| The deck            | The flippers, the plunger and the menu, for a ray, a mouse or a finger |
 
 The playfield's lamps follow the ball. Arrows light as it runs past them, and a ring round a bumper
 or a post flashes when it is hit. In a game there are two things to light. Each bumper hit lights a
@@ -50,22 +54,33 @@ them lit makes the bumpers glow until the ball drains. The drain clears both and
 a moment, and so does a new game, started mid-ball or not. While no ball is in play, the lamps run a
 slow wave.
 
-The backglass stands past the far end of the table with the score, which ball is in play and how
-many are left, and a line saying what the machine is waiting for. The control panel floats to the
-right and can be moved by its edges. On the page the mouse is the ray, so the panel's buttons work
-there too.
+The backglass stands past the far end of the table with the table's name, the score, a lamp for each
+ball of the game (red for the one being played, amber for those to come), and a line saying what the
+machine is waiting for. The **deck** is the strip of buttons on the cabinet's near edge: both
+flippers, the plunger with its charge along the foot of it, and **Menu**. A tracked hand has no grip
+and a phone has no keys, so the deck is how they pull the plunger.
 
-The **Table** picker on the panel chooses which table stands in front of you, the Comet table first.
-Choosing another puts it there at once, with no game on: the score is nought and the ball waits in
-the lane for **New game**. The knobs keep their settings across the change.
+## The menu
 
-Two knobs on the panel change how the table plays: **Ball speed**, from half speed to one and a
-half, and **Wall bounce**, how much of its speed the ball keeps off a wall, from none, where it
-stays against the wall, to all of it. Drag a dial up to turn it up and down to turn it down, or
-press the steps under it. They last the session.
+The menu floats in front of the table whenever no game is being played, and can be moved by its
+edges. It has three tabs:
 
-Two more under **Sound** set how loud the machine is (**Volume**) and how hard the controllers
-rumble (**Rumble**), each from nothing to full in tenths, both starting at full.
+- **Play** is the start screen: a card for each table, with a picture drawn from the table's own
+  data, and **Play**. Choosing a card puts that table in front of you at once. With a game on, the
+  tab is **Game**: the score, **Resume**, **Restart** and **End game**. After the last ball it is
+  the final score, **Play again** and **Choose a table**.
+- **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
+  of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
+  and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
+  or drag along a track, or press the steps at its ends. A setting takes effect as it moves, on a
+  paused game too, and lasts the session. In a headset there are two switches more: **Show my
+  room**, for the passthrough behind the table, and **Frame rate**, for the readout, which starts
+  off.
+- **How to play** lists the controls.
+
+Opening the menu in a game pauses it: the ball, the flippers, the plunger's charge and the lamps
+stand still, and whatever was held is let go. `game/menu.ts` has the rules, and `menu.test.ts` runs
+them. In a headset the menu also has **Leave**, which ends the session.
 
 The emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, which is why none of
 the keys above are among them.
@@ -130,7 +145,7 @@ under its ramp. `table.test.ts` checks it under Rapier: the kicker kicks a ball 
 divider across the table without first bouncing it up, a ball goes down every top lane and out at
 its foot, and a full pull goes over the arc and, left alone, into the drain.
 
-`machine/tables.ts` lists the tables by the id the settings name them by, in the order the panel
+`machine/tables.ts` lists the tables by the id the settings name them by, in the order the menu
 lists them.
 
 ## The physics
@@ -157,16 +172,17 @@ it jumping two.
 How much of its speed the ball keeps off a surface is the surface's to say. The ball has no
 restitution of its own, and every surface takes the higher of the two, so a bumper gives back 0.35,
 a flipper 0.375, a rubber post and a slingshot's sides 0.9, a steel rail 0.2, the playfield and the
-glass 0.175, and a wall whatever the Wall bounce knob sets. The knob turns the walls and nothing
-else, the rails included: from nothing at all, where a ball stays against the wall and slides along
-it, to everything, in steps of 2.5%. It starts at 17.5%, a wall giving back 0.175. Every one of
-those is what the ball got from that surface before the walls could be turned. The ball has to carry
-none for that knob to reach the dead end: with a restitution of its own in the mix, no wall could
-take the ball below it, and the wall test says so.
+glass 0.175, and a wall whatever the Wall bounce setting says. It sets the walls and nothing else,
+the rails included: from nothing at all, where a ball stays against the wall and slides along it, to
+everything, in steps of 2.5%. It starts at 17.5%, a wall giving back 0.175. Every one of those is
+what the ball got from that surface before the walls could be turned. The ball has to carry none for
+that setting to reach the dead end: with a restitution of its own in the mix, no wall could take the
+ball below it, and the wall test says so.
 
-The speed knob runs the table's clock faster or slower than the page's, from half speed to one and a
-half: the ball and the flippers' swing go together, as a film does, while the plunger's charge stays
-on the player's own clock. A frame still steps at most a tenth of a second of the table's time.
+The Ball speed setting runs the table's clock faster or slower than the page's, from half speed to
+one and a half: the ball and the flippers' swing go together, as a film does, while the plunger's
+charge stays on the player's own clock. A frame still steps at most a tenth of a second of the
+table's time.
 
 A pop bumper's kick is applied as the hit is reported: the ball's speed across the line from the
 bumper's centre is kept and the speed along it is set to `kick`, outward. A slingshot's kick is the
@@ -252,8 +268,9 @@ The rules stand on `style/field.ts`, a grid over the slab half a centimetre apar
 far each cell is from the nearest part, up to 8 cm, and floods out from the plunger to find where
 the ball's middle can get to. The flood stops at the flippers' tips at rest, since a ball below them
 is draining. The art shades what the ball cannot reach, so a new layout gets a field of its own
-shape. Building the field and the decor for the demo takes about 30 ms. `App.ts` builds a table's
-decor the first time the table stands and keeps it, so switching back to a table costs none of it.
+shape. Building the field and the decor for the demo takes about 30 ms. `cabinet.ts` builds a
+table's decor the first time the table stands and keeps it, so switching back to a table costs none
+of it.
 
 The art is an SVG document over the slab with every lamp printed unlit. `TableView` draws it once
 into a texture on the slab's top. `components/LampsView.ts` lights the lamps over it, one instanced
@@ -261,7 +278,7 @@ mesh per lamp shape cut from the same outlines as the print (`style/shapes.ts`),
 glow round each lamp. Each instance's colour is the lamp's lit colour times its level, added to the
 print. A soft light under the ball follows it, and a style may give the ball a tail: the comet's is
 a cyan ribbon over the ball's last 16 frames that tapers to nothing and grows brighter with the
-ball's speed. `style/trail.ts` writes the ribbon, and `App.ts` starts it again when the table
+ball's speed. `style/trail.ts` writes the ribbon, and `cabinet.ts` starts it again when the table
 reports the ball put somewhere by hand rather than rolled there. Each frame only those colours, the
 glow's place and the ribbon's points change.
 
@@ -269,10 +286,10 @@ glow's place and the ribbon's points change.
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
 a hit on its part, a lane latches, and a letter counts bumper hits. The ball put back by hand clears
 the lanes, the letters and the lit bumpers. The drain and a new game both put it back, and the table
-counts every time it is (`Table.placements`), so `App.ts` sees a new game started mid-ball as surely
-as a drain. The goals count only while the game is live. `App.ts` feeds the lights the step's hits,
-the flippers' moves, the ball's place, whether it was put back and whether the game is live, and
-`lights.test.ts` runs the rules on their own.
+counts every time it is (`Table.placements`), so `cabinet.ts` sees a new game started mid-ball as
+surely as a drain. The goals count only while the game is live. `cabinet.ts` feeds the lights the
+step's hits, the flippers' moves, the ball's place, whether it was put back and whether the game is
+live, and `lights.test.ts` runs the rules on their own.
 
 ## The rules
 
@@ -285,25 +302,26 @@ Scoring counts in `live` and nowhere else. The game reaches the table through `T
 methods, so `Game.test.ts` runs the rules against a fake and `table.test.ts` runs the table against
 Rapier.
 
-`App.ts` is the loop that joins them: once a frame it charges the plunger by the time passed, steps
-the table by the same, and hands the game what the table reports, and `feedback.ts` the same for the
-noises and the rumble. Everything built from a machine, the table, the game, the style's lights and
-the meshes, is one cabinet, which the table picker disposes and builds afresh. The settings, the
-sounds, the two panels, the keys and the controllers stay, and the panels read whichever cabinet
-stands now. Every input, the keys, the controllers and the panel's buttons, speaks to one `Actions`
-interface (`input/actions.ts`), which `game/controls.ts` builds over the table and the game, and
-which `App.ts` forwards to the cabinet standing now. Every input names itself on a hold, and the
-header there states the one rule for all of them: a flipper is up while anyone holds it, and the
-plunger is held by the inputs holding the pull the game is charging, the first being the one whose
-pull the game took, so two grips shoot on the last to open, a key let go while a grip is closed
-shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost
-rather than let go, a key as the window loses focus, a controller that goes, a session that ends,
-drops its hold, and the last one dropped ends the charge without a shot.
+`cabinet.ts` joins them. Everything built from a machine, the table, the game, the style's lights
+and the feedback, is one cabinet, and its loop, once a frame, charges the plunger by the time
+passed, steps the table by the same, and hands the game what the table reports, and `feedback.ts`
+the same for the noises and the rumble. `App.ts` derives the cabinet from the table setting, so
+choosing another table disposes one and builds the next. The settings, the sounds, the menu, the
+panels, the keys and the controllers stay, and the panels read whichever cabinet stands now. Every
+input, the keys, the controllers and the deck's buttons, speaks to one `Actions` interface
+(`input/actions.ts`). The menu answers it, and hands the flippers and the plunger on to the
+cabinet's `game/controls.ts` while it is closed. Every input names itself on a hold, and the header
+there states the one rule for all of them: a flipper is up while anyone holds it, and the plunger is
+held by the inputs holding the pull the game is charging, the first being the one whose pull the
+game took, so two grips shoot on the last to open, a key let go while a grip is closed shoots
+nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost rather
+than let go, a key as the window loses focus, a controller that goes, a session that ends, drops its
+hold, and the last one dropped ends the charge without a shot.
 
 ## Sound and rumble
 
 `feedback.ts` turns each frame's step result into noises and controller pulses, and is the one place
-that says what each event sounds and feels like. The keys, the panel and the controllers therefore
+that says what each event sounds and feels like. The keys, the deck and the controllers therefore
 all hear the same machine.
 
 | Event                    | Heard                                   | Felt                                         |
@@ -323,9 +341,9 @@ all hear the same machine.
 A post, wall, rail, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such as the
 ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT` (3
 m/s) or more is at full. A pop bumper and a slingshot's face are coils that fire whenever they are
-touched, so they sound and thump at full however lightly the ball came. The Volume and Rumble knobs
-multiply everything, and both are read as each sound or pulse plays. A hand without motors, such as
-a tracked hand, feels nothing, and the page has no session, so it plays the noises alone.
+touched, so they sound and thump at full however lightly the ball came. The Volume and Rumble
+settings multiply everything, and both are read as each sound or pulse plays. A hand without motors,
+such as a tracked hand, feels nothing, and the page has no session, so it plays the noises alone.
 
 The noises in `sounds.ts` are written out in code with `@apendua/sound`'s `createSweepWaveform`, and
 the ball's knock is that package's click. Each noise has a few `PositionalAudio` voices from the
@@ -337,36 +355,40 @@ the gamepad's actuator interfaces.
 
 ## Layout of the code
 
-| Path                        | What it is                                                                                               |
-| --------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `machine/types.ts`          | What a machine is, as data.                                                                              |
-| `machine/geometry.ts`       | The measurements the physics and the scene both take off a machine.                                      |
-| `machine/demo.ts`           | The demo table.                                                                                          |
-| `machine/comet.ts`          | The Comet table: the demo's lower half under top lanes, a bumper triangle and a kicker.                  |
-| `machine/tables.ts`         | The tables the panel offers, by id, and the one the app opens on.                                        |
-| `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                   |
-| `game/controls.ts`          | The app's `Actions`: what the inputs' holds do to the table and the game, by one stated rule.            |
-| `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                               |
-| `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                             |
-| `feedback.ts`               | What each event of a step sounds and feels like: the noises played and the controllers' pulses.          |
-| `sounds.ts`                 | The machine's noises, as waveforms, and the voices that play them on the table.                          |
-| `style/types.ts`            | What a style makes of a machine: its lamps and its printed art.                                          |
-| `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.            |
-| `style/comet.ts`            | The comet style: where its lamps go, by rule, and its art.                                               |
-| `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                    |
-| `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                      |
-| `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                      |
-| `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball and flippers posed from the table each frame.  |
-| `components/LampsView.ts`   | The style's lamps lit over the art, the light under the ball and its tail.                               |
-| `components/Backglass.ts`   | The score panel.                                                                                         |
-| `components/Controls.ts`    | The control panel and the guide.                                                                         |
-| `components/Knob.ts`        | A knob on the panel: a dial dragged up or down, and a step either way.                                   |
-| `components/knobTurn.ts`    | A knob's arithmetic and its drag held per pointer, apart from the component so a test can run the rules. |
-| `components/pointerHold.ts` | The panel's buttons held per pointer, apart from the component so a test can run the rule.               |
-| `components/styles.ts`      | The panels' dress.                                                                                       |
-| `placement.ts`              | Where the table, the panels and the page's camera stand.                                                 |
-| `settings.ts`               | The knobs' settings, their ranges and where they start.                                                  |
-| `App.ts`                    | The scene, the cabinet built from the chosen machine, and the loop.                                      |
+| Path                        | What it is                                                                                              |
+| --------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `machine/types.ts`          | What a machine is, as data.                                                                             |
+| `machine/geometry.ts`       | The measurements the physics and the scene both take off a machine.                                     |
+| `machine/demo.ts`           | The demo table.                                                                                         |
+| `machine/comet.ts`          | The Comet table: the demo's lower half under top lanes, a bumper triangle and a kicker.                 |
+| `machine/tables.ts`         | The tables the menu offers, by id, and the one the app opens on.                                        |
+| `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                  |
+| `cabinet.ts`                | Everything built from one machine, and the loop that runs it.                                           |
+| `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                |
+| `game/menu.ts`              | When the menu is open, what pauses, and what each input does then.                                      |
+| `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                              |
+| `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                            |
+| `feedback.ts`               | What each event of a step sounds and feels like: the noises played and the controllers' pulses.         |
+| `sounds.ts`                 | The machine's noises, as waveforms, and the voices that play them on the table.                         |
+| `style/types.ts`            | What a style makes of a machine: its lamps and its printed art.                                         |
+| `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.           |
+| `style/comet.ts`            | The comet style: where its lamps go, by rule, and its art.                                              |
+| `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                   |
+| `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                     |
+| `style/preview.ts`          | A table's picture for the menu, from its machine and its art.                                           |
+| `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                     |
+| `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball and flippers posed from the table each frame. |
+| `components/LampsView.ts`   | The style's lamps lit over the art, the light under the ball and its tail.                              |
+| `components/Backglass.ts`   | The score panel.                                                                                        |
+| `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                 |
+| `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                 |
+| `components/Slider.ts`      | A setting: a track to press or drag along, and a step either way.                                       |
+| `components/sliderDrag.ts`  | A slider's arithmetic and its drag held per pointer, apart from the component so a test can run them.   |
+| `components/pointerHold.ts` | The deck's buttons held per pointer, apart from the component so a test can run the rule.               |
+| `components/styles.ts`      | The panels' dress.                                                                                      |
+| `placement.ts`              | Where the table, the panels and the page's camera stand.                                                |
+| `settings.ts`               | The settings, their ranges and where they start.                                                        |
+| `App.ts`                    | The scene: the cabinet built from the chosen machine, the panels and the inputs.                        |
 
 ## Things worth picking up next
 

@@ -1,87 +1,96 @@
-import { component, effects } from "justdom-signal";
+import { component, effects, type Op, set, store } from "justdom-signal";
+import { $, attr, children, list, renderText, text } from "justdom-core";
 import { dom } from "justdom-three";
-import { $, children, renderText, set, text } from "justdom-core";
-import type { Cabinet } from "../cabinet.ts";
+import type { Phase } from "../game/Game.ts";
+import { PANEL_SCALE } from "../placement.ts";
 import {
   backglass,
-  card,
-  readout,
-  readoutLabel,
-  readoutValue,
-  readouts,
+  ballLamp,
+  ballLamps,
+  ends,
+  lamp,
+  panel,
   score,
+  scoreUnlit,
   status,
-  subtitle,
-  title,
+  wordmark,
 } from "./styles.ts";
 
+interface BackglassProps {
+  /** The name of the table. */
+  table: string;
+  phase: Phase;
+  score: number;
+  /** Which ball is in play or waiting, from 1, and how many a game has. */
+  ball: number;
+  balls: number;
+}
+
+/** How many digits the score is shown in, the leading ones unlit. */
+const DIGITS = 7;
+
 /**
- * The backglass: the table's name, the score, which ball this is and how many
- * are left, and a line saying what the machine is waiting for. Stood at the
- * far end of the table where a backglass stands, facing the player.
- *
- * It stays up while the player changes table, and reads the table standing
- * now from `cabinet`, reactively: its name and its game together, from the
- * one cabinet. Between one cabinet going and the next one standing there is
- * none, which reads as no game on a table with no name.
- *
- * It stays up because, rebuilt with the cabinet, unmounting it lost the
- * knobs' rotated dial marks from the control panel's projection. That is a
- * bug in `justdom-mirror`: unmounting one `dom()` panel loses the elements
- * of another in the same portal that a CSS transform turns. Keeping this
- * panel mounted does not fix that. The diagnostics panel, which a session
- * opens and closes from the control panel, mounts and unmounts the same way
- * and can still set it off.
+ * The backglass: the table's name, a lamp for each ball of the game, the
+ * score, and a line saying what the machine is waiting for. Stood at the far
+ * end of the table where a backglass stands, facing the player.
  */
-const Backglass = component((ctx: WeakKey, cabinet: () => Cabinet | null) => {
-  const game = () => cabinet()?.game.state;
-  const phase = () => game()?.phase ?? "off";
+const Backglass = component((ctx: WeakKey, operators: Op<BackglassProps>) => {
+  const props = store<BackglassProps>(
+    { table: "", phase: "off", score: 0, ball: 0, balls: 0 },
+    operators,
+  );
   const line = () => {
-    switch (phase()) {
+    switch (props.phase) {
       case "off":
-        return "Press New game";
+        return "Press Play";
       case "ready":
         return "Pull the plunger";
       case "live":
-        return `Ball ${game()?.ball} in play`;
+        return `Ball ${props.ball} in play`;
       case "over":
         return "Game over";
     }
   };
+  /** A ball's lamp: the one being played, one still to come, or out. */
+  const lit = (ball: number) => {
+    if (props.phase === "off" || props.phase === "over" || ball < props.ball) {
+      return undefined;
+    }
+    return ball === props.ball ? "now" : "on";
+  };
+
   return dom(
     ctx,
     $("div", [
-      set("className", renderText`${card} ${backglass}`),
+      set("className", renderText`${panel} ${backglass}`),
       children(
-        $("div", [set("className", title), children(text`Pinball`)]),
         $("div", [
-          set("className", subtitle),
-          children(text`${() => cabinet()?.machine.name ?? ""}`),
-        ]),
-        $("div", [set("className", score), children(text`${() => game()?.score ?? 0}`)]),
-        $("div", [
-          set("className", readouts),
+          set("className", ends),
           children(
+            $("div", [set("className", wordmark), children(text`${() => props.table}`)]),
             $("div", [
-              set("className", readout),
+              set("className", ballLamps),
               children(
-                $("div", [set("className", readoutLabel), children(text`Ball`)]),
-                $("div", [
-                  set("className", readoutValue),
-                  children(text`${() => (phase() === "off" ? "–" : game()?.ball)}`),
-                ]),
+                list(
+                  () => Array.from({ length: props.balls }, (_, index) => index + 1),
+                  (ball) =>
+                    $("div", [
+                      set("className", renderText`${lamp} ${ballLamp}`),
+                      attr("data-lit", () => lit(ball)),
+                    ]),
+                ),
               ),
             ]),
-            $("div", [
-              set("className", readout),
-              children(
-                $("div", [set("className", readoutLabel), children(text`Left`)]),
-                $("div", [
-                  set("className", readoutValue),
-                  children(text`${() => (phase() === "off" ? "–" : game()?.ballsLeft)}`),
-                ]),
-              ),
+          ),
+        ]),
+        $("div", [
+          set("className", score),
+          children(
+            $("span", [
+              set("className", scoreUnlit),
+              children(text`${() => "0".repeat(Math.max(0, DIGITS - `${props.score}`.length))}`),
             ]),
+            $("span", [children(text`${() => props.score}`)]),
           ),
         ]),
         $("div", [set("className", status), children(text`${line}`)]),
@@ -89,9 +98,7 @@ const Backglass = component((ctx: WeakKey, cabinet: () => Cabinet | null) => {
     ]),
     [
       effects((o) => {
-        // A millimetre a pixel: a panel draws a centimetre a pixel at scale
-        // one, so a 440px backglass is 44 cm across, about a real one.
-        o.scale.setScalar(0.1);
+        o.scale.setScalar(PANEL_SCALE);
       }),
     ],
   );

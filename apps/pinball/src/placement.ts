@@ -1,4 +1,4 @@
-import { DEGREES } from "./machine/geometry.ts";
+import { DEGREES, FLOOR_THICKNESS, slab } from "./machine/geometry.ts";
 import type { Machine } from "./machine/types.ts";
 
 /**
@@ -8,6 +8,12 @@ import type { Machine } from "./machine/types.ts";
  */
 
 export type Vec3 = readonly [number, number, number];
+
+/**
+ * The panels' scale, a millimetre a pixel: a panel draws a centimetre a pixel
+ * at scale one.
+ */
+export const PANEL_SCALE = 0.1;
 
 /**
  * The drain end of the playfield: 62 cm under the eyes and 42 cm out, which is
@@ -26,13 +32,53 @@ export function backglassAt(machine: Machine): Vec3 {
   ];
 }
 
-/** The control panel floats to the right of the table, turned to the player. */
-export const CONTROLS_AT: Vec3 = [0.58, -0.45, -0.95];
-export const CONTROLS_TURN: Vec3 = [-0.3, -0.55, 0];
+/** The deck lies back towards the player's eyes, off the cabinet's near edge. */
+export const DECK_TILT = -0.95;
+
+/** The deck of buttons stands on the cabinet's near edge, over the apron. */
+export function deckAt(machine: Machine): Vec3 {
+  const tilt = machine.tilt * DEGREES;
+  // Down the slope from the drain to the slab's near edge.
+  const { min, max } = slab(machine);
+  const near = -min[1] / 100;
+  return [
+    // The lane makes the cabinet wider on the right than on the left.
+    TABLE_AT[0] + (min[0] + max[0]) / 200,
+    TABLE_AT[1] - near * Math.sin(tilt) + FLOOR_THICKNESS / 100 + 0.03,
+    TABLE_AT[2] + near * Math.cos(tilt),
+  ];
+}
 
 /**
  * The flat page's camera: where the head is, looking down at the table as a
- * player at a cabinet does. Pitched rather than moved, so what the page shows
- * is what a headset's first frame shows.
+ * player at a cabinet does, so what the page shows is what a headset's first
+ * frame shows. `pageCameraAt` steps it back on a narrow page.
  */
 export const PAGE_CAMERA_PITCH = -0.62;
+
+/** How far off the menu floats: within reach, and before the table. */
+const MENU_DISTANCE = 0.72;
+
+/** The menu is square on to the page's camera, and to a head bent the same. */
+export const MENU_TURN: Vec3 = [PAGE_CAMERA_PITCH, 0, 0];
+export const MENU_AT: Vec3 = [
+  0,
+  MENU_DISTANCE * Math.sin(PAGE_CAMERA_PITCH),
+  -MENU_DISTANCE * Math.cos(PAGE_CAMERA_PITCH),
+];
+
+/** The page's vertical field of view, in degrees. */
+export const PAGE_FOV = 70;
+
+/**
+ * Where the page's camera stands, for a page `aspect` times as wide as it is
+ * tall: at the head, or as far back along its own line of sight as it takes
+ * to see all of a menu `menuWidth` mm across. That is a phone held upright,
+ * and the cabinet is no wider than the menu, so it comes into view as well.
+ */
+export function pageCameraAt(aspect: number, menuWidth: number): Vec3 {
+  const share = 2 * Math.tan((PAGE_FOV / 2) * DEGREES) * aspect;
+  const needed = menuWidth / 1000 / (0.94 * share);
+  const back = Math.max(0, needed - MENU_DISTANCE);
+  return [0, -back * Math.sin(PAGE_CAMERA_PITCH), back * Math.cos(PAGE_CAMERA_PITCH)];
+}

@@ -4,7 +4,8 @@ import type { Actions } from "./actions.ts";
  * The keys, for a page without a headset and for the emulator: the two shift
  * keys are the flippers, as they are on every desktop pinball since the
  * nineties, with Z and / for a keyboard where a shift is awkward, space is
- * the plunger and enter or N starts a game. The emulator's dev UI drives its
+ * the plunger, enter or N starts a game, and escape or P opens the menu. The
+ * emulator's dev UI drives its
  * controllers from WASD, the arrows and Q/E/R, so none of those are taken.
  */
 export const KEYS = {
@@ -12,6 +13,7 @@ export const KEYS = {
   right: ["ShiftRight", "Slash"],
   plunger: ["Space"],
   newGame: ["Enter", "KeyN"],
+  menu: ["Escape", "KeyP"],
 } as const;
 
 type Code = (typeof KEYS)[keyof typeof KEYS][number];
@@ -25,6 +27,8 @@ const LABELS: Record<Code, string> = {
   Space: "Space",
   Enter: "Enter",
   KeyN: "N",
+  Escape: "Esc",
+  KeyP: "P",
 };
 
 /** The keys of one binding, named for a reader: `Left Shift, Z`. */
@@ -54,6 +58,10 @@ export function bindKeys(actions: Actions, target: EventTarget = window): () => 
     } else if (KEYS.newGame.some((key) => key === code)) {
       if (down) {
         actions.newGame();
+      }
+    } else if (KEYS.menu.some((key) => key === code)) {
+      if (down) {
+        actions.menu();
       }
     } else {
       return false;

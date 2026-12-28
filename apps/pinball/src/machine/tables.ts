@@ -4,9 +4,8 @@ import type { Machine } from "./types.ts";
 
 /**
  * The tables the app can stand in front of the player, by the id the
- * settings name them by. The control panel lists them in this order and the
- * app opens on the first. The panel and the backglass call each by its
- * machine's name.
+ * settings name them by. The menu lists them in this order and the app opens
+ * on the first. The menu and the backglass call each by its machine's name.
  */
 export const TABLES = {
   comet: cometMachine,
@@ -14,6 +13,12 @@ export const TABLES = {
 } as const satisfies Record<string, Machine>;
 
 export type TableId = keyof typeof TABLES;
+
+/** What each table is like to play, in a line, for the menu's cards. */
+export const TABLE_NOTES: Record<TableId, string> = {
+  comet: "Top lanes and a kicker",
+  demo: "Open field, wide orbit",
+};
 
 /** Every table's id, in the order `TABLES` lists them. */
 export const TABLE_IDS = Object.keys(TABLES) as TableId[];

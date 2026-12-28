@@ -1065,6 +1065,25 @@ describe("a flap", () => {
     }
   });
 
+  it("lets the ball through at a slant from past its end", () => {
+    // Aimed from past the end, on the side the flap opens to, at places on
+    // the flap near the end.
+    for (const from of [12, 13, 14]) {
+      for (const to of [8.5, 9.5, 10.5]) {
+        for (let k = 0; k < 6; k++) {
+          const table = level();
+          const start: Point = [from, y - 2 - k * 0.17];
+          const across = to - start[0];
+          const up = y - start[1];
+          const speed = 200 / Math.hypot(across, up);
+          table.dropBall(start, [across * speed, up * speed]);
+          expect(hitsIn(table, 0.05), `from ${start} at ${to}`).toEqual([]);
+          table.dispose();
+        }
+      }
+    }
+  });
+
   it("stays open for a ball that rolls back before it is through", () => {
     const table = level();
     table.dropBall([0, y - 4], [0, 60]);

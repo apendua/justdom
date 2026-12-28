@@ -216,13 +216,12 @@ has the corner's contact after a step that started with the ball within that hal
 it had touched the face, and is not kicked otherwise. Which of the two happens turns on the throw
 rather than simply on its speed. A ball touching the slingshot anywhere but the face meets plain
 rubber, and nothing scores. A flap is a box that is there or not. Before each step the table asks
-how far the ball's middle is from the flap's line. Clear of it on the side the flap passes to, or
-past an end where the ball cannot touch it, the flap is shut; on the other side it is open; and
-partway through or against it, it stays as it was. So a flap never shuts on a ball going through,
-which may still roll back, and a ball can rest on a shut one. A ball that rolls over the top of the
-lane's divider has come from past the flap's end, so it finds the flap shut and stays out of the
-lane. The header of `physics/table.ts` has the rules, and `table.test.ts` a test for each. The drain
-is a line of the drawing rather than a sensor; a ball below it is reported once, as it crosses.
+where the ball is. While the ball is clear of the flap, the flap is shut to a ball on the side
+`pass` points to and open to one on the other. While it is partway through or against the flap, the
+flap stays as it was. So a flap never shuts on a ball going through, which may still roll back, and
+a ball can rest on a shut one. The header of `physics/table.ts` has the rules, and `table.test.ts` a
+test for each. The drain is a line of the drawing rather than a sensor; a ball below it is reported
+once, as it crosses.
 
 A step also reports what the noises and the rumble need. Every meeting of the ball with a bumper, a
 post, a flipper, a wall, a rail, a flap or a slingshot is a hit, with its `impact` and where the

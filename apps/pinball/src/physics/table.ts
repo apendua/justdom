@@ -56,18 +56,16 @@ import {
  * Rapier failed to end cannot kick a ball from afar, and a fast ball leaving a
  * corner is not kicked for passing in front of the face.
  *
- * A flap (`Gate`) is shut or open, by the first of these rules that holds,
- * asked before every step of where the ball's middle is. The flap's through
- * side is the one `pass` points to.
+ * A flap (`Gate`) is shut or open, by two rules, asked before every step of
+ * where the ball's middle is:
  *
- * - Past an end of the flap by more than the ball's radius, where the ball
- *   cannot touch it, the flap is shut. So a ball that comes round an end, as
- *   over the top of the lane's divider, finds it shut and is not taken for
- *   one partway through.
- * - On the through side, clear of the flap's line by more than the ball's
- *   radius and half the flap, it shuts. The ball cannot come back through.
- * - On the other side, it opens.
- * - Otherwise, partway through or against the flap, it stays as it was. So
+ * - Clear of the flap, further from the nearest point of it than the ball and
+ *   half the flap's thickness reach, the side the ball is on decides. It is
+ *   shut to a ball on the side `pass` points to, and open to one on the other.
+ *   The side is that of the flap's whole line, past its ends too, so a ball
+ *   that comes round an end finds the flap as one that comes at its middle
+ *   does.
+ * - Any nearer, partway through or against the flap, it stays as it was. So
  *   a ball going through is not caught by a flap shutting on it and may
  *   still roll back, and one resting on a shut flap stays on it.
  *
@@ -732,23 +730,20 @@ export class Table {
     return (this.ballPoint[0] - from[0]) * through[0] + (this.ballPoint[1] - from[1]) * through[1];
   }
 
-  /** Whether the ball is past an end of flap `i`, too far to touch it. */
-  private pastEnd(i: number): boolean {
+  /** How far past an end of flap `i` the ball's middle is, or 0 alongside. */
+  private pastEnd(i: number): number {
     const { from, along, length } = this.gateLines[i];
-    const { ballRadius } = this.machine;
     const at = (this.ballPoint[0] - from[0]) * along[0] + (this.ballPoint[1] - from[1]) * along[1];
-    return at < -ballRadius || at > length + ballRadius;
+    return Math.max(0, -at, at - length);
   }
 
   /** Shut and open the flaps for the step about to run (the header's rules). */
   private turnGates(): void {
-    const clear = this.machine.ballRadius + GATE_THICKNESS / 2;
+    const reach = this.machine.ballRadius + GATE_THICKNESS / 2;
     for (let i = 0; i < this.shut.length; i++) {
       const through = this.through(i);
-      if (this.pastEnd(i) || through > clear) {
-        this.setShut(i, true);
-      } else if (through < 0) {
-        this.setShut(i, false);
+      if (Math.hypot(through, this.pastEnd(i)) > reach) {
+        this.setShut(i, through > 0);
       }
     }
   }
@@ -762,10 +757,11 @@ export class Table {
 
   /** Whether flap `i` is held up by the ball, on its way through it. */
   gateLifted(i: number): boolean {
+    const { ballRadius } = this.machine;
     return (
       !this.shut[i] &&
-      !this.pastEnd(i) &&
-      this.through(i) > -this.machine.ballRadius - GATE_THICKNESS
+      this.through(i) > -ballRadius - GATE_THICKNESS &&
+      this.pastEnd(i) < ballRadius
     );
   }
 

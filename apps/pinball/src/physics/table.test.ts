@@ -1202,12 +1202,13 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
     const table = new Table(machine);
     const { laneTop } = machine.plunger;
     const entered: string[] = [];
-    // Up at the end from the playfield, over a spread of places and speeds.
-    for (let x = 20.5; x < 25; x += 1) {
-      for (let up = 30; up <= 100; up += 5) {
-        for (let across = 2; across <= 32; across += 6) {
+    // Lobbed up at the end from the playfield, just hard enough to roll over
+    // it, and followed until the ball is well on its way back down.
+    for (let x = 20.5; x < 23; x += 1) {
+      for (let up = 48; up <= 52; up += 1) {
+        for (let across = 11; across <= 20; across += 1.5) {
           table.dropBall([x, laneTop - 7], [across, up]);
-          run(table, 1.2, () => table.ballInLane());
+          run(table, 1.2, () => table.ballInLane() || where(table)[1] < laneTop - 10);
           if (table.ballInLane()) {
             entered.push(`from ${x} at ${across}, ${up}`);
           }

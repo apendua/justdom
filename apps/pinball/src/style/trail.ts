@@ -22,6 +22,9 @@ import type { Tail } from "./types.ts";
  *   table reports the ball put somewhere by hand (`Table.placements`), so
  *   the tail starts again from where the ball now is, rather than drawing a
  *   streak from where it was.
+ * - A frame of no length, as every frame of a paused game is, adds no place,
+ *   so the tail stands still with the ball. Only the first after a reset is
+ *   taken, to draw what the reset left.
  *
  * Nothing is allocated per frame.
  */
@@ -66,7 +69,10 @@ export class Trail {
   frame(at: Point, dt: number): void {
     const { path, tail } = this;
     const n = tail.length;
-    if (this.count > 0 && dt > 0) {
+    if (this.count > 0) {
+      if (dt === 0) {
+        return;
+      }
       const last = this.head * 2;
       const moved = Math.hypot(at[0] - path[last], at[1] - path[last + 1]);
       this.speed += (moved / dt - this.speed) * SMOOTHING;

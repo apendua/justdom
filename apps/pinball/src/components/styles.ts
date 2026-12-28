@@ -17,8 +17,8 @@ const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 /** The smallest a ray should be asked to hit. */
 const TARGET = "46px";
 
-export const BACKGLASS_WIDTH = 600;
-export const DECK_WIDTH = 560;
+const BACKGLASS_WIDTH = 600;
+const DECK_WIDTH = 560;
 export const MENU_WIDTH = 680;
 /** The menu is one height on every tab, so that changing tab moves nothing. */
 const MENU_HEIGHT = 470;
@@ -357,7 +357,8 @@ export const trackGroove = stylesheet`
 /**
  * What fills a groove, stretched from its left end by `transform`. Stretched
  * rather than slid in, since a panel clips a transformed box where its layout
- * put it and moves the clip with the box (justdom.dev/api/three/css#clipping-and-scrolling).
+ * put it and moves the clip with the box
+ * (justdom.dev/api/three/css#clipping-and-scrolling).
  */
 export const trackFill = stylesheet`
   .${CLASS_NAME} {

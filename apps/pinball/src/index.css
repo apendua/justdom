@@ -16,10 +16,12 @@ canvas {
   display: block;
 }
 
-/* The Enter button stands in the corner, clear of the cabinet's buttons at the
-   foot of the table. Its place is written on the element, so these outrank it. */
-#ARButton,
-#VRButton {
+/* The way into a session, or the link a browser without WebXR has in its
+   place, stands in the corner, clear of the cabinet's buttons at the foot of
+   the table. It is told by where main.ts puts it, since the link has no id.
+   Its place is written on the element, so these outrank it. */
+#root > a,
+#root > button {
   left: auto !important;
   right: 20px;
 }

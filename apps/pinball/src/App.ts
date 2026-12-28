@@ -80,7 +80,23 @@ const App = effectsOnly((ctx: WeakKey) => {
     cabinet.get();
   });
 
-  const menu = new Menu(() => cabinet.peek());
+  // The group the menu hangs in, which its edges carry. In a session it stays
+  // where the player puts it, until a session starts or ends or the menu is
+  // asked for again (`Menu.show`), which fetches one left out of sight. The
+  // page's camera does not turn to follow it, so there it goes back as soon as
+  // it is put down.
+  const menuStand = new THREE.Group();
+  const placeMenu = () => {
+    menuStand.position.set(...MENU_AT);
+    menuStand.rotation.set(...MENU_TURN);
+  };
+  const onPutDown = () => {
+    if (!xrSession.peek()) {
+      placeMenu();
+    }
+  };
+
+  const menu = new Menu(() => cabinet.peek(), placeMenu);
   const controllers = new ControllerInput(menu);
   const viewport = fromObservable(size(ctx));
   const game = () => cabinet.get().game.state;
@@ -209,14 +225,14 @@ const App = effectsOnly((ctx: WeakKey) => {
           ]),
         ),
       ]),
-      $(new THREE.Group(), [
-        effects((o) => {
-          o.position.set(...MENU_AT);
-          o.rotation.set(...MENU_TURN);
+      $(menuStand, [
+        effects(() => {
+          getXRSession(ctx);
+          placeMenu();
         }),
         set("visible", () => menu.state.open),
         children(
-          MenuPanel(ctx, settings, diagnostics, [
+          MenuPanel(ctx, settings, diagnostics, { stand: menuStand, onPutDown }, [
             set({
               get tab() {
                 return menu.state.tab;

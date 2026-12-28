@@ -40,8 +40,8 @@ import LampsView from "./LampsView.ts";
  * straight into a mesh's position.
  */
 
-/** How long a lamp stays lit after a hit, in milliseconds. */
-const LAMP_MS = 160;
+/** How long a lamp stays lit after a hit, in seconds. */
+const LAMP_TIME = 0.16;
 
 /**
  * A rail's standoffs, the pins it stands on at each of its points, as a
@@ -50,20 +50,30 @@ const LAMP_MS = 160;
  */
 const STANDOFF_SHARE = 0.6;
 
-/** One kind of part's lamps, one each: lit by a hit, for a moment. */
+/**
+ * One kind of part's lamps, one each: lit by a hit, for a moment of the time
+ * `tick` is told has passed, which is none while the game is paused.
+ */
 export class Lamps {
-  private readonly until: number[];
+  /** How many seconds each lamp has left. */
+  private readonly left: number[];
 
   constructor(count: number) {
-    this.until = new Array<number>(count).fill(0);
+    this.left = new Array<number>(count).fill(0);
   }
 
-  flash(index: number, now: number): void {
-    this.until[index] = now + LAMP_MS;
+  flash(index: number): void {
+    this.left[index] = LAMP_TIME;
   }
 
-  lit(index: number, now: number): boolean {
-    return now < this.until[index];
+  tick(dt: number): void {
+    for (let i = 0; i < this.left.length; i++) {
+      this.left[i] = Math.max(0, this.left[i] - dt);
+    }
+  }
+
+  lit(index: number): boolean {
+    return this.left[index] > 0;
   }
 }
 
@@ -216,7 +226,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
 
   const pose = { x: 0, y: 0, z: 0 };
   const rotation = { x: 0, y: 0, z: 0, w: 1 };
-  useFrame(ctx, (time) => {
+  useFrame(ctx, () => {
     table.readBall(pose);
     ballMesh.position.set(pose.x, pose.y, pose.z);
     table.readBallRotation(rotation);
@@ -225,10 +235,10 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
     }
     for (let i = 0; i < caps.length; i++) {
-      caps[i].emissiveIntensity = lamps.bumper.lit(i, time) ? 1.4 : 0;
+      caps[i].emissiveIntensity = lamps.bumper.lit(i) ? 1.4 : 0;
     }
     for (let i = 0; i < slings.length; i++) {
-      slings[i].emissiveIntensity = lamps.slingshot.lit(i, time) ? 1.2 : 0;
+      slings[i].emissiveIntensity = lamps.slingshot.lit(i) ? 1.2 : 0;
     }
   });
 

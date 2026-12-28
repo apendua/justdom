@@ -41,7 +41,10 @@ export function decorOf(machine: Machine): Decor {
   return decor;
 }
 
-/** Build a machine's cabinet, for as long as the computation calling this stands. */
+/**
+ * Build a machine's cabinet, for as long as the computation calling this
+ * stands.
+ */
 export function createCabinet(machine: Machine, sounds: Sounds, settings: Settings): Cabinet {
   const table = new Table(machine);
   onCleanup(() => table.dispose());
@@ -70,8 +73,8 @@ export function createCabinet(machine: Machine, sounds: Sounds, settings: Settin
  * a frame whose ball the table put somewhere by hand (`Table.placements`), at
  * the drain or for a new game, resets both.
  *
- * While `paused` says so no time passes: the ball, the flippers, the plunger
- * and the lamps all stay as they are.
+ * While `paused` says so no time passes, by the pause's rule in
+ * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
   { table, game, lamps, lights, trail, feedback }: Cabinet,
@@ -98,11 +101,13 @@ export function cabinetLoop(
     const dt = last === undefined || paused() ? 0 : Math.min((time - last) / 1000, MAX_FRAME);
     last = time;
     game.tick(dt);
+    lamps.bumper.tick(dt);
+    lamps.slingshot.tick(dt);
     const result = table.step(dt);
     for (const hit of result.hits) {
       game.hit(hit.score);
       if (hit.kind === "bumper" || hit.kind === "slingshot") {
-        lamps[hit.kind].flash(hit.index, time);
+        lamps[hit.kind].flash(hit.index);
       }
     }
     if (result.drained) {

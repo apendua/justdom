@@ -8,20 +8,29 @@ import type { Phase } from "./Game.ts";
  *
  * The menu is open whenever no game is being played: as the app starts, with
  * a game over, and with a game ended from it. Closed therefore means playing,
- * and open with a game still on means paused. Paused, the table's clock
- * stands still, which is `cabinet.ts`'s to do by `paused`.
+ * and open with a game still on means paused.
+ *
+ * A pause does two things:
+ *
+ * - **It stops the clock.** The ball, its tail, the flippers where they are in
+ *   their swing and every lamp on the playfield stay as they are, and go on
+ *   from there afterwards. `cabinet.ts` does this, by `paused`.
+ * - **It drops every hold**, as it opens the menu. A plunger being pulled goes
+ *   back without a shot and its charge is lost, and a raised flipper falls
+ *   once the clock runs again.
  *
  * The inputs, for the menu open and closed:
  *
  * - **A flipper or the plunger** reaches the cabinet while the menu is closed
- *   and is nothing while it is open. The menu lets go of every hold as it
- *   opens, so nothing is still held when the game goes on.
+ *   and is nothing while it is open. A button held across the pause has to be
+ *   let go and pressed again.
  * - **New game** starts one, from the first ball, and closes the menu. While a
  *   game is paused it carries on with that one instead, so the key that
  *   starts a game never throws one away from behind the menu. `restart` is the
  *   way to do that.
  * - **Menu** opens it on its first tab, and closes it if there is a paused
- *   game to go back to. With no game on it only goes to the first tab.
+ *   game to go back to. With no game on it only goes to the first tab. Unless
+ *   it closes, it is back in its place, wherever the player had moved it.
  */
 
 export type MenuTab = "game" | "settings" | "controls";
@@ -40,7 +49,11 @@ export interface MenuState {
 export class Menu implements Actions {
   readonly state: MenuState = store<MenuState>({ open: true, tab: "game" });
 
-  constructor(private readonly target: () => MenuTarget) {}
+  /** `place` puts the menu back in its place, if the player has moved it. */
+  constructor(
+    private readonly target: () => MenuTarget,
+    private readonly place: () => void,
+  ) {}
 
   /** Whether a game stands still behind the menu. */
   get paused(): boolean {
@@ -92,13 +105,17 @@ export class Menu implements Actions {
   endGame(): void {
     batch(() => {
       this.target().game.end();
-      this.show();
+      this.state.tab = "game";
     });
   }
 
-  /** Open on the first tab, letting go of whatever the player holds. */
+  /**
+   * Open on the first tab, in its place, letting go of whatever the player
+   * holds.
+   */
   show(): void {
     batch(() => {
+      this.place();
       this.target().controls.letGo();
       this.state.open = true;
       this.state.tab = "game";

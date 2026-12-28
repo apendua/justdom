@@ -13,7 +13,12 @@ function cabinet() {
 
 function setUp() {
   const standing = cabinet();
-  return { ...standing, menu: new Menu(() => standing) };
+  let placed = 0;
+  const menu = new Menu(
+    () => standing,
+    () => placed++,
+  );
+  return { ...standing, menu, placed: () => placed };
 }
 
 describe("the menu", () => {
@@ -53,6 +58,18 @@ describe("the menu", () => {
     menu.restart();
     expect(menu.state.open).toBe(false);
     expect(game.state).toMatchObject({ phase: "ready", score: 0 });
+  });
+
+  it("is put back in its place when asked for, open or not", () => {
+    const { menu, placed } = setUp();
+    menu.menu();
+    expect(placed()).toBe(1);
+    menu.newGame();
+    menu.menu();
+    expect(placed()).toBe(2);
+    // Under the player's hand it stays where they put it.
+    menu.endGame();
+    expect(placed()).toBe(2);
   });
 
   it("stays open with no game to go back to, and returns to its first tab", () => {
@@ -99,7 +116,10 @@ describe("the menu", () => {
     const first = cabinet();
     const second = cabinet();
     let standing = first;
-    const menu = new Menu(() => standing);
+    const menu = new Menu(
+      () => standing,
+      () => {},
+    );
     standing = second;
     menu.newGame();
     expect(first.game.state.phase).toBe("off");

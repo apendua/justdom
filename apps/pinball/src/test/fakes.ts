@@ -1,11 +1,13 @@
+import * as THREE from "three";
 import type { Actions } from "../input/actions.ts";
 import type { TableControls } from "../game/Game.ts";
 import type { Side } from "../physics/table.ts";
+import type { Sounds } from "../sounds.ts";
 
 /**
  * The stand-ins the tests share: a table that only says whether the ball is
- * in the lane and records what it was told, and an `Actions` that records
- * what it was asked.
+ * in the lane and records what it was told, an `Actions` that records what it
+ * was asked, and noises nobody hears.
  */
 
 export interface FakeTable extends TableControls {
@@ -45,5 +47,20 @@ export function recorder(): Actions & { calls: string[] } {
     plunger: (action, by) => calls.push(`plunger ${action} by ${String(by)}`),
     newGame: () => calls.push("new game"),
     menu: () => calls.push("menu"),
+  };
+}
+
+export function silentSounds(): Sounds {
+  const play = () => {};
+  return {
+    object: new THREE.Object3D(),
+    flipper: play,
+    bumper: play,
+    slingshot: play,
+    post: play,
+    knock: play,
+    rail: play,
+    plunger: play,
+    drain: play,
   };
 }

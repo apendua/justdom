@@ -4,12 +4,12 @@ import { FIRST_TABLE, type TableId } from "./machine/tables.ts";
 import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
 
 /**
- * What the menu sets: which table stands in front of the player,
- * which `App.ts` builds afresh whenever it changes; how the table plays, the
- * speed its clock runs at and how much the walls give back, which `App.ts`
- * hands to the table whenever they change; and how loud the machine is and
- * how hard the controllers rumble, which the sounds and `feedback.ts` read as
- * each one plays. They last the session and are not saved.
+ * What the menu sets: which table stands in front of the player, which
+ * `App.ts` builds afresh whenever it changes; how the table plays, the speed
+ * its clock runs at and how much the walls give back, which `App.ts` hands to
+ * the table whenever they change; and how loud the machine is and how hard the
+ * controllers rumble, which the sounds and `feedback.ts` read as each one
+ * plays. They last the session and are not saved.
  */
 export interface Settings {
   /** The table chosen on the menu, from `machine/tables.ts`. */

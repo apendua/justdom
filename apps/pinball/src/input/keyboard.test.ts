@@ -29,6 +29,17 @@ describe("the keys", () => {
     expect(actions.calls).toEqual(["plunger pull by Space", "plunger shoot by Space", "new game"]);
   });
 
+  it("open the menu on the press alone", () => {
+    const actions = recorder();
+    const target = new EventTarget();
+    bindKeys(actions, target);
+    for (const code of KEYS.menu) {
+      key(target, "keydown", code);
+      key(target, "keyup", code);
+    }
+    expect(actions.calls).toEqual(["menu", "menu"]);
+  });
+
   it("drop what is held when the window loses focus", () => {
     const actions = recorder();
     const target = new EventTarget();

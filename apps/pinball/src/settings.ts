@@ -1,0 +1,48 @@
+import { store } from "justdom-signal";
+import type { KnobRange } from "./components/knobTurn.ts";
+import { FIRST_TABLE, type TableId } from "./machine/tables.ts";
+import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
+
+/**
+ * What the control panel sets: which table stands in front of the player,
+ * which `App.ts` builds afresh whenever it changes; how the table plays, the
+ * speed its clock runs at and how much the walls give back, which `App.ts`
+ * hands to the table whenever they change; and how loud the machine is and
+ * how hard the controllers rumble, which the sounds and `feedback.ts` read as
+ * each one plays. They last the session and are not saved.
+ */
+export interface Settings {
+  /** The table chosen on the panel, from `machine/tables.ts`. */
+  table: TableId;
+  speed: number;
+  wallBounce: number;
+  /** The Volume knob: every noise's volume is multiplied by it. */
+  volume: number;
+  /** The Rumble knob: every pulse's magnitudes are multiplied by it. */
+  rumble: number;
+}
+
+/** From half speed to half as fast again, in tenths. */
+export const SPEED_RANGE: KnobRange = { min: 0.5, max: 1.5, step: 0.1 };
+
+/**
+ * From walls that give back none of the ball's speed to walls that give
+ * back all of it, in steps of 2.5%, which the default of 17.5% lies on.
+ */
+export const WALL_BOUNCE_RANGE: KnobRange = { min: 0, max: 1, step: 0.025 };
+
+/**
+ * The Volume and Rumble knobs': from silent, or still, to full, in tenths.
+ * Both start at full.
+ */
+export const LEVEL_RANGE: KnobRange = { min: 0, max: 1, step: 0.1 };
+
+export function createSettings(): Settings {
+  return store<Settings>({
+    table: FIRST_TABLE,
+    speed: 1,
+    wallBounce: DEFAULT_WALL_BOUNCE,
+    volume: 1,
+    rumble: 1,
+  });
+}

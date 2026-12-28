@@ -1,0 +1,17 @@
+/* Safari on a phone lays out the text of a page wider than its screen
+   larger than its computed font-size, and a headset panel draws text at
+   the computed size, so the glyphs would stop fitting the lines they
+   were measured on. See justdom.dev/guide/panel-css. */
+html {
+  -webkit-text-size-adjust: none;
+}
+
+body {
+  margin: 0;
+  background: #0c0a12;
+  overflow: hidden;
+}
+
+canvas {
+  display: block;
+}

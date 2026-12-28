@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- A playfield seen from above: a rounded slab, two flippers meeting over the
+       drain, a pop bumper lit between them and the ball on its way down. -->
+  <rect x="4" y="4" width="56" height="56" rx="12" fill="#12101c"/>
+  <path d="M14 12h36a0 0 0 0 1 0 0v36a4 4 0 0 1-4 4H18a4 4 0 0 1-4-4z" fill="#cdbd93"/>
+  <path d="M14 20a18 18 0 0 1 36 0" fill="#cdbd93"/>
+  <circle cx="32" cy="26" r="7" fill="#ff6a3d"/>
+  <circle cx="32" cy="26" r="3.5" fill="#ffd27a"/>
+  <path d="M17 40l10 7" stroke="#d93a44" stroke-width="4" stroke-linecap="round"/>
+  <path d="M47 40l-10 7" stroke="#d93a44" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="24" cy="34" r="3" fill="#f0f2f5"/>
+</svg>

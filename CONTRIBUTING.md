@@ -22,7 +22,8 @@ and how to use it is in the [README](README.md) and on [justdom.dev](https://jus
 All of this grew inside [apendua.dev](https://apendua.dev), the author's personal monorepo, as
 `@apendua/signal`, `@apendua/justdom` and `@apendua/freedom` among others. In October 2026 the
 packages and demos moved to this repository with their git history, under the names they are
-published with. [`docs/migration-plan.md`](docs/migration-plan.md) records that move.
+published with. [`docs/migration-plan.md`](docs/migration-plan.md) records that move. The Pinball
+demo came later, as a copy, so its history here starts with that copy.
 
 ## Setting up and building
 

@@ -21,14 +21,15 @@ import { batch, store } from "justdom-signal";
  *   the ball in the lane.
  * - **The plunger** pulls while the ball is in the lane, in any phase, and
  *   charges while it is held. Releasing it shoots the ball at a strength
- *   between `MIN_LAUNCH` of full and full, growing over `FULL_PULL` seconds
- *   of hold, less a random share of it up to `SHOT_SPREAD`, and makes `ready` into `live`; the other phases keep their
- *   name. A ball that does not make the top rolls back into the lane and the
- *   plunger reaches it again. A ball gone from the lane by the time the
- *   plunger is let go is out of its reach, and the release shoots nothing.
- *   Dropping the plunger, as an input does when its hold is lost rather
- *   than let go, ends the charge and shoots nothing, in every phase.
- *   Which input's hold counts is `controls.ts`'s rule, not the game's.
+ *   between `MIN_LAUNCH` of full and full, growing over `FULL_PULL` seconds of
+ *   hold, less a random share of it up to `SHOT_SPREAD`, and makes `ready` into
+ *   `live`; the other phases keep their name. A ball that does not make the top
+ *   rolls back into the lane and the plunger reaches it again. A ball gone from
+ *   the lane by the time the plunger is let go is out of its reach, and the
+ *   release shoots nothing. Dropping the plunger, as an input does when its
+ *   hold is lost rather than let go, ends the charge and shoots nothing, in
+ *   every phase. Which input's hold counts is `controls.ts`'s rule, not the
+ *   game's.
  * - **A hit** on a bumper, a post or a slingshot's face scores in `live` and
  *   nowhere else.
  * - **The drain** in `live` spends a ball: `ready` for the next one if any are

@@ -28,10 +28,11 @@ import LampsView from "./LampsView.ts";
 /**
  * The machine, drawn.
  *
- * Everything standing on the playfield is built once from the drawing, with
- * the same measurements the physics took off it (`machine/geometry.ts`), and
- * then only the ball, the flippers and the flaps move: once a frame their poses are read
- * off the table into meshes already there, with nothing allocated on the way.
+ * Everything standing on the playfield is built once from the drawing, with the
+ * same measurements the physics took off it (`machine/geometry.ts`), and then
+ * only the ball, the flippers and the flaps move: once a frame their poses are
+ * read off the table into meshes already there, with nothing allocated on the
+ * way.
  *
  * Every colour but the ball's is the theme's (`decor.theme`). The playfield's
  * top is the theme's printed art (`decor.art`), drawn once

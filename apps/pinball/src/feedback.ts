@@ -19,14 +19,14 @@ import type { Sounds } from "./sounds.ts";
  * tracked hand or the page's mouse, feels nothing, and neither does anything
  * outside a session.
  *
- * How hard a post, a wall, a rail, a flap, a flipper or a slingshot's side met the
- * ball decides how loud its noise is and how hard the hand is struck; such
- * a contact softer than `QUIET_IMPACT`, the ball settling against a wall it
- * is already beside, is not heard at all. A pop bumper and a slingshot's
- * face are coils that fire whenever they are touched, so they sound at full
- * however lightly the ball came. The Volume and
- * Rumble settings scale everything on top. A contact sounds from where the ball
- * was on the step the table reported it, which it reports with the hit.
+ * How hard a post, a wall, a rail, a flap, a flipper or a slingshot's side met
+ * the ball decides how loud its noise is and how hard the hand is struck; such
+ * a contact softer than `QUIET_IMPACT`, the ball settling against a wall it is
+ * already beside, is not heard at all. A pop bumper and a slingshot's face are
+ * coils that fire whenever they are touched, so they sound at full however
+ * lightly the ball came. The Volume and Rumble settings scale everything on
+ * top. A contact sounds from where the ball was on the step the table reported
+ * it, which it reports with the hit.
  *
  * It runs once a frame in the render loop, so it allocates nothing of its
  * own: a sound's position and a pulse's magnitudes are written into one

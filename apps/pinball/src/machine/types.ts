@@ -77,11 +77,11 @@ export interface Rail {
 }
 
 /**
- * A one-way flap: a thin plate hung across a lane from `from` to `to`. A
- * ball travelling the way `pass` points lifts it and goes through, and one
- * coming the other way meets it as a wall. `pass` says only which side is
- * through, so it need not be square to the flap or of any length. The
- * physics' header has the rule for a ball partway through. A designer moves one by its two ends.
+ * A one-way flap: a thin plate hung across a lane from `from` to `to`. A ball
+ * travelling the way `pass` points lifts it and goes through, and one coming
+ * the other way meets it as a wall. `pass` says only which side is through, so
+ * it need not be square to the flap or of any length. The physics' header has
+ * the rule for a ball partway through. A designer moves one by its two ends.
  */
 export interface Gate {
   from: Point;

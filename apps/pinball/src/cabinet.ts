@@ -14,8 +14,8 @@ import type { Decor } from "./style/types.ts";
 
 /**
  * Everything built from one machine and theme but its meshes: the table under
- * Rapier, the game and its controls, the playfield's lights and tail, and the noises' and
- * rumble's feedback. `TableView` draws it.
+ * Rapier, the game and its controls, the playfield's lights and tail, and the
+ * noises' and rumble's feedback. `TableView` draws it.
  */
 export interface Cabinet {
   machine: Machine;

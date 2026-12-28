@@ -57,15 +57,30 @@ import {
  * corner is not kicked for passing in front of the face.
  *
  * A flap (`Gate`) is shut or open, by these rules, asked before every step of
- * how far the ball's middle is from the flap's line, wherever along it the
- * ball is. The line's through side is the one `pass` points to.
+ * where the ball's middle is: how far from the flap's line, whose through
+ * side is the one `pass` points to, and whether alongside the flap or past an
+ * end of it. Clear of something is further from it than the ball and half the
+ * flap's thickness reach.
  *
- * - On the through side, clear of the line by more than the ball's radius and
- *   half the flap, it shuts. The ball cannot come back through.
+ * Alongside the flap, where the ball can go through it:
+ *
+ * - On the through side, clear of the line, it shuts. The ball cannot come
+ *   back through.
  * - On the other side, it opens.
  * - Otherwise, partway through or against the flap, it stays as it was. So
  *   a ball going through is not caught by a flap shutting on it and may
  *   still roll back, and one resting on a shut flap stays on it.
+ *
+ * Past an end of it, where the ball can only go round it:
+ *
+ * - On the other side, clear of the line, it opens.
+ * - Otherwise it shuts once the ball is clear of the end. So a ball that
+ *   comes round an end close by, as over the top of the lane's divider,
+ *   finds it shut and is not taken for one partway through.
+ * - Touching the end, it stays as it was, so that it never shuts on a ball.
+ *
+ * And wherever the ball is:
+ *
  * - The ball put down by hand opens every flap first, and the next step's
  *   asking shuts those it stands clear of. One put down across a flap is
  *   partway through it.
@@ -164,10 +179,10 @@ interface Contact {
  * The ball meeting a part of the table, reported once per meeting.
  *
  * Rapier starts a contact when the ball comes within reach of a part, a few
- * millimetres before it touches, and the contact pushes nothing until the
- * ball arrives, which for a slow ball can be several steps later. So a
- * post, a wall, a rail, a flap, a flipper or a slingshot contact waits before it is
- * reported, by these rules:
+ * millimetres before it touches, and the contact pushes nothing until the ball
+ * arrives, which for a slow ball can be several steps later. So a post, a wall,
+ * a rail, a flap, a flipper or a slingshot contact waits before it is reported,
+ * by these rules:
  *
  * - **It starts** waiting when Rapier starts the pair.
  * - **Each step** measures it. The step after the first one that pushed
@@ -728,15 +743,23 @@ export class Table {
     return (this.ballPoint[0] - from[0]) * through[0] + (this.ballPoint[1] - from[1]) * through[1];
   }
 
+  /** How far past an end of flap `i` the ball's middle is, or 0 alongside. */
+  private pastEnd(i: number): number {
+    const { from, along, length } = this.gateLines[i];
+    const at = (this.ballPoint[0] - from[0]) * along[0] + (this.ballPoint[1] - from[1]) * along[1];
+    return Math.max(0, -at, at - length);
+  }
+
   /** Shut and open the flaps for the step about to run (the header's rules). */
   private turnGates(): void {
     const clear = this.machine.ballRadius + GATE_THICKNESS / 2;
     for (let i = 0; i < this.shut.length; i++) {
       const through = this.through(i);
-      if (through > clear) {
-        this.setShut(i, true);
-      } else if (through < 0) {
+      const past = this.pastEnd(i);
+      if (through < (past > 0 ? -clear : 0)) {
         this.setShut(i, false);
+      } else if (Math.hypot(through, past) > clear) {
+        this.setShut(i, true);
       }
     }
   }
@@ -750,14 +773,12 @@ export class Table {
 
   /** Whether flap `i` is held up by the ball, on its way through it. */
   gateLifted(i: number): boolean {
-    if (this.shut[i] || this.through(i) < -this.machine.ballRadius - GATE_THICKNESS) {
-      return false;
-    }
-    const { from, along, length } = this.gateLines[i];
     const { ballRadius } = this.machine;
-    const beside =
-      (this.ballPoint[0] - from[0]) * along[0] + (this.ballPoint[1] - from[1]) * along[1];
-    return beside > -ballRadius && beside < length + ballRadius;
+    return (
+      !this.shut[i] &&
+      this.through(i) > -ballRadius - GATE_THICKNESS &&
+      this.pastEnd(i) < ballRadius
+    );
   }
 
   /**

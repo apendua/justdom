@@ -103,8 +103,8 @@ const ThemeButton = (id: ThemeId, settings: Settings) => {
 
 /**
  * The menu's first tab, which is one of three screens by the game behind it:
- * the start screen, where a table and its theme are chosen and played; the paused game's;
- * and the last game's score, once it is over.
+ * the start screen, where a table and its theme are chosen and played; the
+ * paused game's; and the last game's score, once it is over.
  */
 const GameTab = component(
   (settings: Settings, props: Readonly<GameTabProps>, { play, restart, end }: GameTabActions) => {

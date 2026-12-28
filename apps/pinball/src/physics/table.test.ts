@@ -1080,6 +1080,26 @@ describe("a flap", () => {
     table.dispose();
   });
 
+  it("opens again for a ball that has come round to its other side", () => {
+    const table = level();
+    table.dropBall([0, y + 10]);
+    run(table, 0.1);
+    // Shut under it. Then over the end, down past it, and back in below.
+    throwBall(table, [165, 0]);
+    run(table, 0.07);
+    throwBall(table, [0, -200]);
+    run(table, 0.1);
+    throwBall(table, [-200, 0]);
+    run(table, 0.07);
+    const [x, below] = where(table);
+    expect(Math.abs(x)).toBeLessThan(6);
+    expect(below).toBeLessThan(y - 5);
+    throwBall(table, [0, 200]);
+    expect(hitsIn(table, 0.1).filter((hit) => hit.kind === "gate")).toEqual([]);
+    expect(where(table)[1]).toBeGreaterThan(y + 5);
+    table.dispose();
+  });
+
   it("opens for a ball put down across it, wherever the ball was", () => {
     const table = level();
     // Over it first, which shuts it.
@@ -1139,6 +1159,26 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
       });
       table.dispose();
     }
+  });
+
+  it("keeps a ball that comes over the divider's end out of the lane", () => {
+    const table = new Table(machine);
+    const { laneTop } = machine.plunger;
+    const entered: string[] = [];
+    // Up at the end from the playfield, over a spread of places and speeds.
+    for (let x = 20.5; x < 25; x += 1) {
+      for (let up = 30; up <= 100; up += 5) {
+        for (let across = 2; across <= 32; across += 6) {
+          table.dropBall([x, laneTop - 7], [across, up]);
+          run(table, 1.2, () => table.ballInLane());
+          if (table.ballInLane()) {
+            entered.push(`from ${x} at ${across}, ${up}`);
+          }
+        }
+      }
+    }
+    expect(entered).toEqual([]);
+    table.dispose();
   });
 
   it("sends full pulls down different paths", () => {

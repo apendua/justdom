@@ -1,3 +1,4 @@
+import type * as THREE from "three";
 import { component, effects, emit, on, type Op, set, store } from "justdom-signal";
 import { $, attr, branch, children, renderText, text, when } from "justdom-core";
 import { dom } from "justdom-three";
@@ -15,6 +16,11 @@ interface MenuProps extends GameTabProps {
   tab: MenuTab;
 }
 
+interface MenuCarry {
+  stand: THREE.Object3D;
+  onPutDown: () => void;
+}
+
 interface MenuEvents {
   choose: MenuTab;
   play: void;
@@ -24,14 +30,16 @@ interface MenuEvents {
 
 /**
  * The menu: a rail of tabs and the one that is chosen. It is an overlay, so
- * that nothing on the table hides it or takes a ray meant for it. `game/menu.ts`
- * has the rules of when it is open.
+ * that nothing on the table hides it or takes a ray meant for it. Its edges
+ * carry `stand`, the group it hangs in, and `onPutDown` hears of the end of
+ * each carry. `game/menu.ts` has the rules of when it is open.
  */
 const Menu = component(
   (
     ctx: WeakKey,
     settings: Settings,
     diagnostics: DiagnosticsControls,
+    { stand, onPutDown }: MenuCarry,
     operators: Op<MenuProps, MenuEvents>,
   ) => {
     const props = store<MenuProps, MenuEvents>(
@@ -110,7 +118,7 @@ const Menu = component(
           o.scale.setScalar(PANEL_SCALE);
         }),
       ],
-      { layer: "overlay", draggable: true },
+      { layer: "overlay", draggable: { carried: stand, onPutDown } },
     );
   },
 );

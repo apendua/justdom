@@ -24,7 +24,8 @@ the finger landed on, and a long press is a press of the grip. `?emulator` on a 
 touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and Menu, held as the
 keys are; a tap on the scene is the right trigger, which presses what it lands on and otherwise
 flips the right flipper. Without `?touch` a phone plays the page itself, with a finger on the
-buttons at the foot of the table.
+buttons at the foot of the table. The page follows one finger at a time, so holding one flipper
+while flipping the other takes `?touch`.
 
 ## Playing
 
@@ -62,8 +63,8 @@ and a phone has no keys, so the deck is how they pull the plunger.
 
 ## The menu
 
-The menu floats in front of the table whenever no game is being played, and can be moved by its
-edges. It has three tabs:
+The menu floats in front of the table whenever no game is being played. In a headset it can be moved
+by its edges, and it is back in its place the next time it opens. It has three tabs:
 
 - **Play** is the start screen: a card for each table, with a picture drawn from the table's own
   data, and **Play**. Choosing a card puts that table in front of you at once. With a game on, the
@@ -78,9 +79,10 @@ edges. It has three tabs:
   off.
 - **How to play** lists the controls.
 
-Opening the menu in a game pauses it: the ball, the flippers, the plunger's charge and the lamps
-stand still, and whatever was held is let go. `game/menu.ts` has the rules, and `menu.test.ts` runs
-them. In a headset the menu also has **Leave**, which ends the session.
+Opening the menu in a game pauses it. The ball, its tail, the flippers and the lamps stand still,
+and go on from there afterwards. Whatever was held is let go, so a plunger being pulled loses its
+charge and does not shoot. `game/menu.ts` has the rules, and `menu.test.ts` runs them. In a headset
+the menu also has **Leave**, which ends the session.
 
 The emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, which is why none of
 the keys above are among them.

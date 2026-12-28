@@ -2,8 +2,8 @@ import type { Side } from "../physics/table.ts";
 
 /**
  * What a player can do, whichever way they do it: the keys, the controllers
- * and the buttons on the cabinet all drive this one interface, and `game/menu.ts`
- * answers it.
+ * and the buttons on the cabinet all drive this one interface, and
+ * `game/menu.ts` answers it.
  *
  * A flipper and the plunger are held, and several inputs can hold one at
  * once, so each input names itself as `by` on every hold: a key by its code,

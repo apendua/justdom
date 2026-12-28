@@ -38,7 +38,7 @@ export const palette = {
   well: "#171b4a",
   wellEdge: "#2a3170",
   score: lampLit,
-  /** A digit of the score not reached yet, and a lamp that is out. */
+  /** A lamp that is out, and a slider's groove. */
   unlit: "#3c3a55",
   button: "#232a6a",
   buttonEdge: "#4450b0",

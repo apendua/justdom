@@ -8,14 +8,22 @@ import type { Phase } from "./Game.ts";
  *
  * The menu is open whenever no game is being played: as the app starts, with
  * a game over, and with a game ended from it. Closed therefore means playing,
- * and open with a game still on means paused. Paused, the table's clock
- * stands still, which is `cabinet.ts`'s to do by `paused`.
+ * and open with a game still on means paused.
+ *
+ * A pause does two things:
+ *
+ * - **It stops the clock.** The ball, its tail, the flippers where they are in
+ *   their swing and every lamp on the playfield stay as they are, and go on
+ *   from there afterwards. `cabinet.ts` does this, by `paused`.
+ * - **It drops every hold**, as it opens the menu. A plunger being pulled goes
+ *   back without a shot and its charge is lost, and a raised flipper falls
+ *   once the clock runs again.
  *
  * The inputs, for the menu open and closed:
  *
  * - **A flipper or the plunger** reaches the cabinet while the menu is closed
- *   and is nothing while it is open. The menu lets go of every hold as it
- *   opens, so nothing is still held when the game goes on.
+ *   and is nothing while it is open. A button held across the pause has to be
+ *   let go and pressed again.
  * - **New game** starts one, from the first ball, and closes the menu. While a
  *   game is paused it carries on with that one instead, so the key that
  *   starts a game never throws one away from behind the menu. `restart` is the

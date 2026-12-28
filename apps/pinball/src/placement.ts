@@ -32,7 +32,7 @@ export function backglassAt(machine: Machine): Vec3 {
   ];
 }
 
-/** The deck lies back towards the player's eyes, off the cabinet's near edge. */
+/** The deck lies back towards the player's eyes, off the near edge. */
 export const DECK_TILT = -0.95;
 
 /** The deck of buttons stands on the cabinet's near edge, over the apron. */
@@ -75,8 +75,14 @@ export const PAGE_FOV = 70;
  * tall: at the head, or as far back along its own line of sight as it takes
  * to see all of a menu `menuWidth` mm across. That is a phone held upright,
  * and the cabinet is no wider than the menu, so it comes into view as well.
+ * A page with no width, as a frame has while it is hidden, sees nothing from
+ * anywhere, and leaves the camera at the head.
  */
 export function pageCameraAt(aspect: number, menuWidth: number): Vec3 {
+  // No width is an aspect of 0, and no height either is one of NaN.
+  if (!(aspect > 0)) {
+    return [0, 0, 0];
+  }
   const share = 2 * Math.tan((PAGE_FOV / 2) * DEGREES) * aspect;
   const needed = menuWidth / 1000 / (0.94 * share);
   const back = Math.max(0, needed - MENU_DISTANCE);

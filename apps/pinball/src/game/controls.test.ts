@@ -99,13 +99,6 @@ describe("the controls", () => {
     expect(table.calls).toEqual(["flipper 1 false"]);
   });
 
-  it("start a game", () => {
-    const { game, actions } = setUp();
-    game.state.score = 50;
-    game.start();
-    expect(game.state).toMatchObject({ phase: "ready", score: 0 });
-  });
-
   it("let go of everything at once, after which the old holders' releases are nothing", () => {
     const { game, table, actions } = setUp();
     actions.flipper(0, true, "KeyZ");

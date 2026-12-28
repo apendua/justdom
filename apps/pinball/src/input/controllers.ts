@@ -4,9 +4,8 @@ import type { Actions } from "./actions.ts";
  * The controllers, read off their gamepads once a frame: the trigger of the
  * hand on each side is that side's flipper, a grip is the plunger, and the
  * lower face button (A or X) starts a game and the upper one (B or Y) opens
- * the menu. Each is reported on the frame it
- * changes and not again, so a trigger held across a hundred frames is one
- * press and one release.
+ * the menu. Each is reported on the frame it changes and not again, so a
+ * trigger held across a hundred frames is one press and one release.
  *
  * A source can go while a button is down, when a controller sleeps or loses
  * tracking or the hands take over from it, and it then sends no release of

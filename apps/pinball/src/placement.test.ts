@@ -17,4 +17,9 @@ describe("the page's camera", () => {
     expect(across(390 / 844, 680)).toBeGreaterThan(680);
     expect(across(390 / 844, 680)).toBeLessThan(740);
   });
+
+  it("stands at the head on a page with no width", () => {
+    expect(pageCameraAt(0 / 600, 680)).toEqual([0, 0, 0]);
+    expect(pageCameraAt(0 / 0, 680)).toEqual([0, 0, 0]);
+  });
 });

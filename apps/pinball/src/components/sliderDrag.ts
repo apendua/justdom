@@ -7,7 +7,7 @@
 export interface SliderRange {
   min: number;
   max: number;
-  /** The smallest change a slider makes; every value it settles on is a step. */
+  /** The smallest change it makes; every value it settles on is a step. */
   step: number;
 }
 

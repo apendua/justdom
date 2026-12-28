@@ -23,8 +23,8 @@ interface DeckEvents {
  * hold, and the way to the menu. A tracked hand has no grip to pull and a
  * phone has no keys, so with these the whole game can be played by a ray, a
  * mouse or a finger. The page follows one finger at a time, so on a phone one
- * button is held at once; two rays hold two. The plunger's button also shows how far it is pulled,
- * whoever is pulling it.
+ * button is held at once; two rays hold two. The plunger's button also shows
+ * how far it is pulled, whoever is pulling it.
  */
 const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
   const props = store<DeckProps, DeckEvents>({ pull: 0 }, operators);

@@ -80,16 +80,11 @@ const App = effectsOnly((ctx: WeakKey) => {
     cabinet.get();
   });
 
-  const menu = new Menu(() => cabinet.peek());
-  const controllers = new ControllerInput(menu);
-  const viewport = fromObservable(size(ctx));
-  const game = () => cabinet.get().game.state;
-
-  // The group the menu hangs in, which its edges carry. The player can move
-  // the menu for as long as it is open in a session. It is back in its place
-  // each time it opens and as a session starts or ends, so one left behind
-  // the player is never lost. The page's camera does not turn to follow it,
-  // so there it goes back as soon as it is put down.
+  // The group the menu hangs in, which its edges carry. In a session it stays
+  // where the player puts it, until a session starts or ends or the menu is
+  // asked for again (`Menu.show`), which fetches one left out of sight. The
+  // page's camera does not turn to follow it, so there it goes back as soon as
+  // it is put down.
   const menuStand = new THREE.Group();
   const placeMenu = () => {
     menuStand.position.set(...MENU_AT);
@@ -100,6 +95,11 @@ const App = effectsOnly((ctx: WeakKey) => {
       placeMenu();
     }
   };
+
+  const menu = new Menu(() => cabinet.peek(), placeMenu);
+  const controllers = new ControllerInput(menu);
+  const viewport = fromObservable(size(ctx));
+  const game = () => cabinet.get().game.state;
 
   useEffects(getScene(ctx), [
     effects((scene) => {
@@ -228,9 +228,7 @@ const App = effectsOnly((ctx: WeakKey) => {
       $(menuStand, [
         effects(() => {
           getXRSession(ctx);
-          if (menu.state.open) {
-            placeMenu();
-          }
+          placeMenu();
         }),
         set("visible", () => menu.state.open),
         children(

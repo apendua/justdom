@@ -29,7 +29,8 @@ import type { Phase } from "./Game.ts";
  *   starts a game never throws one away from behind the menu. `restart` is the
  *   way to do that.
  * - **Menu** opens it on its first tab, and closes it if there is a paused
- *   game to go back to. With no game on it only goes to the first tab.
+ *   game to go back to. With no game on it only goes to the first tab. Unless
+ *   it closes, it is back in its place, wherever the player had moved it.
  */
 
 export type MenuTab = "game" | "settings" | "controls";
@@ -48,7 +49,11 @@ export interface MenuState {
 export class Menu implements Actions {
   readonly state: MenuState = store<MenuState>({ open: true, tab: "game" });
 
-  constructor(private readonly target: () => MenuTarget) {}
+  /** `place` puts the menu back in its place, if the player has moved it. */
+  constructor(
+    private readonly target: () => MenuTarget,
+    private readonly place: () => void,
+  ) {}
 
   /** Whether a game stands still behind the menu. */
   get paused(): boolean {
@@ -100,13 +105,17 @@ export class Menu implements Actions {
   endGame(): void {
     batch(() => {
       this.target().game.end();
-      this.show();
+      this.state.tab = "game";
     });
   }
 
-  /** Open on the first tab, letting go of whatever the player holds. */
+  /**
+   * Open on the first tab, in its place, letting go of whatever the player
+   * holds.
+   */
   show(): void {
     batch(() => {
+      this.place();
       this.target().controls.letGo();
       this.state.open = true;
       this.state.tab = "game";

@@ -13,7 +13,10 @@ function setUp() {
   const cabinet = new Derived(() =>
     createCabinet(cometMachine, silentSounds(), createSettings()),
   ).get();
-  const menu = new Menu(() => cabinet);
+  const menu = new Menu(
+    () => cabinet,
+    () => {},
+  );
   const loop = cabinetLoop(
     cabinet,
     () => menu.paused,

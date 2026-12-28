@@ -64,7 +64,7 @@ and a phone has no keys, so the deck is how they pull the plunger.
 ## The menu
 
 The menu floats in front of the table whenever no game is being played. In a headset it can be moved
-by its edges, and it is back in its place the next time it opens. It has three tabs:
+by its edges, and B or Y brings it back to its place. It has three tabs:
 
 - **Play** is the start screen: a card for each table, with a picture drawn from the table's own
   data, and **Play**. Choosing a card puts that table in front of you at once. With a game on, the

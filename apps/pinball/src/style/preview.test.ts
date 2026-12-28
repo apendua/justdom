@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { decorOf } from "../cabinet.ts";
 import { TABLES } from "../machine/tables.ts";
+import { THEME_IDS } from "./themes.ts";
 import { tablePreview } from "./preview.ts";
 
 describe("a table's preview", () => {
-  it.each(Object.values(TABLES))(
-    "is a whole picture of $name with its bumpers on it",
-    (machine) => {
-      const url = tablePreview(machine, decorOf(machine));
+  const pictures = Object.values(TABLES).flatMap((machine) =>
+    THEME_IDS.map((theme) => ({ machine, theme, name: machine.name })),
+  );
+  it.each(pictures)(
+    "is a whole picture of $name in $theme with its bumpers on it",
+    ({ machine, theme }) => {
+      const url = tablePreview(machine, decorOf(machine, theme));
       const svg = decodeURIComponent(url.slice("data:image/svg+xml,".length));
       const picture = new DOMParser().parseFromString(svg, "image/svg+xml");
       expect(picture.querySelector("parsererror")).toBeNull();

@@ -8,6 +8,9 @@ import {
   facesBall,
   FLOOR_THICKNESS,
   flipperBladePoints,
+  GATE_THICKNESS,
+  type GateLine,
+  gateLine,
   layAlong,
   RAIL_RADIUS,
   railHeight,
@@ -52,6 +55,23 @@ import {
  * Rapier found the contact, however fast the ball then left. So a contact
  * Rapier failed to end cannot kick a ball from afar, and a fast ball leaving a
  * corner is not kicked for passing in front of the face.
+ *
+ * A flap (`Gate`) is shut or open, by these rules, asked before every step of
+ * how far the ball's middle is from the flap's line, wherever along it the
+ * ball is. The line's through side is the one `pass` points to.
+ *
+ * - On the through side, clear of the line by more than the ball's radius and
+ *   half the flap, it shuts. The ball cannot come back through.
+ * - On the other side, it opens.
+ * - Otherwise, partway through or against the flap, it stays as it was. So
+ *   a ball going through is not caught by a flap shutting on it and may
+ *   still roll back, and one resting on a shut flap stays on it.
+ * - The ball put down by hand opens every flap first, and the next step's
+ *   asking shuts those it stands clear of. One put down across a flap is
+ *   partway through it.
+ *
+ * A flap is lifted (`gateLifted`) while the ball is in its way and it is
+ * open. That is for the drawing, and the physics does not read it.
  */
 
 /** Earth's, in centimetres a second squared. */
@@ -132,7 +152,7 @@ export type Side = 0 | 1;
  * its steps so far, and whether a step has pushed.
  */
 interface Contact {
-  kind: "post" | "flipper" | "wall" | "rail" | "slingshotSide";
+  kind: "post" | "flipper" | "wall" | "rail" | "gate" | "slingshotSide";
   index: number;
   score: number;
   collider: RAPIER.Collider;
@@ -146,7 +166,7 @@ interface Contact {
  * Rapier starts a contact when the ball comes within reach of a part, a few
  * millimetres before it touches, and the contact pushes nothing until the
  * ball arrives, which for a slow ball can be several steps later. So a
- * post, a wall, a rail, a flipper or a slingshot contact waits before it is
+ * post, a wall, a rail, a flap, a flipper or a slingshot contact waits before it is
  * reported, by these rules:
  *
  * - **It starts** waiting when Rapier starts the pair.
@@ -187,12 +207,12 @@ interface Contact {
  * one flip is never reported twice.
  */
 export interface Hit {
-  kind: "bumper" | "post" | "flipper" | "wall" | "rail" | "slingshot" | "slingshotSide";
+  kind: "bumper" | "post" | "flipper" | "wall" | "rail" | "gate" | "slingshot" | "slingshotSide";
   /** The part's index in its list of the drawing; a flipper's is its side. */
   index: number;
   /**
-   * What it scores. Nothing for a flipper, a wall, a rail or a slingshot's
-   * side.
+   * What it scores. Nothing for a flipper, a wall, a rail, a flap or a
+   * slingshot's side.
    */
   score: number;
   /**
@@ -304,6 +324,11 @@ export class Table {
   /** Each rail's runs, by collider, to the rail's index. */
   private readonly railIndex = new Map<number, number>();
   private readonly flipperIndex = new Map<number, Side>();
+  private readonly gateIndex = new Map<number, number>();
+  private readonly gateLines: GateLine[];
+  private readonly gateColliders: RAPIER.Collider[] = [];
+  /** Per flap, whether it is shut. */
+  private readonly shut: boolean[];
   private launchedStrength: number | null = null;
   private readonly events = new RAPIER.EventQueue(true);
   private accumulator = 0;
@@ -419,6 +444,23 @@ export class Table {
         this.railIndex.set(collider.handle, index);
       }
     }
+    this.gateLines = machine.gates.map(gateLine);
+    this.shut = machine.gates.map(() => false);
+    for (const [index, gate] of machine.gates.entries()) {
+      const { centre, length, angle } = wallPose(gate);
+      const desc = RAPIER.ColliderDesc.cuboid(
+        length / 2,
+        machine.glassHeight / 2,
+        GATE_THICKNESS / 2,
+      )
+        .setTranslation(centre[0], machine.glassHeight / 2, -centre[1])
+        .setRotation(turnAbout(angle / DEGREES, rotation()))
+        .setFriction(RAIL_FRICTION)
+        .setEnabled(false);
+      const collider = this.world.createCollider(bouncy(desc, RAIL_RESTITUTION), fixed);
+      this.gateIndex.set(collider.handle, index);
+      this.gateColliders.push(collider);
+    }
 
     this.angles = machine.flippers.map((flipper) => flipper.rest);
     this.rotations = machine.flippers.map(() => rotation());
@@ -485,6 +527,9 @@ export class Table {
     // anew.
     this.inContact.fill(false);
     this.kicked.fill(false);
+    for (let i = 0; i < this.shut.length; i++) {
+      this.setShut(i, false);
+    }
   }
 
   /** Set the ball on the playfield at `[x, y]`, moving at `velocity`. */
@@ -619,6 +664,7 @@ export class Table {
       this.rising[i] = rising;
       this.flipperBodies[i].setNextKinematicRotation(turnAbout(this.angles[i], this.rotations[i]));
     }
+    this.turnGates();
     this.world.step(this.events);
     const t = this.ball.translation();
     this.ballAt.x = t.x;
@@ -674,6 +720,44 @@ export class Table {
     // Where the next step starts from, with no read of its own.
     this.ballPoint[0] = this.ballAt.x;
     this.ballPoint[1] = -this.ballAt.z;
+  }
+
+  /** How far the ball's middle is square to flap `i`, to its through side. */
+  private through(i: number): number {
+    const { from, through } = this.gateLines[i];
+    return (this.ballPoint[0] - from[0]) * through[0] + (this.ballPoint[1] - from[1]) * through[1];
+  }
+
+  /** Shut and open the flaps for the step about to run (the header's rules). */
+  private turnGates(): void {
+    const clear = this.machine.ballRadius + GATE_THICKNESS / 2;
+    for (let i = 0; i < this.shut.length; i++) {
+      const through = this.through(i);
+      if (through > clear) {
+        this.setShut(i, true);
+      } else if (through < 0) {
+        this.setShut(i, false);
+      }
+    }
+  }
+
+  private setShut(i: number, shut: boolean): void {
+    if (this.shut[i] !== shut) {
+      this.shut[i] = shut;
+      this.gateColliders[i].setEnabled(shut);
+    }
+  }
+
+  /** Whether flap `i` is held up by the ball, on its way through it. */
+  gateLifted(i: number): boolean {
+    if (this.shut[i] || this.through(i) < -this.machine.ballRadius - GATE_THICKNESS) {
+      return false;
+    }
+    const { from, along, length } = this.gateLines[i];
+    const { ballRadius } = this.machine;
+    const beside =
+      (this.ballPoint[0] - from[0]) * along[0] + (this.ballPoint[1] - from[1]) * along[1];
+    return beside > -ballRadius && beside < length + ballRadius;
   }
 
   /**
@@ -822,6 +906,7 @@ export class Table {
     const flipper = this.flipperIndex.get(other);
     const wall = this.wallIndex.get(other);
     const rail = this.railIndex.get(other);
+    const gate = this.gateIndex.get(other);
     if (bumper !== undefined) {
       this.addHit("bumper", bumper, this.machine.bumpers[bumper].score);
     } else if (post !== undefined) {
@@ -836,6 +921,8 @@ export class Table {
       this.openContact("wall", wall, 0, this.world.getCollider(other));
     } else if (rail !== undefined) {
       this.openContact("rail", rail, 0, this.world.getCollider(other));
+    } else if (gate !== undefined) {
+      this.openContact("gate", gate, 0, this.world.getCollider(other));
     }
     // Anything else is the playfield or the glass, which is not a hit.
   };

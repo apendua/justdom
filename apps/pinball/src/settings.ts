@@ -2,10 +2,11 @@ import { store } from "justdom-signal";
 import type { SliderRange } from "./components/sliderDrag.ts";
 import { FIRST_TABLE, type TableId } from "./machine/tables.ts";
 import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
+import { FIRST_THEME, type ThemeId } from "./style/themes.ts";
 
 /**
- * What the menu sets: which table stands in front of the player, which
- * `App.ts` builds afresh whenever it changes; how the table plays, the speed
+ * What the menu sets: which table stands in front of the player and the theme
+ * it is dressed in, which `App.ts` builds afresh whenever either changes; how the table plays, the speed
  * its clock runs at and how much the walls give back, which `App.ts` hands to
  * the table whenever they change; and how loud the machine is and how hard the
  * controllers rumble, which the sounds and `feedback.ts` read as each one
@@ -14,6 +15,8 @@ import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
 export interface Settings {
   /** The table chosen on the menu, from `machine/tables.ts`. */
   table: TableId;
+  /** The theme chosen there, from `style/themes.ts`. */
+  theme: ThemeId;
   speed: number;
   wallBounce: number;
   /** The Volume slider: every noise's volume is multiplied by it. */
@@ -40,6 +43,7 @@ export const LEVEL_RANGE: SliderRange = { min: 0, max: 1, step: 0.1 };
 export function createSettings(): Settings {
   return store<Settings>({
     table: FIRST_TABLE,
+    theme: FIRST_THEME,
     speed: 1,
     wallBounce: DEFAULT_WALL_BOUNCE,
     volume: 1,

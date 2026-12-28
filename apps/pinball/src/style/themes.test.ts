@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { demoMachine, guides, orbit } from "../machine/demo.ts";
-import { cometMachine, kicker, LANE_RAILS_X } from "../machine/comet.ts";
-import { distanceToRun } from "../machine/geometry.ts";
+import { LANE_RAILS_X } from "../machine/crown.ts";
+import { kicker } from "../machine/cascade.ts";
+import { guides } from "../machine/frame.ts";
+import { TABLES } from "../machine/tables.ts";
+import { demoMachine, orbit } from "../test/demo.ts";
+import { distanceToRun, flipperTip } from "../machine/geometry.ts";
 import type { Machine, Point, Rail } from "../machine/types.ts";
-import { comet } from "./comet.ts";
 import { createField, reaches } from "./field.ts";
+import { dress, FIRST_THEME, THEMES } from "./themes.ts";
 import type { Lamp } from "./types.ts";
 
 /** How far `p` is from a rail's rod line. */
@@ -15,6 +18,9 @@ function distanceToRail(p: Point, rail: Rail): number {
   }
   return least;
 }
+
+/** A machine in the first theme, for what is the same in all of them. */
+const dressed = (machine: Machine) => dress(machine, THEMES[FIRST_THEME]);
 
 const arrows = (lamps: readonly Lamp[]) => lamps.filter((lamp) => lamp.shape === "arrow");
 
@@ -34,9 +40,9 @@ function withTopLanes(machine: Machine): Machine {
   };
 }
 
-describe("the comet style on the demo machine", () => {
+describe("a theme on the demo machine", () => {
   const machine = demoMachine;
-  const { lamps } = comet(machine);
+  const { lamps } = dressed(machine);
   const field = createField(machine);
 
   it("rings every bumper and every post with a halo lit by its hits", () => {
@@ -135,16 +141,16 @@ describe("the comet style on the demo machine", () => {
   });
 
   it("prints every lamp unlit, and the same art each time", () => {
-    const { art } = comet(machine);
+    const { art } = dressed(machine);
     expect(art.match(/fill-rule="evenodd"/g)).toHaveLength(lamps.length);
     expect(art.match(/>[COMET]<\/text>/g)).toHaveLength(5);
-    expect(comet(machine).art).toBe(art);
+    expect(dressed(machine).art).toBe(art);
   });
 });
 
-describe("the comet style on an edited machine", () => {
+describe("a theme on an edited machine", () => {
   it("puts a numbered rollover between each pair of short rails", () => {
-    const { lamps } = comet(withTopLanes(demoMachine));
+    const { lamps } = dressed(withTopLanes(demoMachine));
     const lanes = lamps.filter((lamp) => lamp.kind === "lane");
     expect(lanes).toHaveLength(2);
     expect(lanes.map((lamp) => (lamp.kind === "lane" ? lamp.index : -1))).toEqual([0, 1]);
@@ -163,7 +169,7 @@ describe("the comet style on an edited machine", () => {
       ),
       rails: demoMachine.rails.filter((rail) => rail !== orbit),
     };
-    const { lamps } = comet(moved);
+    const { lamps } = dressed(moved);
     const halo = lamps.find((lamp) => lamp.kind === "hit" && lamp.part === "bumper");
     expect(halo?.at).toEqual([-12, 62]);
     expect(arrows(lamps).filter((lamp) => distanceToRail(lamp.at, orbit) < 3)).toHaveLength(0);
@@ -179,16 +185,14 @@ describe("the comet style on an edited machine", () => {
         ),
       ],
     };
-    const { lamps } = comet(crowded);
+    const { lamps } = dressed(crowded);
     expect(lamps.some((lamp) => lamp.kind === "letter")).toBe(false);
   });
 });
 
-describe("the comet style on the Comet table", () => {
-  const { lamps } = comet(cometMachine);
-
-  it("puts a rollover in each top lane, numbered from the left", () => {
-    const lanes = lamps.filter((lamp) => lamp.kind === "lane");
+describe("a theme on the tables", () => {
+  it("puts a rollover in each of Crown's top lanes, numbered from the left", () => {
+    const lanes = dressed(TABLES.crown).lamps.filter((lamp) => lamp.kind === "lane");
     expect(lanes).toHaveLength(LANE_RAILS_X.length - 1);
     lanes.forEach((lamp, i) => {
       expect(lamp.kind === "lane" && lamp.index).toBe(i);
@@ -196,14 +200,62 @@ describe("the comet style on the Comet table", () => {
     });
   });
 
-  it("halos the moved bumpers and keeps the kicker's face clear of lamps", () => {
-    const halos = lamps.filter((lamp) => lamp.kind === "hit" && lamp.part === "bumper");
-    expect(halos.map((lamp) => lamp.at)).toEqual(cometMachine.bumpers.map((b) => b.at));
-    for (const lamp of lamps) {
+  it("keeps the face of Cascade's kicker clear of lamps", () => {
+    for (const lamp of dressed(TABLES.cascade).lamps) {
       if (lamp.kind !== "hit") {
         const off = distanceToRun(lamp.at, kicker.from, kicker.to);
         expect(off, `${lamp.shape} at ${lamp.at}`).toBeGreaterThan(lamp.size);
       }
     }
+  });
+});
+
+describe.each(Object.values(TABLES))("the $name table", (machine) => {
+  it.each(Object.values(THEMES))("is dressed whole in $name", (theme) => {
+    const { lamps, art } = dress(machine, theme);
+    const letters = lamps.flatMap((lamp) => (lamp.kind === "letter" ? [lamp.glyph] : []));
+    expect(letters.join("")).toBe(theme.word);
+    expect(art).not.toContain("NaN");
+    expect(art).not.toContain("undefined");
+    const print = new DOMParser().parseFromString(art, "image/svg+xml");
+    expect(print.querySelector("parsererror")).toBeNull();
+    // The word beside the drain and the letter on each lamp, in type or in
+    // outlines, and the machine's numbers in type.
+    const outlined = [...print.querySelectorAll("g.lettering")].map((word) => word.children.length);
+    const typed = [...print.querySelectorAll("text")].map((text) => text.textContent?.length);
+    const words = "font" in theme.letters ? typed : outlined;
+    expect(words.filter((length) => length === theme.word.length)).toHaveLength(1);
+    expect(words.filter((length) => length === 1)).toHaveLength(theme.word.length);
+  });
+
+  it("has its lamps in the same places in every theme", () => {
+    const places = Object.values(THEMES).map((theme) =>
+      dress(machine, theme).lamps.map(({ at, shape }) => `${shape} ${at}`),
+    );
+    for (const other of places) {
+      expect(other).toEqual(places[0]);
+    }
+  });
+});
+
+describe("the shade", () => {
+  it("leaves the field under a flipper's swing unshaded", () => {
+    const { art } = dressed(demoMachine);
+    const print = new DOMParser().parseFromString(art, "image/svg+xml");
+    const rects = [...print.querySelectorAll("g[filter] rect")].map((rect) =>
+      ["x", "y", "width", "height"].map((name) => Number(rect.getAttribute(name))),
+    );
+    expect(rects.length).toBeGreaterThan(0);
+    const shaded = ([px, py]: Point) =>
+      rects.some(([x, y, w, h]) => px > x && px < x + w && -py > y && -py < y + h);
+    for (const flipper of demoMachine.flippers) {
+      for (const angle of [flipper.rest, (flipper.rest + flipper.raised) / 2, flipper.raised]) {
+        const tip = flipperTip(flipper, angle);
+        const middle: Point = [(flipper.pivot[0] + tip[0]) / 2, (flipper.pivot[1] + tip[1]) / 2];
+        expect(shaded(middle), `at ${angle}`).toBe(false);
+      }
+    }
+    // Under the guides it is, since the ball never gets there.
+    expect(shaded([-20, 8])).toBe(true);
   });
 });

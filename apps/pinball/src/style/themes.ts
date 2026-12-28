@@ -1,0 +1,31 @@
+import type { Machine } from "../machine/types.ts";
+import { comet } from "./comet.ts";
+import { coral } from "./coral.ts";
+import { ember } from "./ember.ts";
+import { createField } from "./field.ts";
+import { placeLamps } from "./lamps.ts";
+import { printArt } from "./print.ts";
+import { tulip } from "./tulip.ts";
+import type { Decor, Theme } from "./types.ts";
+
+/**
+ * The themes a table can be dressed in, by the id the settings name them by.
+ * Any of them goes on any table. The menu lists them in this order and the
+ * app opens in the first.
+ */
+export const THEMES = { comet, coral, ember, tulip } as const satisfies Record<string, Theme>;
+
+export type ThemeId = keyof typeof THEMES;
+
+/** Every theme's id, in the order `THEMES` lists them. */
+export const THEME_IDS = Object.keys(THEMES) as ThemeId[];
+
+/** The theme the app opens in. */
+export const FIRST_THEME: ThemeId = THEME_IDS[0];
+
+/** Dress a machine in a theme: place its lamps and print its art. */
+export function dress(machine: Machine, theme: Theme): Decor {
+  const field = createField(machine);
+  const lamps = placeLamps(machine, field, theme.word);
+  return { theme, lamps, art: printArt(machine, field, lamps, theme) };
+}

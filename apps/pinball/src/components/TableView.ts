@@ -8,6 +8,8 @@ import {
   DEGREES,
   FLOOR_THICKNESS,
   flipperBladePoints,
+  GATE_THICKNESS,
+  gateLine,
   layAlong,
   RAIL_RADIUS,
   railHeight,
@@ -18,7 +20,7 @@ import {
   WALL_THICKNESS,
   wallPose,
 } from "../machine/geometry.ts";
-import type { Machine } from "../machine/types.ts";
+import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import LampsView from "./LampsView.ts";
@@ -28,11 +30,12 @@ import LampsView from "./LampsView.ts";
  *
  * Everything standing on the playfield is built once from the drawing, with
  * the same measurements the physics took off it (`machine/geometry.ts`), and
- * then only the ball and the flippers move: once a frame their poses are read
+ * then only the ball, the flippers and the flaps move: once a frame their poses are read
  * off the table into meshes already there, with nothing allocated on the way.
  *
- * The playfield's top is the style's printed art (`decor.art`), drawn once
- * into a texture, and `LampsView` lights the style's lamps over it and draws
+ * Every colour but the ball's is the theme's (`decor.theme`). The playfield's
+ * top is the theme's printed art (`decor.art`), drawn once
+ * into a texture, and `LampsView` lights the lamps over it and draws
  * the ball's tail.
  *
  * The group is the physics' frame, tilted by the machine's slope and scaled
@@ -49,6 +52,18 @@ const LAMP_TIME = 0.16;
  * against the rod never reaches one, and the physics leaves them out.
  */
 const STANDOFF_SHARE = 0.6;
+
+/**
+ * A flap as it is drawn: a plate hung by its top edge this high over the
+ * playfield, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball, which
+ * puts its lower edge over the ball, and closes most of the way in `GATE_TIME`
+ * seconds. The physics opens and shuts it at once
+ * (`physics/table.ts`), and the swing is only drawn.
+ */
+const GATE_TOP = 3.1;
+const GATE_DROP = 2.6;
+const GATE_SWING = 85 * DEGREES;
+const GATE_TIME = 0.08;
 
 /**
  * One kind of part's lamps, one each: lit by a hit, for a moment of the time
@@ -90,6 +105,17 @@ export function createLamps(machine: Machine): TableLamps {
   };
 }
 
+/**
+ * Which way about its own line a flap swings to let the ball through: its
+ * lower edge goes the way the ball does.
+ */
+function gateSwing(gate: Gate): 1 | -1 {
+  const { along, through } = gateLine(gate);
+  // Turned by a positive angle about the flap's line, an edge hanging down
+  // goes to the left of the line as the drawing shows it.
+  return along[0] * through[1] - along[1] * through[0] > 0 ? 1 : -1;
+}
+
 /** The convex hull of a cloud of points laid out as `x, y, z` triples. */
 function hull(points: Float32Array): ConvexGeometry {
   const vectors: THREE.Vector3[] = [];
@@ -109,9 +135,9 @@ const ART_WIDTH = 1024;
 /**
  * The printed art as a texture over the slab, `aspect` times as tall as it
  * is wide. The SVG is drawn once, when the browser has read it; until then
- * the texture is the decor's edge colour.
+ * the texture is the theme's shade.
  */
-function artTexture({ art, edge }: Decor, aspect: number): THREE.CanvasTexture {
+function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture {
   const canvas = document.createElement("canvas");
   canvas.width = ART_WIDTH;
   canvas.height = Math.round(ART_WIDTH * aspect);
@@ -122,7 +148,7 @@ function artTexture({ art, edge }: Decor, aspect: number): THREE.CanvasTexture {
   if (!context) {
     return texture;
   }
-  context.fillStyle = edge;
+  context.fillStyle = theme.shade.color;
   context.fillRect(0, 0, canvas.width, canvas.height);
   const url = URL.createObjectURL(new Blob([art], { type: "image/svg+xml" }));
   const image = new Image();
@@ -143,6 +169,7 @@ function artTexture({ art, edge }: Decor, aspect: number): THREE.CanvasTexture {
  */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
   const { machine, decor, table, lights, trail, lamps } = cabinet.get();
+  const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
   const spanY = box.max[1] - box.min[1];
@@ -153,14 +180,15 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
   onCleanup(() => print.dispose());
   const materials = {
     print: new THREE.MeshLambertMaterial({ map: print }),
-    slabSide: lambert(decor.edge),
-    cabinet: lambert(palette.cabinet),
-    wall: lambert(palette.wall),
-    rubber: lambert(palette.rubber),
-    flipper: lambert(palette.flipper),
-    skirt: lambert(palette.bumperSkirt),
+    slabSide: lambert(shade.color),
+    cabinet: lambert(parts.cabinet),
+    wall: lambert(parts.wall),
+    post: lambert(parts.post),
+    flipper: lambert(parts.flipper),
+    skirt: lambert(parts.skirt),
+    gate: lambert(parts.gate),
     rail: new THREE.MeshStandardMaterial({
-      color: palette.rail,
+      color: parts.rail,
       metalness: 1,
       roughness: 0.3,
     }),
@@ -174,8 +202,8 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
   const caps = machine.bumpers.map(
     () =>
       new THREE.MeshStandardMaterial({
-        color: palette.bumperCap,
-        emissive: palette.lampLit,
+        color: parts.cap,
+        emissive: glow,
         emissiveIntensity: 0,
         roughness: 0.4,
       }),
@@ -184,8 +212,8 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
   const slings = machine.slingshots.map(
     () =>
       new THREE.MeshStandardMaterial({
-        color: palette.slingshot,
-        emissive: palette.lampLit,
+        color: parts.slingshot,
+        emissive: glow,
         emissiveIntensity: 0,
         roughness: 0.5,
       }),
@@ -224,15 +252,43 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     return mesh;
   });
 
+  // Each hangs from a group along its top edge, which is what swings.
+  const gateHinges = machine.gates.map((gate) => {
+    const { centre, length, angle } = wallPose(gate);
+    const mesh = new THREE.Mesh(
+      keep(new THREE.BoxGeometry(length, GATE_DROP, GATE_THICKNESS)),
+      materials.gate,
+    );
+    mesh.position.y = -GATE_DROP / 2;
+    const hinge = new THREE.Group();
+    hinge.add(mesh);
+    hinge.position.set(centre[0], GATE_TOP, -centre[1]);
+    // Turned about the hinge last, in the flap's own frame, so the swing is
+    // `rotation.x` whichever way the flap runs.
+    hinge.rotation.order = "YXZ";
+    hinge.rotation.y = angle;
+    return hinge;
+  });
+  // The way through each flap, as the sign of its swing.
+  const gateSwings = machine.gates.map((gate) => gateSwing(gate) * GATE_SWING);
+  let last: number | undefined;
+
   const pose = { x: 0, y: 0, z: 0 };
   const rotation = { x: 0, y: 0, z: 0, w: 1 };
-  useFrame(ctx, () => {
+  useFrame(ctx, (time) => {
     table.readBall(pose);
     ballMesh.position.set(pose.x, pose.y, pose.z);
     table.readBallRotation(rotation);
     ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
     for (let i = 0; i < flipperMeshes.length; i++) {
       flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
+    }
+    const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
+    last = time;
+    for (let i = 0; i < gateHinges.length; i++) {
+      const { rotation: swung } = gateHinges[i];
+      // Up at once, since the ball would otherwise go through it.
+      swung.x = table.gateLifted(i) ? gateSwings[i] : swung.x * (1 - closed);
     }
     for (let i = 0; i < caps.length; i++) {
       caps[i].emissiveIntensity = lamps.bumper.lit(i) ? 1.4 : 0;
@@ -311,7 +367,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         $(
           new THREE.Mesh(
             keep(new THREE.CylinderGeometry(post.radius, post.radius, machine.glassHeight, 16)),
-            materials.rubber,
+            materials.post,
           ),
           [
             effects((o) => {
@@ -351,6 +407,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
           ]),
         ),
       ]),
+      ...gateHinges.map((hinge) => $(hinge)),
       LampsView(ctx, decor, lights, trail, table),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),

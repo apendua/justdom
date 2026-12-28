@@ -105,7 +105,7 @@ describe("the controllers", () => {
     // The app's wiring, not a recorder: the rule that one grip opening does
     // not shoot while the other is closed lives in `createControls`.
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     table.calls.length = 0;
     const input = new ControllerInput(createControls(game, table));

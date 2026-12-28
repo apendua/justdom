@@ -2,16 +2,16 @@ import { Derived } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import { Menu } from "./game/menu.ts";
-import { cometMachine } from "./machine/comet.ts";
+import { crownMachine } from "./machine/crown.ts";
 import { createSettings } from "./settings.ts";
 import { silentSounds } from "./test/fakes.ts";
 
 const FRAME_MS = 1000 / 90;
 
-/** The Comet table's own cabinet and loop, with the menu that pauses it. */
+/** The Crown table's own cabinet and loop, with the menu that pauses it. */
 function setUp() {
   const cabinet = new Derived(() =>
-    createCabinet(cometMachine, silentSounds(), createSettings()),
+    createCabinet(crownMachine, "comet", silentSounds(), createSettings()),
   ).get();
   const menu = new Menu(
     () => cabinet,
@@ -36,14 +36,11 @@ describe("a paused game", () => {
   it("keeps a hit's lamp lit and the ball's tail as it was, and then goes on", () => {
     const { cabinet, menu, frames } = setUp();
     const { table, lamps, trail } = cabinet;
-    if (!trail) {
-      throw new Error("The comet style gives the ball a tail");
-    }
     menu.newGame();
     frames(1);
     // Up into the lowest bumper from under it, fast enough for a tail.
-    const [x, y] = cometMachine.bumpers.reduce((a, b) => (a.at[1] < b.at[1] ? a : b)).at;
-    const lit = () => cometMachine.bumpers.some((_, i) => lamps.bumper.lit(i));
+    const [x, y] = crownMachine.bumpers.reduce((a, b) => (a.at[1] < b.at[1] ? a : b)).at;
+    const lit = () => crownMachine.bumpers.some((_, i) => lamps.bumper.lit(i));
     table.dropBall([x, y - 15], [0, 300]);
     for (let i = 0; i < 30 && !lit(); i++) {
       frames(1);

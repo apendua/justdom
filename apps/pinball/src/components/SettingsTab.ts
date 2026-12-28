@@ -8,7 +8,7 @@ import type { SliderRange } from "./sliderDrag.ts";
 import { button, heading, lamp, page, switchButton, switches } from "./styles.ts";
 
 /** The settings a slider sets. */
-type Level = Exclude<keyof Settings, "table">;
+type Level = Exclude<keyof Settings, "table" | "theme">;
 
 /** A setting from 0 to 1, as a whole percentage. */
 const percent = (value: number) => `${Math.round(value * 100)}%`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type * as THREE from "three";
-import { demoMachine } from "./machine/demo.ts";
+import { demoMachine } from "./test/demo.ts";
 import type { BallPose, Hit, StepResult } from "./physics/table.ts";
 import {
   BUMPER,
@@ -164,17 +164,22 @@ describe("the feedback of a frame", () => {
     ]);
   });
 
-  it("thuds a slingshot's rubber like a post and rings a rail, as loud as the impact, felt in neither hand", () => {
+  it("thuds a slingshot's rubber like a post and rings a rail and a flap, as loud as the impact, felt in neither hand", () => {
     const { feedback, played, felt, session } = setup();
     feedback.frame(
       result({
-        hits: [hit("slingshotSide", 0, LOUD_IMPACT / 2), hit("rail", 2, LOUD_IMPACT / 4)],
+        hits: [
+          hit("slingshotSide", 0, LOUD_IMPACT / 2),
+          hit("rail", 2, LOUD_IMPACT / 4),
+          hit("gate", 0, LOUD_IMPACT),
+        ],
       }),
       session,
     );
     expect(played).toEqual([
       `post ${BALL.x} ${BALL.y} ${BALL.z} 0.50`,
       `rail ${BALL.x} ${BALL.y} ${BALL.z} 0.25`,
+      `rail ${BALL.x} ${BALL.y} ${BALL.z} 1.00`,
     ]);
     expect(felt).toEqual([]);
   });

@@ -1,5 +1,6 @@
-import { cometMachine } from "./comet.ts";
-import { demoMachine } from "./demo.ts";
+import { cascadeMachine } from "./cascade.ts";
+import { crownMachine } from "./crown.ts";
+import { deltaMachine } from "./delta.ts";
 import type { Machine } from "./types.ts";
 
 /**
@@ -8,16 +9,18 @@ import type { Machine } from "./types.ts";
  * on the first. The menu and the backglass call each by its machine's name.
  */
 export const TABLES = {
-  comet: cometMachine,
-  demo: demoMachine,
+  crown: crownMachine,
+  delta: deltaMachine,
+  cascade: cascadeMachine,
 } as const satisfies Record<string, Machine>;
 
 export type TableId = keyof typeof TABLES;
 
 /** What each table is like to play, in a line, for the menu's cards. */
 export const TABLE_NOTES: Record<TableId, string> = {
-  comet: "Top lanes and a kicker",
-  demo: "Open field, wide orbit",
+  crown: "Top lanes, two orbits",
+  delta: "Five narrow channels",
+  cascade: "A tumble of posts",
 };
 
 /** Every table's id, in the order `TABLES` lists them. */

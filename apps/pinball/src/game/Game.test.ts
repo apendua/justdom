@@ -1,12 +1,12 @@
 import { Effect } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { fakeTable } from "../test/fakes.ts";
-import { FULL_PULL, Game, MIN_LAUNCH } from "./Game.ts";
+import { FULL_PULL, Game, MIN_LAUNCH, SHOT_SPREAD } from "./Game.ts";
 
 describe("a game", () => {
   it("opens off, with a ball in the lane and nothing to score", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     expect(game.state.phase).toBe("off");
     game.hit(100);
     expect(game.state.score).toBe(0);
@@ -14,7 +14,7 @@ describe("a game", () => {
 
   it("starts ready with the machine's balls and a clean score", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.state.score = 500;
     game.start();
     expect(game.state).toMatchObject({ phase: "ready", score: 0, ball: 1, ballsLeft: 2 });
@@ -23,7 +23,7 @@ describe("a game", () => {
 
   it("charges the plunger while it is held and shoots on release", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     expect(game.state.pulling).toBe(true);
@@ -38,16 +38,28 @@ describe("a game", () => {
 
   it("shoots a tap at the weakest strength", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.release();
     expect(table.calls.at(-1)).toBe(`launch ${MIN_LAUNCH.toFixed(2)}`);
   });
 
+  it("takes a random share off a shot, up to the spread", () => {
+    for (const drawn of [0.5, 1]) {
+      const table = fakeTable();
+      const game = new Game(table, 3, () => drawn);
+      game.start();
+      game.pull();
+      game.tick(FULL_PULL);
+      game.release();
+      expect(table.calls.at(-1)).toBe(`launch ${(1 - SHOT_SPREAD * drawn).toFixed(2)}`);
+    }
+  });
+
   it("only pulls while the ball is in the lane", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     table.setInLane(false);
     game.pull();
@@ -58,7 +70,7 @@ describe("a game", () => {
 
   it("shoots nothing when the ball has left the lane by the release", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     table.setInLane(false);
@@ -69,7 +81,7 @@ describe("a game", () => {
 
   it("lets a ball that rolled back be shot again without spending it", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.release();
@@ -81,7 +93,7 @@ describe("a game", () => {
 
   it("scores hits only while a ball is live", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.hit(100);
     expect(game.state.score).toBe(0);
@@ -94,7 +106,7 @@ describe("a game", () => {
 
   it("spends a ball on the drain and readies the next", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.release();
@@ -119,7 +131,7 @@ describe("a game", () => {
 
   it("puts a ball lost outside a game back in the lane and stays where it was", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.pull();
     game.release();
     game.drained();
@@ -129,7 +141,7 @@ describe("a game", () => {
 
   it("drops a charge without a shot", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.tick(FULL_PULL);
@@ -141,7 +153,7 @@ describe("a game", () => {
 
   it("lets go of a pull the drain interrupts", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.drained();
@@ -152,7 +164,7 @@ describe("a game", () => {
 
   it("ends a game from any phase, with the ball back in the lane", () => {
     const table = fakeTable();
-    const game = new Game(table, 3);
+    const game = new Game(table, 3, () => 0);
     game.start();
     game.pull();
     game.release();

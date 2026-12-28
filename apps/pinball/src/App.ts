@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import {
   $,
+  branch,
   children,
   cursors,
   getCamera,
@@ -49,14 +50,19 @@ import {
 import { createSettings } from "./settings.ts";
 import { createSounds } from "./sounds.ts";
 
+/** How bright the lamp over the table and the sky are for a dark theme. */
+const LAMP = 0.9;
+const SKY = 0.55;
+
 /**
  * The scene: the chosen machine on its cabinet in front of the player, the
  * backglass standing past its far end, the deck of buttons on its near edge,
  * and the menu in front of it all while no ball is being played.
  *
- * The cabinet (`cabinet.ts`) is everything built from a machine, and it is
- * derived from the table setting: choosing another table disposes one cabinet
- * and builds the next, with no game on. What is not a machine's stays: the
+ * The cabinet (`cabinet.ts`) is everything built from a machine and a theme,
+ * and it is derived from the settings for the two: choosing another of either
+ * disposes one cabinet and builds the next, with no game on. The menu offers
+ * them only between games. What is not a machine's stays: the
  * settings, the sounds, the menu, the panels, the keys and the controllers.
  * The panels read the cabinet standing now.
  *
@@ -74,7 +80,9 @@ const App = effectsOnly((ctx: WeakKey) => {
   // a session alike.
   const listener = new THREE.AudioListener();
   const sounds = createSounds(listener, () => settings.volume);
-  const cabinet = new Derived(() => createCabinet(TABLES[settings.table], sounds, settings));
+  const cabinet = new Derived(() =>
+    createCabinet(TABLES[settings.table], settings.theme, sounds, settings),
+  );
   // Held open here, for the app's life, so that every reader gets the same one.
   useEffect(() => {
     cabinet.get();
@@ -100,12 +108,17 @@ const App = effectsOnly((ctx: WeakKey) => {
   const controllers = new ControllerInput(menu);
   const viewport = fromObservable(size(ctx));
   const game = () => cabinet.get().game.state;
+  /** The theme the table standing now is dressed in. */
+  const theme = () => cabinet.get().decor.theme;
 
   useEffects(getScene(ctx), [
     effects((scene) => {
       // For a VR session, where three honours it, and for the page; the
       // backdrop below is for AR, where it does not.
-      scene.background = new THREE.Color(palette.backdrop);
+      scene.background = new THREE.Color(theme().room);
+      scene.environmentIntensity = theme().light;
+    }),
+    effects((scene) => {
       // What the ball reflects. A bearing is a picture of its surroundings,
       // and in passthrough the scene cannot see the room, so it is handed
       // three's stock one.
@@ -168,16 +181,26 @@ const App = effectsOnly((ctx: WeakKey) => {
       });
     }),
     children(
-      Backdrop(palette.backdrop),
+      branch(
+        () => theme().room,
+        (color) => Backdrop(color),
+      ),
       cursors(ctx, { color: palette.pointer }),
       // A lamp over the table, a little to the player's right, and the sky
       // over a dark floor for the rest.
-      $(new THREE.DirectionalLight(0xfff1dc, 0.9), [
+      $(new THREE.DirectionalLight(0xfff1dc), [
         effects((o) => {
           o.position.set(0.6, 1.2, -0.4);
         }),
+        effects((o) => {
+          o.intensity = LAMP * theme().light;
+        }),
       ]),
-      $(new THREE.HemisphereLight(0xc8d4e8, 0x201828, 0.55)),
+      $(new THREE.HemisphereLight(0xc8d4e8, 0x201828), [
+        effects((o) => {
+          o.intensity = SKY * theme().light;
+        }),
+      ]),
       $(new THREE.Group(), [
         effects((o) => {
           o.position.set(...TABLE_AT);

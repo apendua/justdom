@@ -22,7 +22,7 @@ import { batch, store } from "justdom-signal";
  * - **The plunger** pulls while the ball is in the lane, in any phase, and
  *   charges while it is held. Releasing it shoots the ball at a strength
  *   between `MIN_LAUNCH` of full and full, growing over `FULL_PULL` seconds
- *   of hold, and makes `ready` into `live`; the other phases keep their
+ *   of hold, less a random share of it up to `SHOT_SPREAD`, and makes `ready` into `live`; the other phases keep their
  *   name. A ball that does not make the top rolls back into the lane and the
  *   plunger reaches it again. A ball gone from the lane by the time the
  *   plunger is let go is out of its reach, and the release shoots nothing.
@@ -67,6 +67,13 @@ export interface GameState {
 /** The weakest shot a tap of the plunger gives, as a share of full. */
 export const MIN_LAUNCH = 0.45;
 
+/**
+ * How much weaker than its pull a shot can come out, as a share of it. A
+ * spring never gives the same shot twice. Without this, every full pull sent
+ * the ball down the same path.
+ */
+export const SHOT_SPREAD = 0.04;
+
 /** How long the plunger takes to charge to full, in seconds. */
 export const FULL_PULL = 1.2;
 
@@ -76,6 +83,7 @@ export class Game {
   constructor(
     private readonly table: TableControls,
     private readonly balls: number,
+    private readonly random: () => number = Math.random,
   ) {
     this.state = store<GameState>({
       phase: "off",
@@ -129,7 +137,8 @@ export class Game {
     if (!this.state.pulling) {
       return;
     }
-    const strength = MIN_LAUNCH + (1 - MIN_LAUNCH) * this.state.pull;
+    const pulled = MIN_LAUNCH + (1 - MIN_LAUNCH) * this.state.pull;
+    const strength = pulled * (1 - SHOT_SPREAD * this.random());
     this.cancelPull();
     // The ball may have left while the plunger was held: shot once already
     // and on its way round the table. The plunger reaches the lane and

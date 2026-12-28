@@ -7,14 +7,14 @@ import type { Machine } from "./machine/types.ts";
 import { type BallPose, MAX_FRAME, Table } from "./physics/table.ts";
 import type { Settings } from "./settings.ts";
 import type { Sounds } from "./sounds.ts";
-import { comet } from "./style/comet.ts";
 import { Lights, type LightsInput } from "./style/lights.ts";
+import { dress, type ThemeId, THEMES } from "./style/themes.ts";
 import { Trail } from "./style/trail.ts";
 import type { Decor } from "./style/types.ts";
 
 /**
- * Everything built from one machine but its meshes: the table under Rapier,
- * the game and its controls, the style's lights and tail, and the noises' and
+ * Everything built from one machine and theme but its meshes: the table under
+ * Rapier, the game and its controls, the playfield's lights and tail, and the noises' and
  * rumble's feedback. `TableView` draws it.
  */
 export interface Cabinet {
@@ -25,31 +25,36 @@ export interface Cabinet {
   controls: Controls;
   lamps: TableLamps;
   lights: Lights;
-  trail: Trail | null;
+  trail: Trail;
   feedback: Feedback;
 }
 
-/** Each machine's decor, built the first time it is asked for. */
-const decors = new WeakMap<Machine, Decor>();
+/** Each machine's decor in each theme, built the first time it is asked for. */
+const decors = new WeakMap<Machine, Partial<Record<ThemeId, Decor>>>();
 
-export function decorOf(machine: Machine): Decor {
-  let decor = decors.get(machine);
-  if (!decor) {
-    decor = comet(machine);
-    decors.set(machine, decor);
+export function decorOf(machine: Machine, theme: ThemeId): Decor {
+  let dressed = decors.get(machine);
+  if (!dressed) {
+    dressed = {};
+    decors.set(machine, dressed);
   }
-  return decor;
+  return (dressed[theme] ??= dress(machine, THEMES[theme]));
 }
 
 /**
- * Build a machine's cabinet, for as long as the computation calling this
- * stands.
+ * Build a machine's cabinet in a theme, for as long as the computation
+ * calling this stands.
  */
-export function createCabinet(machine: Machine, sounds: Sounds, settings: Settings): Cabinet {
+export function createCabinet(
+  machine: Machine,
+  theme: ThemeId,
+  sounds: Sounds,
+  settings: Settings,
+): Cabinet {
   const table = new Table(machine);
   onCleanup(() => table.dispose());
   const game = new Game(table, machine.balls);
-  const decor = decorOf(machine);
+  const decor = decorOf(machine, theme);
   return {
     machine,
     decor,
@@ -58,7 +63,7 @@ export function createCabinet(machine: Machine, sounds: Sounds, settings: Settin
     controls: createControls(game, table),
     lamps: createLamps(machine),
     lights: new Lights(decor.lamps, machine.ballRadius),
-    trail: decor.tail ? new Trail(decor.tail, machine.ballRadius) : null,
+    trail: new Trail(decor.theme.tail, machine.ballRadius),
     feedback: createFeedback(machine, sounds, settings),
   };
 }
@@ -68,7 +73,7 @@ export function createCabinet(machine: Machine, sounds: Sounds, settings: Settin
  * charges the plunger by the time passed, steps the table by the same, and
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
- * takes the same, for the noises and the controllers' rumble. The style's
+ * takes the same, for the noises and the controllers' rumble. The
  * `Lights` take it with where the ball is, and its `Trail` where the ball is;
  * a frame whose ball the table put somewhere by hand (`Table.placements`), at
  * the drain or for a new game, resets both.
@@ -128,8 +133,8 @@ export function cabinetLoop(
     toLights.flippers = result.flippers;
     lights.frame(toLights);
     if (placed) {
-      trail?.reset();
+      trail.reset();
     }
-    trail?.frame(ballAt, dt);
+    trail.frame(ballAt, dt);
   };
 }

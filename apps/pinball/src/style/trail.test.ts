@@ -1,6 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { demoMachine } from "../machine/demo.ts";
-import { comet } from "./comet.ts";
 import { FAST, SLOW, Trail } from "./trail.ts";
 import type { Tail } from "./types.ts";
 
@@ -75,11 +73,5 @@ describe("the ball's tail", () => {
     trail.frame([0, y + 30], 0.1);
     expect(trail.strength).toBeGreaterThan(0.9);
     expect(trail.shade[2]).toBeGreaterThan(0);
-  });
-});
-
-describe("the comet style's tail", () => {
-  it("is on the ball", () => {
-    expect(comet(demoMachine).tail).not.toBeNull();
   });
 });

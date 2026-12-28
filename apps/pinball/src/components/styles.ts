@@ -1,12 +1,14 @@
 /**
- * The panels' dress. Solid colours, borders, corner radii and text, because
- * that is what a projected panel draws; a rule under a title is `border: 0`
- * with one side put back, since a panel reads one border colour for the box.
- * Sizes are in pixels, which are millimetres on the panels as they are
- * placed: nothing to read is under 14px and nothing to press is under 46.
+ * The panels' dress. Every colour comes from `palette.ts`, and the panels are
+ * printed as the playfield is: night blue, with lamps for what is on.
+ *
+ * Sizes are in pixels, which are millimetres on the panels as they are placed.
+ * Nothing to read is under 15px and nothing to press is under 46. What moves
+ * is moved by `transform`, and hover changes colour alone, which is what a
+ * panel follows without measuring anything again
+ * (justdom.dev/guide/panel-css).
  */
-import type { DropdownClasses } from "justdom-three-ui";
-import { renderText, stylesheet, CLASS_NAME } from "justdom-core";
+import { CLASS_NAME, stylesheet } from "justdom-core";
 import { palette } from "../palette.ts";
 
 /** The system's own font, so that no font file has to load. */
@@ -15,141 +17,39 @@ const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 /** The smallest a ray should be asked to hit. */
 const TARGET = "46px";
 
-export const BACKGLASS_WIDTH = 440;
-export const CONTROLS_WIDTH = 320;
+export const BACKGLASS_WIDTH = 600;
+export const DECK_WIDTH = 560;
+export const MENU_WIDTH = 680;
+/** The menu is one height on every tab, so that changing tab moves nothing. */
+const MENU_HEIGHT = 470;
 
-export const card = stylesheet`
+export const panel = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
     font-family: ${FONT};
     font-weight: 500;
-    font-size: 15px;
+    font-size: 16px;
+    line-height: 1.35;
     background: ${palette.panel};
     border: 2px solid ${palette.panelEdge};
-    border-radius: 14px;
-    padding: 14px;
+    border-radius: 18px;
     color: ${palette.panelText};
   }
 `;
 
-export const backglass = stylesheet`
+/** The slanted amber capitals the table's own name is printed in. */
+export const wordmark = stylesheet`
   .${CLASS_NAME} {
-    width: ${BACKGLASS_WIDTH}px;
-    text-align: center;
-  }
-`;
-
-export const controls = stylesheet`
-  .${CLASS_NAME} {
-    width: ${CONTROLS_WIDTH}px;
-  }
-`;
-
-export const title = stylesheet`
-  .${CLASS_NAME} {
-    font-weight: 700;
+    font-size: 27px;
+    font-weight: 800;
+    font-style: italic;
+    line-height: 1.2;
     text-transform: uppercase;
-    letter-spacing: 0.18em;
-    font-size: 26px;
     color: ${palette.score};
-    padding: 4px 0 2px;
   }
 `;
 
-export const subtitle = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 13px;
-    letter-spacing: 0.1em;
-    text-transform: uppercase;
-    color: ${palette.panelLabel};
-    border: 0 solid ${palette.wellEdge};
-    border-bottom-width: 2px;
-    padding: 0 0 10px;
-    margin-bottom: 12px;
-  }
-`;
-
-/** The score, large and lit as on a backglass. */
-export const score = stylesheet`
-  .${CLASS_NAME} {
-    font-weight: 700;
-    font-size: 48px;
-    line-height: 1.1;
-    letter-spacing: 0.06em;
-    color: ${palette.score};
-    background: ${palette.well};
-    border: 1px solid ${palette.wellEdge};
-    border-radius: 10px;
-    padding: 10px 12px;
-  }
-`;
-
-export const readouts = stylesheet`
-  .${CLASS_NAME} {
-    display: flex;
-    gap: 10px;
-    margin-top: 10px;
-  }
-
-  .${CLASS_NAME} > * {
-    flex: 1 1 0;
-    min-width: 0;
-  }
-`;
-
-export const readout = stylesheet`
-  .${CLASS_NAME} {
-    background: ${palette.well};
-    border: 1px solid ${palette.wellEdge};
-    border-radius: 10px;
-    padding: 8px 10px;
-  }
-`;
-
-export const readoutLabel = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: ${palette.panelLabel};
-  }
-`;
-
-export const readoutValue = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 20px;
-    font-weight: 700;
-    color: ${palette.panelText};
-  }
-`;
-
-export const status = stylesheet`
-  .${CLASS_NAME} {
-    margin-top: 12px;
-    font-size: 16px;
-    font-weight: 600;
-    color: ${palette.panelText};
-  }
-`;
-
-export const panelTitle = stylesheet`
-  .${CLASS_NAME} {
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.15em;
-    font-size: 13px;
-    color: ${palette.pointer};
-    border: 0 solid ${palette.wellEdge};
-    border-bottom-width: 2px;
-    padding: 0 2px 9px;
-    margin: 14px 0 11px;
-  }
-
-  .${CLASS_NAME}:first-child {
-    margin-top: 0;
-  }
-`;
-
+/** A button; `data-kind="primary"` is the one a screen is there for. */
 export const button = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
@@ -157,95 +57,156 @@ export const button = stylesheet`
     align-items: center;
     justify-content: center;
     min-height: ${TARGET};
+    margin: 0;
+    padding: 8px 14px;
+    font-family: inherit;
+    font-size: 17px;
+    font-weight: 600;
+    text-align: center;
     background: ${palette.button};
     border: 2px solid ${palette.buttonEdge};
-    text-align: center;
-    font-size: 16px;
-    font-weight: 600;
-    letter-spacing: 0.03em;
-    padding: 8px 12px;
-    margin: 8px 0 0;
     border-radius: 12px;
     color: ${palette.buttonText};
     cursor: pointer;
     user-select: none;
   }
 
-  .${CLASS_NAME}:hover, .${CLASS_NAME}[data-xr-hover] {
+  .${CLASS_NAME}:hover {
     background: ${palette.buttonHover};
   }
-`;
 
-/** The one filled button: the game starts here. */
-export const primaryButton = stylesheet`
-  .${CLASS_NAME} {
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    min-height: ${TARGET};
-    background: ${palette.primary};
-    border: 2px solid ${palette.primaryEdge};
-    text-align: center;
-    font-size: 16px;
+  .${CLASS_NAME}[data-kind="primary"] {
+    min-height: 60px;
+    font-size: 21px;
     font-weight: 700;
-    letter-spacing: 0.03em;
-    padding: 8px 12px;
-    margin: 8px 0 0;
-    border-radius: 12px;
+    background: ${palette.primary};
+    border-color: ${palette.primaryEdge};
     color: ${palette.primaryText};
-    cursor: pointer;
-    user-select: none;
   }
 
-  .${CLASS_NAME}:hover, .${CLASS_NAME}[data-xr-hover] {
+  .${CLASS_NAME}[data-kind="primary"]:hover {
     background: ${palette.primaryHover};
   }
 `;
 
 /**
- * A button that is held rather than pressed: a flipper button, the plunger.
- * It lights while it is down, from the page's own `:active` or from the flag
- * a ray sets, so a held flipper reads as held.
+ * A lamp, as on the playfield: dark, or lit amber, or the cap's red for the
+ * one that is being played. It says which of several things is on.
  */
-export const holdButton = stylesheet`
+export const lamp = stylesheet`
+  .${CLASS_NAME} {
+    box-sizing: border-box;
+    flex: 0 0 auto;
+    width: 14px;
+    height: 14px;
+    border-radius: 50%;
+    background: ${palette.unlit};
+  }
+
+  .${CLASS_NAME}[data-lit="on"] {
+    background: ${palette.score};
+  }
+
+  .${CLASS_NAME}[data-lit="now"] {
+    background: ${palette.primary};
+  }
+`;
+
+/* The menu. */
+
+export const menu = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    width: ${MENU_WIDTH}px;
+    height: ${MENU_HEIGHT}px;
+    overflow: hidden;
+  }
+`;
+
+export const rail = stylesheet`
+  .${CLASS_NAME} {
+    box-sizing: border-box;
+    flex: 0 0 186px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 20px 14px;
+    background: ${palette.well};
+  }
+`;
+
+export const railTitle = stylesheet`
+  .${CLASS_NAME} {
+    padding: 0 8px 14px;
+  }
+`;
+
+export const railTab = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
     display: flex;
     align-items: center;
-    justify-content: center;
-    min-height: ${TARGET};
-    background: ${palette.button};
-    border: 2px solid ${palette.buttonEdge};
-    text-align: center;
-    font-size: 16px;
+    gap: 12px;
+    min-height: 50px;
+    margin: 0;
+    padding: 0 12px;
+    font-family: inherit;
+    font-size: 17px;
     font-weight: 600;
-    letter-spacing: 0.03em;
-    padding: 8px 12px;
-    margin: 8px 0 0;
+    text-align: left;
+    background: transparent;
+    border: 0;
     border-radius: 12px;
-    color: ${palette.buttonText};
+    color: ${palette.panelLabel};
     cursor: pointer;
     user-select: none;
-    touch-action: none;
   }
 
-  .${CLASS_NAME}:hover, .${CLASS_NAME}[data-xr-hover] {
-    background: ${palette.buttonHover};
+  .${CLASS_NAME}:hover {
+    background: ${palette.button};
+    color: ${palette.panelText};
   }
 
-  .${CLASS_NAME}[data-held] {
-    background: ${palette.buttonHeld};
-    border-color: ${palette.primaryEdge};
-    color: ${palette.primaryText};
+  .${CLASS_NAME}[aria-selected="true"] {
+    background: ${palette.button};
+    color: ${palette.panelText};
   }
 `;
 
+/** Pushes what follows it in a column to the bottom. */
+export const spacer = stylesheet`
+  .${CLASS_NAME} {
+    flex: 1 1 auto;
+  }
+`;
+
+export const page = stylesheet`
+  .${CLASS_NAME} {
+    box-sizing: border-box;
+    flex: 1 1 0;
+    min-width: 0;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 22px 24px 24px;
+  }
+`;
+
+export const heading = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 24px;
+    font-weight: 700;
+    line-height: 1.25;
+    margin-bottom: 14px;
+  }
+`;
+
+/** Things side by side, each an equal share of the width. */
 export const row = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: stretch;
-    gap: 8px;
+    gap: 12px;
   }
 
   .${CLASS_NAME} > * {
@@ -254,224 +215,351 @@ export const row = stylesheet`
   }
 `;
 
-/** The plunger's charge, as a bar under its button. */
-export const gauge = stylesheet`
-  .${CLASS_NAME} {
-    height: 8px;
-    margin-top: 6px;
-    background: ${palette.well};
-    border: 1px solid ${palette.wellEdge};
-    border-radius: 999px;
-    overflow: hidden;
-  }
-`;
-
-export const gaugeFill = stylesheet`
-  .${CLASS_NAME} {
-    height: 100%;
-    background: ${palette.score};
-    border-radius: 999px;
-  }
-`;
-
-export const guideRow = stylesheet`
-  .${CLASS_NAME} {
-    display: flex;
-    align-items: baseline;
-    gap: 10px;
-    background: ${palette.well};
-    border: 1px solid ${palette.wellEdge};
-    border-radius: 10px;
-    padding: 8px 10px;
-    margin-top: 7px;
-  }
-
-  .${CLASS_NAME}:first-child {
-    margin-top: 0;
-  }
-`;
-
-export const guideKey = stylesheet`
-  .${CLASS_NAME} {
-    flex: 0 0 96px;
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.07em;
-    color: ${palette.pointer};
-  }
-`;
-
-export const guideText = stylesheet`
-  .${CLASS_NAME} {
-    flex: 1 1 auto;
-    font-size: 14px;
-    line-height: 1.3;
-    color: ${palette.panelText};
-  }
-`;
-
-/** A knob, name over dial over reading over its two steps. */
-export const knob = stylesheet`
+export const tableCard = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
-    display: flex;
-    flex-direction: column;
-    align-items: stretch;
+    display: block;
+    margin: 0;
+    padding: 8px;
+    font-family: inherit;
+    text-align: left;
     background: ${palette.well};
-    border: 1px solid ${palette.wellEdge};
-    border-radius: 12px;
-    padding: 10px 10px 2px;
-  }
-`;
-
-export const knobName = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 12px;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    text-align: center;
-    color: ${palette.panelLabel};
-  }
-`;
-
-export const knobValue = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 18px;
-    font-weight: 700;
-    text-align: center;
+    border: 2px solid ${palette.wellEdge};
+    border-radius: 14px;
     color: ${palette.panelText};
-  }
-`;
-
-/**
- * The dial: a round face with a mark at its top, turned by a \`transform\`,
- * which a panel takes as a matrix write rather than a new layout. Large
- * enough to be taken hold of with a ray.
- */
-export const dial = stylesheet`
-  .${CLASS_NAME} {
-    position: relative;
-    width: 64px;
-    height: 64px;
-    margin: 8px auto;
-    border-radius: 50%;
-    background: ${palette.button};
-    border: 2px solid ${palette.buttonEdge};
     cursor: pointer;
     user-select: none;
-    touch-action: none;
   }
 
-  .${CLASS_NAME}:hover, .${CLASS_NAME}[data-xr-hover] {
-    background: ${palette.buttonHover};
+  .${CLASS_NAME}:hover {
+    background: ${palette.button};
+  }
+
+  .${CLASS_NAME}[aria-checked="true"] {
+    background: ${palette.button};
+    border-color: ${palette.score};
   }
 `;
 
-export const dialFace = stylesheet`
+export const tablePicture = stylesheet`
   .${CLASS_NAME} {
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    bottom: 0;
+    display: block;
+    width: 100%;
+    height: 204px;
+    object-fit: cover;
+    border-radius: 8px;
   }
 `;
 
-export const dialMark = stylesheet`
+export const tableName = stylesheet`
   .${CLASS_NAME} {
-    position: absolute;
-    top: 5px;
-    left: 50%;
-    width: 6px;
-    height: 18px;
-    margin-left: -3px;
-    border-radius: 3px;
-    background: ${palette.score};
-  }
-`;
-
-const tableRoot = stylesheet`
-  .${CLASS_NAME} {
-    position: relative;
-    margin: 8px 0 0;
-  }
-`;
-
-/**
- * The closed table picker: one of the panel's buttons, naming the table
- * standing now, with its caret pushed to the far end. The doubled class
- * outranks `button`'s centring and margin whichever stylesheet comes first.
- */
-const tablePickerLayout = stylesheet`
-  .${CLASS_NAME}.${CLASS_NAME} {
-    justify-content: space-between;
-    gap: 8px;
-    margin: 0;
-    text-align: left;
-  }
-`;
-
-const tableCaret = stylesheet`
-  .${CLASS_NAME} {
-    font-size: 14px;
-    line-height: 1;
-    color: ${palette.panelLabel};
-  }
-`;
-
-/**
- * Opens downward, over the knobs under it: the picker is near the panel's
- * top, so the list stays on the panel. Absolute, so opening it does not
- * grow the panel and slide it out from under the ray that opened it.
- */
-const tableMenu = stylesheet`
-  .${CLASS_NAME} {
-    box-sizing: border-box;
-    position: absolute;
-    z-index: 1;
-    left: 0;
-    right: 0;
-    top: 100%;
-    margin-top: 6px;
-    padding: 4px;
-    background: ${palette.panel};
-    border: 2px solid ${palette.buttonEdge};
-    border-radius: 12px;
-  }
-`;
-
-const tableOption = stylesheet`
-  .${CLASS_NAME} {
-    box-sizing: border-box;
     display: flex;
     align-items: center;
-    min-height: ${TARGET};
-    padding: 0 12px;
-    border-radius: 8px;
-    font-size: 16px;
-    color: ${palette.buttonText};
-    cursor: pointer;
-    user-select: none;
-  }
-
-  .${CLASS_NAME}:hover, .${CLASS_NAME}[data-xr-hover] {
-    background: ${palette.buttonHover};
+    gap: 10px;
+    padding: 10px 4px 0;
+    font-size: 18px;
+    font-weight: 700;
   }
 `;
 
-const tableOptionSelected = stylesheet`
-  .${CLASS_NAME}.${CLASS_NAME} {
-    background: ${palette.button};
+export const tableNote = stylesheet`
+  .${CLASS_NAME} {
+    padding: 2px 4px 4px;
+    font-size: 15px;
+    color: ${palette.panelLabel};
+  }
+`;
+
+/** The score of the game behind the menu, or of the one just over. */
+export const menuScore = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 76px;
+    font-weight: 800;
+    line-height: 1.1;
     color: ${palette.score};
   }
 `;
 
-/** The table picker's dress; the widget is justui's `dropdown`. */
-export const tablePicker: DropdownClasses = {
-  root: tableRoot,
-  trigger: renderText`${button} ${tablePickerLayout}`,
-  caret: tableCaret,
-  menu: tableMenu,
-  option: tableOption,
-  optionSelected: tableOptionSelected,
-};
+export const quiet = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 17px;
+    color: ${palette.panelLabel};
+  }
+`;
+
+/** Buttons one under another. */
+export const stack = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+`;
+
+/* Settings. */
+
+export const setting = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-height: 62px;
+  }
+`;
+
+export const settingName = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 112px;
+    font-size: 17px;
+    font-weight: 600;
+  }
+`;
+
+export const settingValue = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 58px;
+    font-size: 17px;
+    font-weight: 600;
+    text-align: right;
+    color: ${palette.score};
+  }
+`;
+
+/**
+ * The part of a slider a pointer takes hold of: taller than the track drawn
+ * in it, to be a target a ray can hit.
+ */
+export const track = stylesheet`
+  .${CLASS_NAME} {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    height: ${TARGET};
+    margin: 0 13px;
+    cursor: pointer;
+    user-select: none;
+    touch-action: none;
+  }
+`;
+
+export const trackGroove = stylesheet`
+  .${CLASS_NAME} {
+    position: absolute;
+    top: 18px;
+    left: 0;
+    right: 0;
+    height: 10px;
+    background: ${palette.unlit};
+  }
+`;
+
+/**
+ * What fills a groove, stretched from its left end by `transform`. Stretched
+ * rather than slid in, since a panel clips a transformed box where its layout
+ * put it and moves the clip with the box (justdom.dev/api/three/css#clipping-and-scrolling).
+ */
+export const trackFill = stylesheet`
+  .${CLASS_NAME} {
+    width: 100%;
+    height: 100%;
+    background: ${palette.score};
+    transform-origin: 0 50%;
+  }
+`;
+
+/**
+ * As wide as the track, so that sliding it by a share of its own width puts
+ * the thumb at its left end at that share of the track.
+ */
+export const trackRunner = stylesheet`
+  .${CLASS_NAME} {
+    position: absolute;
+    top: 10px;
+    left: 0;
+    width: 100%;
+    height: 26px;
+  }
+`;
+
+export const trackThumb = stylesheet`
+  .${CLASS_NAME} {
+    box-sizing: border-box;
+    width: 26px;
+    height: 26px;
+    margin-left: -13px;
+    border-radius: 50%;
+    background: ${palette.panelText};
+    border: 4px solid ${palette.score};
+  }
+`;
+
+/** The step down and the step up at a slider's ends. */
+export const stepButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    flex: 0 0 ${TARGET};
+    padding: 0;
+    font-size: 22px;
+  }
+`;
+
+export const switches = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    gap: 12px;
+    margin-top: 14px;
+  }
+`;
+
+export const switchButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    flex: 1 1 0;
+    min-width: 0;
+    justify-content: flex-start;
+    gap: 12px;
+  }
+
+  .${CLASS_NAME}[aria-disabled="true"] {
+    cursor: default;
+    color: ${palette.panelLabel};
+  }
+`;
+
+/* How to play. */
+
+export const guide = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    padding: 8px 0;
+    border: 0 solid ${palette.wellEdge};
+    border-bottom-width: 1px;
+  }
+
+  .${CLASS_NAME} > * {
+    flex: 1 1 0;
+    min-width: 0;
+  }
+
+  .${CLASS_NAME}[data-head] {
+    font-size: 15px;
+    color: ${palette.panelLabel};
+    padding-top: 0;
+  }
+`;
+
+export const guideInput = stylesheet`
+  .${CLASS_NAME} {
+    color: ${palette.score};
+  }
+`;
+
+export const guideNote = stylesheet`
+  .${CLASS_NAME} {
+    margin-top: 14px;
+    color: ${palette.panelLabel};
+  }
+`;
+
+/* The backglass. */
+
+export const backglass = stylesheet`
+  .${CLASS_NAME} {
+    width: ${BACKGLASS_WIDTH}px;
+    padding: 20px 28px 22px;
+  }
+`;
+
+/** One thing at the left of a line and another at its right. */
+export const ends = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+  }
+`;
+
+export const score = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 108px;
+    font-weight: 800;
+    line-height: 1.15;
+    text-align: right;
+    white-space: nowrap;
+    color: ${palette.score};
+  }
+`;
+
+/** The digits the score has not reached. */
+export const scoreUnlit = stylesheet`
+  .${CLASS_NAME} {
+    color: ${palette.wellEdge};
+  }
+`;
+
+export const status = stylesheet`
+  .${CLASS_NAME} {
+    font-size: 26px;
+    font-weight: 600;
+  }
+`;
+
+export const ballLamps = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    gap: 10px;
+  }
+`;
+
+export const ballLamp = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    width: 24px;
+    height: 24px;
+  }
+`;
+
+/* The deck. */
+
+export const deck = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    width: ${DECK_WIDTH}px;
+    padding: 10px;
+  }
+`;
+
+/**
+ * A button that is held rather than pressed. It lights while anyone holds it,
+ * by the attribute its component writes, since a second ray may be holding it
+ * after the first has gone.
+ */
+export const holdButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    min-height: 58px;
+    padding: 0;
+    overflow: hidden;
+    touch-action: none;
+  }
+
+  .${CLASS_NAME}[data-held] {
+    background: ${palette.primary};
+    border-color: ${palette.primaryEdge};
+    color: ${palette.primaryText};
+  }
+`;
+
+/** The plunger's charge, along the foot of its button. */
+export const gauge = stylesheet`
+  .${CLASS_NAME} {
+    position: absolute;
+    left: 14px;
+    right: 14px;
+    bottom: 5px;
+    height: 6px;
+  }
+`;

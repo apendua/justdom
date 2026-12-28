@@ -1,3 +1,4 @@
+import { Effect } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { fakeTable } from "../test/fakes.ts";
 import { FULL_PULL, Game, MIN_LAUNCH } from "./Game.ts";
@@ -147,5 +148,32 @@ describe("a game", () => {
     expect(game.state.pulling).toBe(false);
     game.release();
     expect(table.calls).toEqual(["place", "place"]);
+  });
+
+  it("ends a game from any phase, with the ball back in the lane", () => {
+    const table = fakeTable();
+    const game = new Game(table, 3);
+    game.start();
+    game.pull();
+    game.release();
+    game.hit(100);
+    game.end();
+    expect(game.state).toMatchObject({ phase: "off", score: 0, ball: 0, ballsLeft: 0 });
+    expect(table.calls.at(-1)).toBe("place");
+  });
+
+  it("spends a ball in one update, so that nothing reads half of it", () => {
+    const game = new Game(fakeTable(), 3);
+    game.start();
+    game.pull();
+    game.release();
+    const seen: string[] = [];
+    const effect = new Effect(() => {
+      const { phase, ball, ballsLeft } = game.state;
+      seen.push(`${phase} ${ball} ${ballsLeft}`);
+    });
+    game.drained();
+    effect.dispose();
+    expect(seen).toEqual(["live 1 2", "ready 2 1"]);
   });
 });

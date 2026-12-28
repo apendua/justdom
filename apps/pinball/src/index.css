@@ -15,3 +15,11 @@ body {
 canvas {
   display: block;
 }
+
+/* The Enter button stands in the corner, clear of the cabinet's buttons at the
+   foot of the table. Its place is written on the element, so these outrank it. */
+#ARButton,
+#VRButton {
+  left: auto !important;
+  right: 20px;
+}

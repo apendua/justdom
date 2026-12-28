@@ -88,7 +88,7 @@ const BALL_FRICTION = 0.25;
  * (`bouncy`), so the number a surface states here is the one the ball gets.
  * That is what lets the walls' bounce be turned all the way down: with the
  * ball's own restitution in the mix, no wall could take the ball below it.
- * The walls' is the Wall bounce knob's (`setWallBounce`).
+ * The walls' is the Wall bounce setting's (`setWallBounce`).
  */
 const BUMPER_RESTITUTION = 0.35;
 const FLIPPER_RESTITUTION = 0.375;
@@ -111,7 +111,7 @@ const RAIL_RESTITUTION = 0.2;
 const RAIL_FRICTION = 0.1;
 
 /**
- * What the walls give back until the knob is turned: what the ball got from
+ * What the walls give back until the setting is changed: what the ball got from
  * them before they could be.
  */
 export const DEFAULT_WALL_BOUNCE = 0.175;

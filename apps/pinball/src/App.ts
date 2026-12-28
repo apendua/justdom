@@ -7,82 +7,83 @@ import {
   getCamera,
   getScene,
   getXRSession,
-  mouse,
   RendererContext,
+  size,
   useFrame,
 } from "justdom-three";
-import { effects, effectsOnly, onCleanup, Signal, useEffects } from "justdom-signal";
+import {
+  Derived,
+  effects,
+  effectsOnly,
+  fromObservable,
+  on,
+  onCleanup,
+  set,
+  useEffect,
+  useEffects,
+} from "justdom-signal";
 import { createDiagnostics, useDiagnostics } from "justdom-three-ui";
-import { enterSession } from "justdom-xr/session";
+import { enterSession, xrSession } from "justdom-xr/session";
 import { Backdrop } from "justdom-xr/scene";
-import { TABLES } from "./machine/tables.ts";
-import type { Machine } from "./machine/types.ts";
-import { type BallPose, MAX_FRAME, Table } from "./physics/table.ts";
-import { Game } from "./game/Game.ts";
-import { createControls } from "./game/controls.ts";
-import { createSettings, type Settings } from "./settings.ts";
-import { forwardActions } from "./input/actions.ts";
-import { bindKeys } from "./input/keyboard.ts";
-import { ControllerInput } from "./input/controllers.ts";
-import TableView, { createLamps } from "./components/TableView.ts";
+import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import Backglass from "./components/Backglass.ts";
-import Controls from "./components/Controls.ts";
+import Deck from "./components/Deck.ts";
+import MenuPanel from "./components/Menu.ts";
+import { MENU_WIDTH } from "./components/styles.ts";
+import TableView from "./components/TableView.ts";
+import { Menu } from "./game/menu.ts";
+import { ControllerInput } from "./input/controllers.ts";
+import { bindKeys } from "./input/keyboard.ts";
+import { TABLES } from "./machine/tables.ts";
 import { palette } from "./palette.ts";
-import { createSounds, type Sounds } from "./sounds.ts";
-import { createFeedback } from "./feedback.ts";
-import { comet } from "./style/comet.ts";
-import { Lights, type LightsInput } from "./style/lights.ts";
-import { Trail } from "./style/trail.ts";
-import type { Cabinet } from "./cabinet.ts";
-import type { Decor } from "./style/types.ts";
 import {
   backglassAt,
-  CONTROLS_AT,
-  CONTROLS_TURN,
+  deckAt,
+  DECK_TILT,
+  MENU_AT,
+  MENU_TURN,
   PAGE_CAMERA_PITCH,
+  pageCameraAt,
   TABLE_AT,
 } from "./placement.ts";
+import { createSettings } from "./settings.ts";
+import { createSounds } from "./sounds.ts";
 
 /**
  * The scene: the chosen machine on its cabinet in front of the player, the
- * backglass standing past its far end and the control panel floating beside
- * it.
+ * backglass standing past its far end, the deck of buttons on its near edge,
+ * and the menu in front of it all while no ball is being played.
  *
- * Everything built from a machine is the cabinet (`useCabinet`): the table,
- * the game, the style's lights and tail, the noises' and rumble's feedback
- * and the meshes. The panel's table setting chooses the machine, and a new
- * choice disposes the cabinet and builds the next, with a new game in the
- * `off` phase. What is not a machine's stays: the settings, the sounds, the
- * two panels, the keys and the controllers. The panels read the cabinet
- * standing now, and stay mounted across a change, so neither blinks out.
- * The panel's buttons, the keys and the controllers speak to the cabinet's
- * `Actions` through `forwardActions`, which says what a hold taken across a
- * change does. A machine's decor is built once, the first time its table
- * stands, and kept for when the player comes back to it.
+ * The cabinet (`cabinet.ts`) is everything built from a machine, and it is
+ * derived from the table setting: choosing another table disposes one cabinet
+ * and builds the next, with no game on. What is not a machine's stays: the
+ * settings, the sounds, the menu, the panels, the keys and the controllers.
+ * The panels read the cabinet standing now.
  *
- * The cabinet's loop joins its parts. Once a frame it charges the plunger by
- * the time passed, steps the table by the same, and hands the game what the
- * table reports: a hit to score, and to light if it was a bumper or a
- * slingshot, the drain to spend a ball on, and hands `feedback.ts` the same,
- * for the noises and the controllers' rumble. The style's `Lights` take the
- * same with where the ball is, and its `Trail` where the ball is; a frame
- * whose ball the table put somewhere by hand (`Table.placements`), at the
- * drain or for a new game, resets both.
+ * The three panels stay mounted for the app's life, and the menu and the deck
+ * take turns by their groups' `visible`, which takes a panel out of the draw
+ * and out of the rays' way. A panel is built over several frames, so one
+ * mounted as it is asked for would come up late over a game just paused.
  */
 const App = effectsOnly((ctx: WeakKey) => {
-  const diagnostics = createDiagnostics({ place: "above" });
+  // Off until the player asks for it in the settings, since it hangs over the
+  // menu and the far end of the table.
+  const diagnostics = createDiagnostics({ place: "above", visible: false });
   const settings = createSettings();
   // The ears ride the camera, which is where the head is on the page and in
   // a session alike.
   const listener = new THREE.AudioListener();
   const sounds = createSounds(listener, () => settings.volume);
-  /** The session presenting, for the controllers' motors; null on the page. */
-  let presenting: XRSession | null = null;
+  const cabinet = new Derived(() => createCabinet(TABLES[settings.table], sounds, settings));
+  // Held open here, for the app's life, so that every reader gets the same one.
+  useEffect(() => {
+    cabinet.get();
+  });
 
-  /** The cabinet standing now, or none while one gives way to the next. */
-  const current = Signal.of<Cabinet | null>(null);
-  const actions = forwardActions(() => current.peek()?.actions);
-  const controllers = new ControllerInput(actions);
+  const menu = new Menu(() => cabinet.peek());
+  const controllers = new ControllerInput(menu);
+  const viewport = fromObservable(size(ctx));
+  const game = () => cabinet.get().game.state;
 
   useEffects(getScene(ctx), [
     effects((scene) => {
@@ -104,10 +105,6 @@ const App = effectsOnly((ctx: WeakKey) => {
     effects(() => {
       const session = getXRSession(ctx);
       enterSession(session);
-      presenting = session;
-      onCleanup(() => {
-        presenting = null;
-      });
       if (session) {
         useDiagnostics(ctx, diagnostics);
         useFrame(ctx, () => {
@@ -121,25 +118,41 @@ const App = effectsOnly((ctx: WeakKey) => {
         // the table; a session overwrites it every frame it presents, and
         // this puts it back when one ends.
         const camera = getCamera(ctx);
-        camera.position.set(0, 0, 0);
+        const { width, height } = viewport.get();
+        camera.position.set(...pageCameraAt(width / height, MENU_WIDTH));
         camera.rotation.set(PAGE_CAMERA_PITCH, 0, 0);
       }
     }),
     effects(() => {
-      onCleanup(bindKeys(actions));
+      onCleanup(bindKeys(menu));
     }),
     effects(() => {
       useEffects(getCamera(ctx), [children($(listener))]);
     }),
-    // The cabinet, built afresh whenever the panel chooses another table.
+    // How the table plays, handed to it whenever a setting is changed.
     effects(() => {
-      const cabinet = useCabinet(ctx, TABLES[settings.table], settings, sounds, () => presenting);
-      current.set(cabinet);
-      onCleanup(() => current.set(null));
+      cabinet.get().table.setSpeed(settings.speed);
+    }),
+    effects(() => {
+      cabinet.get().table.setWallBounce(settings.wallBounce);
+    }),
+    effects(() => {
+      const standing = cabinet.get();
+      const loop = cabinetLoop(
+        standing,
+        () => menu.paused,
+        () => xrSession.peek(),
+      );
+      useFrame(ctx, (time) => {
+        const { phase } = standing.game.state;
+        loop(time);
+        if (phase === "live" && standing.game.state.phase === "over") {
+          menu.show();
+        }
+      });
     }),
     children(
       Backdrop(palette.backdrop),
-      mouse(ctx),
       cursors(ctx, { color: palette.pointer }),
       // A lamp over the table, a little to the player's right, and the sky
       // over a dark floor for the rest.
@@ -151,129 +164,87 @@ const App = effectsOnly((ctx: WeakKey) => {
       $(new THREE.HemisphereLight(0xc8d4e8, 0x201828, 0.55)),
       $(new THREE.Group(), [
         effects((o) => {
-          const cabinet = current.get();
-          if (cabinet) {
-            o.position.set(...backglassAt(cabinet.machine));
-          }
+          o.position.set(...TABLE_AT);
         }),
-        children(Backglass(ctx, () => current.get())),
+        children(TableView(ctx, cabinet, sounds.object)),
       ]),
       $(new THREE.Group(), [
         effects((o) => {
-          o.position.set(...CONTROLS_AT);
-          o.rotation.set(...CONTROLS_TURN);
+          o.position.set(...backglassAt(cabinet.get().machine));
         }),
         children(
-          Controls(ctx, () => current.get()?.game.state.pull ?? 0, actions, settings, diagnostics),
+          Backglass(ctx, [
+            set({
+              get table() {
+                return cabinet.get().machine.name;
+              },
+              get balls() {
+                return cabinet.get().machine.balls;
+              },
+              get phase() {
+                return game().phase;
+              },
+              get score() {
+                return game().score;
+              },
+              get ball() {
+                return game().ball;
+              },
+            }),
+          ]),
+        ),
+      ]),
+      $(new THREE.Group(), [
+        effects((o) => {
+          o.position.set(...deckAt(cabinet.get().machine));
+          o.rotation.x = DECK_TILT;
+        }),
+        set("visible", () => !menu.state.open),
+        children(
+          Deck(ctx, [
+            set("pull", () => game().pull),
+            on("flipper", ({ side, held, by }) => menu.flipper(side, held, by)),
+            on("plunger", ({ action, by }) => menu.plunger(action, by)),
+            on("menu", () => menu.menu()),
+          ]),
+        ),
+      ]),
+      $(new THREE.Group(), [
+        effects((o) => {
+          o.position.set(...MENU_AT);
+          o.rotation.set(...MENU_TURN);
+        }),
+        set("visible", () => menu.state.open),
+        children(
+          MenuPanel(ctx, settings, diagnostics, [
+            set({
+              get tab() {
+                return menu.state.tab;
+              },
+              get phase() {
+                return game().phase;
+              },
+              get score() {
+                return game().score;
+              },
+              get ball() {
+                return game().ball;
+              },
+              get balls() {
+                return cabinet.get().machine.balls;
+              },
+            }),
+            on("choose", (tab) => {
+              menu.state.tab = tab;
+            }),
+            on("play", () => menu.newGame()),
+            on("restart", () => menu.restart()),
+            on("end", () => menu.endGame()),
+          ]),
         ),
       ]),
     ),
   ]);
 });
-
-/** Each machine's decor, built the first time its table stands. */
-const decors = new WeakMap<Machine, Decor>();
-
-function decorOf(machine: Machine): Decor {
-  let decor = decors.get(machine);
-  if (!decor) {
-    decor = comet(machine);
-    decors.set(machine, decor);
-  }
-  return decor;
-}
-
-/**
- * Build everything that is a machine's into the scene, for as long as the
- * effect calling this lasts: the table and its game, the loop that steps
- * them, and the table drawn.
- */
-function useCabinet(
-  ctx: WeakKey,
-  machine: Machine,
-  settings: Settings,
-  sounds: Sounds,
-  presenting: () => XRSession | null,
-): Cabinet {
-  const table = new Table(machine);
-  onCleanup(() => table.dispose());
-  const game = new Game(table, machine.balls);
-  const actions = createControls(game, table);
-  const lamps = createLamps(machine);
-  const decor = decorOf(machine);
-  const lights = new Lights(decor.lamps, machine.ballRadius);
-  const trail = decor.tail ? new Trail(decor.tail, machine.ballRadius) : null;
-  const feedback = createFeedback(machine, sounds, settings);
-
-  useEffects(getScene(ctx), [
-    // The knobs, handed to the table whenever one is turned.
-    effects(() => {
-      table.setSpeed(settings.speed);
-    }),
-    effects(() => {
-      table.setWallBounce(settings.wallBounce);
-    }),
-    effects(() => {
-      let last: number | undefined;
-      const ball: BallPose = { x: 0, y: 0, z: 0 };
-      const ballAt: [number, number] = [0, 0];
-      // One input for the lights, written each frame, so nothing is
-      // allocated for them.
-      const toLights: LightsInput = {
-        dt: 0,
-        ball: ballAt,
-        live: false,
-        hits: [],
-        placed: false,
-        flippers: [null, null],
-      };
-      let placements = table.placements;
-      useFrame(ctx, (time) => {
-        // The first frame has no length, and a frame after a long pause, the
-        // tab hidden say, counts for no more than the table will step.
-        const dt = last === undefined ? 0 : Math.min((time - last) / 1000, MAX_FRAME);
-        last = time;
-        game.tick(dt);
-        const result = table.step(dt);
-        for (const hit of result.hits) {
-          game.hit(hit.score);
-          if (hit.kind === "bumper" || hit.kind === "slingshot") {
-            lamps[hit.kind].flash(hit.index, time);
-          }
-        }
-        if (result.drained) {
-          game.drained();
-        }
-        feedback.frame(result, presenting());
-        table.readBall(ball);
-        ballAt[0] = ball.x;
-        ballAt[1] = -ball.z;
-        // The drain and a new game both put the ball back by hand, in this
-        // frame or between the last one and this.
-        const placed = table.placements !== placements;
-        placements = table.placements;
-        toLights.dt = dt;
-        toLights.live = game.state.phase === "live";
-        toLights.hits = result.hits;
-        toLights.placed = placed;
-        toLights.flippers = result.flippers;
-        lights.frame(toLights);
-        if (placed) {
-          trail?.reset();
-        }
-        trail?.frame(ballAt, dt);
-      });
-    }),
-    children(
-      $(new THREE.Group(), [
-        effects((o) => {
-          o.position.set(...TABLE_AT);
-        }),
-        children(TableView(ctx, table, decor, lights, trail, lamps, sounds.object)),
-      ]),
-    ),
-  ]);
-  return { machine, game, actions };
-}
 
 export default App;

@@ -179,7 +179,7 @@ describe("the feedback of a frame", () => {
     expect(felt).toEqual([]);
   });
 
-  it("scales every pulse by the Rumble knob, read as it plays, and plays none at nought", () => {
+  it("scales every pulse by the Rumble setting, read as it plays, and plays none at nought", () => {
     const { feedback, felt, session, settings } = setup(0.5);
     feedback.frame(result({ drained: true }), session);
     settings.rumble = 0;

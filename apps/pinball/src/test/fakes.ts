@@ -44,5 +44,6 @@ export function recorder(): Actions & { calls: string[] } {
     flipper: (side, held, by) => calls.push(`flipper ${side} ${held} by ${String(by)}`),
     plunger: (action, by) => calls.push(`plunger ${action} by ${String(by)}`),
     newGame: () => calls.push("new game"),
+    menu: () => calls.push("menu"),
   };
 }

@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { ConvexGeometry } from "three/examples/jsm/geometries/ConvexGeometry.js";
 import { $, children, useFrame } from "justdom-three";
-import { component, effects, onCleanup } from "justdom-signal";
+import { component, type Derived, effects, onCleanup } from "justdom-signal";
+import type { Cabinet } from "../cabinet.ts";
 import {
   bumperShape,
   DEGREES,
@@ -18,10 +19,7 @@ import {
   wallPose,
 } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
-import type { Table } from "../physics/table.ts";
 import { palette } from "../palette.ts";
-import type { Lights } from "../style/lights.ts";
-import type { Trail } from "../style/trail.ts";
 import type { Decor } from "../style/types.ts";
 import LampsView from "./LampsView.ts";
 
@@ -129,238 +127,226 @@ function artTexture({ art, edge }: Decor, aspect: number): THREE.CanvasTexture {
 }
 
 /**
- * `sounds` is the object holding the machine's voices, which goes in the
- * group so that a position read off the table is where a sound is heard.
+ * Draws the cabinet standing now, and draws the next one afresh. `sounds` is
+ * the object holding the machine's voices, which goes in the group so that a
+ * position read off the table is where a sound is heard.
  */
-const TableView = component(
-  (
-    ctx: WeakKey,
-    table: Table,
-    decor: Decor,
-    lights: Lights,
-    trail: Trail | null,
-    lamps: TableLamps,
-    sounds: THREE.Object3D,
-  ) => {
-    const { machine } = table;
-    const box = slab(machine);
-    const spanX = box.max[0] - box.min[0];
-    const spanY = box.max[1] - box.min[1];
-    const centreX = (box.min[0] + box.max[0]) / 2;
-    const centreZ = -(box.min[1] + box.max[1]) / 2;
+const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
+  const { machine, decor, table, lights, trail, lamps } = cabinet.get();
+  const box = slab(machine);
+  const spanX = box.max[0] - box.min[0];
+  const spanY = box.max[1] - box.min[1];
+  const centreX = (box.min[0] + box.max[0]) / 2;
+  const centreZ = -(box.min[1] + box.max[1]) / 2;
 
-    const print = artTexture(decor, spanY / spanX);
-    onCleanup(() => print.dispose());
-    const materials = {
-      print: new THREE.MeshLambertMaterial({ map: print }),
-      slabSide: lambert(decor.edge),
-      cabinet: lambert(palette.cabinet),
-      wall: lambert(palette.wall),
-      rubber: lambert(palette.rubber),
-      flipper: lambert(palette.flipper),
-      skirt: lambert(palette.bumperSkirt),
-      rail: new THREE.MeshStandardMaterial({
-        color: palette.rail,
-        metalness: 1,
-        roughness: 0.3,
+  const print = artTexture(decor, spanY / spanX);
+  onCleanup(() => print.dispose());
+  const materials = {
+    print: new THREE.MeshLambertMaterial({ map: print }),
+    slabSide: lambert(decor.edge),
+    cabinet: lambert(palette.cabinet),
+    wall: lambert(palette.wall),
+    rubber: lambert(palette.rubber),
+    flipper: lambert(palette.flipper),
+    skirt: lambert(palette.bumperSkirt),
+    rail: new THREE.MeshStandardMaterial({
+      color: palette.rail,
+      metalness: 1,
+      roughness: 0.3,
+    }),
+    ball: new THREE.MeshStandardMaterial({
+      color: palette.ball,
+      metalness: 1,
+      roughness: 0.12,
+    }),
+  };
+  // One per bumper, since each cap lights on its own.
+  const caps = machine.bumpers.map(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: palette.bumperCap,
+        emissive: palette.lampLit,
+        emissiveIntensity: 0,
+        roughness: 0.4,
       }),
-      ball: new THREE.MeshStandardMaterial({
-        color: palette.ball,
-        metalness: 1,
-        roughness: 0.12,
+  );
+  // One per slingshot, lit by its own kicks.
+  const slings = machine.slingshots.map(
+    () =>
+      new THREE.MeshStandardMaterial({
+        color: palette.slingshot,
+        emissive: palette.lampLit,
+        emissiveIntensity: 0,
+        roughness: 0.5,
       }),
-    };
-    // One per bumper, since each cap lights on its own.
-    const caps = machine.bumpers.map(
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: palette.bumperCap,
-          emissive: palette.lampLit,
-          emissiveIntensity: 0,
-          roughness: 0.4,
-        }),
-    );
-    // One per slingshot, lit by its own kicks.
-    const slings = machine.slingshots.map(
-      () =>
-        new THREE.MeshStandardMaterial({
-          color: palette.slingshot,
-          emissive: palette.lampLit,
-          emissiveIntensity: 0,
-          roughness: 0.5,
-        }),
-    );
-    const geometries: THREE.BufferGeometry[] = [];
-    const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
-      geometries.push(geometry);
-      return geometry;
-    };
-    onCleanup(() => {
-      for (const material of [...Object.values(materials), ...caps, ...slings]) {
-        material.dispose();
-      }
-      for (const geometry of geometries) {
-        geometry.dispose();
-      }
-    });
+  );
+  const geometries: THREE.BufferGeometry[] = [];
+  const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
+    geometries.push(geometry);
+    return geometry;
+  };
+  onCleanup(() => {
+    for (const material of [...Object.values(materials), ...caps, ...slings]) {
+      material.dispose();
+    }
+    for (const geometry of geometries) {
+      geometry.dispose();
+    }
+  });
 
-    const ballMesh = new THREE.Mesh(
-      keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
-      materials.ball,
+  const ballMesh = new THREE.Mesh(
+    keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
+    materials.ball,
+  );
+  const flipperMeshes = machine.flippers.map((flipper) => {
+    const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
+    mesh.position.set(flipper.pivot[0], 0, -flipper.pivot[1]);
+    mesh.rotation.y = flipper.rest * DEGREES;
+    return mesh;
+  });
+  const capMeshes = machine.bumpers.map((bumper, index) => {
+    const { capRadius, capHeight, capCentre } = bumperShape(machine, bumper);
+    const mesh = new THREE.Mesh(
+      keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32)),
+      caps[index],
     );
-    const flipperMeshes = machine.flippers.map((flipper) => {
-      const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
-      mesh.position.set(flipper.pivot[0], 0, -flipper.pivot[1]);
-      mesh.rotation.y = flipper.rest * DEGREES;
-      return mesh;
-    });
-    const capMeshes = machine.bumpers.map((bumper, index) => {
-      const { capRadius, capHeight, capCentre } = bumperShape(machine, bumper);
-      const mesh = new THREE.Mesh(
-        keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32)),
-        caps[index],
-      );
-      mesh.position.set(bumper.at[0], capCentre, -bumper.at[1]);
-      return mesh;
-    });
+    mesh.position.set(bumper.at[0], capCentre, -bumper.at[1]);
+    return mesh;
+  });
 
-    const pose = { x: 0, y: 0, z: 0 };
-    const rotation = { x: 0, y: 0, z: 0, w: 1 };
-    useFrame(ctx, (time) => {
-      table.readBall(pose);
-      ballMesh.position.set(pose.x, pose.y, pose.z);
-      table.readBallRotation(rotation);
-      ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-      for (let i = 0; i < flipperMeshes.length; i++) {
-        flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
-      }
-      for (let i = 0; i < caps.length; i++) {
-        caps[i].emissiveIntensity = lamps.bumper.lit(i, time) ? 1.4 : 0;
-      }
-      for (let i = 0; i < slings.length; i++) {
-        slings[i].emissiveIntensity = lamps.slingshot.lit(i, time) ? 1.2 : 0;
-      }
-    });
+  const pose = { x: 0, y: 0, z: 0 };
+  const rotation = { x: 0, y: 0, z: 0, w: 1 };
+  useFrame(ctx, (time) => {
+    table.readBall(pose);
+    ballMesh.position.set(pose.x, pose.y, pose.z);
+    table.readBallRotation(rotation);
+    ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+    for (let i = 0; i < flipperMeshes.length; i++) {
+      flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
+    }
+    for (let i = 0; i < caps.length; i++) {
+      caps[i].emissiveIntensity = lamps.bumper.lit(i, time) ? 1.4 : 0;
+    }
+    for (let i = 0; i < slings.length; i++) {
+      slings[i].emissiveIntensity = lamps.slingshot.lit(i, time) ? 1.2 : 0;
+    }
+  });
 
-    const wallGeometry = keep(new THREE.BoxGeometry(1, machine.glassHeight, WALL_THICKNESS));
-    const rodHeight = railHeight(machine);
-    const standoffGeometry = keep(
-      new THREE.CylinderGeometry(
-        RAIL_RADIUS * STANDOFF_SHARE,
-        RAIL_RADIUS * STANDOFF_SHARE,
-        rodHeight,
-        8,
+  const wallGeometry = keep(new THREE.BoxGeometry(1, machine.glassHeight, WALL_THICKNESS));
+  const rodHeight = railHeight(machine);
+  const standoffGeometry = keep(
+    new THREE.CylinderGeometry(
+      RAIL_RADIUS * STANDOFF_SHARE,
+      RAIL_RADIUS * STANDOFF_SHARE,
+      rodHeight,
+      8,
+    ),
+  );
+
+  return $(new THREE.Group(), [
+    effects((o) => {
+      o.rotation.x = machine.tilt * DEGREES;
+      o.scale.setScalar(0.01);
+    }),
+    children(
+      // The playfield, as the slab the physics has under the ball with the
+      // art printed on its top face, the third of a box's six, and the
+      // cabinet it sits in: a deeper box of the same footprint.
+      $(
+        new THREE.Mesh(keep(new THREE.BoxGeometry(spanX, FLOOR_THICKNESS, spanY)), [
+          materials.slabSide,
+          materials.slabSide,
+          materials.print,
+          materials.slabSide,
+          materials.slabSide,
+          materials.slabSide,
+        ]),
+        [
+          effects((o) => {
+            o.position.set(centreX, -FLOOR_THICKNESS / 2, centreZ);
+          }),
+        ],
       ),
-    );
-
-    return $(new THREE.Group(), [
-      effects((o) => {
-        o.rotation.x = machine.tilt * DEGREES;
-        o.scale.setScalar(0.01);
+      $(new THREE.Mesh(keep(new THREE.BoxGeometry(spanX + 6, 14, spanY + 6)), materials.cabinet), [
+        effects((o) => {
+          o.position.set(centreX, -FLOOR_THICKNESS - 7, centreZ);
+        }),
+      ]),
+      ...machine.walls.map((wall) => {
+        const { centre, length, angle } = wallPose(wall);
+        return $(new THREE.Mesh(wallGeometry, materials.wall), [
+          effects((o) => {
+            o.position.set(centre[0], machine.glassHeight / 2, -centre[1]);
+            o.rotation.y = angle;
+            o.scale.x = length;
+          }),
+        ]);
       }),
-      children(
-        // The playfield, as the slab the physics has under the ball with the
-        // art printed on its top face, the third of a box's six, and the
-        // cabinet it sits in: a deeper box of the same footprint.
-        $(
-          new THREE.Mesh(keep(new THREE.BoxGeometry(spanX, FLOOR_THICKNESS, spanY)), [
-            materials.slabSide,
-            materials.slabSide,
-            materials.print,
-            materials.slabSide,
-            materials.slabSide,
-            materials.slabSide,
-          ]),
+      ...machine.bumpers.map((bumper) => {
+        const { skirtHeight } = bumperShape(machine, bumper);
+        return $(
+          new THREE.Mesh(
+            keep(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
+            materials.skirt,
+          ),
           [
             effects((o) => {
-              o.position.set(centreX, -FLOOR_THICKNESS / 2, centreZ);
+              o.position.set(bumper.at[0], skirtHeight / 2, -bumper.at[1]);
+            }),
+          ],
+        );
+      }),
+      ...capMeshes.map((mesh) => $(mesh)),
+      ...machine.posts.map((post) =>
+        $(
+          new THREE.Mesh(
+            keep(new THREE.CylinderGeometry(post.radius, post.radius, machine.glassHeight, 16)),
+            materials.rubber,
+          ),
+          [
+            effects((o) => {
+              o.position.set(post.at[0], machine.glassHeight / 2, -post.at[1]);
             }),
           ],
         ),
-        $(
-          new THREE.Mesh(keep(new THREE.BoxGeometry(spanX + 6, 14, spanY + 6)), materials.cabinet),
-          [
-            effects((o) => {
-              o.position.set(centreX, -FLOOR_THICKNESS - 7, centreZ);
-            }),
-          ],
-        ),
-        ...machine.walls.map((wall) => {
-          const { centre, length, angle } = wallPose(wall);
-          return $(new THREE.Mesh(wallGeometry, materials.wall), [
-            effects((o) => {
-              o.position.set(centre[0], machine.glassHeight / 2, -centre[1]);
-              o.rotation.y = angle;
-              o.scale.x = length;
-            }),
-          ]);
-        }),
-        ...machine.bumpers.map((bumper) => {
-          const { skirtHeight } = bumperShape(machine, bumper);
-          return $(
-            new THREE.Mesh(
-              keep(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
-              materials.skirt,
-            ),
-            [
-              effects((o) => {
-                o.position.set(bumper.at[0], skirtHeight / 2, -bumper.at[1]);
-              }),
-            ],
-          );
-        }),
-        ...capMeshes.map((mesh) => $(mesh)),
-        ...machine.posts.map((post) =>
+      ),
+      // A slingshot too thin to have a face is left out, as the physics
+      // leaves it out: both go by `slingshotFace`.
+      ...machine.slingshots.flatMap((slingshot, index) =>
+        slingshotFace(slingshot)
+          ? [$(new THREE.Mesh(keep(hull(slingshotPoints(machine, slingshot))), slings[index]))]
+          : [],
+      ),
+      ...machine.rails.flatMap((rail) => [
+        ...railRuns(rail).map(({ centre, length, angle }) =>
           $(
             new THREE.Mesh(
-              keep(new THREE.CylinderGeometry(post.radius, post.radius, machine.glassHeight, 16)),
-              materials.rubber,
+              keep(new THREE.CapsuleGeometry(RAIL_RADIUS, length, 4, 12)),
+              materials.rail,
             ),
             [
               effects((o) => {
-                o.position.set(post.at[0], machine.glassHeight / 2, -post.at[1]);
+                o.position.set(centre[0], rodHeight, -centre[1]);
+                const q = layAlong(angle);
+                o.quaternion.set(q.x, q.y, q.z, q.w);
               }),
             ],
           ),
         ),
-        // A slingshot too thin to have a face is left out, as the physics
-        // leaves it out: both go by `slingshotFace`.
-        ...machine.slingshots.flatMap((slingshot, index) =>
-          slingshotFace(slingshot)
-            ? [$(new THREE.Mesh(keep(hull(slingshotPoints(machine, slingshot))), slings[index]))]
-            : [],
+        ...rail.points.map((point) =>
+          $(new THREE.Mesh(standoffGeometry, materials.rail), [
+            effects((o) => {
+              o.position.set(point[0], rodHeight / 2, -point[1]);
+            }),
+          ]),
         ),
-        ...machine.rails.flatMap((rail) => [
-          ...railRuns(rail).map(({ centre, length, angle }) =>
-            $(
-              new THREE.Mesh(
-                keep(new THREE.CapsuleGeometry(RAIL_RADIUS, length, 4, 12)),
-                materials.rail,
-              ),
-              [
-                effects((o) => {
-                  o.position.set(centre[0], rodHeight, -centre[1]);
-                  const q = layAlong(angle);
-                  o.quaternion.set(q.x, q.y, q.z, q.w);
-                }),
-              ],
-            ),
-          ),
-          ...rail.points.map((point) =>
-            $(new THREE.Mesh(standoffGeometry, materials.rail), [
-              effects((o) => {
-                o.position.set(point[0], rodHeight / 2, -point[1]);
-              }),
-            ]),
-          ),
-        ]),
-        LampsView(ctx, decor, lights, trail, table),
-        ...flipperMeshes.map((mesh) => $(mesh)),
-        $(ballMesh),
-        $(sounds),
-      ),
-    ]);
-  },
-);
+      ]),
+      LampsView(ctx, decor, lights, trail, table),
+      ...flipperMeshes.map((mesh) => $(mesh)),
+      $(ballMesh),
+      $(sounds),
+    ),
+  ]);
+});
 
 export default TableView;

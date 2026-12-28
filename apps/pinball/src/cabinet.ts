@@ -1,14 +1,130 @@
-import type { Game } from "./game/Game.ts";
-import type { Actions } from "./input/actions.ts";
+import { onCleanup } from "justdom-signal";
+import { createLamps, type TableLamps } from "./components/TableView.ts";
+import { createFeedback, type Feedback } from "./feedback.ts";
+import { type Controls, createControls } from "./game/controls.ts";
+import { Game } from "./game/Game.ts";
 import type { Machine } from "./machine/types.ts";
+import { type BallPose, MAX_FRAME, Table } from "./physics/table.ts";
+import type { Settings } from "./settings.ts";
+import type { Sounds } from "./sounds.ts";
+import { comet } from "./style/comet.ts";
+import { Lights, type LightsInput } from "./style/lights.ts";
+import { Trail } from "./style/trail.ts";
+import type { Decor } from "./style/types.ts";
 
 /**
- * What the rest of the app reaches of the cabinet standing now: the table
- * the player chose, built by `App.ts` from its machine. The panels read it
- * and the inputs act on it.
+ * Everything built from one machine but its meshes: the table under Rapier,
+ * the game and its controls, the style's lights and tail, and the noises' and
+ * rumble's feedback. `TableView` draws it.
  */
 export interface Cabinet {
   machine: Machine;
+  decor: Decor;
+  table: Table;
   game: Game;
-  actions: Actions;
+  controls: Controls;
+  lamps: TableLamps;
+  lights: Lights;
+  trail: Trail | null;
+  feedback: Feedback;
+}
+
+/** Each machine's decor, built the first time it is asked for. */
+const decors = new WeakMap<Machine, Decor>();
+
+export function decorOf(machine: Machine): Decor {
+  let decor = decors.get(machine);
+  if (!decor) {
+    decor = comet(machine);
+    decors.set(machine, decor);
+  }
+  return decor;
+}
+
+/** Build a machine's cabinet, for as long as the computation calling this stands. */
+export function createCabinet(machine: Machine, sounds: Sounds, settings: Settings): Cabinet {
+  const table = new Table(machine);
+  onCleanup(() => table.dispose());
+  const game = new Game(table, machine.balls);
+  const decor = decorOf(machine);
+  return {
+    machine,
+    decor,
+    table,
+    game,
+    controls: createControls(game, table),
+    lamps: createLamps(machine),
+    lights: new Lights(decor.lamps, machine.ballRadius),
+    trail: decor.tail ? new Trail(decor.tail, machine.ballRadius) : null,
+    feedback: createFeedback(machine, sounds, settings),
+  };
+}
+
+/**
+ * The cabinet's loop, to call once a frame with the frame's time in ms. It
+ * charges the plunger by the time passed, steps the table by the same, and
+ * hands the game what the table reports: a hit to score, and to light if it
+ * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
+ * takes the same, for the noises and the controllers' rumble. The style's
+ * `Lights` take it with where the ball is, and its `Trail` where the ball is;
+ * a frame whose ball the table put somewhere by hand (`Table.placements`), at
+ * the drain or for a new game, resets both.
+ *
+ * While `paused` says so no time passes: the ball, the flippers, the plunger
+ * and the lamps all stay as they are.
+ */
+export function cabinetLoop(
+  { table, game, lamps, lights, trail, feedback }: Cabinet,
+  paused: () => boolean,
+  presenting: () => XRSession | null,
+): (time: number) => void {
+  let last: number | undefined;
+  const ball: BallPose = { x: 0, y: 0, z: 0 };
+  const ballAt: [number, number] = [0, 0];
+  // One input for the lights, written each frame, so nothing is allocated for
+  // them.
+  const toLights: LightsInput = {
+    dt: 0,
+    ball: ballAt,
+    live: false,
+    hits: [],
+    placed: false,
+    flippers: [null, null],
+  };
+  let placements = table.placements;
+  return (time) => {
+    // The first frame has no length, and a frame after a long pause, the tab
+    // hidden say, counts for no more than the table will step.
+    const dt = last === undefined || paused() ? 0 : Math.min((time - last) / 1000, MAX_FRAME);
+    last = time;
+    game.tick(dt);
+    const result = table.step(dt);
+    for (const hit of result.hits) {
+      game.hit(hit.score);
+      if (hit.kind === "bumper" || hit.kind === "slingshot") {
+        lamps[hit.kind].flash(hit.index, time);
+      }
+    }
+    if (result.drained) {
+      game.drained();
+    }
+    feedback.frame(result, presenting());
+    table.readBall(ball);
+    ballAt[0] = ball.x;
+    ballAt[1] = -ball.z;
+    // The drain and a new game both put the ball back by hand, in this frame
+    // or between the last one and this.
+    const placed = table.placements !== placements;
+    placements = table.placements;
+    toLights.dt = dt;
+    toLights.live = game.state.phase === "live";
+    toLights.hits = result.hits;
+    toLights.placed = placed;
+    toLights.flippers = result.flippers;
+    lights.frame(toLights);
+    if (placed) {
+      trail?.reset();
+    }
+    trail?.frame(ballAt, dt);
+  };
 }

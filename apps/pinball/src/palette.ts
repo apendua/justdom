@@ -4,7 +4,8 @@
  * lamps are the two reds of a machine: the dull red of the flippers' rubber
  * and the lit red of a bumper cap. The slingshots are white plastic that
  * lights with the caps' lamp colour, and the rails bright steel. The panels
- * are the backglass's own black with the score in the lamp's colour. The
+ * are the playfield's night blue with its lamps for their lights: amber for
+ * what is lit, and the cap's red for the one button to press. The
  * playfield is the style's: `comet` holds the colours its art is printed in
  * and its lamps light in.
  */
@@ -30,19 +31,20 @@ export const palette = {
   ball: "#f0f2f5",
   pointer,
 
-  panel: "#141020",
-  panelEdge: "#3c3454",
-  panelText: "#f2eef8",
-  panelLabel: "#9f94b8",
-  well: "#1e1830",
-  wellEdge: "#2c2440",
-  score: "#ffb347",
-  button: "#2a2240",
-  buttonEdge: "#4a3e66",
-  buttonHover: "#3a3058",
-  buttonText: "#f2eef8",
-  buttonHeld: "#ff6a3d",
-  primary: "#ff6a3d",
+  panel: "#0f1233",
+  panelEdge: "#3a4596",
+  panelText: "#f4f2ff",
+  panelLabel: "#a3abdb",
+  well: "#171b4a",
+  wellEdge: "#2a3170",
+  score: lampLit,
+  /** A digit of the score not reached yet, and a lamp that is out. */
+  unlit: "#3c3a55",
+  button: "#232a6a",
+  buttonEdge: "#4450b0",
+  buttonHover: "#313a8c",
+  buttonText: "#f4f2ff",
+  primary: bumperCap,
   primaryEdge: "#ff9a6d",
   primaryHover: "#ff8a5d",
   primaryText: "#1a0c08",

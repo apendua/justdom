@@ -1047,6 +1047,24 @@ describe("a flap", () => {
     table.dispose();
   });
 
+  it("lets the ball through past its end too, when the ball would clip it", () => {
+    // The flap ends at 10. Several starts a fraction of a step apart, since
+    // where in a step the ball reaches the flap is what they vary.
+    for (const past of [0.4, 0.8, 1.2]) {
+      for (const speed of [30, 100, 250]) {
+        for (let k = 0; k < 6; k++) {
+          const table = level();
+          table.dropBall([10 + past, y - 4 - k * 0.17], [0, speed]);
+          const hits = hitsIn(table, 10 / speed);
+          const label = `${past} cm past the end at ${speed} cm/s`;
+          expect(hits, label).toEqual([]);
+          expect(where(table)[1], label).toBeGreaterThan(y + 4);
+          table.dispose();
+        }
+      }
+    }
+  });
+
   it("stays open for a ball that rolls back before it is through", () => {
     const table = level();
     table.dropBall([0, y - 4], [0, 60]);

@@ -56,34 +56,23 @@ import {
  * Rapier failed to end cannot kick a ball from afar, and a fast ball leaving a
  * corner is not kicked for passing in front of the face.
  *
- * A flap (`Gate`) is shut or open, by these rules, asked before every step of
- * where the ball's middle is: how far from the flap's line, whose through
- * side is the one `pass` points to, and whether alongside the flap or past an
- * end of it. Clear of something is further from it than the ball and half the
- * flap's thickness reach.
+ * A flap (`Gate`) is shut or open, by the first of these rules that holds,
+ * asked before every step of where the ball's middle is. The flap's through
+ * side is the one `pass` points to.
  *
- * Alongside the flap, where the ball can go through it:
- *
- * - On the through side, clear of the line, it shuts. The ball cannot come
- *   back through.
+ * - Past an end of the flap by more than the ball's radius, where the ball
+ *   cannot touch it, the flap is shut. So a ball that comes round an end, as
+ *   over the top of the lane's divider, finds it shut and is not taken for
+ *   one partway through.
+ * - On the through side, clear of the flap's line by more than the ball's
+ *   radius and half the flap, it shuts. The ball cannot come back through.
  * - On the other side, it opens.
  * - Otherwise, partway through or against the flap, it stays as it was. So
  *   a ball going through is not caught by a flap shutting on it and may
  *   still roll back, and one resting on a shut flap stays on it.
  *
- * Past an end of it, where the ball can only go round it:
- *
- * - On the other side, clear of the line, it opens.
- * - Otherwise it shuts once the ball is clear of the end. So a ball that
- *   comes round an end close by, as over the top of the lane's divider,
- *   finds it shut and is not taken for one partway through.
- * - Touching the end, it stays as it was, so that it never shuts on a ball.
- *
- * And wherever the ball is:
- *
- * - The ball put down by hand opens every flap first, and the next step's
- *   asking shuts those it stands clear of. One put down across a flap is
- *   partway through it.
+ * The ball put down by hand opens every flap first, and the rules go on from
+ * there. One put down across a flap is partway through it.
  *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
  * open. That is for the drawing, and the physics does not read it.
@@ -743,11 +732,12 @@ export class Table {
     return (this.ballPoint[0] - from[0]) * through[0] + (this.ballPoint[1] - from[1]) * through[1];
   }
 
-  /** How far past an end of flap `i` the ball's middle is, or 0 alongside. */
-  private pastEnd(i: number): number {
+  /** Whether the ball is past an end of flap `i`, too far to touch it. */
+  private pastEnd(i: number): boolean {
     const { from, along, length } = this.gateLines[i];
+    const { ballRadius } = this.machine;
     const at = (this.ballPoint[0] - from[0]) * along[0] + (this.ballPoint[1] - from[1]) * along[1];
-    return Math.max(0, -at, at - length);
+    return at < -ballRadius || at > length + ballRadius;
   }
 
   /** Shut and open the flaps for the step about to run (the header's rules). */
@@ -755,11 +745,10 @@ export class Table {
     const clear = this.machine.ballRadius + GATE_THICKNESS / 2;
     for (let i = 0; i < this.shut.length; i++) {
       const through = this.through(i);
-      const past = this.pastEnd(i);
-      if (through < (past > 0 ? -clear : 0)) {
-        this.setShut(i, false);
-      } else if (Math.hypot(through, past) > clear) {
+      if (this.pastEnd(i) || through > clear) {
         this.setShut(i, true);
+      } else if (through < 0) {
+        this.setShut(i, false);
       }
     }
   }
@@ -773,11 +762,10 @@ export class Table {
 
   /** Whether flap `i` is held up by the ball, on its way through it. */
   gateLifted(i: number): boolean {
-    const { ballRadius } = this.machine;
     return (
       !this.shut[i] &&
-      this.through(i) > -ballRadius - GATE_THICKNESS &&
-      this.pastEnd(i) < ballRadius
+      !this.pastEnd(i) &&
+      this.through(i) > -this.machine.ballRadius - GATE_THICKNESS
     );
   }
 

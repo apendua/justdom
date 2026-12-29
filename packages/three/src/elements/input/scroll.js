@@ -108,7 +108,7 @@ const planeNormal = new THREE.Vector3();
  * @param {THREE.Plane} target
  * @returns {THREE.Plane}
  */
-function planeOf(space, target) {
+function worldPlaneOf(space, target) {
   planeOrigin.setFromMatrixPosition(space.matrixWorld);
   planeNormal.set(0, 0, 1).transformDirection(space.matrixWorld);
   return target.setFromNormalAndCoplanarPoint(planeNormal, planeOrigin);
@@ -163,7 +163,7 @@ export function sampleRay(controller, space, world, local) {
   space.updateWorldMatrix(true, false);
   const met = curve
     ? curve.ray.set(ray).sample(space.matrixWorld, world)
-    : ray.intersectPlane(planeOf(space, sampledPlane), world);
+    : ray.intersectPlane(worldPlaneOf(space, sampledPlane), world);
   if (!met) {
     return false;
   }

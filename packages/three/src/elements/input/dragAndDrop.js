@@ -339,8 +339,8 @@ function gatherGenerated(generated, object, ray) {
  * How far along a ray it meets a box in an object's plane, or -1 where it
  * misses. On a curved panel, where it meets the box as it is bent, by the
  * hit index's rules (`BentRay`): the first crossing of the plane that is
- * inside the box. The object's frame is a border box's: top-left origin, y down,
- * met at z = 0. The box is `width` by `height` at `left`, `top`, and a
+ * inside the box. The object's frame is a border box's: top-left origin, y
+ * down, met at z = 0. The box is `width` by `height` at `left`, `top`, and a
  * point counts only inside `clip`, which is in a frame `clipX`, `clipY`
  * up and to the left of the object's.
  *

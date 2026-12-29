@@ -417,7 +417,8 @@ function Dial(state: TableState, player: Player) {
 
 /**
  * The title, the four views and the setting the view has. In a session the
- * header also carries the passthrough switch and the × that ends it.
+ * header also carries the passthrough switch, the FPS button that shows and
+ * hides the frame rate, and the × that ends it.
  */
 export function Controls(state: TableState) {
   const player = createPlayer(state);
@@ -469,6 +470,19 @@ export function Controls(state: TableState) {
                     attr("data-on", () => (passthrough.get() && canPassThrough() ? "" : undefined)),
                     on("click", () => passthrough.set(!passthrough.get())),
                     children(text`Passthrough`),
+                  ]),
+                  $("button", [
+                    attr("class", segment),
+                    set({ type: "button" }),
+                    set("title", () =>
+                      state.frameRate ? "Hide the frame rate" : "Show the frame rate",
+                    ),
+                    attr("aria-pressed", () => String(state.frameRate)),
+                    attr("data-on", () => (state.frameRate ? "" : undefined)),
+                    on("click", () => {
+                      state.frameRate = !state.frameRate;
+                    }),
+                    children(text`FPS`),
                   ]),
                 ),
               ]),

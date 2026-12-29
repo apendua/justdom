@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { bendCopy } from "../curve.js";
 import { markMoved } from "../place.js";
 import {
   carryHalfPlanes,
@@ -840,6 +841,7 @@ function createProxy(mesh) {
   } else {
     proxy = new THREE.Mesh(mesh.geometry, material);
   }
+  bendCopy(material, /** @type {THREE.Material} */ (mesh.material));
   proxy.raycast = () => {};
   proxy.frustumCulled = false;
   proxy.matrixAutoUpdate = false;

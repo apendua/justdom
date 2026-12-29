@@ -1,5 +1,12 @@
 import * as THREE from "three";
 import { rectGeometry, SDF_GLSL } from "../paint/sdfRect.js";
+import {
+  bendMesh,
+  CURVE_CORNER_GLSL,
+  CURVE_FRAGMENT_GLSL,
+  CURVE_VERTEX_GLSL,
+  stripGeometry,
+} from "../curve.js";
 import { markMoved } from "../place.js";
 import {
   ownBorderWidth,
@@ -13,6 +20,7 @@ import {
 /**
  * @import {CornerRadii} from '../VisualProperties.js';
  * @import {RGBA} from '../css/cssColor.js';
+ * @import {Curve} from '../curve.js';
  * @import {SurfaceField, SurfaceSource} from './surfaceStyle.js';
  */
 
@@ -170,16 +178,26 @@ export function resolveUpdateStyle({ look, color, width, radius }, source) {
 // the left edge meets the top-left corner's arc, measured as arc length so
 // that a fill moves at one speed round corners and edges alike.
 const VERTEX = /* glsl */ `
+#ifdef CURVED
+${CURVE_VERTEX_GLSL}
+#endif
 varying vec2 vPx;
 uniform vec2 uSize;
 uniform float uMargin;
 void main() {
+${CURVE_CORNER_GLSL}
   vPx = position.xy * (uSize + 2.0 * uMargin) - uMargin;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+#ifdef CURVED
+  gl_Position = projectionMatrix * curveView(modelMatrix * vec4(position, 1.0));
+#endif
 }
 `;
 
 const FRAGMENT = /* glsl */ `
+#ifdef CURVED
+${CURVE_FRAGMENT_GLSL}
+#endif
 varying vec2 vPx;
 uniform vec2 uSize;
 uniform vec4 uRadii;
@@ -243,6 +261,9 @@ float band(float d, float lo, float hi) {
 }
 
 void main() {
+#ifdef CURVED
+  curveInside();
+#endif
   vec2 hs = 0.5 * uSize;
   vec2 q = vPx - hs;
   float d = sdRoundedBox(q, hs, cornerRadius(q, hs, uRadii));
@@ -303,8 +324,9 @@ void main() {
  * @param {UpdateIndicatorOptions} options
  * @param {() => SurfaceSource} readSurface Asked once each time the
  *   indicator comes up from nothing, for the page it takes its look from.
+ * @param {Curve | null} [curve] How the panel is bent.
  */
-export function createUpdateIndicator(options, readSurface) {
+export function createUpdateIndicator(options, readSurface, curve = null) {
   const { delay = 150, minimumTime = 0, dimAfter = Infinity } = options;
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX,
@@ -328,7 +350,8 @@ export function createUpdateIndicator(options, readSurface) {
       uDimColor: { value: new THREE.Color(DIM_COLOR) },
     },
   });
-  const mesh = new THREE.Mesh(rectGeometry, material);
+  const mesh = new THREE.Mesh(curve ? stripGeometry : rectGeometry, material);
+  bendMesh(mesh, material, curve);
   mesh.name = "update-indicator";
   mesh.matrixAutoUpdate = false;
   mesh.frustumCulled = false;

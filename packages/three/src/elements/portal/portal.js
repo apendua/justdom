@@ -22,6 +22,7 @@ import {
 } from "justdom-mirror";
 import { createLayerReads } from "../paint/paintLayers.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
+import { Curve, CurveContext } from "../curve.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
 import { pressInit, registerPanel } from "../input/dragAndDrop.js";
 import { BoxBatchContext } from "../paint/boxBatch.js";
@@ -91,6 +92,7 @@ import {
  * @import {PortalState} from './portalState.js';
  * @import {MutationBatch} from 'justdom-mirror';
  * @import {PanelLayer} from '../../drawOrder.js';
+ * @import {CurveOptions} from '../curve.js';
  */
 
 /**
@@ -318,8 +320,17 @@ export function createPortal(ctx, options) {
 }
 
 /**
+ * What `buildPortal` takes that `createPortal`'s type does not say yet: how
+ * the panel is bent, a radius in the units of its parent. A ray still meets
+ * the flat panel, so the option stays out of the public type until one meets
+ * the bent one.
+ *
+ * @typedef {PortalOptions & { curve?: CurveOptions }} BuildOptions
+ */
+
+/**
  * @param {WeakKey} ctx
- * @param {PortalOptions} [ownOptions]
+ * @param {BuildOptions} [ownOptions]
  */
 function buildPortal(ctx, ownOptions = {}) {
   // The scene's panel options first, this panel's over them; the defaults
@@ -342,6 +353,7 @@ function buildPortal(ctx, ownOptions = {}) {
     layer = "world",
     instrument = false,
     plugins: ownPlugins = [],
+    curve: curveOptions,
   } = mergePanelOptions(PanelOptionsContext.get(ctx), ownOptions);
   const keyboard = resolveKeyboard(keyboardOption);
   // First, before anything is marked or made: the one thing here that a
@@ -372,6 +384,10 @@ function buildPortal(ctx, ownOptions = {}) {
   // two keep their batches apart.
   const baseCtx = state.ctx;
   state.containerObject = new THREE.Group();
+  state.curve = curveOptions
+    ? new Curve(state.containerObject, curveOptions.radius / PANEL_SCALE)
+    : null;
+  state.ctx = CurveContext.set(state.ctx, state.curve);
 
   /**
    * Who is asked about an element before the portal's own dispatch: this
@@ -405,7 +421,7 @@ function buildPortal(ctx, ownOptions = {}) {
    * made further down, writes (`paintPlan.js`).
    */
   const cutPlan = new CutPlan();
-  state.paintBatch = new PaintBatch(state.containerObject, cutPlan);
+  state.paintBatch = new PaintBatch(state.containerObject, cutPlan, state.curve);
   // A cast asks the panel's index for its hits, and walks nothing under the
   // container (`InteractionManager.getIntersection`).
   interactionManager.addIndex(state.containerObject, state.paintBatch.hits);
@@ -587,7 +603,7 @@ function buildPortal(ctx, ownOptions = {}) {
   // its elements draw in and short of the strips at `HANDLE_RENDER_ORDER`.
   // Last and not first, so that a layer behind the root's plane is not cut
   // by the root's own depth.
-  state.depthQuad = createDepthQuad();
+  state.depthQuad = createDepthQuad(state.curve);
   state.depthQuad.renderOrder = HANDLE_RENDER_ORDER - 1;
   state.containerObject.add(state.depthQuad);
   markMoved(state.depthQuad);
@@ -729,7 +745,7 @@ function buildPortal(ctx, ownOptions = {}) {
    * in the same task is not worth building.
    */
   state.loadingFrameObject =
-    loadingFrame && state.hasFrames ? createLoadingFrame(loadingFrame) : null;
+    loadingFrame && state.hasFrames ? createLoadingFrame(loadingFrame, state.curve) : null;
   // An overlay's or a HUD panel's frame draws in the panel's slot, after
   // its layer's depth clear, or the scene would hide a menu still mounting
   // behind a crate.

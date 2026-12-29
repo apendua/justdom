@@ -9,6 +9,13 @@ import { RAMP_WIDTH, rampUniforms } from "./gradient.js";
 import { keepProgram } from "./programKeeper.js";
 import { readLitGlow } from "./litBox.js";
 import { MAX_BOX_SHADOWS } from "../shadows.js";
+import {
+  bendKeeper,
+  CURVE_CORNER_GLSL,
+  CURVE_FRAGMENT_GLSL,
+  CURVE_VERTEX_GLSL,
+  curveVariant,
+} from "../curve.js";
 
 /**
  * @import VisualProperties from '../VisualProperties.js';
@@ -37,7 +44,8 @@ import { MAX_BOX_SHADOWS } from "../shadows.js";
 /**
  * One unit quad for every box in every portal. Top-left origin, y down —
  * scaled to the element's size by the mesh, so it never changes and is never
- * disposed.
+ * disposed. A curved panel's boxes are drawn with the same quad in columns
+ * (`stripGeometry` in `../curve.js`).
  */
 export const rectGeometry = new THREE.BufferGeometry();
 rectGeometry.setAttribute(
@@ -225,10 +233,17 @@ vec4 withGradient(vec4 fill, vec2 q, vec2 at, vec4 gradient, vec4 geometry, vec4
 
 const vertexShader = /* glsl */ `
 ${HALF_PLANES_VERTEX_GLSL}
+#ifdef CURVED
+${CURVE_VERTEX_GLSL}
+#endif
 varying vec2 vUnit;
 void main() {
+${CURVE_CORNER_GLSL}
   vUnit = position.xy;
   gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+#ifdef CURVED
+  gl_Position = projectionMatrix * curveView(modelMatrix * vec4(position, 1.0));
+#endif
   ${passHalfPlaneWorld("modelMatrix * vec4(position, 1.0)")}
 }
 `;
@@ -237,16 +252,30 @@ void main() {
 // it faces, both in view space, which is where three hands a shader its
 // lights. The normal is the cross of the quad's two edges as the box's
 // matrix puts them, so the quad's own scale, x and y apart, does not lean it.
+// Bent, the box faces another way at each vertex: the same cross in the
+// panel's frame, turned about the axis by the vertex's angle.
 const litVertexShader = /* glsl */ `
 ${HALF_PLANES_VERTEX_GLSL}
+#ifdef CURVED
+${CURVE_VERTEX_GLSL}
+#endif
 varying vec2 vUnit;
 varying vec3 vLitPosition;
 varying vec3 vLitNormal;
 void main() {
+${CURVE_CORNER_GLSL}
   vUnit = position.xy;
   vec4 viewPosition = modelViewMatrix * vec4(position, 1.0);
+#ifdef CURVED
+  viewPosition = curveView(modelMatrix * vec4(position, 1.0));
+#endif
   vLitPosition = viewPosition.xyz;
   vLitNormal = normalize(cross(mat3(modelViewMatrix)[0], mat3(modelViewMatrix)[1]));
+#ifdef CURVED
+  vec3 facing = cross(mat3(toPanel)[0], mat3(toPanel)[1]);
+  facing.xz = curveTurn((toPanel * vec4(position, 1.0)).x) * facing.xz;
+  vLitNormal = normalize(mat3(viewMatrix) * mat3(uCurveToWorld) * facing);
+#endif
   gl_Position = projectionMatrix * viewPosition;
   ${passHalfPlaneWorld("modelMatrix * vec4(position, 1.0)")}
 }
@@ -513,6 +542,9 @@ uniform vec4 uGradientGeometry;
 uniform vec4 uGradientTile;
 uniform vec2 uGradientRamp;
 ${HALF_PLANES_FRAGMENT_GLSL}
+#ifdef CURVED
+${CURVE_FRAGMENT_GLSL}
+#endif
 ${SDF_GLSL}
 ${GRADIENT_GLSL}
 // \`qdx\` and \`qdy\` are the footprint of \`q\`, taken in \`main\`, outside the
@@ -555,6 +587,9 @@ vec4 withPicture(vec4 fill, vec2 q, vec2 at, vec2 qdx, vec2 qdy) {
 }
 void main() {
   clipHalfPlanes();
+#ifdef CURVED
+  curveInside();
+#endif
   vec2 coverages = sdfCoverages(vUnit, uSize, uRadii, uBorder, uClip, uClipRadii);
   float fillCoverage = coverages.x;
   float borderCoverage = coverages.y;
@@ -701,7 +736,8 @@ export function createLitRectMaterial(uniforms = createRectUniforms(), glowsAs =
 /** @type {ProgramKind<THREE.ShaderMaterial>} */
 const LIT_RECT_PROGRAM = {
   name: "freedom-lit-rect",
-  create: () => litRectMaterial(createRectUniforms()),
+  variant: curveVariant,
+  create: (material) => bendKeeper(litRectMaterial(createRectUniforms()), material),
 };
 
 /**
@@ -723,7 +759,8 @@ function litRectMaterial(uniforms) {
 /** @type {ProgramKind<THREE.ShaderMaterial>} */
 const RECT_PROGRAM = {
   name: "freedom-rect",
-  create: () => rectMaterial(createRectUniforms()),
+  variant: curveVariant,
+  create: (material) => bendKeeper(rectMaterial(createRectUniforms()), material),
 };
 
 /**

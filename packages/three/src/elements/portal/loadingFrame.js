@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
+import { bendMesh, stripGeometry } from "../curve.js";
 import { placeAndScale } from "../place.js";
 import {
   ownBorderWidth,
@@ -14,6 +15,7 @@ import {
 /**
  * @import {CornerRadii} from '../VisualProperties.js';
  * @import {RGBA} from '../css/cssColor.js';
+ * @import {Curve} from '../curve.js';
  * @import {SurfaceField, SurfaceSource} from './surfaceStyle.js';
  */
 
@@ -136,16 +138,13 @@ function wave(elapsed, index) {
  * pressed, and the portal registers its blocker only once it is.
  *
  * @param {LoadingFrameOptions} [options]
+ * @param {Curve | null} [curve] How the panel is bent, and the frame with it.
  */
-export function createLoadingFrame({
-  color,
-  fill,
-  fillOpacity,
-  borderWidth,
-  radius,
-  delay = 250,
-  minimumTime = 500,
-} = {}) {
+export function createLoadingFrame(
+  { color, fill, fillOpacity, borderWidth, radius, delay = 250, minimumTime = 500 } = {},
+  curve = null,
+) {
+  const quad = curve ? stripGeometry : rectGeometry;
   const group = new THREE.Group();
   group.name = "loading-frame";
   // Everything under a portal's container keeps its own matrices; this
@@ -155,7 +154,8 @@ export function createLoadingFrame({
   group.updateMatrix();
 
   const frameMaterial = createRectMaterial();
-  const frame = new THREE.Mesh(rectGeometry, frameMaterial);
+  const frame = new THREE.Mesh(quad, frameMaterial);
+  bendMesh(frame, frameMaterial, curve);
   group.add(frame);
 
   /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.ShaderMaterial>[]} */
@@ -165,7 +165,8 @@ export function createLoadingFrame({
     const { uSize, uRadii } = material.uniforms;
     uSize.value.set(DOT_SIZE, DOT_SIZE);
     uRadii.value.set(DOT_SIZE / 2, DOT_SIZE / 2, DOT_SIZE / 2, DOT_SIZE / 2);
-    const dot = new THREE.Mesh(rectGeometry, material);
+    const dot = new THREE.Mesh(quad, material);
+    bendMesh(dot, material, curve);
     // After the frame, whose fill it composites over.
     dot.renderOrder = 1;
     dots.push(dot);

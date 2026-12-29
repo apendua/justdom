@@ -818,7 +818,7 @@ export class PaintBatch {
     /** And its runs. */
     this.runs = new TextBatch(this);
     /** What a ray can hit on the panel, kept by the walks below (`hitIndex.js`). */
-    this.hits = new HitIndex(container);
+    this.hits = new HitIndex(container, curve);
   }
 
   /**

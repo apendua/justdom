@@ -11,8 +11,9 @@ import { createProperty } from "justdom-signal";
  * Everything a panel lays out, orders, clips and rasterizes stays flat. The
  * bend is the last thing that happens to a vertex before the container's own
  * matrix, and this module is the one place that knows its arithmetic: the
- * map in JS and in GLSL, the uniforms the panel's materials share, and the
- * strip a box is drawn with, since a quad of four corners cannot bend.
+ * map in JS and in GLSL, the uniforms the panel's materials share, the strip
+ * a box is drawn with, since a quad of four corners cannot bend, and the way
+ * back for a ray from the room (`BentRay`).
  *
  * It works in the container's frame: px, x right, y down, and the viewer on
  * the negative z side. The axis is vertical, R px in front of the panel's
@@ -138,6 +139,279 @@ export class Curve {
     );
   }
 }
+
+/**
+ * A ray in the flat panel, in the container's frame and in the world's.
+ *
+ * @typedef {{ local: THREE.Ray, world: THREE.Ray }} FlatRay
+ */
+
+/** How far before the point it is for a flat ray starts, in px. */
+const RUN_UP = 100;
+
+/** How many equal steps a ray is cut into to look for turned planes. */
+const RAY_STEPS = 16;
+
+/** How near a turned plane a crossing is brought, in px. */
+const ON_PLANE = 1e-6;
+
+/** And in how many tries, or there is none. */
+const NARROWINGS = 40;
+
+/**
+ * One ray from the room, on a curved panel.
+ *
+ * The ray is straight in the room, and unbending each of its points gives a
+ * path in the flat panel that is not. So there is a flat ray for each place
+ * the path meets something: the path's tangent there, which goes through
+ * the point the ray meets and is what everything that takes a ray can be
+ * asked with.
+ *
+ * - The path is followed only where it moves away from the axis. Before
+ *   that the ray sees the outside of the curve, which is not drawn.
+ * - A plane parallel to the panel is a cylinder in the room, and where the
+ *   ray leaves that is known exactly (`level`). Things on one such plane
+ *   share the flat ray.
+ * - The path can cross any other plane twice, so its crossings are searched
+ *   for (`reach`, then `crossing`), from a tenth of the radius out, where
+ *   no layer comes nearer the axis, to the deepest thing asked about, and
+ *   within a quarter turn of the panel's middle, where the angle cannot
+ *   wrap. A plane is tested against the ends of 16 equal steps along that
+ *   part, and a step with an end on each side of it is narrowed to 1e-6 px.
+ *   One that does not get there in 40 tries is no crossing. A plane crossed
+ *   twice within one step is missed, which takes a card seen nearly edge on.
+ */
+export class BentRay {
+  /** @type {Curve} */
+  #curve;
+  /** The ray in the container's frame. */
+  #ray = new THREE.Ray();
+  /** Where the ray starts, seen from the axis: across, and out from it. */
+  #across = 0;
+  #out = 0;
+  /**
+   * The squared distance from the axis, as a quadratic in the distance
+   * along the ray: `#a t² + 2 #b t + #c`.
+   */
+  #a = 0;
+  #b = 0;
+  #c = 0;
+  /**
+   * What `level` has answered for this ray, the first `#levelCount` of
+   * them. The rest are left from other rays, to be written again: a cast
+   * runs for each hand in each frame, and makes nothing here. Searched in
+   * line, since a panel's raised layers are on a few planes.
+   *
+   * @type {{ z: number, met: boolean, flat: FlatRay }[]}
+   */
+  #levels = [];
+  #levelCount = 0;
+  /** Where along the ray the search starts, and how long a step is. */
+  #from = 0;
+  #step = 0;
+  /** The path at the ends of the steps. */
+  #path = Array.from({ length: RAY_STEPS + 1 }, () => new THREE.Vector3());
+  /** The flat ray at the last crossing found. @type {FlatRay} */
+  crossed = { local: new THREE.Ray(), world: new THREE.Ray() };
+
+  /** @param {Curve} curve */
+  constructor(curve) {
+    this.#curve = curve;
+  }
+
+  /**
+   * Take a new ray.
+   *
+   * @param {THREE.Ray} ray In world space.
+   * @returns {void}
+   */
+  set(ray) {
+    this.#curve.follow();
+    const { uCurve, uCurveFromWorld } = this.#curve.uniforms;
+    const { origin, direction } = this.#ray.copy(ray).applyMatrix4(uCurveFromWorld.value);
+    this.#across = origin.x - uCurve.value.x;
+    this.#out = origin.z + uCurve.value.y;
+    this.#a = direction.x ** 2 + direction.z ** 2;
+    this.#b = this.#across * direction.x + this.#out * direction.z;
+    this.#c = this.#across ** 2 + this.#out ** 2;
+    this.#levelCount = 0;
+  }
+
+  /**
+   * The flat ray for the plane parallel to the panel at `z`, or null where
+   * the ray does not meet the inside of it.
+   *
+   * @param {number} z In the container's frame.
+   * @returns {FlatRay | null}
+   */
+  level(z) {
+    for (let i = 0; i < this.#levelCount; i += 1) {
+      const level = this.#levels[i];
+      if (level.z === z) {
+        return level.met ? level.flat : null;
+      }
+    }
+    const level = (this.#levels[this.#levelCount++] ??= {
+      z,
+      met: false,
+      flat: { local: new THREE.Ray(), world: new THREE.Ray() },
+    });
+    const radius = this.#curve.uniforms.uCurve.value.y;
+    const at = this.#leaves(radius + Math.max(z, -HIGHEST_LIFT * radius));
+    level.z = z;
+    level.met = at > 0;
+    if (!level.met) {
+      return null;
+    }
+    this.#unbendAt(at, point, tangent);
+    // A layer held short of the axis is drawn nearer than it is.
+    point.z = z;
+    this.#aim(level.flat);
+    return level.flat;
+  }
+
+  /**
+   * Get ready to look for crossings (`crossing`).
+   *
+   * @param {number} deepest The z of the furthest point from the viewer of
+   *   anything that will be asked about, in the container's frame.
+   * @returns {boolean} Whether the ray has a part to look on.
+   */
+  reach(deepest) {
+    const radius = this.#curve.uniforms.uCurve.value.y;
+    const slope = this.#ray.direction.z;
+    // Where the ray leaves the core, or passes nearest the axis.
+    let from = this.#leaves((1 - HIGHEST_LIFT) * radius);
+    if (Number.isNaN(from)) {
+      from = -this.#b / this.#a;
+    }
+    from = Math.max(from, 0);
+    // A pixel more, so that a crossing at the deepest point is inside.
+    let to = this.#leaves(Math.max(radius + deepest + 1, 0));
+    // Within a quarter turn is in front of the axis.
+    const abreast = -this.#out / slope;
+    if (slope > 0) {
+      from = Math.max(from, abreast);
+    } else if (slope < 0) {
+      to = Math.min(to, abreast);
+    } else if (this.#out <= 0) {
+      return false;
+    }
+    if (!(to > from)) {
+      return false;
+    }
+    this.#from = from;
+    this.#step = (to - from) / RAY_STEPS;
+    for (let i = 0; i <= RAY_STEPS; i += 1) {
+      this.#unbendAt(from + i * this.#step, this.#path[i], tangent);
+    }
+    return true;
+  }
+
+  /**
+   * Find where the path next crosses a plane, and put the flat ray there in
+   * `crossed`.
+   *
+   * @param {THREE.Plane} plane In the container's frame.
+   * @param {number} after The step the last crossing was in, 0 to start.
+   * @returns {number} The step it is in, or 0 when there is none.
+   */
+  crossing(plane, after) {
+    let behind = plane.distanceToPoint(this.#path[after]);
+    for (let i = after + 1; i <= RAY_STEPS; i += 1) {
+      const ahead = plane.distanceToPoint(this.#path[i]);
+      if (behind * ahead <= 0 && behind !== ahead) {
+        const start = this.#from + (i - 1) * this.#step;
+        if (this.#narrow(plane, start, behind, ahead)) {
+          this.#aim(this.crossed);
+          return i;
+        }
+      }
+      behind = ahead;
+    }
+    return 0;
+  }
+
+  /**
+   * Bring `point` and `tangent` to where the path crosses a plane within one
+   * step: Newton's method, and halving where it would leave the step.
+   *
+   * @param {THREE.Plane} plane
+   * @param {number} start Where the step starts.
+   * @param {number} behind How far from the plane the path is there.
+   * @param {number} ahead And at the step's end.
+   * @returns {boolean} Whether it got there.
+   */
+  #narrow(plane, start, behind, ahead) {
+    let low = start;
+    let high = start + this.#step;
+    let at = low - (behind * this.#step) / (ahead - behind);
+    for (let i = 0; i < NARROWINGS; i += 1) {
+      this.#unbendAt(at, point, tangent);
+      const off = plane.distanceToPoint(point);
+      if (Math.abs(off) < ON_PLANE) {
+        return true;
+      }
+      if (behind * off < 0) {
+        high = at;
+      } else {
+        low = at;
+      }
+      const next = at - off / plane.normal.dot(tangent);
+      at = next > low && next < high ? next : (low + high) / 2;
+    }
+    return false;
+  }
+
+  /**
+   * How far along the ray it leaves the cylinder of a radius around the
+   * axis, NaN when it does not meet it or runs along the axis.
+   *
+   * @param {number} radius
+   * @returns {number}
+   */
+  #leaves(radius) {
+    return (-this.#b + Math.sqrt(this.#b ** 2 - this.#a * (this.#c - radius ** 2))) / this.#a;
+  }
+
+  /**
+   * The path at a distance along the ray, and its rate of change there.
+   *
+   * @param {number} at
+   * @param {Vector3} point
+   * @param {Vector3} tangent
+   * @returns {void}
+   */
+  #unbendAt(at, point, tangent) {
+    const { direction } = this.#ray;
+    const across = this.#across + at * direction.x;
+    const out = this.#out + at * direction.z;
+    const reach = Math.hypot(across, out);
+    const { y: radius } = this.#curve.uniforms.uCurve.value;
+    this.#curve.unbend(this.#ray.at(at, point));
+    tangent.set(
+      (radius * (out * direction.x - across * direction.z)) / reach ** 2,
+      direction.y,
+      (across * direction.x + out * direction.z) / reach,
+    );
+  }
+
+  /**
+   * Aim a flat ray along `tangent` at `point`.
+   *
+   * @param {FlatRay} flat
+   * @returns {void}
+   */
+  #aim({ local, world }) {
+    local.direction.copy(tangent).normalize();
+    local.origin.copy(point).addScaledVector(local.direction, -RUN_UP);
+    world.copy(local).applyMatrix4(this.#curve.uniforms.uCurveToWorld.value);
+  }
+}
+
+/** Scratch for `BentRay`: a point of a path and its rate of change there. */
+const point = new THREE.Vector3();
+const tangent = new THREE.Vector3();
 
 /** The curve of the panel a node is built in, null on a flat one. */
 export const CurveContext = createProperty(
@@ -414,6 +688,16 @@ function followBefore(material, curve) {
 }
 
 /**
+ * Whether what a material draws is bent.
+ *
+ * @param {Material} material
+ * @returns {boolean}
+ */
+export function isBent(material) {
+  return curves.has(material);
+}
+
+/**
  * What a keeper (`programKeeper.js`) is bent by: no panel's curve, since it
  * outlives them all and draws nothing.
  */
@@ -428,7 +712,7 @@ const KEEPERS_CURVE = new Curve(new THREE.Object3D(), 1);
  * @returns {M}
  */
 export function bendKeeper(keeper, material) {
-  return curves.has(material) ? bendMaterial(keeper, KEEPERS_CURVE) : keeper;
+  return isBent(material) ? bendMaterial(keeper, KEEPERS_CURVE) : keeper;
 }
 
 /**
@@ -441,7 +725,7 @@ export function bendKeeper(keeper, material) {
  * @returns {M}
  */
 export function bendPatchedKeeper(keeper, material) {
-  if (curves.has(material)) {
+  if (isBent(material)) {
     curves.set(keeper, KEEPERS_CURVE);
   }
   return keeper;
@@ -454,7 +738,7 @@ export function bendPatchedKeeper(keeper, material) {
  * @returns {string}
  */
 export function curveVariant(material) {
-  return curves.has(material) ? "curved" : "flat";
+  return isBent(material) ? "curved" : "flat";
 }
 
 /**

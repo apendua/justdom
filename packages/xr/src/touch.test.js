@@ -717,6 +717,7 @@ describe("installTouch", () => {
       const exit = [...layer.querySelectorAll("button")].find((b) => b.textContent === "Exit");
       const exitAt = order.findIndex((child) => exit && child.contains(exit));
       assert.ok(surface < glassAt && surface < exitAt, "drawn first, so the rest sit over it");
+      assert.equal(glassAt, order.length - 1, "the glass over everything, the top row too");
     });
 
     it("takes a finger that lands on the switch as one on the scene", async () => {

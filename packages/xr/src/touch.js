@@ -889,10 +889,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   surface.style.cssText = "position:absolute;inset:0";
   layer.append(surface);
   const haptic = hapticSwitch(surface);
-  // After the surface, and taking no touches, so the switch stays what a
-  // finger lands on.
   const loupe = holdLoupe(() => headset.appCanvas);
-  layer.append(loupe.element);
   // Over IWER's canvas, which it stands at 999.
   layer.style.cssText =
     "position:fixed;inset:0;z-index:1000;touch-action:none;display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none";
@@ -1069,6 +1066,10 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       tiltButton(look, applyLook),
     ),
   );
+  // Last, so near the top of the screen, where it stands beside the finger,
+  // it is drawn over the top row and the buttons rather than under them.
+  // It takes no touches, so they, and the surface's switch, still get theirs.
+  layer.append(loupe.element);
   document.body.append(layer);
   pageHud.set(hud);
 

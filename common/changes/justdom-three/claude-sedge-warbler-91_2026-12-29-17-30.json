@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A curved panel's `radius` can be a function, and the panel is bent again when what it reads changes",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

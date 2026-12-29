@@ -719,6 +719,7 @@ describe("a draggable panel", () => {
   test("the type takes a cylinder with a radius, and no other curve", () => {
     /** @type {import('./portal.js').PortalOptions["curve"]} */
     let curve = { shape: "cylinder", radius: 1.6 };
+    curve = { shape: "cylinder", radius: () => 1.6 };
     // @ts-expect-error no such shape
     curve = { shape: "sphere", radius: 1.6 };
     // @ts-expect-error a curve has a radius

@@ -3,11 +3,11 @@ import type { FlipperMove, Hit } from "../physics/table.ts";
 import type { Lamp } from "./types.ts";
 
 /**
- * The rules that light a style's lamps, apart from the scene.
+ * The rules that light a table's lamps, apart from the scene.
  *
  * Once a frame, `frame` takes what the table and the game report and sets
  * every lamp's level, from 0 (dark) to 1 (fully lit), in `levels`, in the
- * order of the style's lamps. What sets a level depends on the lamp's kind:
+ * order of the decor's lamps. What sets a level depends on the lamp's kind:
  *
  * - **pass**: 1 while the ball's middle is within the lamp's size and half a
  *   ball's radius of its middle, then falls to 0 over `PASS_FADE` seconds.

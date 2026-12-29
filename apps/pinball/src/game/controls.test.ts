@@ -9,7 +9,7 @@ import { Game } from "./Game.ts";
  */
 function setUp() {
   const table = fakeTable();
-  const game = new Game(table, 3);
+  const game = new Game(table, 3, () => 0);
   game.start();
   table.calls.length = 0;
   return { table, game, actions: createControls(game, table) };

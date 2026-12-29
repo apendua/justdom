@@ -40,7 +40,7 @@ const ControlsTab = component(() =>
       $("div", [
         set("className", guideNote),
         children(
-          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Light all five letters of COMET with bumper hits.`,
+          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Bumper hits light the letters on the playfield.`,
         ),
       ]),
     ),

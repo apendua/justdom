@@ -12,9 +12,11 @@ import type { Flipper, Machine, Point, Slingshot } from "../machine/types.ts";
  * Where a machine has room: how far each point of the playfield is from the
  * nearest part, and where the ball can get to.
  *
- * A style places its lamps and prints its art by these rather than by
+ * A theme's lamps are placed and its art printed by these rather than by
  * coordinates of its own, so a machine with its parts moved, added or taken
- * away gets art that fits it. Nothing here knows about a style.
+ * away gets art that fits it. Nothing here knows about a theme. A flap
+ * (`Gate`) is no part here, since the ball goes under it, so a lamp may lie
+ * under one.
  *
  * The field is a grid over the slab, `FIELD_STEP` apart. Each cell holds its
  * middle's clearance, the distance to the nearest part's surface, up to

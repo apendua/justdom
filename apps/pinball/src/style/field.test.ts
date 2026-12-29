@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { demoMachine } from "../machine/demo.ts";
+import { demoMachine } from "../test/demo.ts";
 import { flipperTip } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
 import {

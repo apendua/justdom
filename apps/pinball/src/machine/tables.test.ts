@@ -1,14 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { cometMachine } from "./comet.ts";
-import { demoMachine } from "./demo.ts";
 import { FIRST_TABLE, TABLE_IDS, TABLES } from "./tables.ts";
 
 describe("the tables", () => {
-  it("lists the Comet table first and opens on it", () => {
-    expect(TABLE_IDS).toEqual(["comet", "demo"]);
-    expect(FIRST_TABLE).toBe("comet");
-    expect(TABLES[FIRST_TABLE]).toBe(cometMachine);
-    expect(TABLES.demo).toBe(demoMachine);
+  it("lists the Crown table first and opens on it", () => {
+    expect(TABLE_IDS).toEqual(["crown", "delta", "cascade"]);
+    expect(FIRST_TABLE).toBe("crown");
   });
 
   it("names every table apart, as the menu lists them by name", () => {

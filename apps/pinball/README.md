@@ -1,8 +1,8 @@
 # Pinball
 
 A pinball machine in WebXR, and the first step towards designing your own: the machine is a drawing
-in data, the physics and the scene are both built from it, and there are two drawings so far, the
-Comet table and the demo table.
+in data, and the physics and the scene are both built from it. There are three drawings so far, the
+Crown, Delta and Cascade tables, and four themes, any of which goes on any table.
 
 It is built on `justdom-signal` for reactivity, `justdom-three` for the reactive three.js renderer
 and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
@@ -29,7 +29,8 @@ while flipping the other takes `?touch`.
 
 ## Playing
 
-The app opens on the menu. Choose a table, press **Play** and pull the plunger: hold it and let go.
+The app opens on the menu. Choose a table and a theme, press **Play** and pull the plunger: hold it
+and let go. No two full pulls are quite as strong, so the ball does not always come in the same way.
 A short pull does not get the ball to the top of the lane, and it rolls back down for another go.
 The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
 grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
@@ -49,11 +50,11 @@ grip. Three balls to a game; a ball through the gap between the flippers is lost
 
 The playfield's lamps follow the ball. Arrows light as it runs past them, and a ring round a bumper
 or a post flashes when it is hit. In a game there are two things to light. Each bumper hit lights a
-letter of COMET, and the fifth sets off a wave of light up the table. A table with top lanes latches
-each lane the ball rolls over, a flipper moves the lit lanes one lane towards its side, and all of
-them lit makes the bumpers glow until the ball drains. The drain clears both and dims the table for
-a moment, and so does a new game, started mid-ball or not. While no ball is in play, the lamps run a
-slow wave.
+letter of the theme's word, such as COMET, and the fifth sets off a wave of light up the table. A
+table with top lanes latches each lane the ball rolls over, a flipper moves the lit lanes one lane
+towards its side, and all of them lit makes the bumpers glow until the ball drains. The drain clears
+both and dims the table for a moment, and so does a new game, started mid-ball or not. While no ball
+is in play, the lamps run a slow wave.
 
 The backglass stands past the far end of the table with the table's name, the score, a lamp for each
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
@@ -67,9 +68,10 @@ The menu floats in front of the table whenever no game is being played. In a hea
 by its edges, and B or Y brings it back to its place. It has three tabs:
 
 - **Play** is the start screen: a card for each table, with a picture drawn from the table's own
-  data, and **Play**. Choosing a card puts that table in front of you at once. With a game on, the
-  tab is **Game**: the score, **Resume**, **Restart** and **End game**. After the last ball it is
-  the final score, **Play again** and **Choose a table**.
+  data, a button for each theme, and **Play**. Choosing a card or a theme changes the table in front
+  of you at once, and the cards' pictures wear the chosen theme. With a game on, the tab is
+  **Game**: the score, **Resume**, **Restart** and **End game**. After the last ball it is the final
+  score, **Play again** and **Choose a table**.
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
   and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
@@ -94,58 +96,70 @@ the playfield with 0 in the middle and `y` up it from the drain at 0, with the b
 numbers beside it. Everything that stands on the playfield is a shape in that drawing and the
 numbers the physics and the scoring need:
 
-| Part         | What it is                                                                                   |
-| ------------ | -------------------------------------------------------------------------------------------- |
-| `walls`      | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them. |
-| `bumpers`    | Round. Kick the ball away on contact at `kick` cm/s and score.                               |
-| `posts`      | Round rubber. Bouncy, and score a little.                                                    |
-| `slingshots` | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.    |
-| `rails`      | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.    |
-| `flippers`   | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.       |
-| `plunger`    | Where the ball waits, where the lane ends, and the fastest it can be shot.                   |
+| Part         | What it is                                                                                         |
+| ------------ | -------------------------------------------------------------------------------------------------- |
+| `walls`      | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them.       |
+| `bumpers`    | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
+| `posts`      | Round rubber. Bouncy, and score a little.                                                          |
+| `slingshots` | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
+| `rails`      | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
+| `gates`      | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
+| `flippers`   | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
+| `plunger`    | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
 `components/TableView.ts` builds the meshes from it, and both take their measurements from
 `machine/geometry.ts`, the one place a wall becomes a box or a flipper a convex hull, so what the
-ball meets is what is drawn. A style dresses the same machine with printed art and lamps (_The
-style_ below). A designer that lets the player draw a table writes a `Machine` and hands it to the
-same three; that is the step this prototype is built to take next.
+ball meets is what is drawn. A theme dresses the same machine with printed art, lamps and colours
+(_The themes_ below). A designer that lets the player draw a table writes a `Machine` and hands it
+to the same three; that is the step this prototype is built to take next.
 
 Every part is its own entry with the points a designer would drag: a bumper or a post by its centre,
-a wall by its two ends, a slingshot by its three corners and a rail by its points, which a designer
-can also add or take away. Nothing about a part is stored twice. Which way a slingshot kicks is
-worked out from its corners (away from `back`, whichever order they run in), and a rail's runs and
-joints from its points, so a corner or a point moved is the whole of an edit. A slingshot whose
-corners are dragged into a line or onto each other is thinner than `MIN_SLINGSHOT_THICKNESS` and so
-has no face; the physics and the scene both leave it out rather than fail to build the table.
+a wall or a flap by its two ends, a slingshot by its three corners and a rail by its points, which a
+designer can also add or take away. Nothing about a part is stored twice. Which way a slingshot
+kicks is worked out from its corners (away from `back`, whichever order they run in), and a rail's
+runs and joints from its points, so a corner or a point moved is the whole of an edit. A slingshot
+whose corners are dragged into a line or onto each other is thinner than `MIN_SLINGSHOT_THICKNESS`
+and so has no face; the physics and the scene both leave it out rather than fail to build the table.
 
-`machine/demo.ts` is the demo table: a playfield 52 cm by 106 cm under a 6.5 degree slope, which is
-a real machine's size, with a half circle of wall at the far end, a plunger lane up the right side
-behind a divider that stops short of the arc, two guide rails funnelling the lower playfield onto
-the standard three inch flippers, each bent at its end to finish over its flipper's pivot, a
-slingshot above each flipper facing across the table, three pop bumpers and two posts. A curved rail
-inside the left half of the arc makes an orbit: a ball shot hard enough rides the arc into it and
-comes down the left side to the flipper. `machine.test.ts` checks it as a drawing: everything on the
-playfield, the drain between the flipper tips wider than the ball, the lane wider than the ball with
-a floor under the plunger, each slingshot facing across the table with room for a ball between it
-and the guide under it, each guide ending over its flipper's pivot and clear of the blade's whole
-swing, and the orbit wider than the ball. A guide that stopped short of the pivot left a notch
-between its end and the pivot where a ball could rest; ending over the pivot, a ball touching both
-is past the top of the pivot's round and rolls down the blade.
+`machine/frame.ts` is what every table shares: a playfield 52 cm by 106 cm under a 6.5 degree slope,
+which is a real machine's size, with a half circle of wall at the far end, a plunger lane up the
+right side behind a divider that stops short of the arc, two guide rails funnelling the lower
+playfield onto the standard three inch flippers, each bent at its end to finish over its flipper's
+pivot, and a slingshot above each flipper facing across the table. A guide that stopped short of the
+pivot left a notch between its end and the pivot where a ball could rest; ending over the pivot, a
+ball touching both is past the top of the pivot's round and rolls down the blade. A flap over the
+lane's mouth lets a shot out and keeps the ball from coming back down the lane. A second flap hangs
+from the arc, at each table's own place. It stops a launch, which would otherwise ride the whole arc
+and come down the left side to the flipper every time, so that the ball drops into the table there.
 
-`machine/comet.ts` is the Comet table, the one the app opens on. It is the demo table with its upper
-half changed, built from `demoMachine` rather than drawn again, so its frame, orbit, guides, posts,
-slingshots and flippers are the demo's own. Four short rails under the top of the arc make three top
-lanes, which a ball dropping off the arc falls through. The three pop bumpers stand under them as a
-triangle pointing at the flippers. A thin third slingshot, the kicker, stands on the lane's divider
-facing across the table, and sends a ball coming down the right side back to the left. Its top is a
-shallow ramp off the divider, so a ball running down the divider is steered onto the face. A square
-top, tried first, met that ball with a corner and threw it back up the table. `machine.test.ts`
-checks the upper half: the lanes wider than the ball, a ball's room between the lane rails and the
-arc and the orbit and round every bumper, and the kicker on the divider facing across the table
-under its ramp. `table.test.ts` checks it under Rapier: the kicker kicks a ball running down the
-divider across the table without first bouncing it up, a ball goes down every top lane and out at
-its foot, and a full pull goes over the arc and, left alone, into the drain.
+A table adds its upper half to the frame:
+
+- `machine/crown.ts` is **Crown**, the one the app opens on. A launch falls through three top lanes
+  onto a triangle of bumpers. An orbit runs up each side. A shot up the left one lifts the flap and
+  goes on round to the right, and a shot up the right one is stopped by it and falls into the lanes.
+- `machine/delta.ts` is **Delta**. Four kites, each four walls, leave five channels up the middle of
+  the table, with four bumpers behind them. A post on a kite's lower tip sends a shot that misses
+  its channel off to a side, and one on the upper tip keeps a ball from balancing there.
+- `machine/cascade.ts` is **Cascade**. The ball tumbles down through sixteen posts in staggered rows
+  onto a large bumper and a small one. The left side has an orbit's rail and the right a thin third
+  slingshot, the kicker, on the lane's divider, which sends a ball coming down that side back across
+  the table. Its top is a shallow ramp off the divider, so a ball running down the divider is
+  steered onto the face. A square top, tried first, met that ball with a corner and threw it back up
+  the table.
+
+`machine.test.ts` checks every table as a drawing: everything on the playfield, the drain between
+the flipper tips wider than the ball, the lane wider than the ball with a floor under the plunger,
+each slingshot facing across the table with room for a ball between it and the guide under it, each
+guide ending over its flipper's pivot and clear of the blade's whole swing, and the top lanes and
+the orbits wider than the ball. `table.test.ts` checks each under Rapier: full pulls of nine
+strengths across the plunger's spread all leave the lane, never come back into it and, left alone,
+drain; they take at least four paths between them; and a ball put down anywhere it can get to
+drains, so nowhere holds it. Move a part and run it again, since a ball can come to rest in places a
+drawing does not show, such as on the bare end of two walls.
+
+`src/test/demo.ts` is the tests' own table, which the menu does not list. It is the frame with a
+plain upper half and no flaps, for the tests of one part or one rule.
 
 `machine/tables.ts` lists the tables by the id the settings name them by, in the order the menu
 lists them.
@@ -163,23 +177,23 @@ rising at 3000 degrees a second and falling at 1200, so Rapier works their speed
 and a flipped ball leaves at about three and a half metres a second. Everything else is fixed: the
 walls as boxes, the bumpers and posts as cylinders, the slingshots as the convex hull of their
 corners from the playfield to the glass, each run of a rail as a capsule whose round ends make the
-joints, the flippers' blades as the convex hull of two circles at the pivot and the tip, and a glass
-over the lot. A rail's rod is level with the ball's middle, so nothing passes under it, and nothing
-passes over it while the glass is lower than three ball radii and the rod's radius, which
-`machine.test.ts` holds the demo to. The pins a rail stands on are drawn thinner than the rod and
-under it, where a ball never reaches, so the physics leaves them out. The step is 1/240 s: a flipper
-tip crosses about a centimetre in one of those at full swing, well under the ball, where 120 Hz left
-it jumping two.
+joints, the flaps as thin boxes, the flippers' blades as the convex hull of two circles at the pivot
+and the tip, and a glass over the lot. A rail's rod is level with the ball's middle, so nothing
+passes under it, and nothing passes over it while the glass is lower than three ball radii and the
+rod's radius, which `machine.test.ts` holds every table to. The pins a rail stands on are drawn
+thinner than the rod and under it, where a ball never reaches, so the physics leaves them out. The
+step is 1/240 s: a flipper tip crosses about a centimetre in one of those at full swing, well under
+the ball, where 120 Hz left it jumping two.
 
 How much of its speed the ball keeps off a surface is the surface's to say. The ball has no
 restitution of its own, and every surface takes the higher of the two, so a bumper gives back 0.35,
-a flipper 0.375, a rubber post and a slingshot's sides 0.9, a steel rail 0.2, the playfield and the
-glass 0.175, and a wall whatever the Wall bounce setting says. It sets the walls and nothing else,
-the rails included: from nothing at all, where a ball stays against the wall and slides along it, to
-everything, in steps of 2.5%. It starts at 17.5%, a wall giving back 0.175. Every one of those is
-what the ball got from that surface before the walls could be turned. The ball has to carry none for
-that setting to reach the dead end: with a restitution of its own in the mix, no wall could take the
-ball below it, and the wall test says so.
+a flipper 0.375, a rubber post and a slingshot's sides 0.9, a steel rail and a flap 0.2, the
+playfield and the glass 0.175, and a wall whatever the Wall bounce setting says. It sets the walls
+and nothing else, the rails included: from nothing at all, where a ball stays against the wall and
+slides along it, to everything, in steps of 2.5%. It starts at 17.5%, a wall giving back 0.175.
+Every one of those is what the ball got from that surface before the walls could be turned. The ball
+has to carry none for that setting to reach the dead end: with a restitution of its own in the mix,
+no wall could take the ball below it, and the wall test says so.
 
 The Ball speed setting runs the table's clock faster or slower than the page's, from half speed to
 one and a half: the ball and the flippers' swing go together, as a film does, while the plunger's
@@ -201,37 +215,42 @@ a ball from afar. A ball leaving a corner across the front of the face is kicked
 has the corner's contact after a step that started with the ball within that half centimetre, as if
 it had touched the face, and is not kicked otherwise. Which of the two happens turns on the throw
 rather than simply on its speed. A ball touching the slingshot anywhere but the face meets plain
-rubber, and nothing scores. The drain is a line of the drawing rather than a sensor; a ball below it
-is reported once, as it crosses.
+rubber, and nothing scores. A flap is a box that is there or not. Before each step the table asks
+where the ball is. While the ball is clear of the flap, the flap is shut to a ball on the side
+`pass` points to and open to one on the other. While it is partway through or against the flap, the
+flap stays as it was. So a flap never shuts on a ball going through, which may still roll back, and
+a ball can rest on a shut one. The header of `physics/table.ts` has the rules, and `table.test.ts` a
+test for each. The drain is a line of the drawing rather than a sensor; a ball below it is reported
+once, as it crosses.
 
 A step also reports what the noises and the rumble need. Every meeting of the ball with a bumper, a
-post, a flipper, a wall, a rail or a slingshot is a hit, with its `impact` and where the ball was
-when it was reported. The `impact` is the normal impulse that one contact gave the ball, divided by
-the ball's mass: the change it made to the ball's speed square to the part, the speed in and the
-speed out together, in centimetres a second. Each contact is measured on its own, so a soft touch in
-the same step as a hard one elsewhere stays soft. A flipper, a wall, a rail and a slingshot's rubber
-score nothing. A slingshot's meeting is one of two kinds: `slingshot` when its face kicks, and
-`slingshotSide` when the ball meets its rubber without a kick, on a side, a corner, or the face
-before the ball is in front of it.
+post, a flipper, a wall, a rail, a flap or a slingshot is a hit, with its `impact` and where the
+ball was when it was reported. The `impact` is the normal impulse that one contact gave the ball,
+divided by the ball's mass: the change it made to the ball's speed square to the part, the speed in
+and the speed out together, in centimetres a second. Each contact is measured on its own, so a soft
+touch in the same step as a hard one elsewhere stays soft. A flipper, a wall, a rail, a flap and a
+slingshot's rubber score nothing. A slingshot's meeting is one of two kinds: `slingshot` when its
+face kicks, and `slingshotSide` when the ball meets its rubber without a kick, on a side, a corner,
+or the face before the ball is in front of it.
 
 Rapier starts a contact when the ball comes within a few millimetres of a part, and the contact
 pushes nothing until the ball arrives, which for a slow ball is several steps later. So a post,
-wall, rail, flipper or slingshot contact waits, and the `Hit` doc in `physics/table.ts` gives the
-rules. It is reported on the step after it first pushes, with the larger impulse of the two steps,
-which can be in the frame after the meeting. It waits for as long as the ball stays within reach,
-and is dropped with no hit if the ball leaves reach without pushing. Putting the ball somewhere by
-hand (`dropBall`, `placeBall`) ends every wait with no hit and remakes the ball's collider, which
-ends Rapier's pairs too, so the next step starts a pair with whatever the ball is then within reach
-of and it is heard as on a fresh table. A bumper is reported on the step its contact starts, and a
-slingshot on the step its face kicks, since that is when each kicks and scores, and neither has an
-`impact`. A slingshot's kick ends its waiting rubber contact, so a kick is one hit and not a kick
-and a thud. A ball resting on a flipper as it swings up never meets it afresh, so every swing up,
-whether it starts from rest or partway down, reports a flipper hit on its first step that finds the
-ball on the blade, once a swing. A flipper contact that starts, or a flipper hit reported any other
-way, during the swing counts as that strike, and a swing's own report ends the flipper's waiting
-contacts, so one flip is one hit. The result also says which way each flipper set off since the last
-frame (`up` when its button went down, `down` when it came up) and the strength of a shot `launch`
-fired.
+wall, rail, flap, flipper or slingshot contact waits, and the `Hit` doc in `physics/table.ts` gives
+the rules. It is reported on the step after it first pushes, with the larger impulse of the two
+steps, which can be in the frame after the meeting. It waits for as long as the ball stays within
+reach, and is dropped with no hit if the ball leaves reach without pushing. Putting the ball
+somewhere by hand (`dropBall`, `placeBall`) ends every wait with no hit and remakes the ball's
+collider, which ends Rapier's pairs too, so the next step starts a pair with whatever the ball is
+then within reach of and it is heard as on a fresh table. A bumper is reported on the step its
+contact starts, and a slingshot on the step its face kicks, since that is when each kicks and
+scores, and neither has an `impact`. A slingshot's kick ends its waiting rubber contact, so a kick
+is one hit and not a kick and a thud. A ball resting on a flipper as it swings up never meets it
+afresh, so every swing up, whether it starts from rest or partway down, reports a flipper hit on its
+first step that finds the ball on the blade, once a swing. A flipper contact that starts, or a
+flipper hit reported any other way, during the swing counts as that strike, and a swing's own report
+ends the flipper's waiting contacts, so one flip is one hit. The result also says which way each
+flipper set off since the last frame (`up` when its button went down, `down` when it came up) and
+the strength of a shot `launch` fired.
 
 `physics/table.test.ts` runs the real world and makes the claims the game stands on: a full pull
 gets out of the lane, over the arc and, with the flippers down, into the drain; a tap rolls back
@@ -252,37 +271,50 @@ with full bounce sends it back. Under vitest the Rapier package is transformed w
 (`server.deps.inline`), because loading its glue once through Vite and once through node gave the
 wasm a callback it could not find; the comment in `vite.config.mts` says more.
 
-## The style
+## The themes
 
-A style is a function from a machine to its decor: the art printed on the playfield, the lamps on
-it, the colours they light in, the slab's edge colour and the ball's tail (`style/types.ts`). The
-views take every colour of the playfield from the decor, so a second style brings its own. It takes
-nothing but the machine. Every lamp and every mark is placed by rule from where the parts stand, so
-a machine edited part by part is dressed again by calling the style again, and the physics never
-sees any of it. `style/comet.ts` is the one style there is: a night-blue field with rings round the
-bumpers, stars and a comet, and its header lists the rules that place each lamp. A halo goes round
-every bumper and post. An arrow goes in every channel beside a rail that is not much wider than the
-ball, pointing down the slope, which puts arrows down an orbit and the inlanes. A round rollover
-goes between two short rails, which is a top lane. The plunger lane gets arrows, and the letters, a
-star and arrows go down the middle line where they fit.
+A theme is what the player sees of a table apart from its shape: the art printed on the playfield,
+the word its letters spell and their lettering, the colours of the lamps, of every part and of the
+room, and the ball's tail (`Theme` in `style/types.ts`). There are four, in `style/themes.ts`:
+**Comet**, a night sky with a comet; **Coral**, a reef in flat bays of blue and sand; **Ember**,
+black basalt over molten rock; and **Tulip**, flower rows and a mill in the blue and white of Delft
+tiles. `dress(machine, theme)` in the same file makes a table's decor, which the views draw from.
+The physics never sees any of it.
+
+A theme's art is drawn for no table in particular. `Theme.paint` gets the slab, the lamps and the
+middle and reach of the bumpers, and paints the field from those, and `style/print.ts` prints the
+rest over it, the same in every theme but for the colours: the shade where the ball cannot go, the
+word, the machine's numbers and the unlit lamps. An SVG drawn as an image cannot load a font, so
+Coral, Ember and Tulip carry the outlines of their five letters, taken from Lilita One, Bungee and
+Chango, which are all under the SIL Open Font License. Comet uses fonts the system has.
+
+The lamps are in the same places in every theme. `style/lamps.ts` places each by rule from where the
+parts stand, so a machine edited part by part is dressed again by calling `dress` again, and its
+header lists the rules. A halo goes round every bumper and post. An arrow goes in every channel
+beside a rail that is not much wider than the ball, pointing down the slope, which puts arrows down
+an orbit and the inlanes. A round rollover goes between two short rails, which is a top lane. The
+plunger lane gets arrows, and the letters, a star and arrows go down the middle line where they fit.
+
+A pale theme needs less light than a dark one for its colours to show, so a theme says how brightly
+its room is lit (`light`), and whether the ball's tail is light added to the field or ink laid over
+it (`Tail.blend`), since a pale field cannot be lit much further.
 
 The rules stand on `style/field.ts`, a grid over the slab half a centimetre apart that records how
 far each cell is from the nearest part, up to 8 cm, and floods out from the plunger to find where
 the ball's middle can get to. The flood stops at the flippers' tips at rest, since a ball below them
 is draining. The art shades what the ball cannot reach, so a new layout gets a field of its own
-shape. Building the field and the decor for the demo takes about 30 ms. `cabinet.ts` builds a
-table's decor the first time the table stands and keeps it, so switching back to a table costs none
-of it.
+shape, and leaves the flippers' swing unshaded. `cabinet.ts` builds a table's decor in a theme the
+first time it is asked for and keeps it, so switching back costs none of it.
 
 The art is an SVG document over the slab with every lamp printed unlit. `TableView` draws it once
 into a texture on the slab's top. `components/LampsView.ts` lights the lamps over it, one instanced
 mesh per lamp shape cut from the same outlines as the print (`style/shapes.ts`), and one more for a
 glow round each lamp. Each instance's colour is the lamp's lit colour times its level, added to the
-print. A soft light under the ball follows it, and a style may give the ball a tail: the comet's is
-a cyan ribbon over the ball's last 16 frames that tapers to nothing and grows brighter with the
-ball's speed. `style/trail.ts` writes the ribbon, and `cabinet.ts` starts it again when the table
-reports the ball put somewhere by hand rather than rolled there. Each frame only those colours, the
-glow's place and the ribbon's points change.
+print. A soft light under the ball follows it, and the ball has a tail in the theme's colour, a
+ribbon over its last 16 frames that tapers to nothing and grows stronger with the ball's speed.
+`style/trail.ts` writes the ribbon, and `cabinet.ts` starts it again when the table reports the ball
+put somewhere by hand rather than rolled there. Each frame only those colours, the glow's place and
+the ribbon's points change.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
@@ -298,27 +330,27 @@ live, and `lights.test.ts` runs the rules on their own.
 `game/Game.ts` is the game apart from the physics, and its header names its rules before its cases:
 four phases, `off`, `ready`, `live` and `over`, and what New game, the plunger, a hit, the drain and
 the flippers do in each. The plunger charges while it is held, over 1.2 s from 45% of full to full,
-and works whenever the ball is in the lane, so a ball that rolled back can be shot again without
-being spent; a ball gone from the lane by the release is out of its reach, and nothing is shot.
-Scoring counts in `live` and nowhere else. The game reaches the table through `TableControls`, three
-methods, so `Game.test.ts` runs the rules against a fake and `table.test.ts` runs the table against
-Rapier.
+less a random share of up to 4% (`SHOT_SPREAD`), and works whenever the ball is in the lane, so a
+ball that rolled back can be shot again without being spent; a ball gone from the lane by the
+release is out of its reach, and nothing is shot. Scoring counts in `live` and nowhere else. The
+game reaches the table through `TableControls`, three methods, so `Game.test.ts` runs the rules
+against a fake and `table.test.ts` runs the table against Rapier.
 
-`cabinet.ts` joins them. Everything built from a machine, the table, the game, the style's lights
-and the feedback, is one cabinet, and its loop, once a frame, charges the plunger by the time
+`cabinet.ts` joins them. Everything built from a machine and a theme, the table, the game, the
+lights and the feedback, is one cabinet, and its loop, once a frame, charges the plunger by the time
 passed, steps the table by the same, and hands the game what the table reports, and `feedback.ts`
-the same for the noises and the rumble. `App.ts` derives the cabinet from the table setting, so
-choosing another table disposes one and builds the next. The settings, the sounds, the menu, the
-panels, the keys and the controllers stay, and the panels read whichever cabinet stands now. Every
-input, the keys, the controllers and the deck's buttons, speaks to one `Actions` interface
-(`input/actions.ts`). The menu answers it, and hands the flippers and the plunger on to the
-cabinet's `game/controls.ts` while it is closed. Every input names itself on a hold, and the header
-there states the one rule for all of them: a flipper is up while anyone holds it, and the plunger is
-held by the inputs holding the pull the game is charging, the first being the one whose pull the
-game took, so two grips shoot on the last to open, a key let go while a grip is closed shoots
-nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost rather
-than let go, a key as the window loses focus, a controller that goes, a session that ends, drops its
-hold, and the last one dropped ends the charge without a shot.
+the same for the noises and the rumble. `App.ts` derives the cabinet from the table and the theme
+settings, so choosing another of either disposes one and builds the next. The settings, the sounds,
+the menu, the panels, the keys and the controllers stay, and the panels read whichever cabinet
+stands now. Every input, the keys, the controllers and the deck's buttons, speaks to one `Actions`
+interface (`input/actions.ts`). The menu answers it, and hands the flippers and the plunger on to
+the cabinet's `game/controls.ts` while it is closed. Every input names itself on a hold, and the
+header there states the one rule for all of them: a flipper is up while anyone holds it, and the
+plunger is held by the inputs holding the pull the game is charging, the first being the one whose
+pull the game took, so two grips shoot on the last to open, a key let go while a grip is closed
+shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost
+rather than let go, a key as the window loses focus, a controller that goes, a session that ends,
+drops its hold, and the last one dropped ends the charge without a shot.
 
 ## Sound and rumble
 
@@ -336,14 +368,14 @@ all hear the same machine.
 | A post                   | A rubber thud, as loud as the impact    | Nothing                                      |
 | A slingshot's rubber     | The post's rubber thud, as loud         | Nothing                                      |
 | A wall                   | The ball's knock, as loud as the impact | Nothing                                      |
-| A rail                   | A steel ring, as loud as the impact     | Nothing                                      |
+| A rail or a flap         | A steel ring, as loud as the impact     | Nothing                                      |
 | The plunger's shot       | The spring's thump, by the shot         | A thump in both hands, by the shot           |
 | The drain                | A long note falling away                | A long low rumble in both hands              |
 
-A post, wall, rail, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such as the
-ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT` (3
-m/s) or more is at full. A pop bumper and a slingshot's face are coils that fire whenever they are
-touched, so they sound and thump at full however lightly the ball came. The Volume and Rumble
+A post, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such
+as the ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT`
+(3 m/s) or more is at full. A pop bumper and a slingshot's face are coils that fire whenever they
+are touched, so they sound and thump at full however lightly the ball came. The Volume and Rumble
 settings multiply everything, and both are read as each sound or pulse plays. A hand without motors,
 such as a tracked hand, feels nothing, and the page has no session, so it plays the noises alone.
 
@@ -357,50 +389,52 @@ the gamepad's actuator interfaces.
 
 ## Layout of the code
 
-| Path                        | What it is                                                                                              |
-| --------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `machine/types.ts`          | What a machine is, as data.                                                                             |
-| `machine/geometry.ts`       | The measurements the physics and the scene both take off a machine.                                     |
-| `machine/demo.ts`           | The demo table.                                                                                         |
-| `machine/comet.ts`          | The Comet table: the demo's lower half under top lanes, a bumper triangle and a kicker.                 |
-| `machine/tables.ts`         | The tables the menu offers, by id, and the one the app opens on.                                        |
-| `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                  |
-| `cabinet.ts`                | Everything built from one machine, and the loop that runs it.                                           |
-| `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                |
-| `game/menu.ts`              | When the menu is open, what pauses, and what each input does then.                                      |
-| `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                              |
-| `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                            |
-| `feedback.ts`               | What each event of a step sounds and feels like: the noises played and the controllers' pulses.         |
-| `sounds.ts`                 | The machine's noises, as waveforms, and the voices that play them on the table.                         |
-| `style/types.ts`            | What a style makes of a machine: its lamps and its printed art.                                         |
-| `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.           |
-| `style/comet.ts`            | The comet style: where its lamps go, by rule, and its art.                                              |
-| `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                   |
-| `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                     |
-| `style/preview.ts`          | A table's picture for the menu, from its machine and its art.                                           |
-| `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                     |
-| `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball and flippers posed from the table each frame. |
-| `components/LampsView.ts`   | The style's lamps lit over the art, the light under the ball and its tail.                              |
-| `components/Backglass.ts`   | The score panel.                                                                                        |
-| `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                 |
-| `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                 |
-| `components/Slider.ts`      | A setting: a track to press or drag along, and a step either way.                                       |
-| `components/sliderDrag.ts`  | A slider's arithmetic and its drag held per pointer, apart from the component so a test can run them.   |
-| `components/pointerHold.ts` | The deck's buttons held per pointer, apart from the component so a test can run the rule.               |
-| `components/styles.ts`      | The panels' dress.                                                                                      |
-| `placement.ts`              | Where the table, the panels and the page's camera stand.                                                |
-| `settings.ts`               | The settings, their ranges and where they start.                                                        |
-| `App.ts`                    | The scene: the cabinet built from the chosen machine, the panels and the inputs.                        |
+| Path                        | What it is                                                                                                             |
+| --------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `machine/types.ts`          | What a machine is, as data.                                                                                            |
+| `machine/geometry.ts`       | The measurements the physics and the scene both take off a machine.                                                    |
+| `machine/frame.ts`          | The frame every table shares: walls, lane, guides, slingshots, flippers and flaps.                                     |
+| `machine/crown.ts`          | The Crown table, and beside it `delta.ts` and `cascade.ts`, each the frame and its own upper half.                     |
+| `machine/tables.ts`         | The tables the menu offers, by id, and the one the app opens on.                                                       |
+| `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                                 |
+| `cabinet.ts`                | Everything built from one machine and theme, and the loop that runs it.                                                |
+| `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                               |
+| `game/menu.ts`              | When the menu is open, what pauses, and what each input does then.                                                     |
+| `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                                             |
+| `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                                           |
+| `feedback.ts`               | What each event of a step sounds and feels like: the noises played and the controllers' pulses.                        |
+| `sounds.ts`                 | The machine's noises, as waveforms, and the voices that play them on the table.                                        |
+| `style/types.ts`            | What a theme is, and what it makes of a machine: its lamps and its printed art.                                        |
+| `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.                          |
+| `style/themes.ts`           | The themes the menu offers, by id, and `dress`, which puts one on a machine.                                           |
+| `style/comet.ts`            | The Comet theme, and beside it `coral.ts`, `ember.ts` and `tulip.ts`: colours, lettering and field art.                |
+| `style/lamps.ts`            | Where a table's lamps go, by rule.                                                                                     |
+| `style/print.ts`            | The printed playfield: a theme's field art under the shade, the lettering and the unlit lamps.                         |
+| `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                                  |
+| `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                                    |
+| `style/preview.ts`          | A table's picture for the menu, from its machine and its art.                                                          |
+| `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                                    |
+| `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
+| `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
+| `components/Backglass.ts`   | The score panel.                                                                                                       |
+| `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
+| `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |
+| `components/Slider.ts`      | A setting: a track to press or drag along, and a step either way.                                                      |
+| `components/sliderDrag.ts`  | A slider's arithmetic and its drag held per pointer, apart from the component so a test can run them.                  |
+| `components/pointerHold.ts` | The deck's buttons held per pointer, apart from the component so a test can run the rule.                              |
+| `components/styles.ts`      | The panels' dress.                                                                                                     |
+| `placement.ts`              | Where the table, the panels and the page's camera stand.                                                               |
+| `settings.ts`               | The settings, their ranges and where they start.                                                                       |
+| `App.ts`                    | The scene: the cabinet built from the chosen machine and theme, the panels and the inputs.                             |
 
 ## Things worth picking up next
 
 - **The designer.** The data model is there; what is missing is a way to draw into it: pull a part
-  off a tray, put it on the playfield, move it, and save the drawing. The style dresses whatever it
-  is handed, so an edit only needs it called again.
-- **More styles.** A second style is another function from a machine to its decor, and the machine's
-  data would name which one it wears.
-- **More parts.** Drop targets, rollover lanes, a gate on the lane so the ball cannot come back down
-  it, and ramps, which need the drawing to leave the plane.
+  off a tray, put it on the playfield, move it, and save the drawing. `dress` takes whatever machine
+  it is handed, so an edit only needs it called again.
+
+- **More parts.** Drop targets, rollover lanes and ramps, the last of which need the drawing to
+  leave the plane.
 - **The ball rolling.** A rumble under the ball that follows its speed, which is a loop rather than
   a note and so needs a voice of its own that the frame turns up and down.
 - **Nudging.** A push on the cabinet, with a tilt that ends the ball if it is abused.

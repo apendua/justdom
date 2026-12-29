@@ -1,10 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { demoMachine, guides, LANE_INNER, orbit } from "../machine/demo.ts";
-import { cometMachine, kicker, laneRails, LANE_RAILS_X } from "../machine/comet.ts";
+import { demoMachine, orbit } from "../test/demo.ts";
+import { cascadeMachine, kicker } from "../machine/cascade.ts";
+import {
+  crownMachine,
+  LANE_RAIL_BOTTOM,
+  LANE_RAIL_TOP,
+  LANE_RAILS_X,
+  orbits,
+} from "../machine/crown.ts";
+import { guides, LANE_INNER } from "../machine/frame.ts";
+import { TABLES } from "../machine/tables.ts";
 import { MIN_SLINGSHOT_THICKNESS, RAIL_RADIUS, slingshotFace } from "../machine/geometry.ts";
 import { faceOf } from "../test/faces.ts";
-import type { Point } from "../machine/types.ts";
-import { MIN_LAUNCH } from "../game/Game.ts";
+import type { Machine, Point } from "../machine/types.ts";
+import { createField, reaches } from "../style/field.ts";
+import { MIN_LAUNCH, SHOT_SPREAD } from "../game/Game.ts";
 import { QUIET_IMPACT } from "../feedback.ts";
 import {
   type BallPose,
@@ -1008,17 +1018,310 @@ describe("a flipper's swing", () => {
   });
 });
 
-/** The top of each of the Comet table's lane rails. */
-const laneTops = () => laneRails.map((rail) => Math.max(...rail.points.map(([, y]) => y)));
+describe("a flap", () => {
+  /** The demo with a flap across its middle, which lets the ball up. */
+  const y = 40;
+  const machine: Machine = {
+    ...demoMachine,
+    gates: [{ from: [-10, y], to: [10, y], pass: [0, 1] }],
+  };
+  /** Without a slope, so that the ball goes only where it is thrown. */
+  const level = () => {
+    const table = new Table(machine);
+    table.world.gravity = { x: 0, y: 0, z: 0 };
+    return table;
+  };
 
-describe("the Comet table under Rapier", () => {
+  it("lets the ball through one way and stops it the other, reporting the stop", () => {
+    const table = level();
+    table.dropBall([0, y - 8], [0, 100]);
+    expect(hitsIn(table, 0.2), "nothing met on the way up").toEqual([]);
+    expect(where(table)[1]).toBeGreaterThan(y + 8);
+    expect(velocity(table)[1], "not slowed").toBeGreaterThan(95);
+
+    throwBall(table, [0, -100]);
+    const hits = hitsIn(table, 0.4);
+    expect(hits.map((hit) => `${hit.kind} ${hit.index} ${hit.score}`)).toEqual(["gate 0 0"]);
+    expect(hits[0].impact).toBeGreaterThan(QUIET_IMPACT);
+    expect(where(table)[1]).toBeGreaterThan(y);
+    table.dispose();
+  });
+
+  it("lets the ball through past its end too, when the ball would clip it", () => {
+    // The flap ends at 10. Several starts a fraction of a step apart, since
+    // where in a step the ball reaches the flap is what they vary.
+    for (const past of [0.4, 0.8, 1.2]) {
+      for (const speed of [30, 100, 250]) {
+        for (let k = 0; k < 6; k++) {
+          const table = level();
+          table.dropBall([10 + past, y - 4 - k * 0.17], [0, speed]);
+          const hits = hitsIn(table, 10 / speed);
+          const label = `${past} cm past the end at ${speed} cm/s`;
+          expect(hits, label).toEqual([]);
+          expect(where(table)[1], label).toBeGreaterThan(y + 4);
+          table.dispose();
+        }
+      }
+    }
+  });
+
+  it("lets the ball through at a slant from past its end", () => {
+    // Aimed from past the end, on the side the flap opens to, at places on
+    // the flap near the end.
+    for (const from of [12, 13, 14]) {
+      for (const to of [8.5, 9.5, 10.5]) {
+        for (let k = 0; k < 6; k++) {
+          const table = level();
+          const start: Point = [from, y - 2 - k * 0.17];
+          const across = to - start[0];
+          const up = y - start[1];
+          const speed = 200 / Math.hypot(across, up);
+          table.dropBall(start, [across * speed, up * speed]);
+          expect(hitsIn(table, 0.05), `from ${start} at ${to}`).toEqual([]);
+          table.dispose();
+        }
+      }
+    }
+  });
+
+  it("stays open for a ball that rolls back before it is through", () => {
+    const table = level();
+    table.dropBall([0, y - 4], [0, 60]);
+    run(table, 2, () => where(table)[1] > y + 0.5);
+    expect(where(table)[1]).toBeLessThan(y + demoMachine.ballRadius);
+    throwBall(table, [0, -60]);
+    run(table, 0.2);
+    expect(where(table)[1]).toBeLessThan(y - 4);
+    table.dispose();
+  });
+
+  it("holds a ball that comes to rest on it", () => {
+    const table = new Table(machine);
+    table.dropBall([0, y + 4]);
+    run(table, 2);
+    expect(where(table)[1]).toBeGreaterThan(y);
+    table.dispose();
+  });
+
+  it("is shut to a ball that comes round its end", () => {
+    const table = level();
+    // Up past the flap's end, then in over it and down.
+    table.dropBall([13, y - 3], [0, 100]);
+    run(table, 0.07);
+    throwBall(table, [-100, 0]);
+    run(table, 0.1);
+    expect(where(table)[0]).toBeLessThan(8);
+    throwBall(table, [0, -100]);
+    run(table, 0.2);
+    expect(where(table)[1]).toBeGreaterThan(y);
+    table.dispose();
+  });
+
+  it("opens again for a ball that has come round to its other side", () => {
+    const table = level();
+    table.dropBall([0, y + 10]);
+    run(table, 0.1);
+    // Shut under it. Then over the end, down past it, and back in below.
+    throwBall(table, [165, 0]);
+    run(table, 0.07);
+    throwBall(table, [0, -200]);
+    run(table, 0.1);
+    throwBall(table, [-200, 0]);
+    run(table, 0.07);
+    const [x, below] = where(table);
+    expect(Math.abs(x)).toBeLessThan(6);
+    expect(below).toBeLessThan(y - 5);
+    throwBall(table, [0, 200]);
+    expect(hitsIn(table, 0.1).filter((hit) => hit.kind === "gate")).toEqual([]);
+    expect(where(table)[1]).toBeGreaterThan(y + 5);
+    table.dispose();
+  });
+
+  it("opens for a ball put down across it, wherever the ball was", () => {
+    const table = level();
+    // Over it first, which shuts it.
+    table.dropBall([0, y + 10]);
+    run(table, 0.1);
+    table.dropBall([0, y + 0.5], [0, -60]);
+    run(table, 0.2);
+    expect(where(table)[1]).toBeLessThan(y - 5);
+    table.dispose();
+  });
+
+  it("is lifted while the ball goes through it, and at no other time", () => {
+    const table = level();
+    table.dropBall([0, y - 8], [0, 100]);
+    const lifted: number[] = [];
+    run(table, 0.2, () => {
+      if (table.gateLifted(0)) {
+        lifted.push(where(table)[1]);
+      }
+      return false;
+    });
+    expect(lifted.length).toBeGreaterThan(0);
+    for (const at of lifted) {
+      expect(Math.abs(at - y)).toBeLessThan(demoMachine.ballRadius + 0.5);
+    }
+    // Back against it from over it.
+    throwBall(table, [0, -100]);
+    run(table, 0.3, () => {
+      expect(table.gateLifted(0)).toBe(false);
+      return false;
+    });
+    table.dispose();
+  });
+});
+
+/** The strengths a full pull comes out at, from the weakest. */
+const FULL_PULLS = Array.from({ length: 9 }, (_, i) => 1 - SHOT_SPREAD * (1 - i / 8));
+
+describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) => {
+  it("takes every full pull out of the lane, never back into it, and drains it", () => {
+    for (const strength of FULL_PULLS) {
+      const table = new Table(machine);
+      table.launch(strength);
+      let out = false;
+      let back = false;
+      let drained = false;
+      run(table, 60, (result) => {
+        out ||= where(table)[0] < LANE_INNER;
+        back ||= out && table.ballInLane();
+        drained = result.drained;
+        return drained;
+      });
+      expect({ out, back, drained }, `at ${strength}`).toEqual({
+        out: true,
+        back: false,
+        drained: true,
+      });
+      table.dispose();
+    }
+  });
+
+  it("keeps a ball that comes over the divider's end out of the lane", () => {
+    const table = new Table(machine);
+    const { laneTop } = machine.plunger;
+    const entered: string[] = [];
+    // Lobbed up at the end from the playfield, just hard enough to roll over
+    // it, and followed until the ball is well on its way back down.
+    for (let x = 20.5; x < 23; x += 1) {
+      for (let up = 48; up <= 52; up += 1) {
+        for (let across = 11; across <= 20; across += 1.5) {
+          table.dropBall([x, laneTop - 7], [across, up]);
+          run(table, 1.2, () => table.ballInLane() || where(table)[1] < laneTop - 10);
+          if (table.ballInLane()) {
+            entered.push(`from ${x} at ${across}, ${up}`);
+          }
+        }
+      }
+    }
+    expect(entered).toEqual([]);
+    table.dispose();
+  });
+
+  it("sends full pulls down different paths", () => {
+    const paths = FULL_PULLS.map((strength) => {
+      const table = new Table(machine);
+      table.launch(strength);
+      const met: string[] = [];
+      run(table, 10, (result) => {
+        for (const { kind, index } of result.hits) {
+          if (kind === "bumper" || kind === "post") {
+            met.push(`${kind} ${index}`);
+          }
+        }
+        return met.length >= 6 || result.drained;
+      });
+      table.dispose();
+      return met.slice(0, 6).join(", ");
+    });
+    expect(new Set(paths).size, paths.join("; ")).toBeGreaterThanOrEqual(4);
+  });
+
+  it("drains a ball put down anywhere it can get to, with the flippers down", () => {
+    const field = createField(machine);
+    const table = new Table(machine);
+    const stuck: string[] = [];
+    for (let y = 16; y < machine.length; y += 7) {
+      // Each row half a step across from the last, and none of them straight
+      // over a post's middle, where a ball at rest would balance.
+      for (let x = -23.7 + ((y - 16) % 2) * 3; x < LANE_INNER; x += 6) {
+        if (!reaches(field, [x, y])) {
+          continue;
+        }
+        table.dropBall([x, y]);
+        let drained = false;
+        run(table, 45, (result) => {
+          drained = result.drained;
+          return drained;
+        });
+        if (!drained) {
+          stuck.push(`${x}, ${y} at ${where(table)}`);
+        }
+      }
+    }
+    expect(stuck).toEqual([]);
+    table.dispose();
+  });
+});
+
+describe("the Crown table's lanes and orbits", () => {
+  it("lets a ball down every top lane and out at its foot", () => {
+    for (let i = 1; i < LANE_RAILS_X.length; i++) {
+      const [left, right] = [LANE_RAILS_X[i - 1], LANE_RAILS_X[i]];
+      const table = new Table(crownMachine);
+      table.dropBall([(left + right) / 2, LANE_RAIL_TOP - 1]);
+      let stayed = true;
+      run(table, 0.6, () => {
+        const [x, y] = where(table);
+        if (y > LANE_RAIL_BOTTOM && (x < left || x > right)) {
+          stayed = false;
+        }
+        return y < LANE_RAIL_BOTTOM - 1;
+      });
+      expect(stayed, `lane ${i}`).toBe(true);
+      expect(where(table)[1], `lane ${i}`).toBeLessThan(LANE_RAIL_BOTTOM);
+      table.dispose();
+    }
+  });
+
+  /** The furthest left and right the ball gets over the top lanes' rails. */
+  function overTheTop(from: Point, velocity: Point): [left: number, right: number] {
+    const table = new Table(crownMachine);
+    table.dropBall(from, velocity);
+    let left = Infinity;
+    let right = -Infinity;
+    run(table, 1.5, () => {
+      const [x, y] = where(table);
+      if (y > 88) {
+        left = Math.min(left, x);
+        right = Math.max(right, x);
+      }
+      return false;
+    });
+    table.dispose();
+    return [left, right];
+  }
+
+  it("lets a shot up the left orbit over to the right, and stops one up the right", () => {
+    const [leftRail, rightRail] = orbits;
+    const flapX = leftRail.points[0][0];
+    const [, right] = overTheTop([-23.6, 60], [0, 260]);
+    expect(right).toBeGreaterThan(LANE_RAILS_X[0]);
+    const [left, across] = overTheTop([(rightRail.points[3][0] + LANE_INNER) / 2, 62], [0, 260]);
+    expect(across).toBeGreaterThan(LANE_RAILS_X[3]);
+    expect(left, "stopped by the flap").toBeGreaterThan(flapX - 2);
+  });
+});
+
+describe("the Cascade table's kicker", () => {
   it("steers a ball running down the divider onto the kicker, which sends it across", () => {
-    const index = cometMachine.slingshots.indexOf(kicker);
-    const table = new Table(cometMachine);
+    const index = cascadeMachine.slingshots.indexOf(kicker);
+    const table = new Table(cascadeMachine);
     // Against the divider's playfield side, above the kicker's ramp,
     // rolling down it.
     const start = 66;
-    table.dropBall([LANE_INNER - 0.4 - cometMachine.ballRadius - 0.05, start], [0, -40]);
+    table.dropBall([LANE_INNER - 0.4 - cascadeMachine.ballRadius - 0.05, start], [0, -40]);
     let highest = start;
     let across = 0;
     run(table, 1.5, (result) => {
@@ -1035,51 +1338,6 @@ describe("the Comet table under Rapier", () => {
     // back up the table off a corner.
     expect(across).toBeLessThan(-kicker.kick / 2);
     expect(highest).toBeLessThanOrEqual(start + 0.1);
-    table.dispose();
-  });
-
-  it("lets a ball down every top lane and out at its foot", () => {
-    for (let i = 1; i < LANE_RAILS_X.length; i++) {
-      const [left, right] = [LANE_RAILS_X[i - 1], LANE_RAILS_X[i]];
-      const table = new Table(cometMachine);
-      table.dropBall([(left + right) / 2, 91]);
-      let stayed = true;
-      run(table, 0.6, () => {
-        const [x, y] = where(table);
-        if (y > 86 && (x < left || x > right)) {
-          stayed = false;
-        }
-        return y < 85;
-      });
-      expect(stayed, `lane ${i}`).toBe(true);
-      expect(where(table)[1], `lane ${i}`).toBeLessThan(86);
-      table.dispose();
-    }
-  });
-
-  it("takes a full pull over the arc, down the orbit and, left alone, into the drain", () => {
-    const table = new Table(cometMachine);
-    table.launch(1);
-    // Over the top of the lane rails, then down the orbit's straight on the
-    // left, outside its rail, before the drain. The straight runs from the
-    // orbit's last point up to the one before, where the arc's base is.
-    const [straightTop, straightEnd] = orbit.points.slice(-2);
-    const orbitRail = straightEnd[0];
-    let highest = 0;
-    let inOrbit = false;
-    let drained = false;
-    run(table, 10, (result) => {
-      const [x, y] = where(table);
-      highest = Math.max(highest, y);
-      if (x < orbitRail && y < straightTop[1] && y > straightEnd[1]) {
-        inOrbit = true;
-      }
-      drained = result.drained;
-      return drained;
-    });
-    expect(highest).toBeGreaterThan(Math.max(...laneTops()) + 2 * cometMachine.ballRadius);
-    expect(inOrbit).toBe(true);
-    expect(drained).toBe(true);
     table.dispose();
   });
 });

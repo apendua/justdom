@@ -245,7 +245,7 @@ export const tablePicture = stylesheet`
   .${CLASS_NAME} {
     display: block;
     width: 100%;
-    height: 204px;
+    height: 120px;
     object-fit: cover;
     border-radius: 8px;
   }
@@ -267,6 +267,62 @@ export const tableNote = stylesheet`
     padding: 2px 4px 4px;
     font-size: 15px;
     color: ${palette.panelLabel};
+  }
+`;
+
+/** Over a second choice on a page. */
+export const subheading = stylesheet`
+  .${CLASS_NAME} {
+    margin: 10px 0 8px;
+    font-size: 17px;
+    font-weight: 700;
+  }
+`;
+
+export const themeButton = stylesheet`
+  .${CLASS_NAME} {
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    min-height: ${TARGET};
+    margin: 0;
+    padding: 0 4px;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    background: ${palette.well};
+    border: 2px solid ${palette.wellEdge};
+    border-radius: 12px;
+    color: ${palette.panelText};
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .${CLASS_NAME}:hover {
+    background: ${palette.button};
+  }
+
+  .${CLASS_NAME}[aria-checked="true"] {
+    background: ${palette.button};
+    border-color: ${palette.score};
+  }
+`;
+
+/** One of a theme's colours on its button. */
+export const swatch = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 auto;
+    width: 8px;
+    height: 20px;
+    border-radius: 3px;
+  }
+`;
+
+export const themeName = stylesheet`
+  .${CLASS_NAME} {
+    margin-left: 5px;
   }
 `;
 

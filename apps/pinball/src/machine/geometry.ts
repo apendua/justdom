@@ -1,4 +1,4 @@
-import type { Bumper, Flipper, Machine, Point, Rail, Slingshot, Wall } from "./types.ts";
+import type { Bumper, Flipper, Gate, Machine, Point, Rail, Slingshot, Wall } from "./types.ts";
 
 /**
  * The measurements the physics and the scene both take off a machine. One
@@ -239,7 +239,7 @@ export const RAIL_RADIUS = 0.3;
  * rod, whose underside is below the top of a ball on the playfield. Nothing
  * passes over it either while the glass is lower than `3 * ballRadius +
  * RAIL_RADIUS`, the height a ball's top would reach with the ball resting on
- * the rod; `machine.test.ts` holds the demo to that.
+ * the rod; `machine.test.ts` holds every table to that.
  */
 export function railHeight(machine: Machine): number {
   return machine.ballRadius;
@@ -267,6 +267,28 @@ export function railRuns(rail: Rail): WallPose[] {
 export function layAlong(angle: number): { x: number; y: number; z: number; w: number } {
   const s = Math.SQRT1_2;
   return { x: -Math.sin(angle) * s, y: 0, z: -Math.cos(angle) * s, w: s };
+}
+
+/** How thick a flap is, in centimetres. */
+export const GATE_THICKNESS = 0.3;
+
+/** A flap's line, measured, and the way through it. */
+export interface GateLine {
+  from: Point;
+  length: number;
+  /** A unit vector along the flap, from `from` towards `to`. */
+  along: Point;
+  /** A unit vector square to the flap, on the side `pass` points to. */
+  through: Point;
+}
+
+export function gateLine({ from, to, pass }: Gate): GateLine {
+  const dx = to[0] - from[0];
+  const dy = to[1] - from[1];
+  const length = Math.hypot(dx, dy);
+  const along: Point = [dx / length, dy / length];
+  const side = pass[0] * -along[1] + pass[1] * along[0] < 0 ? -1 : 1;
+  return { from, length, along, through: [-along[1] * side, along[0] * side] };
 }
 
 /**
@@ -307,6 +329,10 @@ export function bounds(machine: Machine): { min: Point; max: Point } {
   for (const rail of machine.rails) {
     rail.points.forEach(take);
   }
+  for (const gate of machine.gates) {
+    take(gate.from);
+    take(gate.to);
+  }
   take(machine.plunger.rest);
   return { min: [minX, minY], max: [maxX, maxY] };
 }
@@ -314,7 +340,7 @@ export function bounds(machine: Machine): { min: Point; max: Point } {
 /**
  * The playfield's slab: the drawing's box with `FLOOR_MARGIN` all round. The
  * physics lays its floor and its glass over this box, the scene lays the
- * slab here, and a style prints its art to the same box, so the three agree
+ * slab here, and the theme's art is printed to the same box, so the three agree
  * on where the playfield ends.
  */
 export function slab(machine: Machine): { min: Point; max: Point } {

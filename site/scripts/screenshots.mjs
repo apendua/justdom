@@ -731,9 +731,9 @@ const PINBALL_PLAY = 12_000;
 
 /**
  * Plays pinball by its keys for `PINBALL_PLAY` ms. Each ball is shot with a
- * full pull, which sends it round the arc and down the left side onto the
- * left flipper, and that flipper goes up as it arrives. After that the two
- * flippers go up in turn until the ball drains and the next one is shot.
+ * full pull, which drops it into the top of the table, and the two flippers
+ * go up in turn from when the first balls reach them until the ball drains
+ * and the next one is shot.
  *
  * @param {Page} page
  */

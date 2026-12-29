@@ -1,7 +1,9 @@
 import * as THREE from "three";
 import { describe, expect, it } from "vitest";
-import { demoMachine, guides, LANE_INNER, orbit } from "./demo.ts";
-import { cometMachine, kicker, laneRails, LANE_RAILS_X } from "./comet.ts";
+import { demoMachine, orbit } from "../test/demo.ts";
+import { kicker } from "./cascade.ts";
+import { LANE_RAILS_X, orbits } from "./crown.ts";
+import { guides, LANE_INNER } from "./frame.ts";
 import {
   arc,
   arcPoints,
@@ -12,6 +14,7 @@ import {
   facesBall,
   flipperBladePoints,
   flipperTip,
+  gateLine,
   layAlong,
   MIN_SLINGSHOT_THICKNESS,
   RAIL_RADIUS,
@@ -20,7 +23,8 @@ import {
   WALL_THICKNESS,
   wallPose,
 } from "./geometry.ts";
-import type { Bumper, Point } from "./types.ts";
+import { TABLES } from "./tables.ts";
+import type { Machine, Point, Rail } from "./types.ts";
 import { faceOf } from "../test/faces.ts";
 
 /**
@@ -40,8 +44,7 @@ function distanceBetweenRuns(a: Point, b: Point, c: Point, d: Point): number {
  * The drawing, checked as a drawing: that the parts stand where a ball can
  * use them. Whether a ball gets round is the physics test's claim.
  */
-describe("the demo machine", () => {
-  const machine = demoMachine;
+describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machine", (machine) => {
   const { min, max } = bounds(machine);
 
   it("keeps everything on the playfield", () => {
@@ -59,7 +62,9 @@ describe("the demo machine", () => {
     }
     for (const { from, to, back } of machine.slingshots) {
       for (const [x, y] of [from, to, back]) {
-        expect(Math.abs(x)).toBeLessThan(machine.width / 2);
+        expect(x).toBeGreaterThan(-machine.width / 2);
+        // Up to the lane's divider, which Cascade's kicker stands on.
+        expect(x).toBeLessThan(LANE_INNER);
         expect(y).toBeGreaterThan(0);
         expect(y).toBeLessThan(machine.length);
       }
@@ -133,12 +138,11 @@ describe("the demo machine", () => {
     expect(Math.max(divider.from[1], divider.to[1])).toBe(laneTop);
   });
 
-  it("faces each slingshot across the table and up it", () => {
-    expect(machine.slingshots).toHaveLength(2);
+  it("faces each slingshot across the table and never down it", () => {
     for (const slingshot of machine.slingshots) {
       const { out } = faceOf(slingshot);
       expect(Math.sign(out[0])).toBe(-Math.sign(slingshot.from[0]));
-      expect(out[1]).toBeGreaterThan(0);
+      expect(out[1]).toBeGreaterThanOrEqual(0);
     }
   });
 
@@ -189,13 +193,11 @@ describe("the demo machine", () => {
     expect(machine.glassHeight).toBeLessThan(overRail);
   });
 
-  it("leaves the orbit between its rail and the walls wider than a ball", () => {
-    expect(machine.rails).toContain(orbit);
-    for (const point of orbit.points) {
-      const nearest = Math.min(
-        ...machine.walls.map((wall) => distanceToRun(point, wall.from, wall.to)),
-      );
-      expect(nearest - RAIL_RADIUS - WALL_THICKNESS / 2).toBeGreaterThan(machine.ballRadius * 2);
+  it("hangs every flap from a wall, or across the lane", () => {
+    for (const { from, to } of machine.gates) {
+      const off = ([x, y]: Point) =>
+        Math.min(...machine.walls.map((wall) => distanceToRun([x, y], wall.from, wall.to)));
+      expect(Math.min(off(from), off(to))).toBeLessThan(WALL_THICKNESS);
     }
   });
 
@@ -311,16 +313,17 @@ describe("the geometry", () => {
     }
   });
 
-  it("takes every slingshot's corners and every rail's points into the drawing's box", () => {
+  it("takes every slingshot, rail and flap into the drawing's box", () => {
     const machine = {
       ...demoMachine,
       slingshots: [{ from: [-40, 10], to: [-35, 5], back: [-40, 5], kick: 1, score: 1 } as const],
       rails: [{ points: [[0, 120] as const, [45, 30] as const] }],
+      gates: [{ from: [0, 0], to: [50, 125], pass: [0, 1] } as const],
     };
     const { min, max } = bounds(machine);
     expect(min[0]).toBe(-40);
-    expect(max[0]).toBe(45);
-    expect(max[1]).toBe(120);
+    expect(max[0]).toBe(50);
+    expect(max[1]).toBe(125);
   });
 
   it("ends a bumper's skirt inside its cap, in no plane the cap's faces lie in", () => {
@@ -363,77 +366,61 @@ describe("the geometry", () => {
   });
 });
 
-/**
- * The Comet table, checked as a drawing: its upper half leaves the ball room
- * everywhere it has to pass, the kicker faces across the table, and the
- * lower half is the demo's own.
- */
-describe("the Comet machine", () => {
-  const machine = cometMachine;
-  const ball = 2 * machine.ballRadius;
-  /** How near a rail's runs come to a point, less the rod's radius. */
-  const offRail = (point: Point, points: readonly Point[]) =>
-    Math.min(...points.slice(1).map((p, i) => distanceToRun(point, points[i], p))) - RAIL_RADIUS;
+describe("a flap's line", () => {
+  it("measures the way through on the side the flap passes to, however it is drawn", () => {
+    const line = gateLine({ from: [0, 0], to: [0, 10], pass: [3, 1] });
+    expect(line.length).toBe(10);
+    expect(line.along).toEqual([0, 1]);
+    expect(line.through[0]).toBeCloseTo(1);
+    expect(line.through[1]).toBeCloseTo(0);
+    const reversed = gateLine({ from: [0, 10], to: [0, 0], pass: [3, 1] });
+    expect(reversed.through[0]).toBeCloseTo(1);
+    const other = gateLine({ from: [0, 0], to: [0, 10], pass: [-1, 0] });
+    expect(other.through[0]).toBeCloseTo(-1);
+  });
+});
 
-  it("is the demo with the lane rails, the kicker and the bumpers moved", () => {
-    expect(machine.walls).toBe(demoMachine.walls);
-    expect(machine.posts).toBe(demoMachine.posts);
-    expect(machine.flippers).toBe(demoMachine.flippers);
-    expect(machine.plunger).toBe(demoMachine.plunger);
-    expect(machine.rails).toEqual([...demoMachine.rails, ...laneRails]);
-    expect(machine.slingshots).toEqual([...demoMachine.slingshots, kicker]);
-    const tuning = ({ radius, kick, score }: Bumper) => ({ radius, kick, score });
-    expect(machine.bumpers.map(tuning)).toEqual(demoMachine.bumpers.map(tuning));
+/** The runs of a rail, as pairs of points. */
+const runsOf = ({ points }: Rail) =>
+  points.slice(1).map((point, i): [Point, Point] => [points[i], point]);
+
+/**
+ * What only one table has, checked as a drawing: its lanes and its orbits wide
+ * enough for the ball.
+ */
+describe("the tables' own parts", () => {
+  const ball = 2 * demoMachine.ballRadius;
+
+  it("leaves every orbit wider than the ball", () => {
+    for (const rail of [orbit, ...orbits]) {
+      for (const point of rail.points) {
+        const nearest = Math.min(
+          ...demoMachine.walls.map((wall) => distanceToRun(point, wall.from, wall.to)),
+        );
+        expect(nearest - RAIL_RADIUS - WALL_THICKNESS / 2, `at ${point}`).toBeGreaterThan(ball);
+      }
+    }
   });
 
-  it("makes top lanes wider than the ball", () => {
+  it("makes Crown's top lanes wider than the ball, with room round their rails", () => {
     for (let i = 1; i < LANE_RAILS_X.length; i++) {
       expect(LANE_RAILS_X[i] - LANE_RAILS_X[i - 1] - 2 * RAIL_RADIUS).toBeGreaterThan(ball);
     }
-  });
-
-  it("leaves a ball's room between the lane rails and the arc and the orbit", () => {
-    for (const rail of laneRails) {
-      const [a, b] = rail.points;
-      for (const wall of machine.walls) {
-        const gap =
-          distanceBetweenRuns(a, b, wall.from, wall.to) - RAIL_RADIUS - WALL_THICKNESS / 2;
-        expect(gap).toBeGreaterThan(ball);
-      }
-      for (let k = 1; k < orbit.points.length; k++) {
-        const gap =
-          distanceBetweenRuns(a, b, orbit.points[k - 1], orbit.points[k]) - 2 * RAIL_RADIUS;
-        expect(gap).toBeGreaterThan(ball);
+    const laneRails = TABLES.crown.rails.filter(
+      (rail) => !guides.includes(rail) && !orbits.includes(rail),
+    );
+    expect(laneRails).toHaveLength(LANE_RAILS_X.length);
+    for (const [a, b] of laneRails.flatMap(runsOf)) {
+      for (const [c, d] of orbits.flatMap(runsOf)) {
+        expect(distanceBetweenRuns(a, b, c, d) - 2 * RAIL_RADIUS).toBeGreaterThan(ball);
       }
     }
   });
 
-  it("leaves a ball's room round every bumper", () => {
-    for (const [i, bumper] of machine.bumpers.entries()) {
-      for (const other of machine.bumpers.slice(i + 1)) {
-        const gap =
-          Math.hypot(bumper.at[0] - other.at[0], bumper.at[1] - other.at[1]) -
-          bumper.radius -
-          other.radius;
-        expect(gap).toBeGreaterThan(ball);
-      }
-      for (const rail of machine.rails) {
-        expect(offRail(bumper.at, rail.points) - bumper.radius).toBeGreaterThan(ball);
-      }
-      for (const post of machine.posts) {
-        const gap =
-          Math.hypot(bumper.at[0] - post.at[0], bumper.at[1] - post.at[1]) -
-          bumper.radius -
-          post.radius;
-        expect(gap).toBeGreaterThan(ball);
-      }
-    }
-  });
-
-  it("stands the kicker on the divider, facing across the table, under a ramp", () => {
+  it("stands Cascade's kicker on the divider, facing across the table, under a ramp", () => {
     expect(slingshotFace(kicker)?.out[0]).toBeCloseTo(-1);
     // Its back is against the divider's playfield side.
-    const divider = machine.walls.filter(
+    const divider = TABLES.cascade.walls.filter(
       (wall) => wall.from[0] === LANE_INNER && wall.to[0] === LANE_INNER,
     );
     expect(divider).toHaveLength(1);

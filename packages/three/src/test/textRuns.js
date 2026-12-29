@@ -3,6 +3,8 @@ import { place } from "../elements/place.js";
 import { PaintBatch } from "../elements/paint/paintBatch.js";
 import { CutPlan } from "../elements/paint/paintPlan.js";
 
+/** @import { Curve } from "../elements/curve.js"; */
+
 /**
  * A rasterized run, as the batch reads one: a mask in the material's alpha
  * map, and a quad whose position attribute carries the run's size.
@@ -41,10 +43,11 @@ export function run(width, height) {
  *
  * @param {THREE.Object3D} container
  * @param {CutPlan} [cutPlan]
+ * @param {Curve | null} [curve]
  * @returns {PaintBatch}
  */
-export function paintBatch(container, cutPlan = new CutPlan()) {
-  return new PaintBatch(container, cutPlan);
+export function paintBatch(container, cutPlan = new CutPlan(), curve = null) {
+  return new PaintBatch(container, cutPlan, curve);
 }
 
 /**

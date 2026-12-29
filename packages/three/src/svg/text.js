@@ -27,6 +27,7 @@ import {
 import { readTextScale, TextScaleContext } from "../elements/textScale.js";
 import { matrixScale, samplingScale } from "./geometry.js";
 import { buildImageGeometry } from "./image.js";
+import { CurveContext } from "../elements/curve.js";
 import { isDrawnHidden, readDrawnProperty, regionHits, svgNode, viewportSize } from "./shape.js";
 import { parseNumber, parsePaint, parsePointerEvents, readProperty } from "./style.js";
 
@@ -577,17 +578,21 @@ export function drawText(ctx, element, instance = null) {
         geometry: () => {
           const { width, height } = textureData.get();
           const { left, top } = position.get();
-          return buildImageGeometry({
-            left,
-            top,
-            right: left + width,
-            bottom: top + height,
-            u0: 0,
-            v0: 0,
-            u1: 1,
-            v1: 1,
-          });
+          return buildImageGeometry(
+            {
+              left,
+              top,
+              right: left + width,
+              bottom: top + height,
+              u0: 0,
+              v0: 0,
+              u1: 1,
+              v1: 1,
+            },
+            CurveContext.get(ctx),
+          );
         },
+        strip: true,
         paints: () => paint.get() !== null,
         paint: [
           effects((obj) => {

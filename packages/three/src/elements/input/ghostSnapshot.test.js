@@ -1,6 +1,7 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { Curve } from "../curve.js";
 import { cameraFor, NO_SNAPSHOTS, snapshotsFor, takeSnapshot } from "./ghostSnapshot.js";
 import { stubGlRenderer } from "../../test/stubGl.js";
 import { createLitRectMaterial } from "../paint/sdfRect.js";
@@ -161,6 +162,25 @@ describe("takeSnapshot", () => {
       clearAlpha: 0.5,
       xr: true,
     });
+  });
+
+  test("pictures a curved panel flat, and leaves it bent", () => {
+    const element = frame();
+    const panel = /** @type {THREE.Object3D} */ (element.parent);
+    const curve = new Curve(panel, 500);
+    curve.resize(400);
+    const { renderer } = recordingRenderer();
+    const { value } = curve.uniforms.uCurve;
+    /** @type {number[]} */
+    const radii = [];
+    renderer.render = () => {
+      radii.push(value.y);
+      throw new Error("lost");
+    };
+    const box = { x: 0, y: 0, width: 100, height: 50 };
+    assert.throws(() => takeSnapshot(/** @type {any} */ (renderer), panel, element, box));
+    assert.deepEqual(radii, [0]);
+    assert.equal(value.y, 500);
   });
 
   test("puts the renderer back when the render throws", () => {

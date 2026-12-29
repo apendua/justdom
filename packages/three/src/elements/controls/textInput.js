@@ -31,6 +31,7 @@ import {
 } from "../textHelpers.js";
 import { parseColor } from "../VisualProperties.js";
 import { applyClip } from "../clip.js";
+import { bendMesh, CurveContext, flatPointOf } from "../curve.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { placeAndScale } from "../place.js";
 import { registerDrawOrder } from "../../drawOrder.js";
@@ -551,6 +552,7 @@ function fieldContent(ctx, element, surface, focus, locator) {
       set("material", () => {
         const material = createMarkMaterial();
         applyClip(material, caretClipUniform);
+        bendMesh(caretMesh, material, CurveContext.get(ctx));
         onCleanup(() => {
           material.dispose();
         });
@@ -675,12 +677,12 @@ function caretByRay(element, focus, locator) {
      *   selection, and a press there means "type here", not "replace all".
      */
     const moveCaret = (event, press) => {
-      const point = event.intersection?.point;
-      if (!point || !locator.offsetAt) {
+      const hit = event.intersection;
+      if (!hit || !locator.offsetAt) {
         return;
       }
       object.updateWorldMatrix(true, false);
-      local.copy(point);
+      local.copy(flatPointOf(hit));
       object.worldToLocal(local);
       const offset = locator.offsetAt(local.x);
       if (!press && offset === getCaretOffset(element)) {

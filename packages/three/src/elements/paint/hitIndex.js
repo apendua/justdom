@@ -1,9 +1,13 @@
 import * as THREE from "three";
 import { RAY_ONLY_LAYER } from "../../rayOnly.js";
 import { watchStructure } from "../../structureChanges.js";
+import { isDraw } from "../../drawOrder.js";
+import { isBlocker } from "../blocker.js";
+import { isBent, isLevel, planeOf } from "../curve.js";
 
 /**
  * @import { Object3D } from 'three';
+ * @import { Curve, FlatRay, PanelHit } from "../curve.js";
  */
 
 /**
@@ -43,6 +47,18 @@ import { watchStructure } from "../../structureChanges.js";
  * everything from it up to the scene is visible and a registered object
  * sits at it or above it, which is what decided whether today's walk from
  * the registered objects reached it.
+ *
+ * On a curved panel the entries stay flat, and each is cast with the flat
+ * ray for its own plane (`BentRay`): one for all the entries on a plane
+ * parallel to the panel, and one for each place the ray crosses the plane
+ * of an entry that is turned, the first that meets the entry being the hit,
+ * front or back. The mesh's own `raycast` decides as it does on a flat
+ * panel. Its point is then bent, and its distance is the one to the bent
+ * point, with whatever the mesh put on top of the distance to its own
+ * point, as a blocker does. Hits on one surface are at one point, so their
+ * distances agree and the draw order decides between them, as it does on a
+ * flat panel. A live entry the curve does not bend is cast with the ray as
+ * it is.
  */
 export class HitIndex {
   /** @type {Object3D} */
@@ -59,6 +75,16 @@ export class HitIndex {
   #flat = [];
   /** The rectangle each entry's geometry covers, in its own frame. @type {number[]} */
   #bounds = [];
+  /**
+   * On a curved panel, the plane each entry lies in, in the container's
+   * frame, and the z of its furthest corner from the viewer. Made with the
+   * inverse.
+   *
+   * @type {THREE.Plane[]}
+   */
+  #planes = [];
+  /** @type {number[]} */
+  #deepest = [];
   #count = 0;
   /** The drawn entries' meshes, for the walk that collects the rest. */
   #drawn = new Set();
@@ -66,10 +92,25 @@ export class HitIndex {
   #live = [];
   /** Whether a rebuild, a mount or an unmount has come since the last collect. */
   #liveStale = true;
+  /** What the panel is bent by, null for a flat one. @type {Curve | null} */
+  #curve;
+  /**
+   * The entries of a cast that are turned, by their place among the drawn
+   * ones, or among the live ones counted on from those.
+   *
+   * @type {number[]}
+   */
+  #turned = [];
+  /** The live entries' planes, for the cast. @type {THREE.Plane[]} */
+  #livePlanes = [];
 
-  /** @param {Object3D} container */
-  constructor(container) {
+  /**
+   * @param {Object3D} container
+   * @param {Curve | null} [curve]
+   */
+  constructor(container, curve = null) {
     this.#container = container;
+    this.#curve = curve;
     watchStructure(container, () => {
       this.#liveStale = true;
     });
@@ -111,11 +152,7 @@ export class HitIndex {
    * @returns {number}
    */
   take(mesh, matrix) {
-    const geometry = mesh.geometry;
-    if (!geometry.boundingBox) {
-      geometry.computeBoundingBox();
-    }
-    const box = /** @type {THREE.Box3} */ (geometry.boundingBox);
+    const box = boundsOf(mesh.geometry);
     if (box.min.z !== 0 || box.max.z !== 0 || box.isEmpty()) {
       return -1;
     }
@@ -152,7 +189,7 @@ export class HitIndex {
    *
    * @param {THREE.Raycaster} raycaster
    * @param {(object: Object3D) => boolean} isRegistered
-   * @param {THREE.Intersection[]} out
+   * @param {PanelHit[]} out
    * @returns {void}
    */
   cast(raycaster, isRegistered, out) {
@@ -171,87 +208,219 @@ export class HitIndex {
     }
     above ||= isRegistered(container);
     this.#refresh();
+    if (this.#curve) {
+      this.#castBent(this.#curve, raycaster, isRegistered, above, out);
+      return;
+    }
     toPanel.copy(container.matrixWorld).invert();
-    origin.copy(raycaster.ray.origin).applyMatrix4(toPanel);
-    direction.copy(raycaster.ray.direction).transformDirection(toPanel);
-    this.#castDrawn(raycaster, isRegistered, above, out);
-    this.#castLive(raycaster, isRegistered, above, out);
-  }
-
-  /**
-   * @param {THREE.Raycaster} raycaster
-   * @param {(object: Object3D) => boolean} isRegistered
-   * @param {boolean} above
-   * @param {THREE.Intersection[]} out
-   */
-  #castDrawn(raycaster, isRegistered, above, out) {
-    const ox = origin.x;
-    const oy = origin.y;
-    const oz = origin.z;
-    const dx = direction.x;
-    const dy = direction.y;
-    const dz = direction.z;
-    const bounds = this.#bounds;
+    panelRay.copy(raycaster.ray).applyMatrix4(toPanel);
     for (let i = 0; i < this.#count; i++) {
-      if (this.#moved[i]) {
-        this.#moved[i] = false;
-        const matrix = this.#matrices[i];
-        this.#flat[i] = matrix.determinant() === 0;
-        if (!this.#flat[i]) {
-          this.#inverses[i].copy(matrix).invert();
-        }
-      }
-      if (this.#flat[i]) {
-        continue;
-      }
-      const e = this.#inverses[i].elements;
-      // The ray in the entry's own frame, where its quad lies on z = 0.
-      const lz = e[2] * dx + e[6] * dy + e[10] * dz;
-      if (lz === 0) {
-        continue;
-      }
-      const pz = e[2] * ox + e[6] * oy + e[10] * oz + e[14];
-      const t = -pz / lz;
-      if (t < 0) {
-        continue;
-      }
-      const x = e[0] * ox + e[4] * oy + e[8] * oz + e[12] + t * (e[0] * dx + e[4] * dy + e[8] * dz);
-      const at = 4 * i;
-      if (x < bounds[at] - EDGE || x > bounds[at + 1] + EDGE) {
-        continue;
-      }
-      const y = e[1] * ox + e[5] * oy + e[9] * oz + e[13] + t * (e[1] * dx + e[5] * dy + e[9] * dz);
-      if (y < bounds[at + 2] - EDGE || y > bounds[at + 3] + EDGE) {
-        continue;
-      }
+      this.#settle(i);
       // One of the few the ray meets: the mesh's own raycast decides, with
       // the side its material faces and the trim `clipRaycast` put on it,
       // so that a ray on an edge comes out as the walk had it.
       const mesh = this.#meshes[i];
-      if (this.#counts(mesh, isRegistered, above)) {
+      if (this.#meets(i, panelRay) && this.#counts(mesh, isRegistered, above)) {
         mesh.raycast(raycaster, out);
+      }
+    }
+    const live = this.#live;
+    for (let i = 0; i < live.length; i++) {
+      const object = live[i];
+      if (this.#castable(object, raycaster, isRegistered, above)) {
+        object.raycast(raycaster, out);
       }
     }
   }
 
   /**
+   * `cast` on a curved panel (see the class).
+   *
+   * @param {Curve} curve
    * @param {THREE.Raycaster} raycaster
    * @param {(object: Object3D) => boolean} isRegistered
    * @param {boolean} above
-   * @param {THREE.Intersection[]} out
+   * @param {PanelHit[]} out
    */
-  #castLive(raycaster, isRegistered, above, out) {
+  #castBent(curve, raycaster, isRegistered, above, out) {
+    const bent = curve.ray.set(raycaster.ray);
+    const { value: toPanel } = curve.uniforms.uCurveFromWorld;
+    const count = this.#count;
+    const turned = this.#turned;
+    turned.length = 0;
+    let deepest = -Infinity;
+    for (let i = 0; i < count; i++) {
+      this.#settle(i);
+      if (this.#flat[i]) {
+        continue;
+      }
+      const plane = this.#planes[i];
+      if (!isLevel(plane)) {
+        turned.push(i);
+        deepest = Math.max(deepest, this.#deepest[i]);
+        continue;
+      }
+      const mesh = this.#meshes[i];
+      if (
+        bent.crossing(plane, 0) &&
+        this.#meets(i, bent.crossed.local) &&
+        this.#counts(mesh, isRegistered, above)
+      ) {
+        this.#castFlat(mesh, bent.crossed, raycaster, out);
+      }
+    }
     const live = this.#live;
     for (let i = 0; i < live.length; i++) {
       const object = live[i];
-      if (
-        !(object.layers.test(raycaster.layers) || object.layers.isEnabled(RAY_ONLY_LAYER)) ||
-        !this.#counts(object, isRegistered, above)
-      ) {
+      // The batch's own draws are among the live ones. Their instances are
+      // on many planes, and what they draw is in the drawn entries.
+      if (isDraw(object) || !this.#castable(object, raycaster, isRegistered, above)) {
         continue;
       }
-      object.raycast(raycaster, out);
+      if (!isBentMesh(object)) {
+        object.raycast(raycaster, out);
+        continue;
+      }
+      // A blocker is met in the plane of the box it covers (`meetAtBox`).
+      const inPlane = isBlocker(object) && object.parent ? object.parent : object;
+      const plane = (this.#livePlanes[i] ??= new THREE.Plane());
+      if (!planeOf(entryMatrix.multiplyMatrices(toPanel, inPlane.matrixWorld), plane)) {
+        continue;
+      }
+      if (isLevel(plane)) {
+        if (bent.crossing(plane, 0)) {
+          this.#castFlat(object, bent.crossed, raycaster, out);
+        }
+        continue;
+      }
+      turned.push(count + i);
+      entryMatrix.multiplyMatrices(toPanel, object.matrixWorld);
+      deepest = Math.max(deepest, deepestOf(boundsOf(object.geometry), entryMatrix));
     }
+    if (turned.length) {
+      bent.reach(deepest);
+    }
+    for (const i of turned) {
+      const object = i < count ? this.#meshes[i] : live[i - count];
+      const plane = i < count ? this.#planes[i] : this.#livePlanes[i - count];
+      const before = out.length;
+      for (
+        let step = bent.crossing(plane, 0);
+        step && out.length === before;
+        step = bent.crossing(plane, step)
+      ) {
+        if (
+          i >= count ||
+          (this.#meets(i, bent.crossed.local) && this.#counts(object, isRegistered, above))
+        ) {
+          this.#castFlat(object, bent.crossed, raycaster, out);
+        }
+      }
+    }
+  }
+
+  /**
+   * Cast an entry with a flat ray, and put its hits where they are in the
+   * room.
+   *
+   * @param {Object3D} object
+   * @param {FlatRay} flat
+   * @param {THREE.Raycaster} raycaster The cast's own.
+   * @param {PanelHit[]} out
+   */
+  #castFlat(object, flat, raycaster, out) {
+    const curve = /** @type {Curve} */ (this.#curve);
+    const { uCurveFromWorld, uCurveToWorld } = curve.uniforms;
+    const first = out.length;
+    flatCaster.ray.copy(flat.world);
+    object.raycast(flatCaster, out);
+    let kept = first;
+    for (let i = first; i < out.length; i++) {
+      const hit = out[i];
+      // What the mesh put on top of the distance to its point.
+      const added = hit.distance - flat.world.origin.distanceTo(hit.point);
+      hit.flatPoint = hit.point;
+      hit.point = curve
+        .bend(hit.point.clone().applyMatrix4(uCurveFromWorld.value))
+        .applyMatrix4(uCurveToWorld.value);
+      hit.distance = raycaster.ray.origin.distanceTo(hit.point) + added;
+      if (hit.distance >= raycaster.near && hit.distance <= raycaster.far) {
+        out[kept++] = hit;
+      }
+    }
+    out.length = kept;
+  }
+
+  /**
+   * Bring what is made from a drawn entry's matrix up to it.
+   *
+   * @param {number} i
+   */
+  #settle(i) {
+    if (!this.#moved[i]) {
+      return;
+    }
+    this.#moved[i] = false;
+    const matrix = this.#matrices[i];
+    this.#flat[i] = matrix.determinant() === 0;
+    if (this.#flat[i]) {
+      return;
+    }
+    this.#inverses[i].copy(matrix).invert();
+    if (this.#curve) {
+      planeOf(matrix, (this.#planes[i] ??= new THREE.Plane()));
+      this.#deepest[i] = deepestOf(boundsOf(this.#meshes[i].geometry), matrix);
+    }
+  }
+
+  /**
+   * Whether a ray meets a drawn entry's rectangle, by its inverse.
+   *
+   * @param {number} i
+   * @param {THREE.Ray} ray In the container's frame.
+   * @returns {boolean}
+   */
+  #meets(i, { origin, direction }) {
+    if (this.#flat[i]) {
+      return false;
+    }
+    const { x: ox, y: oy, z: oz } = origin;
+    const { x: dx, y: dy, z: dz } = direction;
+    const e = this.#inverses[i].elements;
+    // The ray in the entry's own frame, where its quad lies on z = 0.
+    const lz = e[2] * dx + e[6] * dy + e[10] * dz;
+    if (lz === 0) {
+      return false;
+    }
+    const pz = e[2] * ox + e[6] * oy + e[10] * oz + e[14];
+    const t = -pz / lz;
+    if (t < 0) {
+      return false;
+    }
+    const bounds = this.#bounds;
+    const at = 4 * i;
+    const x = e[0] * ox + e[4] * oy + e[8] * oz + e[12] + t * (e[0] * dx + e[4] * dy + e[8] * dz);
+    if (x < bounds[at] - EDGE || x > bounds[at + 1] + EDGE) {
+      return false;
+    }
+    const y = e[1] * ox + e[5] * oy + e[9] * oz + e[13] + t * (e[1] * dx + e[5] * dy + e[9] * dz);
+    return y >= bounds[at + 2] - EDGE && y <= bounds[at + 3] + EDGE;
+  }
+
+  /**
+   * Whether a live entry is to be cast.
+   *
+   * @param {Object3D} object
+   * @param {THREE.Raycaster} raycaster
+   * @param {(object: Object3D) => boolean} isRegistered
+   * @param {boolean} above
+   * @returns {boolean}
+   */
+  #castable(object, raycaster, isRegistered, above) {
+    return (
+      (object.layers.test(raycaster.layers) || object.layers.isEnabled(RAY_ONLY_LAYER)) &&
+      this.#counts(object, isRegistered, above)
+    );
   }
 
   /**
@@ -307,7 +476,6 @@ export class HitIndex {
   }
 }
 
-/** Scratch for `cast`. */
 /**
  * How far outside its rectangle, in the entry's own frame, a ray may land
  * and still be handed to the mesh's raycast. A ray on a box's edge can land
@@ -318,5 +486,43 @@ export class HitIndex {
 const EDGE = 1e-6;
 
 const toPanel = new THREE.Matrix4();
-const origin = new THREE.Vector3();
-const direction = new THREE.Vector3();
+const panelRay = new THREE.Ray();
+/** What a curved panel's entries are cast with. */
+const flatCaster = new THREE.Raycaster();
+const entryMatrix = new THREE.Matrix4();
+
+/**
+ * Whether the curve bends a live entry: a mesh whose material takes it, or
+ * a blocker, which draws nothing and covers a box that is bent.
+ *
+ * @param {Object3D} object
+ * @returns {object is THREE.Mesh}
+ */
+function isBentMesh(object) {
+  return (
+    object instanceof THREE.Mesh &&
+    (isBlocker(object) || (!Array.isArray(object.material) && isBent(object.material)))
+  );
+}
+
+/**
+ * @param {THREE.BufferGeometry} geometry
+ * @returns {THREE.Box3}
+ */
+function boundsOf(geometry) {
+  if (!geometry.boundingBox) {
+    geometry.computeBoundingBox();
+  }
+  return /** @type {THREE.Box3} */ (geometry.boundingBox);
+}
+
+/**
+ * The z of the corner of a flat rectangle that is furthest from the viewer.
+ *
+ * @param {THREE.Box3} box
+ * @param {THREE.Matrix4} matrix
+ * @returns {number}
+ */
+function deepestOf({ min, max }, { elements: e }) {
+  return e[14] + Math.max(e[2] * min.x, e[2] * max.x) + Math.max(e[6] * min.y, e[6] * max.y);
+}

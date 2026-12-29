@@ -5,7 +5,8 @@ import { createDiagnostics, useDiagnostics } from "justdom-three-ui";
 import { effects, effectsOnly, useEffects } from "justdom-signal";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, clientRect, whilePresenting } from "justdom-xr/scene";
-import { GAME_AT, gameScale } from "../placement";
+import { GAME_AT, gameScale, SCREENS } from "../placement";
+import { screen } from "../screen";
 import stepsToTheThrone from "../assets/steps_to_the_throne.mp3";
 import { MUSIC_VOLUME } from "./Music";
 
@@ -33,6 +34,9 @@ const BACKDROP = "#181410";
  * it moves, so a panel that held each change back until a frame found
  * nothing left to resolve would rarely find one. A torn frame of a battle
  * in motion is the lesser harm, as it is for Euclid's drawing.
+ *
+ * The panel is bent round the player, by as much as the menu says
+ * (`screen.ts`). The page knows nothing of the bend.
  *
  * The battle theme plays here, for the length of each session, and stops
  * when the session ends. The page plays it only until the first session
@@ -93,7 +97,15 @@ export const Scene = (root: HTMLElement) =>
                 o.position.set(...GAME_AT);
               }),
             ],
-            { draggable: true, atomic: false },
+            {
+              draggable: true,
+              atomic: false,
+              curve: {
+                shape: "cylinder",
+                // In the units of the group above, which is scaled.
+                radius: () => SCREENS[screen.get()] / gameScale(clientRect(root).width),
+              },
+            },
           ),
         ),
         cursors(ctx, { color: "#ff0000" }),

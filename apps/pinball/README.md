@@ -23,9 +23,9 @@ head, a tap points the right controller and pulls its trigger, a hold and then a
 the finger landed on, and a long press is a press of the grip. `?emulator` on a phone gives the
 touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and Menu, held as the
 keys are; a tap on the scene is the right trigger, which presses what it lands on and otherwise
-flips the right flipper. Without `?touch` a phone plays the page itself, with a finger on the
-buttons at the foot of the table. The page follows one finger at a time, so holding one flipper
-while flipping the other takes `?touch`.
+flips the right flipper. The cabinet's own buttons take two fingers there, one for each controller.
+Without `?touch` a phone plays the page itself, with a finger on the buttons at the foot of the
+table. Each button takes a finger of its own, so one flipper can be held while the other flips.
 
 ## Playing
 
@@ -38,7 +38,7 @@ grip. Three balls to a game; a ball through the gap between the flippers is lost
 
 | Input               | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
-| Trigger, each hand  | That side's flipper, while held                                        |
+| Trigger, each hand  | That side's flipper, while held, or the button its ray is on           |
 | Grip, either hand   | Pull the plunger; let go to shoot                                      |
 | A or X              | New game, or carry on with a paused one                                |
 | B or Y              | The menu, which pauses the game                                        |
@@ -60,7 +60,8 @@ The backglass stands past the far end of the table with the table's name, the sc
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
 machine is waiting for. The **deck** is the strip of buttons on the cabinet's near edge: both
 flippers, the plunger with its charge along the foot of it, and **Menu**. A tracked hand has no grip
-and a phone has no keys, so the deck is how they pull the plunger.
+and a phone has no keys, so the deck is how they pull the plunger. A trigger pulled with the ray on
+one of these buttons presses that button and does not move the hand's own flipper.
 
 ## The menu
 
@@ -83,8 +84,9 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
 
 Opening the menu in a game pauses it. The ball, its tail, the flippers, the lamps and the sails of
 Tulip's mill stand still, and go on from there afterwards. Whatever was held is let go, so a plunger
-being pulled loses its charge and does not shoot. `game/menu.ts` has the rules, and `menu.test.ts`
-runs them. In a headset the menu also has **Leave**, which ends the session.
+being pulled loses its charge and does not shoot. The **×** in the menu's corner closes it and goes
+back to the game from any tab; with no game on it is not there. `game/menu.ts` has the rules, and
+`menu.test.ts` runs them. In a headset the menu also has **Leave**, which ends the session.
 
 The emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, which is why none of
 the keys above are among them.

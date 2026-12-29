@@ -90,6 +90,9 @@ export function placeContainer(state, width, height) {
   // would hand the entire panel the work its boxes just opted out of.
   state.containerObject.rotation.set(Math.PI, 0, 0);
   placeAndScale(state.containerObject, -sizeX / 2, sizeY / 2, 0, scale, scale, scale);
+  // The bend follows the width and the radius asked for, and is written only
+  // here.
+  state.curve?.resize(width);
   // The strips go where the edges are, from the same writes: a mount's
   // frame ticks move the panel as well as the commit does.
   state.handles?.layout(width, height, scale);

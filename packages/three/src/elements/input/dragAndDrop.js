@@ -5,6 +5,7 @@ import { InteractionContext, LEVEL } from "../../interactions.js";
 import { initialDropEffect, PanelDataTransfer, resolveOperation } from "./dataTransfer.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { RendererContext } from "../../scene.js";
+import { keyPanels } from "../../keys.js";
 import {
   clipBoxContains,
   frameFor,
@@ -24,6 +25,7 @@ import {
   probePanelFrame,
 } from "justdom-mirror";
 import { placeAndScale } from "../place.js";
+import { bendMaterial, curveAbove, flatPointOf, planeOf, stripGeometry } from "../curve.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
@@ -34,6 +36,7 @@ import { getMountedGenerated } from "../pseudoElements.js";
 /**
  * @import {DropEffect} from './dataTransfer.js';
  * @import {ClipBox, PanelFrame} from 'justdom-mirror';
+ * @import {Curve} from '../curve.js';
  * @import {Generated} from '../pseudoElements.js';
  */
 
@@ -87,7 +90,7 @@ const GHOST_RENDER_ORDER = OVERLAY_RENDER_ORDER;
 /**
  * What a ray needs of a panel: its container object, its root element, its
  * own record of which object draws which element, which is also what says
- * what is under the ray (see `elementAt`), and where and at what scale the
+ * what is under the ray (see `hitElement`), and where and at what scale the
  * page last laid the root element out (see `probePanel`).
  *
  * @typedef {object} Panel
@@ -127,10 +130,12 @@ export function registerPanel(object, element, objectOf) {
     frame: getPanelFrame(element),
   };
   panels.set(object, panel);
+  keyPanels.set(object, panel);
   return {
     panel,
     unregister: () => {
       panels.delete(object);
+      keyPanels.delete(object);
     },
   };
 }
@@ -205,6 +210,11 @@ const scratch = new THREE.Vector3();
 const toLocal = new THREE.Matrix4();
 const localRay = new THREE.Ray();
 const met = new THREE.Vector3();
+const inPanelMatrix = new THREE.Matrix4();
+const boxPlane = new THREE.Plane();
+
+/** The curve of the panel being scanned. @type {Curve | null} */
+let scannedCurve = null;
 
 /**
  * The scan's candidates, in the order it found them, as three parallel
@@ -330,8 +340,10 @@ function gatherGenerated(generated, object, ray) {
 
 /**
  * How far along a ray it meets a box in an object's plane, or -1 where it
- * misses. The object's frame is a border box's: top-left origin, y down,
- * met at z = 0. The box is `width` by `height` at `left`, `top`, and a
+ * misses. On a curved panel, where it meets the box as it is bent, by the
+ * hit index's rules (`BentRay`): the first crossing of the plane that is
+ * inside the box. The object's frame is a border box's: top-left origin, y
+ * down, met at z = 0. The box is `width` by `height` at `left`, `top`, and a
  * point counts only inside `clip`, which is in a frame `clipX`, `clipY`
  * up and to the left of the object's.
  *
@@ -348,11 +360,45 @@ function gatherGenerated(generated, object, ray) {
  */
 function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY = 0) {
   toLocal.copy(object.matrixWorld).invert();
+  if (!scannedCurve) {
+    return meetFlatBox(ray, left, top, width, height, clip, clipX, clipY)
+      ? met.applyMatrix4(object.matrixWorld).distanceTo(ray.origin)
+      : -1;
+  }
+  const { ray: bent, uniforms } = scannedCurve;
+  const { value: toPanel } = uniforms.uCurveFromWorld;
+  if (!planeOf(inPanelMatrix.multiplyMatrices(toPanel, object.matrixWorld), boxPlane)) {
+    return -1;
+  }
+  for (let at = bent.crossing(boxPlane, 0); at; at = bent.crossing(boxPlane, at)) {
+    if (meetFlatBox(bent.crossed.world, left, top, width, height, clip, clipX, clipY)) {
+      scannedCurve.bend(met.applyMatrix4(inPanelMatrix));
+      return met.applyMatrix4(uniforms.uCurveToWorld.value).distanceTo(ray.origin);
+    }
+  }
+  return -1;
+}
+
+/**
+ * Whether a ray meets a box in the plane of the frame `toLocal` leads to,
+ * and where, into `met`, in that frame. The rest is as `meetBox` has it.
+ *
+ * @param {THREE.Ray} ray In world space.
+ * @param {number} left
+ * @param {number} top
+ * @param {number} width
+ * @param {number} height
+ * @param {ClipBox} clip
+ * @param {number} clipX
+ * @param {number} clipY
+ * @returns {boolean}
+ */
+function meetFlatBox(ray, left, top, width, height, clip, clipX, clipY) {
   localRay.copy(ray).applyMatrix4(toLocal);
   const along = -localRay.origin.z / localRay.direction.z;
   // Parallel to the plane, or meeting it behind the origin.
   if (!(along >= 0) || !Number.isFinite(along)) {
-    return -1;
+    return false;
   }
   localRay.at(along, met);
   if (
@@ -362,15 +408,14 @@ function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY =
     met.y > top + height ||
     !clipBoxContains(clip, met.x + clipX, met.y + clipY)
   ) {
-    return -1;
+    return false;
   }
   met.z = 0;
-  met.applyMatrix4(object.matrixWorld);
-  return met.distanceTo(ray.origin);
+  return true;
 }
 
 /**
- * The element under a ray, among `element` and what is inside it: the
+ * The element of a panel under a ray, the panel's own among them: the
  * cast's rule (`onTop` in `interactions.js`) read per element. The nearest
  * candidate wins, unless candidates within `LEVEL` of it are drawn after
  * it, and then the last drawn of those; of two at one order, the first
@@ -382,17 +427,18 @@ function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY =
  * background or a list's gaps, where no control names the element; and
  * once for a press, in development.
  *
- * @param {HTMLElement} element
- * @param {(node: Node) => THREE.Object3D | undefined} objectOf The panel's
- *   own record of which object draws which element.
+ * @param {Panel} panel
  * @param {THREE.Ray} ray In world space.
  * @returns {HTMLElement | null}
  */
-function elementAt(element, objectOf, ray) {
+export function hitElement({ object, element, objectOf }, ray) {
   candidates.length = 0;
   distances.length = 0;
   orders.length = 0;
+  scannedCurve = curveAbove(object);
+  scannedCurve?.ray.set(ray).reach();
   gather(element, objectOf, ray);
+  scannedCurve = null;
   let nearest = Infinity;
   for (let i = 0; i < distances.length; i++) {
     nearest = Math.min(nearest, distances[i]);
@@ -408,18 +454,6 @@ function elementAt(element, objectOf, ray) {
   }
   candidates.length = 0;
   return hit;
-}
-
-/**
- * The element of a panel under a ray, found as `elementAt` finds what a
- * drag is over.
- *
- * @param {Panel} panel
- * @param {THREE.Ray} ray In world space.
- * @returns {HTMLElement | null}
- */
-export function hitElement(panel, ray) {
-  return elementAt(panel.element, panel.objectOf, ray);
 }
 
 /**
@@ -453,7 +487,8 @@ export function hitElement(panel, ray) {
  * nothing at them.
  *
  * @param {Panel} panel As `getPanel` finds it.
- * @param {THREE.Vector3} point In world space, on the panel.
+ * @param {THREE.Vector3} point In world space, on the flat panel
+ *   (`flatPointOf`).
  * @param {THREE.Vector2} client Written with the point.
  * @returns {void}
  */
@@ -592,7 +627,7 @@ const init = {
  */
 function writePoint(panel, e, on) {
   if (e.intersection && panel && on) {
-    clientPointOf(panel, e.intersection.point, client);
+    clientPointOf(panel, flatPointOf(e.intersection), client);
     writeClient(init, client.x, client.y);
   } else {
     writeClient(init, 0, 0);
@@ -744,28 +779,68 @@ export function planeInit(panel, x, y) {
  * with or the panel does not draw the element, it is the element's outline,
  * one quad in the material every box already uses.
  *
+ * It is on one panel after another, and is bent by the curve of the one it
+ * is on, so it has a material for each curve. They are kept until the drag
+ * ends, since a program whose last material is disposed is linked again
+ * when the ghost comes back.
+ *
+ * @typedef {object} Ghost
+ * @property {THREE.Mesh} mesh A unit quad, or a strip on a curved panel.
+ * @property {(curve: Curve | null) => void} bend Draw it bent, or flat.
+ * @property {() => void} dispose Take it down.
+ */
+
+/**
  * @param {Element} shown
  * @param {number} width
  * @param {number} height
  * @param {THREE.WebGLRenderTarget | null} snapshot
- * @returns {THREE.Mesh}
+ * @returns {Ghost} Flat, until it is told otherwise.
  */
-function createGhost(shown, width, height, snapshot) {
-  const mesh = snapshot ? picturedGhost(snapshot) : outlineGhost(shown, width, height);
+export function createGhost(shown, width, height, snapshot) {
+  /** @type {Map<Curve | null, THREE.Material>} */
+  const materials = new Map();
+  /** @param {Curve | null} curve */
+  const materialFor = (curve) => {
+    let material = materials.get(curve);
+    if (!material) {
+      material = snapshot ? picturedGhost(snapshot) : outlineGhost(shown, width, height);
+      if (curve) {
+        bendMaterial(material, curve);
+      }
+      materials.set(curve, material);
+    }
+    return material;
+  };
+  const mesh = new THREE.Mesh(rectGeometry, materialFor(null));
   mesh.name = "drag-ghost";
   mesh.renderOrder = GHOST_RENDER_ORDER;
   // Never a ray target: it sits on the ray by construction, and would
   // otherwise be what every drag is over.
   mesh.raycast = () => {};
-  return mesh;
+  return {
+    mesh,
+    bend(curve) {
+      mesh.material = materialFor(curve);
+      mesh.geometry = curve ? stripGeometry : rectGeometry;
+      // A curved panel's meshes have the bounds of the flat one.
+      mesh.frustumCulled = !curve;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      for (const material of materials.values()) {
+        material.dispose();
+      }
+    },
+  };
 }
 
 /**
  * @param {THREE.WebGLRenderTarget} snapshot
- * @returns {THREE.Mesh}
+ * @returns {THREE.Material}
  */
 function picturedGhost(snapshot) {
-  const material = new THREE.MeshBasicMaterial({
+  return new THREE.MeshBasicMaterial({
     map: snapshot.texture,
     // What the panel blends into a transparent target is premultiplied, so
     // it is composited once, as it is, with the opacity scaling colour and
@@ -784,14 +859,13 @@ function picturedGhost(snapshot) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  return new THREE.Mesh(rectGeometry, material);
 }
 
 /**
  * @param {Element} shown
  * @param {number} width
  * @param {number} height
- * @returns {THREE.Mesh}
+ * @returns {THREE.Material}
  */
 function outlineGhost(shown, width, height) {
   const material = createRectMaterial();
@@ -804,7 +878,7 @@ function outlineGhost(shown, width, height) {
   uBorder.value.set(2, 2, 2, 2);
   uFillColor.value.set(1, 1, 1, 0.35);
   uBorderColor.value.set(0, 0, 0, 0.6);
-  return new THREE.Mesh(rectGeometry, material);
+  return material;
 }
 
 /**
@@ -829,7 +903,7 @@ function outlineGhost(shown, width, height) {
  *   asked where that panel is.
  * @property {PanelDataTransfer | null} dataTransfer Null until the press
  *   has become a drag.
- * @property {THREE.Mesh | null} ghost
+ * @property {Ghost | null} ghost
  * @property {THREE.WebGLRenderTarget | null} snapshot The picture the ghost
  *   carries, until the drag ends.
  * @property {THREE.Vector2} hold Where the ghost is held, in its own px.
@@ -1003,8 +1077,9 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
         ? snapshots.take(session.panel, object, { x: 0, y: 0, width, height })
         : null;
     const ghost = createGhost(shown, width, height, session.snapshot);
-    placeAndScale(ghost, 0, 0, GHOST_Z, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
-    session.panel.add(ghost);
+    placeAndScale(ghost.mesh, 0, 0, GHOST_Z, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
+    session.panel.add(ghost.mesh);
+    ghost.bend(curveAbove(session.panel));
     session.ghost = ghost;
     return true;
   }
@@ -1029,7 +1104,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     let under = null;
     if (hit && panel) {
       const registered = /** @type {Panel} */ (panels.get(panel));
-      under = elementAt(registered.element, registered.objectOf, controllerRay(session.controller));
+      under = hitElement(registered, controllerRay(session.controller));
       if (panel !== session.lastPanel) {
         // Arriving on a panel probes it, as a ray arriving on an element
         // does (see `pointerForwarding.js`): this panel's own ray targets
@@ -1039,7 +1114,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
         probePanel(registered);
         session.lastPanel = panel;
       }
-      panel.worldToLocal(scratch.copy(hit.point));
+      panel.worldToLocal(scratch.copy(flatPointOf(hit)));
       session.lastPoint.set(scratch.x, scratch.y);
       // Once a frame, as a move is, so against the corner last probed.
       clientPointAt(registered, scratch.x, scratch.y, session.client);
@@ -1094,10 +1169,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     }
     session.unlisten();
     const { dataTransfer, current, ghost } = session;
-    if (ghost) {
-      ghost.removeFromParent();
-      /** @type {THREE.Material} */ (ghost.material).dispose();
-    }
+    ghost?.dispose();
     session.snapshot?.dispose();
     session.snapshot = null;
     if (!dataTransfer) {
@@ -1151,7 +1223,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
    * @returns {void}
    */
   function placeGhost(session, hit, panel) {
-    const ghost = /** @type {THREE.Mesh} */ (session.ghost);
+    const { mesh: ghost, bend } = /** @type {Ghost} */ (session.ghost);
     if (panel) {
       session.ghostPanel = panel;
     } else if (!panels.has(session.ghostPanel)) {
@@ -1161,9 +1233,10 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     const target = session.ghostPanel;
     if (ghost.parent !== target) {
       target.add(ghost);
+      bend(curveAbove(target));
     }
     if (hit && panel) {
-      scratch.copy(hit.point);
+      scratch.copy(flatPointOf(hit));
     } else {
       if (!sampleRay(session.controller, target, onPlane)) {
         ghost.visible = false;

@@ -117,14 +117,22 @@ export function bindUpdateIndicator(state, options) {
     indicator.layout(framed.width, framed.height, toPanel);
   };
 
-  const indicator = createUpdateIndicator(options, () => {
-    Object.assign(framed, committed);
-    layout();
-    const { element, marked, width } = framed;
-    // Not the cached read, which would tie the indicator to the panel's
-    // channel, and that is what it is drawn outside of.
-    return { style: element.isConnected ? window.getComputedStyle(element) : null, marked, width };
-  });
+  const indicator = createUpdateIndicator(
+    options,
+    () => {
+      Object.assign(framed, committed);
+      layout();
+      const { element, marked, width } = framed;
+      // Not the cached read, which would tie the indicator to the panel's
+      // channel, and that is what it is drawn outside of.
+      return {
+        style: element.isConnected ? window.getComputedStyle(element) : null,
+        marked,
+        width,
+      };
+    },
+    state.curve,
+  );
   state.layerOrder.holdOver(indicator.object);
   state.containerObject.add(indicator.object);
   noteStructureChange(state.containerObject);

@@ -3,9 +3,10 @@ import assert from "node:assert/strict";
 import { clientRect, observedMirror } from "justdom-mirror/testing";
 import { clipMatrixOf, clipUniformsOf } from "../test/clipUniforms.js";
 import * as THREE from "three";
-import { UpdateChannel, withChannel } from "justdom-signal";
+import { Signal, UpdateChannel, withChannel } from "justdom-signal";
 import { InteractionContext, InteractionManager, intersectVisible } from "../interactions.js";
 import { createMirror } from "justdom-mirror";
+import { Curve, CurveContext } from "../elements/curve.js";
 import { setContentGroup } from "../elements/contentGroup.js";
 import { getControlRoot } from "../elements/input/pointerForwarding.js";
 import { bubble, forwardedPanel } from "../test/rays.js";
@@ -55,11 +56,12 @@ const SVG_NS = "http://www.w3.org/2000/svg";
  *   adopted with it unless it is the body.
  * @param {string} [options.defs] Markup for a `<defs>` ahead of the shape,
  *   adopted node by node as the portal adopts a template.
+ * @param {Curve} [options.curve] The curve of the panel it is on.
  */
 function setup(
   tag,
   attributes,
-  { viewBox, width = 100, height = 50, manager, inside = document.body, defs } = {},
+  { viewBox, width = 100, height = 50, manager, inside = document.body, defs, curve } = {},
 ) {
   const root = document.createElementNS(SVG_NS, "svg");
   if (viewBox) {
@@ -97,7 +99,8 @@ function setup(
   const { ctx, container: panel } = manager
     ? forwardedPanel(InteractionContext.set({}, manager))
     : { ctx: {}, container: null };
-  const subscription = shape(ctx, element).subscribe((value) => {
+  const shapeCtx = curve ? CurveContext.set(ctx, curve) : ctx;
+  const subscription = shape(shapeCtx, element).subscribe((value) => {
     object = value;
     panel?.add(value);
   });
@@ -619,6 +622,41 @@ describe("svg shape", () => {
     assert.ok(
       s.meshes[0].geometry.getAttribute("position").count > first.getAttribute("position").count,
     );
+    s.teardown();
+  });
+
+  test("on a curved panel is cut to the panel's width, and not again for a turn", () => {
+    const width = new Signal({ value: 160 });
+    const curve = new Curve(new THREE.Object3D(), 100, () => width.get());
+    const s = setup(
+      "rect",
+      { width: "80", height: "4", fill: "red", stroke: "blue", "stroke-dasharray": "3" },
+      { curve },
+    );
+    /** The widest of a mesh's triangles. @param {Mesh} mesh */
+    const widest = ({ geometry }) => {
+      const { array } = geometry.getAttribute("position");
+      let most = 0;
+      for (let at = 0; at < array.length; at += 9) {
+        const xs = [array[at], array[at + 3], array[at + 6]];
+        most = Math.max(most, Math.max(...xs) - Math.min(...xs));
+      }
+      return most;
+    };
+    for (const mesh of s.meshes) {
+      assert.ok(widest(mesh) <= 10.001, `${widest(mesh)}`);
+    }
+    const before = s.meshes.map(({ geometry }) => geometry);
+    s.setAttribute("style", "transform: rotate(30deg)");
+    s.setAttribute("style", "transform: matrix(0, 1, -1, 0, 0, 0)");
+    assert.deepEqual(
+      s.meshes.map(({ geometry }) => geometry),
+      before,
+    );
+    width.set(80);
+    for (const mesh of s.meshes) {
+      assert.ok(widest(mesh) <= 5.001, `${widest(mesh)}`);
+    }
     s.teardown();
   });
 

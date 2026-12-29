@@ -1,6 +1,17 @@
 # Change Log - justdom-xr
 
-This log was last generated on Sun, 27 Dec 2026 13:24:54 GMT and should not be manually modified.
+This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+
+## 0.9.0
+Tue, 29 Dec 2026 18:49:37 GMT
+
+### Minor changes
+
+- On the touch layer a second finger holds a second key (KEY_ATTRIBUTE) with the left controller, so two buttons can be held at once in a session on a phone. A pinch starts 2 frames after the second finger lands, once it is known to be on no key
+
+### Patches
+
+- The touch layer presses sooner and keeps up with quick taps: a key goes down 2 frames after the finger lands, where it took 8, and a tap holds the controller for 6 frames, where it took 12, so taps no longer queue behind each other
 
 ## 0.8.4
 Sun, 27 Dec 2026 13:24:54 GMT

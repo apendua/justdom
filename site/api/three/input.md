@@ -129,17 +129,18 @@ useEffects(getScene(ctx), [children(mouse(ctx), cursors(ctx))]);
 - The left button is the trigger: a press and release on the canvas are `selectstart`, `selectend`
   and `select`. The right button is the grip, `squeezestart`, `squeezeend` and `squeeze`, and the
   canvas opens no context menu.
-- A finger on a touch screen drives it too, one finger at a time, save for the two-finger pinch
-  below. A finger has no hover, so the ray is there from the moment it lands until it lifts. Lifted
-  within 10 px before 400 ms, it is a tap of the trigger. Moved more than 10 px, it presses the
-  trigger where it landed and drags. Held within 10 px for 400 ms, it presses the grip where it
+- A finger on a touch screen drives it too, one finger at a time, save for keys and the two-finger
+  pinch below. A finger has no hover, so the ray is there from the moment it lands until it lifts.
+  Lifted within 10 px before 400 ms, it is a tap of the trigger. Moved more than 10 px, it presses
+  the trigger where it landed and drags. Held within 10 px for 400 ms, it presses the grip where it
   landed and drags. A finger that lands on a key (an element marked with `KEY_ATTRIBUTE`, as the
-  keys of `justdom-three-ui`'s `keyboard` are) presses the trigger 2 frames after it lands
-  (`KEY_PROBE_FRAMES`, once the ray has been cast there) and holds it until it lifts, so the key
-  types under the finger and repeats while held, as on a phone's keyboard. A finger the browser
-  cancels ends its press as a miss that says `lost`, as a hand that went does. The canvas has
-  `touch-action: none` meanwhile, so a drag is not a scroll, and no selection may start while a
-  finger is down, so a long press grips without selecting the page.
+  keys of `justdom-three-ui`'s `keyboard` are) presses the trigger as it lands and holds it until it
+  lifts, so the key types under the finger and repeats while held, as on a phone's keyboard. A
+  finger that lands on a key while others are down presses it with a ray of its own, so several keys
+  can be held at once, each until its own finger lifts. A finger the browser cancels ends its press
+  as a miss that says `lost`, as a hand that went does. The canvas has `touch-action: none`
+  meanwhile, so a drag is not a scroll, and no selection may start while a finger is down, so a long
+  press grips without selecting the page.
 - `pointer: { touch: false }` leaves fingers to the page, for a canvas the page scrolls past: the
   canvas keeps its own `touch-action`, a finger on it scrolls and zooms the page, and a long press
   opens the browser's menu where the browser says the menu came from a finger (Safari does not, and
@@ -169,7 +170,8 @@ useEffects(getScene(ctx), [children(mouse(ctx), cursors(ctx))]);
   does nothing until it lifts, a new second finger included. Lifting either finger ends the pinch;
   lifting the first also ends its press. The zoom stays until the pointer stops (a session starting,
   or the scene going), which puts the camera's `zoom` back. A second finger at any other time, and a
-  third, are ignored.
+  third, are ignored, unless they land on a key. A key a second finger lands on is pressed rather
+  than starting a zoom, but while the first finger is dragging something the pinch comes first.
 - `HOLD_MS` (400), `SLOP_PX` (10), `PITCH_LIMIT` (1.4 rad) and `MIN_FOVY` are exported, from
   `justdom-three` and on their own from `justdom-three/limits`, which imports nothing, and
   `justdom-xr/touch` goes by the same ones.

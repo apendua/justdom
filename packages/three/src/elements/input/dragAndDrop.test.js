@@ -8,8 +8,14 @@ import { isUnder } from "../../test/rays.js";
 import { describeScroller } from "../../test/scroller.js";
 import { createDragAndDrop, dragAndDrop } from "./dragAndDrop.js";
 import { movesList } from "./scroll.js";
+import { isBent, stripGeometry } from "../curve.js";
+import { rectGeometry } from "../paint/sdfRect.js";
 import { createPortal } from "../portal/portal.js";
 import { clientRect } from "justdom-mirror/testing";
+
+/**
+ * @import { CurveOptions } from "../curve.js";
+ */
 
 /**
  * @param {Element} element
@@ -41,8 +47,12 @@ function layOut(element, left, top, width, height) {
  *   its top left corner; the page's top left corner unless given.
  * @param {number} [options.scale] How much the root's own transform scales
  *   it on the page, about that corner; 1 unless given.
+ * @param {CurveOptions} [options.curve] How the panel is bent.
  */
-async function mirroredList(ctx, { id, rowIds, accept, fixed, seen, at = [0, 0], scale = 1 }) {
+async function mirroredList(
+  ctx,
+  { id, rowIds, accept, fixed, seen, at = [0, 0], scale = 1, curve },
+) {
   const root = document.createElement("div");
   if (scale !== 1) {
     root.style.transform = `matrix(${scale}, 0, 0, ${scale}, 0, 0)`;
@@ -116,7 +126,8 @@ async function mirroredList(ctx, { id, rowIds, accept, fixed, seen, at = [0, 0],
     seen.endPoint = [Math.round(clientX), Math.round(clientY)];
   });
 
-  const portal = createPortal(ctx, { root, budget: 0 });
+  const options = { root, budget: 0, curve };
+  const portal = createPortal(ctx, options);
   const parent = new THREE.Group();
   portal.addTo(parent);
   await settle(portal);
@@ -141,6 +152,7 @@ async function mirroredList(ctx, { id, rowIds, accept, fixed, seen, at = [0, 0],
  *   list's root out; see `mirroredList`.
  * @param {number} [options.scale] How much the page scales the first
  *   list's root; see `mirroredList`.
+ * @param {CurveOptions} [options.curve] How the first list's panel is bent.
  */
 async function sortableList({
   accept = true,
@@ -149,6 +161,7 @@ async function sortableList({
   fixed = [],
   at = [0, 0],
   scale = 1,
+  curve,
 } = {}) {
   /** @type {string[]} */
   const events = [];
@@ -174,6 +187,7 @@ async function sortableList({
     seen,
     at,
     scale,
+    curve,
   });
   const other = second
     ? await mirroredList(ctx, {
@@ -288,6 +302,35 @@ describe("drag and drop in a panel", () => {
     s.aim(150, 170);
     flushFrame();
     assert.deepEqual(s.events, [], "the drag is over");
+    s.teardown();
+  });
+
+  test("is the same drag on a curved panel, to its edges and past them", async () => {
+    // A quarter turn across the list's 300 px, so its edges are 56 px in
+    // front of its middle.
+    const radius = 300 / (Math.PI / 2);
+    const s = await sortableList({ curve: { shape: "cylinder", radius: radius / 100 } });
+
+    s.aim(10, 20);
+    s.trigger("selectstart");
+    s.aim(290, 50);
+    assert.deepEqual(s.seen.startPoint, [10, 20], "picked up where it was pressed");
+    assert.deepEqual(s.seen.overPoint, [290, 50], "over the point it is drawn at");
+    assert.ok(s.events.includes("dragover b"), "on the row that is there");
+    const ghost = /** @type {THREE.Object3D} */ (s.ghost());
+    const at = () => [Math.round(ghost.position.x), Math.round(ghost.position.y)];
+    assert.deepEqual(at(), [280, 30], "held where it was pressed");
+
+    // Off the right edge, where the cylinder goes on.
+    s.aim(310, 60);
+    assert.deepEqual(at(), [300, 40]);
+    assert.equal(ghost.visible, true);
+    s.turnAway();
+    assert.equal(ghost.visible, false);
+
+    s.aim(290, 160);
+    s.trigger("selectend");
+    assert.deepEqual(s.seen.dropPoint, [290, 160]);
     s.teardown();
   });
 
@@ -557,6 +600,33 @@ describe("drag and drop in a panel", () => {
     s.aim(150, 60);
     assert.equal(ghost.parent, s.panel, "and back on this one with the ray");
     s.trigger("selectend");
+    s.teardown();
+  });
+
+  test("the ghost is bent by the panel it is in, and flat in a flat one", async () => {
+    const s = await sortableList({ second: true, curve: { shape: "cylinder", radius: 2 } });
+    s.aim(150, 20);
+    s.trigger("selectstart");
+    s.aim(150, 60);
+    const ghost = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.Material>} */ (s.ghost());
+    const bent = ghost.material;
+    let disposed = 0;
+    bent.addEventListener("dispose", () => disposed++);
+    assert.ok(isBent(bent));
+    assert.equal(ghost.geometry, stripGeometry);
+    assert.equal(ghost.frustumCulled, false);
+
+    s.aim(150, 50, /** @type {NonNullable<typeof s.other>} */ (s.other));
+    const flat = ghost.material;
+    flat.addEventListener("dispose", () => disposed++);
+    assert.equal(isBent(flat), false);
+    assert.equal(ghost.geometry, rectGeometry);
+
+    s.aim(150, 60);
+    assert.equal(ghost.material, bent, "the one it had there");
+    assert.equal(disposed, 0);
+    s.trigger("selectend");
+    assert.equal(disposed, 2);
     s.teardown();
   });
 

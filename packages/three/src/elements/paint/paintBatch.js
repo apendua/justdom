@@ -1,5 +1,13 @@
 import * as THREE from "three";
 import { GRADIENT_GLSL, rectGeometry, SDF_GLSL } from "./sdfRect.js";
+import {
+  bendKeeper,
+  bendMaterial,
+  CURVE_FRAGMENT_GLSL,
+  CURVE_VERTEX_GLSL,
+  curveVariant,
+  stripGeometry,
+} from "../curve.js";
 import { rampUniforms } from "./gradient.js";
 import { markChanged } from "./instanceUploads.js";
 import { keepProgram } from "./programKeeper.js";
@@ -38,6 +46,7 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
  * @import {ProgramKind} from './programKeeper.js';
  * @import {Member, Slot} from './textBatch.js';
  * @import {CutPlan} from './paintPlan.js';
+ * @import {Curve} from '../curve.js';
  */
 
 /*
@@ -228,9 +237,18 @@ flat varying vec2 vGradientRamp;
  * coordinates, since the box's matrix carries its size: a ring's offset
  * and width, an outer shadow's offset, spread and three sigmas of blur, and
  * nothing for an inset shadow, which stays inside its box.
+ *
+ * On a curved panel (`CURVED`, `../curve.js`) the quad is a strip of
+ * columns, and `corner` stands for `position` below with the two
+ * coordinates swapped where the instance's height reaches further across
+ * the panel. An instance's matrix is in the container's frame, so its bend
+ * needs no other.
  */
 const vertexShader = /* glsl */ `
 ${HALF_PLANES_VERTEX_GLSL}
+#ifdef CURVED
+${CURVE_VERTEX_GLSL}
+#endif
 attribute vec4 aSize;
 attribute vec4 aRadii;
 attribute vec4 aBorder;
@@ -242,6 +260,12 @@ attribute vec4 aGradientGeometry;
 attribute vec4 aGradientTile;
 ${VARYINGS_GLSL}
 void main() {
+#ifdef CURVED
+  bool run = aSize.z < -0.5 && aSize.w > -0.5;
+  bool turned = curveTurned(instanceMatrix, run ? aSize.xy : vec2(1.0));
+  vec3 corner = turned ? position.yxz : position;
+  #define position corner
+#endif
   vUnit = position.xy;
   vSize = aSize.xy;
   vRadii = aRadii;
@@ -290,6 +314,10 @@ void main() {
   }
   vLocal = local;
   gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(local, 0.0, 1.0);
+#ifdef CURVED
+  gl_Position =
+    projectionMatrix * modelViewMatrix * curveBend(instanceMatrix * vec4(local, 0.0, 1.0));
+#endif
   ${passHalfPlaneWorld("modelMatrix * instanceMatrix * vec4(local, 0.0, 1.0)")}
 }
 `;
@@ -310,11 +338,17 @@ precision highp sampler2DArray;
 uniform sampler2DArray uRuns[${ARRAYS_PER_DRAW}];
 ${VARYINGS_GLSL}
 ${HALF_PLANES_FRAGMENT_GLSL}
+#ifdef CURVED
+${CURVE_FRAGMENT_GLSL}
+#endif
 ${SDF_GLSL}
 ${GRADIENT_GLSL}
 void main() {
   vec2 dx = dFdx(vUnit);
   vec2 dy = dFdy(vUnit);
+#ifdef CURVED
+  curveInside();
+#endif
   clipHalfPlanes();
   if (vSlot >= 0) {
     vec3 at = vec3(vUnit, vLayer);
@@ -398,7 +432,11 @@ function paintMaterial() {
 }
 
 /** @type {ProgramKind<THREE.ShaderMaterial>} */
-const PAINT_PROGRAM = { name: "freedom-paint-batch", create: () => paintMaterial() };
+const PAINT_PROGRAM = {
+  name: "freedom-paint-batch",
+  variant: curveVariant,
+  create: (material) => bendKeeper(paintMaterial(), material),
+};
 
 /**
  * The attributes of an instance, and their widths.
@@ -449,13 +487,20 @@ class Draw {
    */
   classes = [];
 
-  /** @param {Object3D} parent */
-  constructor(parent) {
+  /**
+   * @param {Object3D} parent
+   * @param {Curve | null} curve
+   */
+  constructor(parent, curve) {
     this.parent = parent;
+    this.quad = curve ? stripGeometry : rectGeometry;
     // Kept across a growth, since a material made again for it is a program
     // three may link again, and kept linked after the last draw goes
     // (`programKeeper.js`).
     this.material = keepProgram(paintMaterial(), PAINT_PROGRAM);
+    if (curve) {
+      bendMaterial(this.material, curve);
+    }
   }
 
   /**
@@ -470,8 +515,8 @@ class Draw {
     this.#disposeMesh();
     this.capacity = capacity;
     const geometry = new THREE.InstancedBufferGeometry();
-    geometry.setAttribute("position", rectGeometry.getAttribute("position"));
-    geometry.setIndex(rectGeometry.getIndex());
+    geometry.setAttribute("position", this.quad.getAttribute("position"));
+    geometry.setIndex(this.quad.getIndex());
     this.data = {};
     for (const [name, size] of ATTRIBUTES) {
       const array = new Float32Array(capacity * size);
@@ -740,13 +785,18 @@ export class PaintBatch {
    */
   #cutPlan;
 
+  /** How the panel is bent, null for a flat one. @type {Curve | null} */
+  #curve;
+
   /**
    * @param {Object3D} container The portal's container, which the draws
    *   hang off.
    * @param {CutPlan} cutPlan The plan the panel's order writes its cut in.
+   * @param {Curve | null} [curve] How the panel is bent.
    */
-  constructor(container, cutPlan) {
+  constructor(container, cutPlan, curve = null) {
     this.#container = container;
+    this.#curve = curve;
     this.#cutPlan = cutPlan;
     batches.set(container, this);
     /**
@@ -768,7 +818,7 @@ export class PaintBatch {
     /** And its runs. */
     this.runs = new TextBatch(this);
     /** What a ray can hit on the panel, kept by the walks below (`hitIndex.js`). */
-    this.hits = new HitIndex(container);
+    this.hits = new HitIndex(container, curve);
   }
 
   /**
@@ -1310,7 +1360,7 @@ export class PaintBatch {
     const starts = this.#starts;
     const count = starts.length - 1;
     while (draws.length < count) {
-      draws.push(new Draw(this.#container));
+      draws.push(new Draw(this.#container, this.#curve));
     }
     while (draws.length > count) {
       /** @type {Draw} */ (draws.pop()).release();

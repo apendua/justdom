@@ -5,7 +5,7 @@ import { effects, effectsOnly, useEffects } from "justdom-signal";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, clientRect, whilePresenting } from "justdom-xr/scene";
 import { NIGHT } from "./theme";
-import { SESSION_LAYOUT_WIDTH, TABLE_AT, tableScale } from "../placement";
+import { SESSION_LAYOUT_WIDTH, TABLE_AT, TABLE_RADIUS, tableScale } from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
@@ -40,14 +40,28 @@ function updateIndicator() {
 }
 
 /**
+ * How the panel is bent (`TABLE_RADIUS`), in the units of the group it is
+ * in, which is scaled for the width a session lays the table out at. The
+ * address can have it flat, with `?curve=off`, to compare the two.
+ */
+function curve() {
+  if (new URLSearchParams(location.search).get("curve") === "off") {
+    return undefined;
+  }
+  const radius = TABLE_RADIUS / tableScale(SESSION_LAYOUT_WIDTH);
+  return { shape: "cylinder", radius } as const;
+}
+
+/**
  * The scene: the page's own table, mirrored into one panel in front of the
  * viewer, and beside it the atom of the element the table shows.
  *
  * Nothing here builds the table. The element handed in is the one the page
  * mounted it into and is showing right now; `dom(ctx, element)` watches it
  * where it stands, so a ray on a tile is the pointer on the real tile, and
- * the inspector the page fills for it is drawn in the panel. The popup is
- * not mounted in a session (`PeriodicTable`).
+ * the inspector the page fills for it is drawn in the panel. The panel is
+ * bent round the viewer (`curve`), and the page knows nothing of that. The
+ * popup is not mounted in a session (`PeriodicTable`).
  * The atom reads the same state the page writes, so it follows the ray to
  * the tile it rests on (`createPointer`).
  *
@@ -101,7 +115,7 @@ export const Scene = (table: HTMLElement, state: TableState) =>
                 o.position.set(...TABLE_AT);
               }),
             ],
-            { updateIndicator: updateIndicator() },
+            { updateIndicator: updateIndicator(), curve: curve() },
           ),
         ),
         whilePresenting(ctx, () => atom(ctx)),

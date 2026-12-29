@@ -117,7 +117,6 @@ export {
   KEY_ATTRIBUTE,
   PORTAL_ATTRIBUTE,
   getPortalRoot,
-  isRayOnKey,
 } from "./elements/portal/portalRoot.js";
 export { holdShared, shadowAccessor } from "./elements/shadowAccessor.js";
 export {

@@ -4,6 +4,7 @@ import { $ } from "../../operators.js";
 import { createMarkMaterial, generateTextTexture, makeTextQuadGeometry } from "../textHelpers.js";
 import { parseColor } from "../VisualProperties.js";
 import { applyClip, applyReveal } from "../clip.js";
+import { bendMesh, CurveContext } from "../curve.js";
 import { TextBatchContext } from "../paint/textBatch.js";
 import { LayerOrderContext } from "../paint/layerOrder.js";
 import { registerDrawOrder } from "../../drawOrder.js";
@@ -65,6 +66,7 @@ import { TextPrepareContext } from "../textPrepare.js";
  */
 export function textRun(ctx, source, extra = []) {
   const batch = TextBatchContext.get(ctx);
+  const curve = CurveContext.get(ctx);
   const mesh = new Mesh();
   if (LayerOrderContext.get(ctx)) {
     registerDrawOrder(mesh);
@@ -246,6 +248,7 @@ export function textRun(ctx, source, extra = []) {
       } else {
         applyClip(material, source.clip);
       }
+      bendMesh(mesh, material, curve, { strip: true });
       // The run is prepared for as long as it has a material, which is as
       // long as it is mounted.
       preparer?.register(preparedRun);
@@ -290,7 +293,7 @@ export function textRun(ctx, source, extra = []) {
     }),
     set("geometry", () => {
       const { width, height } = textureData;
-      const geometry = makeTextQuadGeometry(width, height);
+      const geometry = makeTextQuadGeometry(width, height, curve);
       onCleanup(() => {
         geometry.dispose();
       });

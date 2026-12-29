@@ -716,6 +716,27 @@ describe("a draggable panel", () => {
     assert.equal(targets.has(top), false);
   });
 
+  test("the type takes a cylinder with a radius, and no other curve", () => {
+    /** @type {import('./portal.js').PortalOptions["curve"]} */
+    let curve = { shape: "cylinder", radius: 1.6 };
+    curve = { shape: "cylinder", radius: () => 1.6 };
+    // @ts-expect-error no such shape
+    curve = { shape: "sphere", radius: 1.6 };
+    // @ts-expect-error a curve has a radius
+    curve = { shape: "cylinder" };
+    assert.ok(curve);
+  });
+
+  test("strips are bent with a curved panel", () => {
+    const { portal, parent } = setup({
+      draggable: true,
+      curve: { shape: "cylinder", radius: 1 },
+    });
+    const top = /** @type {THREE.Mesh} */ (parent.getObjectByName("panel-handle-top"));
+    assert.ok(top.geometry.getAttribute("position").count > 4, "in columns");
+    portal.disconnect();
+  });
+
   test("strips are in their panel's layer, for the ray and the draw", () => {
     // The strips hang beside the container, not in it, so a mark on the
     // container alone leaves them to lose the ray to a crate in front of

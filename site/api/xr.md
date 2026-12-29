@@ -72,60 +72,69 @@ always are. It learns of the session by wrapping the emulated `navigator.xr.requ
 it after `install` and before the page asks for a session. `offerHeadset` does both for `?touch`.
 
 A finger on the scene aims the right controller through the pixel it landed on, from just behind the
-eye, as it lands, and presses nothing yet. It is undecided until it does one of five things:
+eye, as it lands, and presses nothing yet. The first finger down drives the right controller. It is
+undecided until it does one of the first four things here, or until a second finger makes the two a
+pinch:
 
-- **Key.** If, 4 frames after it lands, the ray is on a key (an element marked with `KEY_ATTRIBUTE`
+- **Key.** If, 2 frames after it lands, the ray is on a key (an element marked with `KEY_ATTRIBUTE`
   from `justdom-three`, as every key of `justdom-three-ui`'s `keyboard` is), the finger presses the
-  trigger 4 frames later where it landed and holds it until it lifts, as a phone's keyboard takes a
-  finger. The key goes down under the finger and repeats while it is held. It is never a look or a
-  long press: a move drags the ray with the finger, and a key held still stays held.
+  trigger at once where it landed and holds it until it lifts, as a phone's keyboard takes a finger.
+  The key goes down under the finger and repeats while it is held. It is never a look or a long
+  press: a move drags the ray with the finger, and a key held still stays held.
 
 - **Look.** Moving more than 10 CSS px from where it landed turns the head: the scene follows the
   finger, by the angle the screen shows over that many pixels, and the head never tips past 1.4 rad
   up or down. A look presses nothing, and parks the controller at once.
-- **Tap.** Lifting within 10 px pulls the trigger where the ray rests: 4 frames, trigger down, 4
-  frames, trigger up, 4 frames, then the controller is parked again. A finger that lands while the
-  last press is still running its frames waits for the controller, behind any finger already
-  waiting, so keys typed quickly one after another all type: once it is parked, the finger aims as
-  if it had just landed if it is still on the screen and undecided, and runs its tap if it has
-  lifted as one. A look or pinch it became while it waited presses nothing. Its 400 ms toward a hold
-  count from when it has the controller, not from the touch, so a finger that waits is never a hold
-  by then and a key under it still goes down.
+- **Tap.** Lifting within 10 px pulls the trigger where the ray rests: at once, or 2 frames after
+  the finger landed if it lifted sooner. It comes up 2 frames later, and 2 frames after that the
+  controller is parked again. A finger that lands while the last press is still running its frames
+  waits for the controller, behind any finger already waiting, so keys typed quickly one after
+  another all type: once it is parked, the finger aims as if it had just landed if it is still on
+  the screen and undecided, and runs its tap if it has lifted as one. A look or pinch it became
+  while it waited presses nothing. Its 400 ms toward a hold count from when it has the controller,
+  not from the touch, so a finger that waits is never a hold by then and a key under it still goes
+  down.
 - **Hold.** Staying within 10 px for 400 ms (`HOLD_MS`) keeps the ray where the finger landed,
   presses nothing yet, and buzzes the phone for 15 ms (`HOLD_BUZZ_MS`), as a phone does for a long
   press. Safari on iOS has no `navigator.vibrate`, so it does not buzz there. The layer cancels the
   browser's own long press, so a hold selects none of the page and opens no menu. What the finger
   does next decides the press:
-  - **Drag.** Moving more than 10 px from where it landed pulls the trigger 4 frames later where the
-    finger landed, and a finger that only jitters in place never gets that far. From 4 frames after
-    the trigger the ray follows the finger, the head stays where it is, and the lift, or the
-    browser's cancel, lets the trigger go and parks the controller 4 frames after. A finger lifted
-    before the trigger went down keeps it down for 4 frames, so the app sees the press; one the
-    browser cancels by then presses nothing. This is what drags a panel's rows, cards and handles,
-    and `drag()`'s things.
-  - **Long press.** Lifting within 10 px presses the grip: 4 frames, grip down, 4 frames, grip up, 4
-    frames, parked. That is the right button on a panel, a `contextmenu`.
+  - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
+    and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
+    ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets
+    the trigger go and parks the controller 2 frames after. A trigger stays down for 2 frames at the
+    least, however soon the finger lifts, so the app sees the press. This is what drags a panel's
+    rows, cards and handles, and `drag()`'s things.
+  - **Long press.** Lifting within 10 px presses the grip: grip down, 2 frames, grip up, 2 frames,
+    parked. That is the right button on a panel, a `contextmenu`.
 
   A hold never turns the head. A hold the browser cancels presses nothing.
 
-- **Pinch.** A second finger that lands while the first is undecided or looking zooms the view as
-  the page's pointer does: spreading the fingers twice as far apart draws the view twice as large
-  (the tangent of half the vertical field of view goes inversely with the spread), between 20°
+- **Second key.** A second finger that lands while the first is down aims the left controller. If, 2
+  frames after it lands, its ray is on a key, it holds the left trigger there until it lifts, as the
+  first finger does with the right, whatever the first is doing. One lifted sooner still taps the
+  key, and one that lands while the left controller's last press is running its frames waits for it,
+  in a queue of its own. So two keys can be held at once, and each comes up as its own finger lifts.
+
+- **Pinch.** A second finger that lands on no key while the first is undecided or looking zooms the
+  view as the page's pointer does: spreading the fingers twice as far apart draws the view twice as
+  large (the tangent of half the vertical field of view goes inversely with the spread), between 20°
   (`MIN_FOVY`, the narrowest `justdom-three`'s pointer zooms to as well) and the headset's own 90°.
   A pinch cancels the first finger's tap and hold, and turns nothing. It ends when either finger
-  lifts, and the one left does nothing until it lifts too. The zoom stays where the pinch left it. A
-  tap's and a hold's ray, and a look's turn for each pixel, follow the field of view, so they work
-  the same at any zoom.
+  lifts, and the one left does nothing until it lifts too, though another that lands on a key
+  presses it. The zoom stays where the pinch left it. A tap's and a hold's ray, and a look's turn
+  for each pixel, follow the field of view, so they work the same at any zoom.
 
-A second finger is ignored while the first is holding or dragging, and a third always is. Unlike the
-page's pointer, the layer cannot move a held thing nearer or further with a pinch: the thing hangs
-off the emulated controller, and the layer could only move it by moving the controller into the
-view. The limits (`HOLD_MS`, `SLOP_PX`, `PITCH_LIMIT`, `MIN_FOVY`) are `justdom-three`'s,
-re-exported here. Parked, both controllers sit under the head, turned with it, pointing at the
-floor, so neither model nor ray is in the view. `installTouch` sets `ipd` to 0, so the session is
-drawn from the head and a ray from the head lands on the pixel touched. The session ending hides the
-layer, lets go of the trigger and the grip, parks the controllers at once, forgets the fingers and
-zooms back out to the headset's own field of view.
+A second finger on no key is ignored while the first is holding or dragging, and a third is ignored
+while the second holds a key. While the first two pinch, or the second was ignored, a third that
+lands on a key presses it. Unlike the page's pointer, the layer cannot move a held thing nearer or
+further with a pinch: the thing hangs off the emulated controller, and the layer could only move it
+by moving the controller into the view. The limits (`HOLD_MS`, `SLOP_PX`, `PITCH_LIMIT`, `MIN_FOVY`)
+are `justdom-three`'s, re-exported here. Parked, both controllers sit under the head, turned with
+it, pointing at the floor, so neither model nor ray is in the view. `installTouch` sets `ipd` to 0,
+so the session is drawn from the head and a ray from the head lands on the pixel touched. The
+session ending hides the layer, lets go of the trigger and the grip, parks the controllers at once,
+forgets the fingers and zooms back out to the headset's own field of view.
 
 **Tilt**, in the top right corner, turns the head with the phone as well, as a window onto the room,
 and the drag still turns it past where an arm will reach. It is off until tapped, since iOS hands a
@@ -153,7 +162,7 @@ the key does. An app whose every control is a panel or a thing in the scene pass
 
 The touch layer imports three.js, which splits three's core into a chunk of its own,
 `three.core-<hash>.js`, shared with the scene's chunk, and `justdom-three/limits`, which lands in a
-small `limits-<hash>.js` chunk the same way. It also reads `isRayOnKey` from `justdom-three/page`,
+small `limits-<hash>.js` chunk the same way. It also reads `isHandOnKey` from `justdom-three/page`,
 whose flags can land in a `flags-<hash>.js` chunk shared with the scene's, and offers `pageHud` from
 there, which can land in a `pageHud-<hash>.js` chunk the same way. A service worker that precaches
 the app should leave these out with the emulator's: `minesweeper` and `todo` add `"**/touch-*.js"`,

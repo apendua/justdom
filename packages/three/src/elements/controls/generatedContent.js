@@ -305,7 +305,7 @@ function generatedQuad(ctx, generated, surface, origin, frame) {
     { isEqual: contentImageEqual },
   );
   return $(mesh, [
-    ...drawQuad(mesh, numbers.uniforms, batch, () => properties.paints),
+    ...drawQuad(ctx, mesh, numbers.uniforms, batch, () => properties.paints),
     effects(() => {
       onCleanup(() => {
         rampSlot.release();

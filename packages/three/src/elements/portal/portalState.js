@@ -3,6 +3,7 @@
  * @import {Effect, Signal, UpdateChannel} from 'justdom-signal';
  * @import {InteractionManager} from '../../interactions.js';
  * @import {PortalPlugin} from '../plugins.js';
+ * @import {Curve} from '../curve.js';
  * @import {PaintBatch} from '../paint/paintBatch.js';
  * @import {BoxBatch} from '../paint/boxBatch.js';
  * @import {TextBatch} from '../paint/textBatch.js';
@@ -42,6 +43,7 @@
  * @property {((loading: boolean) => void) | undefined} onLoadingChanged
  * @property {InteractionManager} interactionManager
  * @property {Group} containerObject
+ * @property {Curve | null} curve How the panel is bent, null for a flat one.
  * @property {readonly PortalPlugin[]} plugins
  * @property {PaintBatch} paintBatch
  * @property {BoxBatch} boxBatch

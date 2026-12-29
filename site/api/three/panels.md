@@ -40,6 +40,7 @@ The options, each with the section that says what it does:
 | `maxTextScale`     | `4`                                | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).                                                 |
 | `minTextScale`     | `1`                                | The floor on it. Equal to `maxTextScale`, the text is drawn once. [A panel that never draws its text again](#a-panel-that-never-draws-its-text-again).                    |
 | `draggable`        | `false`                            | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel).                                      |
+| `curve`            | none                               | Bends the panel onto a cylinder round the player. [Bending a panel](#bending-a-panel).                                                                                    |
 | `plugins`          | none                               | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                                                      |
 | `instrument`       | `false`                            | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).                                                   |
 
@@ -1204,6 +1205,65 @@ dom(ctx, MapView(ctx), [], { draggable: { level: false, handleWidth: 20 } });
   carry follows the hand in the renderer's frames, so a portal without a renderer has no strips. The
   keyboard uses the same strips, and in the room has them without asking.
 
+### Bending a panel
+
+A wide panel close to the player is seen at a slant at its sides, and they are further away than its
+middle. `curve` bends the panel onto the inside of a vertical cylinder, so that all of its width can
+face the player:
+
+```js
+import { dom } from "justdom-three";
+
+dom(ctx, Menu(ctx), [], { curve: { shape: "cylinder", radius: 1.6 } });
+```
+
+`radius` is in the units of the panel's parent. Take the distance the panel is seen from, which puts
+the player on the cylinder's axis. The panel's middle stays where the scene puts it, and its sides
+come forward. It is never bent by more than half a turn: with a radius too small for the panel's
+width, the smallest that fits is used. `"cylinder"` is the only shape there is.
+
+The radius can also be a function. It may read signals, and the panel is bent again when they
+change, without being built again:
+
+```js
+import { dom } from "justdom-three";
+import { Signal } from "justdom-signal";
+
+const radius = Signal.of(1.6);
+
+dom(ctx, Menu(ctx), [], { curve: { shape: "cylinder", radius: () => radius.get() } });
+
+radius.set(0.9);
+```
+
+A radius many times the panel's width looks flat, and still costs what a curved panel does.
+
+The page's layout does not change. The bend is the last thing that happens to what the panel draws,
+and a ray is taken back through it, so hover, clicks, scrolling, dragging, the caret, SVG and the
+strips of a [draggable](#letting-the-player-move-a-panel) panel work as they do on a flat one. In
+the scene, a hit on the panel has two points: `point`, where the ray meets it in the room, and
+`flatPoint`, where that is on the flat panel, for code that turns a hit into the panel's px. The
+type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `point` alone.
+
+- **Whether a panel is curved is set when it is built.** Only the radius can change later. `curve`
+  is not one of the scene's panel defaults.
+- **What stays flat.** The keyboard a field brings up, and a mesh a plugin draws with a material of
+  its own.
+- **Only the inside is drawn.** From behind, there is nothing to see or to hit.
+- **It draws more vertices.** Every box and run of text is a strip of 16 columns, 34 vertices where
+  a flat one has 4. On a Quest 3 the periodic table took about 1.6 ms more of GPU time a frame for
+  it, and kept its frame rate. An SVG shape is cut into small cells instead, and a rectangle as wide
+  as the panel comes to about 1,500 vertices. One whose outline is animated is cut again in every
+  frame.
+- **Boxes turned in the panel's plane** bend along their longer reach across it only. A small one
+  shows nothing of it. A large one turned by 45 degrees has its corners and two of its edges on the
+  curve and its middle off it.
+- **Cards turned out of the panel's plane.** Near the panel's edges, one turned by 60 degrees or
+  more can be drawn in front of what it is behind, or behind what it is in front of. A ray within a
+  few degrees of a turned card's own plane can miss it.
+- **Two panels that cross** are ordered and cut as if both were flat, which can look wrong near a
+  curved one's edges.
+
 ### How sharp the text comes out
 
 The scale a panel is placed at is also what decides how finely its text is rasterized. Each panel
@@ -1299,8 +1359,8 @@ options are laid over them: its value wins, except that a `keyboard`, a `loading
 change one thing about them without restating the rest; `false` at either level is none, for those
 four. `withPanelOptions(ctx, options)` does the same for a part of the scene, over whatever is in
 scope already. `plugins` is not among them — it has `portalPlugins`, whose list a panel's own is put
-in front of rather than in place of — and neither are `root`, `draggable` and `onLoadingChanged`,
-which are only ever one panel's.
+in front of rather than in place of — and neither are `root`, `draggable`, `curve` and
+`onLoadingChanged`, which are only ever one panel's.
 
 ## Element plugins
 

@@ -10,7 +10,18 @@ import type { Settings } from "../settings.ts";
 import ControlsTab from "./ControlsTab.ts";
 import GameTab, { type GameTabProps } from "./GameTab.ts";
 import SettingsTab from "./SettingsTab.ts";
-import { button, lamp, menu, panel, rail, railTab, railTitle, spacer, wordmark } from "./styles.ts";
+import {
+  button,
+  closeButton,
+  lamp,
+  menu,
+  panel,
+  rail,
+  railTab,
+  railTitle,
+  spacer,
+  wordmark,
+} from "./styles.ts";
 
 interface MenuProps extends GameTabProps {
   tab: MenuTab;
@@ -110,6 +121,16 @@ const Menu = component(
                   return ControlsTab();
               }
             },
+          ),
+          // Back to the paused game from any tab. With no game on there is
+          // nothing to close the menu for.
+          when(playing, () =>
+            $("button", [
+              set("className", renderText`${button} ${closeButton}`),
+              attr({ type: "button", "aria-label": "Back to the game" }),
+              on("click", () => emit(props, "play", undefined)),
+              children(text`×`),
+            ]),
           ),
         ),
       ]),

@@ -24,6 +24,7 @@ export {
 export { place, placeAndScale } from "./elements/place.js";
 export { cursors, pointers } from "./pointers.js";
 export { mouse, followMouse } from "./mouse.js";
+export { isHandOnKey } from "./keys.js";
 export { HOLD_MS, SLOP_PX, PITCH_LIMIT, MIN_FOVY } from "./limits.js";
 export { dom } from "./dom.js";
 export { createBakery } from "./bakery.js";
@@ -47,7 +48,6 @@ export {
   followUserActions,
   getPortalRoot,
   HOVER_ATTRIBUTE,
-  isRayOnKey,
   isRenderingSuspended,
   KEY_ATTRIBUTE,
   sampleRenderingUpdates,
@@ -115,6 +115,10 @@ export {
 
 /**
  * @typedef {import('./elements/portal/portal.js').PortalOptions} PortalOptions
+ */
+
+/**
+ * @typedef {import('./elements/curve.js').PanelHit} PanelHit
  */
 
 /**

@@ -2,6 +2,43 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.48.0",
+      "tag": "justdom-three_v0.48.0",
+      "date": "Tue, 29 Dec 2026 18:49:37 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "The handles, a drag's ghost and SVG shapes follow a panel drawn on a cylinder, still behind the internal option"
+          },
+          {
+            "comment": "Panels can be drawn bent onto a cylinder, behind an internal option that no type names yet"
+          },
+          {
+            "comment": "Scrolling, dragging and the caret follow a panel drawn on a cylinder, still behind the internal option"
+          },
+          {
+            "comment": "A ray meets a panel drawn on a cylinder where it is drawn, still behind the internal option"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "A panel can be bent onto a cylinder round the player, with the option `curve`"
+          },
+          {
+            "comment": "Several fingers can each hold a key (KEY_ATTRIBUTE) at once with pointer: true and mouse(ctx), and a key goes down as the finger lands rather than two frames later. followMouse takes anotherPointer, a source of groups for the further fingers, and hands pointsAtKey the group it asks about; KEY_PROBE_FRAMES is gone from mouse.js. isHandOnKey(handedness), here and in justdom-three/page, replaces isRayOnKey and says whether that hand's ray is on a key; keyHands, in justdom-three/page, is what it asks, for tests"
+          },
+          {
+            "comment": "A curved panel's `radius` can be a function, and the panel is bent again when what it reads changes"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.3.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.47.0",
       "tag": "justdom-three_v0.47.0",
       "date": "Sun, 27 Dec 2026 13:24:54 GMT",

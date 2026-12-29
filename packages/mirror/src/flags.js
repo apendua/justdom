@@ -1,8 +1,8 @@
 /**
- * The flags a ray and a page share that a scene asks about with no panel
- * in hand, as `mouse.js` of `justdom-three` does. This module imports
- * nothing. `elements/portal/portalRoot.js` exports them with the rest of
- * the flags.
+ * The flags a ray and a page share, kept apart from the panel code so that
+ * a module without it can read them, as `keys.js` of `justdom-three` reads
+ * the key's. This module imports nothing. `elements/portal/portalRoot.js`
+ * exports them with the rest of the flags.
  */
 
 /**
@@ -23,15 +23,3 @@ export const HOVER_ATTRIBUTE = "data-xr-hover";
  * and `installTouch` in `justdom-xr`.
  */
 export const KEY_ATTRIBUTE = "data-xr-key";
-
-/**
- * Whether a ray is on a key: whether any element of `doc` that carries
- * `KEY_ATTRIBUTE` has the hover flag a ray sets. A finger's ray is the only
- * one that asks, and the only one aimed at the page as it does.
- *
- * @param {Document} [doc]
- * @returns {boolean}
- */
-export function isRayOnKey(doc = document) {
-  return doc.querySelector(`[${KEY_ATTRIBUTE}][${HOVER_ATTRIBUTE}]`) !== null;
-}

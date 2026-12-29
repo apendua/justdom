@@ -116,10 +116,24 @@ export const lamp = stylesheet`
 
 export const menu = stylesheet`
   .${CLASS_NAME} {
+    position: relative;
     display: flex;
     width: ${MENU_WIDTH}px;
     height: ${MENU_HEIGHT}px;
     overflow: hidden;
+  }
+`;
+
+/** In the menu's top right corner, level with the heading of every tab. */
+export const closeButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: ${TARGET};
+    padding: 0;
+    font-size: 28px;
+    line-height: 1;
   }
 `;
 

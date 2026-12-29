@@ -22,6 +22,7 @@ import {
 } from "justdom-mirror";
 import { createLayerReads } from "../paint/paintLayers.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
+import { Curve, CurveContext } from "../curve.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
 import { pressInit, registerPanel } from "../input/dragAndDrop.js";
 import { BoxBatchContext } from "../paint/boxBatch.js";
@@ -91,6 +92,7 @@ import {
  * @import {PortalState} from './portalState.js';
  * @import {MutationBatch} from 'justdom-mirror';
  * @import {PanelLayer} from '../../drawOrder.js';
+ * @import {CurveOptions} from '../curve.js';
  */
 
 /**
@@ -294,6 +296,18 @@ import {
  *   among the scene's `PanelOptions`, since each panel says for itself
  *   that it can be moved. The keyboard a field brings up has the same
  *   strips, always.
+ * @property {CurveOptions} [curve] Bends the panel onto the inside of a
+ *   vertical cylinder, so that a wide one faces the player across all of its
+ *   width. Flat when left out. `{ shape: "cylinder", radius: 1.6 }` is the
+ *   whole of it, with the radius in the units of the panel's parent, best
+ *   close to the distance the panel is seen from. The panel's middle stays
+ *   where the scene puts it and the sides come forward, by half a turn in
+ *   all at the most, however small the radius. Rays, scrolling, dragging,
+ *   the caret and the strips of `draggable` follow the bend. The keyboard a
+ *   field brings up stays flat. A radius that is a function may read signals,
+ *   and the panel is bent again when they change. Whether a panel is curved
+ *   at all is fixed when it is built. Not among the scene's `PanelOptions`,
+ *   since it goes with where the panel stands.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through
  *   `render()`'s `portalPlugins` and before the portal's own dispatch. For
@@ -342,6 +356,7 @@ function buildPortal(ctx, ownOptions = {}) {
     layer = "world",
     instrument = false,
     plugins: ownPlugins = [],
+    curve: curveOptions,
   } = mergePanelOptions(PanelOptionsContext.get(ctx), ownOptions);
   const keyboard = resolveKeyboard(keyboardOption);
   // First, before anything is marked or made: the one thing here that a
@@ -372,6 +387,17 @@ function buildPortal(ctx, ownOptions = {}) {
   // two keep their batches apart.
   const baseCtx = state.ctx;
   state.containerObject = new THREE.Group();
+  state.curve = curveOptions
+    ? new Curve(
+        state.containerObject,
+        () => {
+          const { radius } = curveOptions;
+          return (typeof radius === "function" ? radius() : radius) / PANEL_SCALE;
+        },
+        () => getBorderBoxSize(state.containerElement).width,
+      )
+    : null;
+  state.ctx = CurveContext.set(state.ctx, state.curve);
 
   /**
    * Who is asked about an element before the portal's own dispatch: this
@@ -405,7 +431,7 @@ function buildPortal(ctx, ownOptions = {}) {
    * made further down, writes (`paintPlan.js`).
    */
   const cutPlan = new CutPlan();
-  state.paintBatch = new PaintBatch(state.containerObject, cutPlan);
+  state.paintBatch = new PaintBatch(state.containerObject, cutPlan, state.curve);
   // A cast asks the panel's index for its hits, and walks nothing under the
   // container (`InteractionManager.getIntersection`).
   interactionManager.addIndex(state.containerObject, state.paintBatch.hits);
@@ -558,7 +584,7 @@ function buildPortal(ctx, ownOptions = {}) {
 
   // What a ray asks of this panel. A drag and drop asks which element is
   // under it, any element and not only the ray targets, since a list that
-  // takes drops is rarely a button (see `elementAt`), and which object draws
+  // takes drops is rarely a button (see `hitElement`), and which object draws
   // an element, for a picture of what is dragged. A press asks where the
   // ray is on the page (see `pressInit`).
   const { panel, unregister } = registerPanel(
@@ -587,7 +613,7 @@ function buildPortal(ctx, ownOptions = {}) {
   // its elements draw in and short of the strips at `HANDLE_RENDER_ORDER`.
   // Last and not first, so that a layer behind the root's plane is not cut
   // by the root's own depth.
-  state.depthQuad = createDepthQuad();
+  state.depthQuad = createDepthQuad(state.curve);
   state.depthQuad.renderOrder = HANDLE_RENDER_ORDER - 1;
   state.containerObject.add(state.depthQuad);
   markMoved(state.depthQuad);
@@ -698,7 +724,7 @@ function buildPortal(ctx, ownOptions = {}) {
    */
   state.handles =
     draggable && hasRenderer
-      ? createPanelHandles(baseCtx, draggable === true ? {} : draggable, layer)
+      ? createPanelHandles(baseCtx, draggable === true ? {} : draggable, layer, state.curve)
       : null;
 
   /**
@@ -729,7 +755,7 @@ function buildPortal(ctx, ownOptions = {}) {
    * in the same task is not worth building.
    */
   state.loadingFrameObject =
-    loadingFrame && state.hasFrames ? createLoadingFrame(loadingFrame) : null;
+    loadingFrame && state.hasFrames ? createLoadingFrame(loadingFrame, state.curve) : null;
   // An overlay's or a HUD panel's frame draws in the panel's slot, after
   // its layer's depth clear, or the scene would hide a menu still mounting
   // behind a crate.

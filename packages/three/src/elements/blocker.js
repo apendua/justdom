@@ -2,11 +2,13 @@ import * as THREE from "three";
 import { placeAndScale } from "./place.js";
 import { keepProgram } from "./paint/programKeeper.js";
 import { drawInputDepth } from "./inputDepth.js";
+import { bendKeeper, bendMesh, CURVE_COLUMNS, curveVariant } from "./curve.js";
 
 /**
  * @import {XREventMap} from '../core.js';
  * @import {ProgramKind} from './paint/programKeeper.js';
  * @import {PanelLayer} from '../drawOrder.js';
+ * @import {Curve} from './curve.js';
  */
 
 /**
@@ -17,6 +19,9 @@ import { drawInputDepth } from "./inputDepth.js";
  * but not the material: each has its own, which the portal disposes.
  */
 const geometry = new THREE.PlaneGeometry(1, 1);
+
+/** The same plane in columns, for the depth quad of a curved panel. */
+const stripPlane = new THREE.PlaneGeometry(1, 1, CURVE_COLUMNS, 1);
 
 const material = new THREE.MeshBasicMaterial({
   colorWrite: false,
@@ -124,7 +129,11 @@ function depthQuadMaterial() {
 }
 
 /** @type {ProgramKind<THREE.MeshBasicMaterial>} */
-const DEPTH_QUAD_PROGRAM = { name: "freedom-depth-quad", create: depthQuadMaterial };
+const DEPTH_QUAD_PROGRAM = {
+  name: "freedom-depth-quad",
+  variant: curveVariant,
+  create: (material) => bendKeeper(depthQuadMaterial(), material),
+};
 
 /**
  * A plane that draws no colour and writes depth: what a panel hides what is
@@ -138,10 +147,20 @@ const DEPTH_QUAD_PROGRAM = { name: "freedom-depth-quad", create: depthQuadMateri
  * what passes behind them. Its program outlives it (`programKeeper.js`), as
  * a box's does.
  *
+ * On a curved panel it is bent with the rest, so what passes in front of an
+ * edge that comes towards the viewer is not hidden by a flat plane, and what
+ * is behind the edge is.
+ *
+ * @param {Curve | null} [curve]
  * @returns {THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>}
  */
-export function createDepthQuad() {
-  return new THREE.Mesh(geometry, keepProgram(depthQuadMaterial(), DEPTH_QUAD_PROGRAM));
+export function createDepthQuad(curve = null) {
+  const quad = new THREE.Mesh(
+    curve ? stripPlane : geometry,
+    keepProgram(depthQuadMaterial(), DEPTH_QUAD_PROGRAM),
+  );
+  bendMesh(quad, quad.material, curve);
+  return quad;
 }
 
 /**

@@ -25,3 +25,17 @@ export function gameScale(width: number): number {
 
 /** The middle of the game: straight ahead, a little under eye level. */
 export const GAME_AT: Vec3 = [0, -0.1, -1.1];
+
+/**
+ * How the screen can be bent: onto a cylinder of this radius, in metres.
+ * `Curved` is a cylinder about the head, so all of the battlefield is as far
+ * away as its middle. `Flat` is a cylinder too large to be told from a
+ * plane, so that the menu can change one for another while the panel is up.
+ */
+export const SCREENS = {
+  Curved: -GAME_AT[2],
+  "More curved": 0.7,
+  Flat: 100,
+} as const;
+
+export type Screen = keyof typeof SCREENS;

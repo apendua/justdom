@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { Derived, effects, onCleanup } from "justdom-signal";
 import { children } from "../operators.js";
+import { createStrip, CurveContext, isStrip, writeStrip } from "../elements/curve.js";
 import { acquireImage, releaseImage } from "../elements/controls/image.js";
 import { getAttributeCached, getComputedStyleCached } from "justdom-mirror";
 import { parsePreserveAspectRatio, viewportMatrix } from "./geometry.js";
@@ -13,6 +14,7 @@ import { parseLengthIn, parsePointerEvents, readProperty } from "./style.js";
  * @import {PreserveAspectRatio} from './geometry.js';
  * @import {Instance} from './shape.js';
  * @import {ClipBox} from 'justdom-mirror';
+ * @import {Curve} from '../elements/curve.js';
  */
 
 /**
@@ -147,13 +149,17 @@ function quadEqual(a, b) {
  * texture is uploaded with its first row at the bottom.
  *
  * @param {ImageQuad} quad
+ * @param {Curve | null} [curve] The curve of the panel the picture is on,
+ *   which makes the quad a strip.
  * @returns {THREE.BufferGeometry}
  */
-export function buildImageGeometry(quad) {
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
-  geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(8), 2));
-  geometry.setIndex([0, 1, 2, 0, 2, 3]);
+export function buildImageGeometry(quad, curve = null) {
+  const geometry = curve ? createStrip() : new THREE.BufferGeometry();
+  if (!curve) {
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3));
+    geometry.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(8), 2));
+    geometry.setIndex([0, 1, 2, 0, 2, 3]);
+  }
   const { left, top, right, bottom, u0, v0, u1, v1 } = quad;
   writeQuad(geometry, left, top, right, bottom, u0, v0, u1, v1);
   return geometry;
@@ -180,19 +186,25 @@ function writeQuad(geometry, left, top, right, bottom, u0, v0, u1, v1) {
   const uv = /** @type {THREE.BufferAttribute} */ (geometry.getAttribute("uv"));
   const p = /** @type {Float32Array} */ (position.array);
   const t = /** @type {Float32Array} */ (uv.array);
+  // The corner opposite the first: a strip's last vertex, a quad's third.
+  const far = isStrip(geometry) ? position.count - 1 : 2;
   // Compared as stored, in single precision, which is what a write of the
   // same numbers would leave there.
   if (
     p[0] === Math.fround(left) &&
     p[1] === Math.fround(top) &&
-    p[6] === Math.fround(right) &&
-    p[7] === Math.fround(bottom) &&
+    p[far * 3] === Math.fround(right) &&
+    p[far * 3 + 1] === Math.fround(bottom) &&
     t[0] === Math.fround(u0) &&
     t[1] === Math.fround(1 - v0) &&
-    t[4] === Math.fround(u1) &&
-    t[5] === Math.fround(1 - v1)
+    t[far * 2] === Math.fround(u1) &&
+    t[far * 2 + 1] === Math.fround(1 - v1)
   ) {
     return false;
+  }
+  if (isStrip(geometry)) {
+    writeStrip(geometry, left, top, right, bottom, u0, 1 - v0, u1, 1 - v1);
+    return true;
   }
   p[0] = left;
   p[1] = top;
@@ -404,7 +416,7 @@ export function image(ctx, element, instance = null) {
    * quad, the clip or the matrix moves. One geometry for the life of the
    * element, written in place, since a sprite's next frame moves it.
    */
-  const drawn = buildImageGeometry(NO_QUAD);
+  const drawn = buildImageGeometry(NO_QUAD, CurveContext.get(ctx));
 
   return svgNode(ctx, element, instance, (node) => ({
     hittable: () => hittable.get() && quad.get() !== null,
@@ -421,6 +433,7 @@ export function image(ctx, element, instance = null) {
           // is no quad, `paints` and `hit` keep it out of the draw and the
           // ray.
           geometry: () => drawn,
+          strip: true,
           // A picture paints once it has loaded, which is after the node is
           // built, into the material the node was built with.
           paints: () => quad.get() !== null,

@@ -10,6 +10,7 @@ import {
   scrollElementByHand,
 } from "justdom-mirror";
 import { getParentObject } from "../contentGroup.js";
+import { curveAbove } from "../curve.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 
 /**
@@ -100,14 +101,14 @@ const planeNormal = new THREE.Vector3();
 
 /**
  * The plane an object's content lies in, in world space, taken from the
- * object's own orientation. Written into `target` and allocating nothing.
+ * object's own orientation, by its world matrix as it is. Written into
+ * `target` and allocating nothing.
  *
  * @param {THREE.Object3D} space
  * @param {THREE.Plane} target
  * @returns {THREE.Plane}
  */
 function planeOf(space, target) {
-  space.updateWorldMatrix(true, false);
   planeOrigin.setFromMatrixPosition(space.matrixWorld);
   planeNormal.set(0, 0, 1).transformDirection(space.matrixWorld);
   return target.setFromNormalAndCoplanarPoint(planeNormal, planeOrigin);
@@ -141,15 +142,29 @@ export function controllerRay(controller) {
  * sampled where it is that frame. Allocates nothing, since each of those
  * asks every frame.
  *
+ * In a curved panel the plane is bent with the panel, and the point is the
+ * flat one: where it would be in the room if the panel were not bent. So a
+ * caller takes it into an object's px as it does a flat panel's. The bent
+ * plane goes on past the panel's edges as a flat one does, up to a quarter
+ * turn from the panel's middle.
+ *
  * @param {THREE.XRTargetRaySpace} controller
  * @param {THREE.Object3D} space
- * @param {THREE.Vector3} world Written with the point in world space.
+ * @param {THREE.Vector3} world Written with the point in world space, on
+ *   the flat panel.
  * @param {THREE.Vector2} [local] Written with the point in `space`'s px.
  * @returns {boolean} False, with nothing written, where the ray is
- *   parallel to the plane or points away from it.
+ *   parallel to the plane or points away from it, or meets the bent one
+ *   nowhere within that quarter turn.
  */
 export function sampleRay(controller, space, world, local) {
-  if (!controllerRay(controller).intersectPlane(planeOf(space, sampledPlane), world)) {
+  const ray = controllerRay(controller);
+  const curve = curveAbove(space);
+  space.updateWorldMatrix(true, false);
+  const met = curve
+    ? curve.ray.set(ray).sample(space.matrixWorld, world)
+    : ray.intersectPlane(planeOf(space, sampledPlane), world);
+  if (!met) {
     return false;
   }
   if (local) {

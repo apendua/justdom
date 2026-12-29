@@ -10,8 +10,10 @@ import {
   findScroller,
   isScrollable,
   movesList,
+  sampleRay,
   ScrollDragsContext,
 } from "./scroll.js";
+import { Curve } from "../curve.js";
 import { announceScrollsForTests, resetRenderingUpdatesForTests } from "justdom-mirror/testing";
 import { describeScroller } from "../../test/scroller.js";
 import { flushFrame } from "../../test/portalHarness.js";
@@ -211,7 +213,131 @@ describe("a hand moving a list", () => {
   });
 });
 
+describe("the sampler on a curved panel", () => {
+  /** A quarter turn across 400 px. */
+  const RADIUS = 400 / (Math.PI / 2);
+
+  /** A curved panel, a metre a pixel, with an object in it. */
+  function curvedPanel() {
+    const container = new THREE.Group();
+    // As a portal hangs one: y down, the viewer on the negative z side.
+    container.rotation.x = Math.PI;
+    container.position.set(3, 4, 5);
+    const curve = new Curve(container, RADIUS);
+    curve.resize(400);
+    const space = new THREE.Object3D();
+    container.add(space);
+    const controller = /** @type {THREE.XRTargetRaySpace} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    const world = new THREE.Vector3();
+    const local = new THREE.Vector2();
+    return {
+      container,
+      space,
+      controller,
+      world,
+      /**
+       * Sample a ray from one point of the container's frame at a point of
+       * the flat panel, where it is bent to.
+       *
+       * @param {[number, number, number]} from
+       * @param {THREE.Vector3} at
+       * @returns {number[] | null} In the object's px.
+       */
+      sample(from, at) {
+        container.updateMatrixWorld(true);
+        const target = container.localToWorld(curve.bend(at.clone()));
+        controller.position.copy(container.localToWorld(new THREE.Vector3(...from)));
+        controller.lookAt(controller.position.clone().multiplyScalar(2).sub(target));
+        controller.updateMatrixWorld(true);
+        return sampleRay(controller, space, world, local)
+          ? local.toArray().map((value) => Math.round(value * 1e6) / 1e6)
+          : null;
+      },
+    };
+  }
+
+  /** On the axis, at the panel's middle. */
+  const EYE = /** @type {[number, number, number]} */ ([200, 100, -RADIUS]);
+
+  test("finds the px a ray is on, and where they would be on the flat panel", () => {
+    const { container, world, sample } = curvedPanel();
+    assert.deepEqual(sample(EYE, new THREE.Vector3(20, 80, 0)), [20, 80]);
+    assert.ok(world.distanceTo(container.localToWorld(new THREE.Vector3(20, 80, 0))) < 1e-9);
+  });
+
+  test("goes on past the edges, up to a quarter turn from the middle", () => {
+    const { world, sample } = curvedPanel();
+    assert.deepEqual(sample(EYE, new THREE.Vector3(-150, 80, 0)), [-150, 80]);
+    assert.deepEqual(sample(EYE, new THREE.Vector3(550, 80, 0)), [550, 80]);
+    const before = world.clone();
+    assert.equal(sample(EYE, new THREE.Vector3(620, 80, 0)), null);
+    assert.equal(sample(EYE, new THREE.Vector3(-620, 80, 0)), null, "and behind the axis");
+    assert.deepEqual(world, before, "with nothing written");
+  });
+
+  test("finds nothing where a ray runs along the axis or misses the cylinder", () => {
+    const { container, space, controller, world } = curvedPanel();
+    container.updateMatrixWorld(true);
+    controller.position.copy(container.localToWorld(new THREE.Vector3(200, -500, -50)));
+    controller.rotation.x = Math.PI / 2;
+    controller.updateMatrixWorld(true);
+    assert.equal(sampleRay(controller, space, world), false, "along it");
+    controller.position.copy(container.localToWorld(new THREE.Vector3(-900, 0, -500)));
+    controller.rotation.x = 0;
+    controller.updateMatrixWorld(true);
+    assert.equal(sampleRay(controller, space, world), false, "beside it");
+  });
+
+  test("samples a raised list, and a turned one, on its own plane", () => {
+    const { container, space, sample } = curvedPanel();
+    space.position.set(30, 40, -50);
+    container.updateMatrixWorld(true);
+    assert.deepEqual(sample(EYE, new THREE.Vector3(50, 60, -50)), [20, 20]);
+    space.rotation.y = 0.5;
+    container.updateMatrixWorld(true);
+    const at = container.worldToLocal(space.localToWorld(new THREE.Vector3(60, 25, 0)));
+    assert.deepEqual(sample(EYE, at), [60, 25]);
+  });
+});
+
 describe("dragging a list", () => {
+  test("a list on a curved panel follows the hand, past the panel's edge too", () => {
+    const { list, row, rowObject, controller, drags, frame } = setup();
+    describeScroller(list, { client: 100, scroll: 400 });
+    let left = 0;
+    Object.defineProperties(list, {
+      scrollWidth: { get: () => 1000 },
+      scrollLeft: { get: () => left, set: (value) => (left = value) },
+    });
+    const space = /** @type {THREE.Object3D} */ (rowObject.parent?.parent);
+    const container = new THREE.Group();
+    container.rotation.x = Math.PI;
+    container.add(space);
+    // Half the turn the panel may cover, across 100 px.
+    const curve = new Curve(container, 200 / Math.PI);
+    curve.resize(100);
+    container.updateMatrixWorld(true);
+    /** @param {number} x */
+    const aimAt = (x) => {
+      controller.position.copy(container.localToWorld(curve.bend(new THREE.Vector3(x, 0, 0))));
+      controller.position.z += 100;
+      controller.updateMatrixWorld(true);
+    };
+    aimAt(95);
+    drags.begin(controller, row, rowObject);
+    aimAt(75);
+    frame();
+    assert.equal(Math.round(left), 20);
+    aimAt(10);
+    frame();
+    aimAt(-20);
+    frame();
+    assert.equal(Math.round(left), 115, "a px for a px, on the panel and off it");
+    drags.forget(controller);
+  });
+
   test("the list follows the hand, and the viewport goes the other way", () => {
     const { list, row, rowObject, controller, drags, aimAt, frame } = setup();
 

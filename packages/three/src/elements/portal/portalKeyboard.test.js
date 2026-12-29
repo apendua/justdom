@@ -642,6 +642,31 @@ describe("the portal's keyboard", () => {
     }
   });
 
+  test("a press puts the caret by the flat point of a curved panel's hit", async () => {
+    const panel = keyboardPanel();
+    try {
+      await settle();
+      const field = panel.fieldObject();
+      assert.ok(field);
+      panel.press(field);
+      await settle();
+      field.updateWorldMatrix(true, false);
+      const [start, end] = [-1000, 1000].map((x) => field.localToWorld(new THREE.Vector3(x, 0, 0)));
+      /** @param {object} intersection */
+      const caretAt = (intersection) => {
+        const controller = new THREE.Group();
+        const event = { type: "selectstart", controller, originalTarget: field, intersection };
+        panel.manager.dispatch(/** @type {any} */ (field), /** @type {any} */ (event));
+        return panel.input.selectionStart;
+      };
+      assert.equal(caretAt({ point: start }), 0);
+      assert.equal(caretAt({ point: end }), 2);
+      assert.equal(caretAt({ point: end, flatPoint: start }), 0);
+    } finally {
+      panel.cleanup();
+    }
+  });
+
   test("the caret is faded with the field and what it is in", async () => {
     const panel = keyboardPanel();
     panel.root.style.opacity = "0.5";

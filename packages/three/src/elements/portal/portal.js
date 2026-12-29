@@ -574,7 +574,7 @@ function buildPortal(ctx, ownOptions = {}) {
 
   // What a ray asks of this panel. A drag and drop asks which element is
   // under it, any element and not only the ray targets, since a list that
-  // takes drops is rarely a button (see `elementAt`), and which object draws
+  // takes drops is rarely a button (see `hitElement`), and which object draws
   // an element, for a picture of what is dragged. A press asks where the
   // ray is on the page (see `pressInit`).
   const { panel, unregister } = registerPanel(

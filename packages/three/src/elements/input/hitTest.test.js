@@ -20,6 +20,7 @@ import {
 } from "../../test/paintOrderScenes.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
 import { getBoxDrawOrder, getObjectDrawOrder } from "../../drawOrder.js";
+import { curveAbove } from "../curve.js";
 import { getPanel, hitElement } from "./dragAndDrop.js";
 import { isInRayTarget } from "./pointerForwarding.js";
 
@@ -151,9 +152,11 @@ function caseOf(hit, cast, scanned) {
  * the root.
  *
  * @param {Scene["build"]} build
+ * @param {import("../curve.js").CurveOptions} [curve] How the panel is
+ *   bent.
  * @returns {Promise<{ counts: Partial<Record<Case, number>>, compared: number, odd: string[] }>}
  */
-async function differences(build) {
+async function differences(build, curve) {
   const { root, manager, panel, dispose } = await mountScene((root) => {
     build(root);
     for (const element of root.querySelectorAll("*")) {
@@ -161,7 +164,7 @@ async function differences(build) {
         element.style.cursor = "pointer";
       }
     }
-  });
+  }, curve);
   const registered = /** @type {Panel} */ (getPanel(panel));
   /** @type {Map<THREE.Object3D, Element>} */
   const elementOf = new Map();
@@ -205,7 +208,9 @@ async function differences(build) {
       for (let j = 0; j < GRID; j += 1) {
         const x = ((i + OFFSET) * width) / GRID;
         const y = ((j + OFFSET) * height) / GRID;
-        const target = panel.localToWorld(new THREE.Vector3(x, y, 0));
+        const target = new THREE.Vector3(x, y, 0);
+        curveAbove(panel)?.bend(target);
+        panel.localToWorld(target);
         controller.position.copy(target).add(new THREE.Vector3(-slant, 0, 1));
         // An object's +z turns to what it looks at, and a ray runs down -z.
         controller.lookAt(controller.position.clone().multiplyScalar(2).sub(target));
@@ -248,6 +253,12 @@ describe("the cast and the scan", () => {
       const { counts, compared, odd } = await differences(scene.build);
       assert.deepEqual(odd, [], "every difference is a case the rules name");
       assert.deepEqual({ compared, ...counts }, EXPECTED[scene.name]);
+    });
+
+    test(`differ on ${scene.name} only there on a curved panel too`, async () => {
+      const { compared, odd } = await differences(scene.build, { shape: "cylinder", radius: 7 });
+      assert.deepEqual(odd, []);
+      assert.ok(compared > 0);
     });
   }
 });

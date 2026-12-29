@@ -841,8 +841,14 @@ export function bendMaterial(material, curve, { strip = false } = {}) {
     material.onBeforeCompile = function (shader, renderer) {
       before.call(this, shader, renderer);
       // This material's own curve, which on a copy that took the patch over
-      // is not the curve the patch was made for.
-      patchCurve(shader, /** @type {Curve} */ (curves.get(this)), strip);
+      // is not the curve the patch was made for. A copy made outside the
+      // panel, which took the hook over and nothing else (a renderer's
+      // warm-up compiling the scene's recipes ahead of time, say), has no
+      // curve of its own: it takes the keepers', which compiles the program
+      // the panel draws with. Such a copy is only fit to compile: drawn, it
+      // would be bent round the keepers' curve and land in the wrong place.
+      // A copy that draws takes its material's curve with `bendCopy`.
+      patchCurve(shader, curves.get(this) ?? KEEPERS_CURVE, strip);
     };
     material.customProgramCacheKey = () => `${key}+curve${strip ? "-strip" : ""}`;
   }
@@ -914,7 +920,8 @@ export function isBent(material) {
 
 /**
  * What a keeper (`programKeeper.js`) is bent by: no panel's curve, since it
- * outlives them all and draws nothing.
+ * outlives them all and draws nothing. A copy made outside the panel that
+ * took a bent material's hook over compiles with it too (`bendMaterial`).
  */
 const KEEPERS_CURVE = new Curve(new THREE.Object3D(), 1);
 

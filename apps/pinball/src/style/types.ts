@@ -121,6 +121,29 @@ export interface Theme {
   tail: Tail;
   /** The field's own art, as SVG elements in the art's frame (`print.ts`). */
   paint(painting: Painting): string;
+  /** What turns on the field, for a theme that has something that does. */
+  turning?(painting: Painting): Turning;
+}
+
+/**
+ * A piece of the field's art that turns about a point, over the print and
+ * under the lamps and the shade. It is left out of the printed art, and
+ * `TurningView` draws it live. One path in one colour, since every shape in a
+ * live SVG is a draw of its own.
+ */
+export interface Turning {
+  /** The point it turns about. */
+  at: Point;
+  /** How far from there it reaches. */
+  reach: number;
+  /** SVG path data about that point, with `y` down the page. */
+  path: string;
+  color: string;
+  opacity: number;
+  /** Where a turn starts, in degrees clockwise on the page. */
+  from: number;
+  /** How many seconds a turn takes. */
+  seconds: number;
 }
 
 /** A machine dressed in a theme. */
@@ -133,4 +156,6 @@ export interface Decor {
    * page, every lamp printed unlit.
    */
   art: string;
+  /** What turns over the art, if the theme has something that does. */
+  turning?: Turning;
 }

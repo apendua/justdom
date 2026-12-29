@@ -18,6 +18,10 @@ describe("a table's preview", () => {
       const discs = [...picture.querySelectorAll("svg > circle")].map((disc) =>
         ["cx", "cy", "r"].map((name) => Number(disc.getAttribute(name))),
       );
+      const { turning } = decorOf(machine, theme);
+      if (turning) {
+        expect(picture.querySelector(`path[d="${turning.path}"]`)).not.toBeNull();
+      }
       for (const { at, radius } of machine.bumpers) {
         expect(discs).toContainEqual([at[0], -at[1], radius]);
       }

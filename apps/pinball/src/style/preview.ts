@@ -19,7 +19,10 @@ const RESOLUTION = 8;
 /** A point of the drawing in the art's frame, where y runs down. */
 const at = ([x, y]: Point): string => `${x} ${-y}`;
 
-export function tablePreview(machine: Machine, { art, theme: { parts: colors } }: Decor): string {
+export function tablePreview(
+  machine: Machine,
+  { art, turning, theme: { parts: colors } }: Decor,
+): string {
   const { min, max } = slab(machine);
   const width = max[0] - min[0];
   const line = (points: readonly Point[], color: string, thickness: number) =>
@@ -28,6 +31,12 @@ export function tablePreview(machine: Machine, { art, theme: { parts: colors } }
   const disc = (centre: Point, radius: number, color: string) =>
     `<circle cx="${centre[0]}" cy="${-centre[1]}" r="${radius}" fill="${color}"/>`;
   const parts = [
+    ...(turning
+      ? [
+          `<path d="${turning.path}" fill="${turning.color}" fill-opacity="${turning.opacity}" ` +
+            `transform="translate(${at(turning.at)}) rotate(${turning.from})"/>`,
+        ]
+      : []),
     ...machine.walls.map(({ from, to }) => line([from, to], colors.wall, 1.4)),
     ...machine.gates.map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.rails.map(({ points }) => line(points, colors.rail, 0.8)),

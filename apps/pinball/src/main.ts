@@ -1,4 +1,5 @@
 import { render, createXRButton } from "justdom-three";
+import { svgElements } from "justdom-three/svg";
 import { followOutlinesQuery, followThemingQuery } from "justdom-xr/theming";
 import { installEmulator } from "justdom-xr/offer";
 import { inputModels } from "justdom-xr/scene";
@@ -40,7 +41,14 @@ const TOUCH = {
 // that cannot be fetched is logged rather than thrown, so the game mounts
 // regardless.
 installEmulator({ touch: TOUCH }).then(() => {
-  render(App, { ...inputModels(), camera: { fov: PAGE_FOV }, pointer: true }).subscribe({
+  render(App, {
+    ...inputModels(),
+    camera: { fov: PAGE_FOV },
+    pointer: true,
+    // What turns on a playfield is an `<svg>` (`TurningView.ts`), which a
+    // panel draws only through this plugin.
+    portalPlugins: [svgElements()],
+  }).subscribe({
     next: (renderer) => {
       createXRButton(renderer, {
         ar: { optionalFeatures: ["hand-tracking"] },

@@ -82,16 +82,8 @@ function lettering(theme: Theme, word: string, [x, y]: Point, size: number, fill
   return `<g class="lettering" transform="translate(${n(x)} ${n(-y)}) scale(${n(size)})" fill="${fill}">${paths.join("")}</g>`;
 }
 
-export function printArt(
-  machine: Machine,
-  field: Field,
-  lamps: readonly Lamp[],
-  theme: Theme,
-): string {
-  const { shade, print } = theme;
-  const box = slab(machine);
-  const width = box.max[0] - box.min[0];
-  const height = box.max[1] - box.min[1];
+/** What a theme goes by to paint this machine. */
+export function paintingOf(machine: Machine, field: Field, lamps: readonly Lamp[]): Painting {
   const { bumpers } = machine;
   const centre: Point =
     bumpers.length > 0
@@ -104,7 +96,55 @@ export function printArt(
     0,
     ...bumpers.map((b) => Math.hypot(b.at[0] - centre[0], b.at[1] - centre[1]) + b.radius),
   );
-  const painting: Painting = { machine, field, lamps, box, bumpers: { centre, spread } };
+  return { machine, field, lamps, box: slab(machine), bumpers: { centre, spread } };
+}
+
+/** A run of the shade, as a rectangle on the drawing. */
+export interface ShadeRun {
+  min: Point;
+  max: Point;
+}
+
+/**
+ * Where the ball cannot go, one run of cells at a time. A run that reaches
+ * the slab's edge goes on past it, so that softening the shade does not fade
+ * it there, and each run overlaps the row under it, so that no line of the
+ * art shows between them.
+ */
+export function shadeRuns(machine: Machine, field: Field): ShadeRun[] {
+  const runs: ShadeRun[] = [];
+  const past = (atEdge: boolean) => (atEdge ? SHADE_PAST_EDGE : 0);
+  for (let row = 0; row < field.rows; row++) {
+    let start = -1;
+    for (let column = 0; column <= field.columns; column++) {
+      const cell = row * field.columns + column;
+      const open =
+        column < field.columns && !field.cover[cell] && !inSwing(machine, cellMiddle(field, cell));
+      if (open && start < 0) {
+        start = column;
+      } else if (!open && start >= 0) {
+        runs.push({
+          min: [
+            field.origin[0] + (start - 0.5) * FIELD_STEP - past(start === 0),
+            field.origin[1] + (row - 0.5) * FIELD_STEP - SHADE_OVERLAP - past(row === 0),
+          ],
+          max: [
+            field.origin[0] + (column - 0.5) * FIELD_STEP + past(column === field.columns),
+            field.origin[1] + (row + 0.5) * FIELD_STEP + past(row === field.rows - 1),
+          ],
+        });
+        start = -1;
+      }
+    }
+  }
+  return runs;
+}
+
+export function printArt(painting: Painting, theme: Theme): string {
+  const { shade, print } = theme;
+  const { machine, field, lamps, box } = painting;
+  const width = box.max[0] - box.min[0];
+  const height = box.max[1] - box.min[1];
   const out: string[] = [];
   const add = (s: string) => out.push(s);
 
@@ -119,32 +159,11 @@ export function printArt(
   );
   add(theme.paint(painting));
 
-  // Shade where the ball cannot go, one run of cells at a time, softened. A
-  // run that reaches the slab's edge goes on past it, so that the softening
-  // does not fade it there, and each run overlaps the row under it, so that
-  // no line of the art shows between them.
-  const runs: string[] = [];
-  for (let row = 0; row < field.rows; row++) {
-    let start = -1;
-    for (let column = 0; column <= field.columns; column++) {
-      const cell = row * field.columns + column;
-      const open =
-        column < field.columns && !field.cover[cell] && !inSwing(machine, cellMiddle(field, cell));
-      if (open && start < 0) {
-        start = column;
-      } else if (!open && start >= 0) {
-        const past = (atEdge: boolean) => (atEdge ? SHADE_PAST_EDGE : 0);
-        const from = field.origin[0] + (start - 0.5) * FIELD_STEP - past(start === 0);
-        const to = field.origin[0] + (column - 0.5) * FIELD_STEP + past(column === field.columns);
-        const top = field.origin[1] + (row + 0.5) * FIELD_STEP + past(row === field.rows - 1);
-        const bottom = field.origin[1] + (row - 0.5) * FIELD_STEP - SHADE_OVERLAP - past(row === 0);
-        runs.push(
-          `<rect x="${n(from)}" y="${n(-top)}" width="${n(to - from)}" height="${n(top - bottom)}"/>`,
-        );
-        start = -1;
-      }
-    }
-  }
+  // Shade where the ball cannot go, softened.
+  const runs = shadeRuns(machine, field).map(
+    ({ min, max }) =>
+      `<rect x="${n(min[0])}" y="${n(-max[1])}" width="${n(max[0] - min[0])}" height="${n(max[1] - min[1])}"/>`,
+  );
   add(
     `<g fill="${shade.color}" opacity="${shade.opacity}" filter="url(#soft)">${runs.join("")}</g>`,
   );

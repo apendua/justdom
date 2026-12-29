@@ -24,6 +24,7 @@ import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import LampsView from "./LampsView.ts";
+import TurningView from "./TurningView.ts";
 
 /**
  * The machine, drawn.
@@ -36,8 +37,8 @@ import LampsView from "./LampsView.ts";
  *
  * Every colour but the ball's is the theme's (`decor.theme`). The playfield's
  * top is the theme's printed art (`decor.art`), drawn once
- * into a texture, and `LampsView` lights the lamps over it and draws
- * the ball's tail.
+ * into a texture. `LampsView` lights the lamps over it and draws the ball's
+ * tail, and `TurningView` draws what the theme has turning on it.
  *
  * The group is the physics' frame, tilted by the machine's slope and scaled
  * from centimetres to metres, so a position read off a Rapier body goes
@@ -163,12 +164,20 @@ function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture 
   return texture;
 }
 
-/**
- * Draws the cabinet standing now, and draws the next one afresh. `sounds` is
- * the object holding the machine's voices, which goes in the group so that a
- * position read off the table is where a sound is heard.
- */
-const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
+/** What the table has from the app rather than from its cabinet. */
+interface Surroundings {
+  /**
+   * The object holding the machine's voices, which goes in the group so that
+   * a position read off the table is where a sound is heard.
+   */
+  sounds: THREE.Object3D;
+  /** Whether the game is paused, and what the theme has turning with it. */
+  paused: () => boolean;
+}
+
+/** Draws the cabinet standing now, and draws the next one afresh. */
+const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Surroundings) => {
+  const { sounds, paused } = around;
   const { machine, decor, table, lights, trail, lamps } = cabinet.get();
   const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
@@ -409,6 +418,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         ),
       ]),
       ...gateHinges.map((hinge) => $(hinge)),
+      ...(decor.turning ? [TurningView(ctx, machine, decor.lamps, decor.turning, paused)] : []),
       LampsView(ctx, decor, lights, trail, table),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),

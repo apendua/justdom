@@ -306,6 +306,14 @@ is draining. The art shades what the ball cannot reach, so a new layout gets a f
 shape, and leaves the flippers' swing unshaded. `cabinet.ts` builds a table's decor in a theme the
 first time it is asked for and keeps it, so switching back costs none of it.
 
+Something on the field can turn, as the sails of Tulip's mill do (`Theme.turning`). It is left out
+of the print, and `components/TurningView.ts` lays it on the playfield as a live `<svg>`, which
+`justdom-three` mirrors into the scene. A CSS animation turns it, and stands still while the game is
+paused. It is one path, since every shape in a live SVG is a draw of its own. The lamps and the
+shade are in the print under it, so a mesh in their shape, which writes depth and no colour, hides
+it where it passes under them. It still crosses the lamps' glow and the ball's tail, which are drawn
+before any panel. The menu's pictures show it standing still.
+
 The art is an SVG document over the slab with every lamp printed unlit. `TableView` draws it once
 into a texture on the slab's top. `components/LampsView.ts` lights the lamps over it, one instanced
 mesh per lamp shape cut from the same outlines as the print (`style/shapes.ts`), and one more for a
@@ -416,6 +424,7 @@ the gamepad's actuator interfaces.
 | `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                                    |
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
+| `components/TurningView.ts` | What a theme has turning on the playfield, as a live `<svg>` over the art.                                             |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |

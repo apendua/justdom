@@ -620,3 +620,23 @@ export const gauge = stylesheet`
     height: 6px;
   }
 `;
+
+/**
+ * A piece of the playfield's art that turns (`TurningView.ts`), once in every
+ * `--turn`, and stands still while the game is paused.
+ */
+export const turning = stylesheet`
+  @keyframes ${CLASS_NAME}-turn {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .${CLASS_NAME} {
+    animation: ${CLASS_NAME}-turn var(--turn) linear infinite;
+  }
+
+  .${CLASS_NAME}[data-paused] {
+    animation-play-state: paused;
+  }
+`;

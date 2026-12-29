@@ -4,7 +4,7 @@ import { coral } from "./coral.ts";
 import { ember } from "./ember.ts";
 import { createField } from "./field.ts";
 import { placeLamps } from "./lamps.ts";
-import { printArt } from "./print.ts";
+import { paintingOf, printArt } from "./print.ts";
 import { tulip } from "./tulip.ts";
 import type { Decor, Theme } from "./types.ts";
 
@@ -27,5 +27,6 @@ export const FIRST_THEME: ThemeId = THEME_IDS[0];
 export function dress(machine: Machine, theme: Theme): Decor {
   const field = createField(machine);
   const lamps = placeLamps(machine, field, theme.word);
-  return { theme, lamps, art: printArt(machine, field, lamps, theme) };
+  const painting = paintingOf(machine, field, lamps);
+  return { theme, lamps, art: printArt(painting, theme), turning: theme.turning?.(painting) };
 }

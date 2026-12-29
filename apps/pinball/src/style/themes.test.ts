@@ -228,6 +228,19 @@ describe.each(Object.values(TABLES))("the $name table", (machine) => {
     expect(words.filter((length) => length === 1)).toHaveLength(theme.word.length);
   });
 
+  it("has the mill's sails turning in Tulip, left out of the print", () => {
+    const { turning, art } = dress(machine, THEMES.tulip);
+    if (!turning) {
+      throw new Error("Tulip has nothing turning");
+    }
+    expect(art).not.toContain(turning.path);
+    const points = [...turning.path.matchAll(/(-?[\d.]+) (-?[\d.]+)/g)];
+    const reaches = points.map(([, x, y]) => Math.hypot(Number(x), Number(y)));
+    // Out to its reach, less than a millimetre past it at the spar's corners.
+    expect(Math.max(...reaches)).toBeCloseTo(turning.reach, 1);
+    expect(Math.abs(turning.at[0]) + turning.reach).toBeLessThan(machine.width / 2);
+  });
+
   it("has its lamps in the same places in every theme", () => {
     const places = Object.values(THEMES).map((theme) =>
       dress(machine, theme).lamps.map(({ at, shape }) => `${shape} ${at}`),

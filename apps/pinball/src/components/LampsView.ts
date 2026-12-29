@@ -24,7 +24,7 @@ import type { Decor, Lamp, LampShape } from "../style/types.ts";
  */
 
 /** How far over the playfield the lit lamps lie, in centimetres. */
-const LIFT = 0.05;
+export const LIFT = 0.05;
 
 /** How far a lamp's glow reaches, as a share of the lamp's size. */
 const GLOW_REACH = 2.4;
@@ -90,7 +90,7 @@ function meshShape(lamp: Lamp): LampShape {
 }
 
 /** A lamp shape, one unit across, lying on the playfield. */
-function lampGeometry(shape: LampShape): THREE.BufferGeometry {
+export function lampGeometry(shape: LampShape): THREE.BufferGeometry {
   const outline = new THREE.Shape(lampOutline(shape).map(([x, y]) => new THREE.Vector2(x, y)));
   const hole = lampHole(shape);
   if (hole) {

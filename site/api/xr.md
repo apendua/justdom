@@ -99,14 +99,15 @@ pinch:
   press, and puts a white ring 72 px across (`HOLD_RING_PX`) where the finger landed. Safari on iOS
   has no `navigator.vibrate`, so there the layer ticks the phone through a near-invisible native
   switch laid over the scene, adapted from [`ios-haptics`](https://github.com/tijnjh/ios-haptics)'
-  `hapticDrag`: the touch starts on the switch, and at the hold the switch shifts under the still
-  finger, so Safari flips it and ticks. A second finger landing before the hold calls the tick off.
-  The switch's own `click`, `input` and `change` never reach the page. Whether it ticks depends on
-  the iOS version and the phone's settings. The ring fills and follows the finger once the hold
-  drags, and goes as the finger lifts. It has `data-xr-hold-ring`, with `data-state` set to `hold`
-  or `drag` while it shows, for a test or a script that looks for it. The layer cancels the
-  browser's own long press, so a hold selects none of the page and opens no menu. What the finger
-  does next decides the press:
+  `hapticDrag`: the touch starts on the switch, and at the hold the switch shifts under the finger,
+  so Safari flips it and ticks at the finger's next move, however small. Safari tracks the switch
+  only as the touch moves, so a finger that stays dead still after the hold gets no tick. A second
+  finger landing before the hold calls the tick off. The switch's own `click`, `input` and `change`
+  do not bubble to the page. Whether it ticks depends on the iOS version and the phone's settings.
+  The ring fills and follows the finger once the hold drags, and goes as the finger lifts. It has
+  `data-xr-hold-ring`, with `data-state` set to `hold` or `drag` while it shows, for a test or a
+  script that looks for it. The layer cancels the browser's own long press, so a hold selects none
+  of the page and opens no menu. What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets

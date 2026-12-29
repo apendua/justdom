@@ -1,7 +1,7 @@
 {
   "changes": [
     {
-      "comment": "On iOS, the touch layer ticks the phone through a near-invisible native switch (ios-haptics' hapticDrag) as a finger becomes a hold.",
+      "comment": "On iOS, the touch layer ticks the phone through a near-invisible native switch, adapted from ios-haptics' hapticDrag, at the first move of a finger after it becomes a hold.",
       "type": "minor",
       "packageName": "justdom-xr"
     }

@@ -848,8 +848,9 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   const hud = hudSlot();
   // What a finger on the scene lands on. On iOS `hapticSwitch` lays a
   // native switch, near invisible, over it, so a touch starts on the switch,
-  // and `tick` shifts the switch under the still finger: Safari flips it and
-  // ticks, the one tick a page there can give in the middle of a touch.
+  // and `tick` shifts the switch under the finger: at its next move, however
+  // small, Safari flips it and ticks, the one tick a page there can give in
+  // the middle of a touch.
   // Elsewhere it lays nothing, and `tick` does nothing.
   const surface = document.createElement("div");
   surface.style.cssText = "position:absolute;inset:0";

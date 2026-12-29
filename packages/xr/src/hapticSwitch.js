@@ -43,8 +43,10 @@ const RIGHT_HALF = "-286%";
  * A tick in the middle of a touch on iOS, which has no `navigator.vibrate`.
  * A native switch, near invisible and four times as wide as `host`, is laid
  * over it, so a touch on `host` starts on the switch. `tick` shifts the
- * switch sideways under the still finger: Safari's own tracking sees the
- * finger cross to its other half, flips it and ticks. A tick asked for in the
+ * switch sideways under the finger, and at the finger's next move Safari's
+ * own tracking sees it on the switch's other half, flips it and ticks. A
+ * finger that stays dead still after `tick` gets no tick: on an iPhone,
+ * Safari tracks the switch only as the touch moves. A tick asked for in the
  * first `SETTLE_MS` of the touch waits until then; one with no touch on the
  * switch, or after a second finger has landed, does nothing. Where the
  * browser has no `<input switch>`, nothing is laid and `tick` does nothing.

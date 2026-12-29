@@ -3,6 +3,7 @@ import { describe, expect, it, onTestFinished } from "vitest";
 import { children } from "justdom-core";
 import { just, Signal } from "justdom-signal";
 import { decorOf } from "../cabinet.ts";
+import { slab } from "../machine/geometry.ts";
 import { TABLES } from "../machine/tables.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { covers, createField } from "../style/field.ts";
@@ -52,6 +53,13 @@ describe.each(Object.values(TABLES))("the mask over the $name table", (machine) 
       const from = shape === "ring" ? (size * (1 + RING_INNER)) / 2 : 0;
       expect(masked([at[0] + from, at[1]]), `${shape} at ${at}`).toBe(true);
     }
+  });
+
+  it("ends at the slab's edge, and hides nothing past it", () => {
+    const { min, max } = slab(machine);
+    const box = new THREE.Box3().setFromObject(mask);
+    expect([box.min.x, box.max.x]).toEqual([min[0], max[0]]);
+    expect([-box.max.z, -box.min.z]).toEqual([min[1], max[1]]);
   });
 
   it("covers the shade, and leaves the field between the lamps open", () => {

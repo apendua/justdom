@@ -2,7 +2,7 @@ import { DEGREES, flipperTip, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
-import type { Lamp, Painting, Theme } from "./types.ts";
+import type { Lamp, Painting, Theme, Turning } from "./types.ts";
 
 /**
  * The printed playfield, as an SVG document over the machine's slab.
@@ -140,7 +140,8 @@ export function shadeRuns(machine: Machine, field: Field): ShadeRun[] {
   return runs;
 }
 
-export function printArt(painting: Painting, theme: Theme): string {
+/** The print, with `turning` standing still in its place on the field if it is given. */
+export function printArt(painting: Painting, theme: Theme, turning?: Turning): string {
   const { shade, print } = theme;
   const { machine, field, lamps, box } = painting;
   const width = box.max[0] - box.min[0];
@@ -158,6 +159,11 @@ export function printArt(painting: Painting, theme: Theme): string {
     `<defs><filter id="soft" x="-10%" y="-10%" width="120%" height="120%"><feGaussianBlur stdDeviation="${shade.soft}"/></filter></defs>`,
   );
   add(theme.paint(painting));
+  if (turning) {
+    add(
+      `<path d="${turning.path}" fill="${turning.color}" fill-opacity="${turning.opacity}" transform="translate(${svgPoint(turning.at)}) rotate(${turning.from})"/>`,
+    );
+  }
 
   // Shade where the ball cannot go, softened.
   const runs = shadeRuns(machine, field).map(

@@ -14,7 +14,9 @@ import type { Phase } from "./Game.ts";
  *
  * - **It stops the clock.** The ball, its tail, the flippers where they are in
  *   their swing and every lamp on the playfield stay as they are, and go on
- *   from there afterwards. `cabinet.ts` does this, by `paused`.
+ *   from there afterwards. `cabinet.ts` does this, by `paused`. What a theme
+ *   has turning stops too, by the same `paused`, in `TurningView.ts`, since a
+ *   CSS animation turns it and not the loop.
  * - **It drops every hold**, as it opens the menu. A plunger being pulled goes
  *   back without a shot and its charge is lost, and a raised flipper falls
  *   once the clock runs again.

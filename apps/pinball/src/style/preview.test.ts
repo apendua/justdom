@@ -20,7 +20,11 @@ describe("a table's preview", () => {
       );
       const { turning } = decorOf(machine, theme);
       if (turning) {
-        expect(picture.querySelector(`path[d="${turning.path}"]`)).not.toBeNull();
+        // Under the shade and the lamps, as they are on the table.
+        const [sails, shade] = [`path[d="${turning.path}"]`, "g[filter]"].map((part) =>
+          picture.querySelector(part),
+        );
+        expect(sails?.compareDocumentPosition(shade!)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
       }
       for (const { at, radius } of machine.bumpers) {
         expect(discs).toContainEqual([at[0], -at[1], radius]);

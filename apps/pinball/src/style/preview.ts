@@ -19,10 +19,7 @@ const RESOLUTION = 8;
 /** A point of the drawing in the art's frame, where y runs down. */
 const at = ([x, y]: Point): string => `${x} ${-y}`;
 
-export function tablePreview(
-  machine: Machine,
-  { art, turning, theme: { parts: colors } }: Decor,
-): string {
+export function tablePreview(machine: Machine, { still, theme: { parts: colors } }: Decor): string {
   const { min, max } = slab(machine);
   const width = max[0] - min[0];
   const line = (points: readonly Point[], color: string, thickness: number) =>
@@ -31,12 +28,6 @@ export function tablePreview(
   const disc = (centre: Point, radius: number, color: string) =>
     `<circle cx="${centre[0]}" cy="${-centre[1]}" r="${radius}" fill="${color}"/>`;
   const parts = [
-    ...(turning
-      ? [
-          `<path d="${turning.path}" fill="${turning.color}" fill-opacity="${turning.opacity}" ` +
-            `transform="translate(${at(turning.at)}) rotate(${turning.from})"/>`,
-        ]
-      : []),
     ...machine.walls.map(({ from, to }) => line([from, to], colors.wall, 1.4)),
     ...machine.gates.map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.rails.map(({ points }) => line(points, colors.rail, 0.8)),
@@ -51,7 +42,7 @@ export function tablePreview(
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width * RESOLUTION}" ` +
     `height="${SHOWN * RESOLUTION}" viewBox="${min[0]} ${-max[1]} ${width} ${SHOWN}">` +
     // The art is a document of its own, in the same centimetres.
-    `<svg x="${min[0]}" y="${-max[1]}"${art.slice("<svg".length)}` +
+    `<svg x="${min[0]}" y="${-max[1]}"${still.slice("<svg".length)}` +
     `${parts.join("")}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

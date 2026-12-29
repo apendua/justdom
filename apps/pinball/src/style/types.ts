@@ -158,4 +158,6 @@ export interface Decor {
   art: string;
   /** What turns over the art, if the theme has something that does. */
   turning?: Turning;
+  /** The art with what turns standing still in it, for a picture. */
+  still: string;
 }

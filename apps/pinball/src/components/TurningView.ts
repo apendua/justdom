@@ -3,7 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { $$, attr, children } from "justdom-core";
 import { $, children as objects, dom } from "justdom-three";
 import { component, effects, onCleanup } from "justdom-signal";
-import { DEGREES } from "../machine/geometry.ts";
+import { DEGREES, slab } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
 import { createField } from "../style/field.ts";
 import { shadeRuns } from "../style/print.ts";
@@ -36,7 +36,12 @@ const TURNING_LIFT = 0.02;
 /** How far over the playfield the mask lies: over it, and under the lamps. */
 const MASK_LIFT = (TURNING_LIFT + LIFT) / 2;
 
-/** Every lamp's print and the shade, as one mesh's shape on the playfield. */
+/**
+ * Every lamp's print and the shade, as one mesh's shape on the playfield.
+ * The shade's runs go on past the slab for the print's sake, and are cut off
+ * at its edge here: past it the mask would hide what is drawn after it, such
+ * as a controller's beam beside the cabinet.
+ */
 export function maskGeometry(machine: Machine, lamps: readonly Lamp[]): THREE.BufferGeometry {
   const place = new THREE.Object3D();
   const parts = lamps.map((lamp) => {
@@ -46,7 +51,10 @@ export function maskGeometry(machine: Machine, lamps: readonly Lamp[]): THREE.Bu
     place.updateMatrix();
     return lampGeometry(lamp.shape).applyMatrix4(place.matrix);
   });
-  for (const { min, max } of shadeRuns(machine, createField(machine))) {
+  const box = slab(machine);
+  for (const run of shadeRuns(machine, createField(machine))) {
+    const min = [Math.max(run.min[0], box.min[0]), Math.max(run.min[1], box.min[1])];
+    const max = [Math.min(run.max[0], box.max[0]), Math.min(run.max[1], box.max[1])];
     parts.push(
       new THREE.PlaneGeometry(max[0] - min[0], max[1] - min[1])
         .rotateX(-Math.PI / 2)

@@ -28,5 +28,8 @@ export function dress(machine: Machine, theme: Theme): Decor {
   const field = createField(machine);
   const lamps = placeLamps(machine, field, theme.word);
   const painting = paintingOf(machine, field, lamps);
-  return { theme, lamps, art: printArt(painting, theme), turning: theme.turning?.(painting) };
+  const art = printArt(painting, theme);
+  const turning = theme.turning?.(painting);
+  const still = turning ? printArt(painting, theme, turning) : art;
+  return { theme, lamps, art, turning, still };
 }

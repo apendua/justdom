@@ -81,10 +81,10 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
   off.
 - **How to play** lists the controls.
 
-Opening the menu in a game pauses it. The ball, its tail, the flippers and the lamps stand still,
-and go on from there afterwards. Whatever was held is let go, so a plunger being pulled loses its
-charge and does not shoot. `game/menu.ts` has the rules, and `menu.test.ts` runs them. In a headset
-the menu also has **Leave**, which ends the session.
+Opening the menu in a game pauses it. The ball, its tail, the flippers, the lamps and the sails of
+Tulip's mill stand still, and go on from there afterwards. Whatever was held is let go, so a plunger
+being pulled loses its charge and does not shoot. `game/menu.ts` has the rules, and `menu.test.ts`
+runs them. In a headset the menu also has **Leave**, which ends the session.
 
 The emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, which is why none of
 the keys above are among them.

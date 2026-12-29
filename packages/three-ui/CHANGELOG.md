@@ -1,6 +1,11 @@
 # Change Log - justdom-three-ui
 
-This log was last generated on Sun, 27 Dec 2026 13:24:54 GMT and should not be manually modified.
+This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+
+## 0.10.4
+Tue, 29 Dec 2026 18:49:37 GMT
+
+_Version update only_
 
 ## 0.10.3
 Sun, 27 Dec 2026 13:24:54 GMT

@@ -1,6 +1,13 @@
 # Change Log - justdom-mirror
 
-This log was last generated on Sun, 27 Dec 2026 13:24:54 GMT and should not be manually modified.
+This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+
+## 0.3.0
+Tue, 29 Dec 2026 18:49:37 GMT
+
+### Minor changes
+
+- isRayOnKey is gone: a page asks isHandOnKey of justdom-three/page, which says which hand
 
 ## 0.2.0
 Sun, 27 Dec 2026 13:24:54 GMT

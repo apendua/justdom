@@ -3,14 +3,7 @@ import assert from "node:assert/strict";
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "./interactions.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
-import {
-  followMouse,
-  KEY_PROBE_FRAMES,
-  MIN_REACH,
-  mouse,
-  renderPointer,
-  WHEEL_METRES_PER_PIXEL,
-} from "./mouse.js";
+import { followMouse, MIN_REACH, mouse, renderPointer, WHEEL_METRES_PER_PIXEL } from "./mouse.js";
 import { mountScene } from "./render.js";
 import { CameraContext, RendererContext, runFrame } from "./scene.js";
 import { addToParent } from "./operators.js";
@@ -402,87 +395,176 @@ describe("a finger on a key", () => {
   let view;
   /** @type {ReturnType<typeof pointedAt>} */
   let at;
-  /** Whether `pointsAtKey` says the ray is on a key. */
-  let onKey = true;
-  /** @type {FrameRequestCallback[]} */
-  let frameQueue = [];
-  const { requestAnimationFrame: raf, cancelAnimationFrame: caf } = globalThis;
-
-  /** @param {number} count */
-  const frames = (count) => {
-    for (let i = 0; i < count; i += 1) {
-      const due = frameQueue;
-      frameQueue = [];
-      for (const callback of due) {
-        callback(0);
-      }
-    }
-  };
+  /** What `pointsAtKey` says of a ray to the left of the middle, and right. */
+  let onKey = { left: true, right: true };
+  /**
+   * The groups made for further fingers, and what each was sent.
+   *
+   * @type {{ group: THREE.Group<XREventMap>, sent: string[] }[]}
+   */
+  let others = [];
 
   beforeEach(() => {
     mock.timers.enable({ apis: ["setTimeout"] });
-    frameQueue = [];
-    onKey = true;
-    globalThis.requestAnimationFrame = (callback) => frameQueue.push(callback);
-    globalThis.cancelAnimationFrame = (id) => {
-      frameQueue[id - 1] = () => {};
-    };
+    onKey = { left: true, right: true };
+    others = [];
     canvas = pageCanvas();
     // The test's document captures only the mouse's pointer.
     canvas.setPointerCapture = () => {};
     view = document.createElement("div");
     view.append(canvas);
-    at = pointedAt(canvas, view, { pointsAtKey: () => onKey });
+    at = pointedAt(canvas, view, {
+      pointsAtKey: (group) =>
+        new THREE.Vector3(0, 0, -1).applyQuaternion(group.quaternion).x > 0
+          ? onKey.right
+          : onKey.left,
+      anotherPointer: () => {
+        const group = /** @type {THREE.Group<XREventMap>} */ (new THREE.Group());
+        /** @type {string[]} */
+        const sent = [];
+        const listened = /** @type {THREE.Object3D<any>} */ (group);
+        for (const type of ["selectstart", "selectend", "select", "squeezestart", "disconnected"]) {
+          listened.addEventListener(type, () => sent.push(type));
+        }
+        others.push({ group, sent });
+        return group;
+      },
+    });
   });
 
   afterEach(() => {
     at.stop();
     mock.timers.reset();
-    globalThis.requestAnimationFrame = raf;
-    globalThis.cancelAnimationFrame = caf;
   });
 
-  test("presses the trigger once the ray has had the frames to reach the key", () => {
+  test("presses the trigger as it lands", () => {
     canvas.dispatchEvent(finger("pointerdown"));
-    frames(KEY_PROBE_FRAMES - 1);
-    assert.deepEqual(at.events, []);
-    frames(1);
     assert.deepEqual(at.events, ["selectstart"]);
   });
 
   test("holds it past the hold, which is no grip on a key, until the finger lifts", () => {
     canvas.dispatchEvent(finger("pointerdown"));
-    frames(KEY_PROBE_FRAMES);
     mock.timers.tick(2 * HOLD_MS);
     assert.deepEqual(at.events, ["selectstart"]);
     canvas.dispatchEvent(finger("pointerup"));
     assert.deepEqual(at.events, ["selectstart", "select"]);
   });
 
-  test("is a tap when it lifts before the frames are up", () => {
-    canvas.dispatchEvent(finger("pointerdown"));
-    canvas.dispatchEvent(finger("pointerup"));
-    frames(KEY_PROBE_FRAMES);
-    assert.deepEqual(at.events, ["selectstart", "select"]);
-  });
-
   test("leaves a finger that is on no key to the tap, the drag and the hold", () => {
-    onKey = false;
+    onKey.left = false;
     canvas.dispatchEvent(finger("pointerdown"));
-    frames(KEY_PROBE_FRAMES);
     assert.deepEqual(at.events, []);
     mock.timers.tick(HOLD_MS);
     assert.deepEqual(at.events, ["squeezestart"]);
     canvas.dispatchEvent(finger("pointerup"));
   });
 
-  test("leaves a finger that has started a zoom", () => {
+  test("a second finger presses its own key while the first is held", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    assert.equal(others.length, 1);
+    const [{ group, sent }] = others;
+    assert.equal(group.visible, true);
+    assert.deepEqual(sent, ["selectstart"]);
+    // The first is where it was, and holds on.
+    assert.deepEqual(at.events, ["selectstart"]);
+    canvas.dispatchEvent(finger("pointerup", 70, 50, 2));
+    assert.deepEqual(sent, ["selectstart", "selectend", "select"]);
+    assert.equal(group.visible, false);
+    assert.equal(at.group.visible, true);
+    canvas.dispatchEvent(finger("pointerup", 50, 50, 1));
+    assert.deepEqual(at.events, ["selectstart", "select"]);
+  });
+
+  test("the first finger's key is pressed again while the second holds on", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    canvas.dispatchEvent(finger("pointerup", 50, 50, 1));
+    assert.deepEqual(others[0]?.sent, ["selectstart"]);
+    // Not the primary touch, since the second finger is still down.
+    canvas.dispatchEvent(finger("pointerdown", 40, 50, 3));
+    assert.deepEqual(others[1]?.sent, ["selectstart"]);
+    assert.deepEqual(others[0]?.sent, ["selectstart"]);
+  });
+
+  test("uses a group again once its finger has lifted", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    for (const id of [2, 3, 4]) {
+      canvas.dispatchEvent(finger("pointerdown", 70, 50, id));
+      canvas.dispatchEvent(finger("pointerup", 70, 50, id));
+    }
+    assert.equal(others.length, 1);
+    assert.equal(others[0]?.sent.length, 9);
+  });
+
+  test("a second finger's move aims its own ray and not the first's", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    const first = at.group.quaternion.toArray();
+    const second = others[0]?.group.quaternion.toArray();
+    canvas.dispatchEvent(finger("pointermove", 90, 50, 2));
+    assert.deepEqual(at.group.quaternion.toArray(), first);
+    assert.notDeepEqual(others[0]?.group.quaternion.toArray(), second);
+  });
+
+  test("no selection starts while only the second finger is still down", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    canvas.dispatchEvent(finger("pointerup", 50, 50, 1));
+    const held = new Event("selectstart", { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(held);
+    assert.equal(held.defaultPrevented, true);
+    canvas.dispatchEvent(finger("pointerup", 70, 50, 2));
+    const after = new Event("selectstart", { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(after);
+    assert.equal(after.defaultPrevented, false);
+  });
+
+  test("a second finger the browser cancels loses its key and leaves the first's", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    canvas.dispatchEvent(finger("pointercancel", 70, 50, 2));
+    assert.deepEqual(others[0]?.sent, ["selectstart", "disconnected"]);
+    assert.equal(others[0]?.group.visible, false);
+    assert.deepEqual(at.events, ["selectstart"]);
+  });
+
+  test("stopping lets go of a key a second finger holds", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    at.stop();
+    assert.deepEqual(others[0]?.sent, ["selectstart", "disconnected"]);
+    assert.equal(others[0]?.group.visible, false);
+  });
+
+  test("a second finger on no key presses nothing beside a held key", () => {
+    onKey.right = false;
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    canvas.dispatchEvent(finger("pointerup", 70, 50, 2));
+    assert.deepEqual(others[0]?.sent, []);
+    assert.equal(others[0]?.group.visible, false);
+    assert.deepEqual(at.events, ["selectstart"]);
+  });
+
+  test("a finger resting on no key does not keep a second from a key", () => {
+    onKey.left = false;
     canvas.dispatchEvent(finger("pointerdown", 40, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    assert.deepEqual(others[0]?.sent, ["selectstart"]);
+  });
+
+  test("while the first drags something, a second on a key moves it and presses nothing", () => {
+    onKey.left = false;
+    const held = new THREE.Object3D();
+    held.position.z = -2;
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    mock.timers.tick(HOLD_MS);
+    at.group.add(held);
     canvas.dispatchEvent(finger("pointerdown", 60, 50, 2));
-    frames(KEY_PROBE_FRAMES);
-    assert.deepEqual(at.events, []);
-    canvas.dispatchEvent(finger("pointerup", 60, 50, 2));
-    canvas.dispatchEvent(finger("pointerup", 40, 50, 1));
+    canvas.dispatchEvent(finger("pointermove", 70, 50, 2));
+    assert.deepEqual(others, []);
+    assert.ok(Math.abs(held.position.z + 1) < 1e-9);
   });
 });
 

@@ -21,7 +21,7 @@ export const PORTAL_ATTRIBUTE = "data-xr-portal";
 // `flags.js` under the scene, since the mouse in `mouse.js` asks whether a
 // finger's ray is on a key, and the scene's layer imports nothing of a
 // panel's. They are here as well, with the other flags.
-export { HOVER_ATTRIBUTE, KEY_ATTRIBUTE, isRayOnKey } from "../../flags.js";
+export { HOVER_ATTRIBUTE, KEY_ATTRIBUTE } from "../../flags.js";
 
 /**
  * Set on every control a hand is pressing, as `:active`.

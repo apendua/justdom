@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Several fingers can each hold a key (KEY_ATTRIBUTE) at once with pointer: true and mouse(ctx), and a key goes down as the finger lands rather than two frames later. followMouse takes anotherPointer, a source of groups for the further fingers, and hands pointsAtKey the group it asks about; KEY_PROBE_FRAMES is gone from mouse.js. isHandOnKey(handedness), here and in justdom-three/page, replaces isRayOnKey and says whether that hand's ray is on a key; keyHands, in justdom-three/page, is what it asks, for tests",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

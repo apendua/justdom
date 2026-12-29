@@ -22,9 +22,9 @@ interface DeckEvents {
  * The buttons on the cabinet's near edge: the flippers and the plunger, to
  * hold, and the way to the menu. A tracked hand has no grip to pull and a
  * phone has no keys, so with these the whole game can be played by a ray, a
- * mouse or a finger. The page follows one finger at a time, so on a phone one
- * button is held at once; two rays hold two. The plunger's button also shows
- * how far it is pulled, whoever is pulling it.
+ * mouse or a finger. Each finger and each ray holds a button of its own, so
+ * both flippers can be up at once. The plunger's button also shows how far it
+ * is pulled, whoever is pulling it.
  */
 const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
   const props = store<DeckProps, DeckEvents>({ pull: 0 }, operators);
@@ -88,7 +88,9 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
         flipper("Right", 1),
         $("button", [
           set("className", button),
-          attr({ type: "button" }),
+          // A key too, though it acts on the release, since only a key hears
+          // a finger while another holds a flipper.
+          attr({ type: "button", [KEY_ATTRIBUTE]: "" }),
           on("click", () => emit(props, "menu", undefined)),
           children(text`Menu`),
         ]),

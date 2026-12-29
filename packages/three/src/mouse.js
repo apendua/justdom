@@ -4,8 +4,8 @@ import { $ } from "./operators.js";
 import { InteractionContext } from "./interactions.js";
 import { getCamera, getXRSession, RendererContext } from "./scene.js";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "./limits.js";
-import { isRayOnKey } from "justdom-mirror/page";
 import { castFrames } from "./frameTiming.js";
+import { isOnKey } from "./keys.js";
 
 /**
  * @import { XREventMap } from './core.js';
@@ -65,25 +65,27 @@ export const MIN_REACH = 0.2;
  */
 
 /**
- * `followMouse`'s own options: the drag on nothing (`PointerOptions`), and
- * how to tell nothing from something.
+ * `followMouse`'s own options: the drag on nothing (`PointerOptions`), how
+ * to tell nothing from something and a key from the rest, and where the
+ * groups for further fingers come from.
  *
- * @typedef {PointerOptions & { pointsAtNothing?: () => boolean, pointsAtKey?: () => boolean }} FollowOptions
+ * @typedef {PointerOptions & {
+ *   pointsAtNothing?: () => boolean,
+ *   pointsAtKey?: (pointer: THREE.Object3D<XREventMap>) => boolean,
+ *   anotherPointer?: () => THREE.Object3D<XREventMap>,
+ * }} FollowOptions
  *   `pointsAtNothing` is asked as a press of the trigger begins, with the
  *   group already aimed where it begins: true makes the drag the camera's.
- *   `pointsAtKey` is asked `KEY_PROBE_FRAMES` frames after a finger lands,
- *   with the group aimed where it landed since: true presses the trigger
- *   there and then (see `KEY_ATTRIBUTE`). Left out, nothing is a key.
+ *   `pointsAtKey` is asked as a finger lands, with the group it is handed
+ *   aimed where the finger landed: true presses that group's trigger there
+ *   and then (see `KEY_ATTRIBUTE`). Left out, nothing is a key.
+ *   `anotherPointer` makes one more group, set up as `pointer` is, for a
+ *   finger that lands beside the first: the group is aimed there for
+ *   `pointsAtKey` to be asked, and the finger keeps it only if it is on a
+ *   key. It is asked only when every group it made before is in use, and a
+ *   group is used again once its finger lifts or was on no key. Left out,
+ *   one finger presses at a time.
  */
-
-/**
- * Frames after a finger lands before `pointsAtKey` is asked: one for the
- * manager to cast the ray where the finger landed, which it does in the
- * cast phase of the renderer's frame, and one more so that the cast has
- * run whichever order the page's animation frame callbacks run in: the
- * probe is one of them, and so is the renderer's loop outside a session.
- */
-export const KEY_PROBE_FRAMES = 2;
 
 /**
  * Keep `pointer` on the mouse, or on a finger: aimed from `camera` through
@@ -102,10 +104,10 @@ export const KEY_PROBE_FRAMES = 2;
  *
  * A finger. It has no hover, so the group is shown from the moment it
  * lands and hidden again when it lifts. One finger drives it at a time:
- * another that lands while the first is down is ignored, unless it starts
- * a pinch (below). What the first one presses is decided by how it moves
- * after landing, and until that is decided the group stays aimed where it
- * landed:
+ * another that lands while the first is down is ignored, unless it lands on
+ * a key or starts a pinch (both below). What the first one presses is
+ * decided by how it moves after landing, and until that is decided the
+ * group stays aimed where it landed:
  *
  * - moving more than `SLOP_PX` makes it the trigger, pressed where it
  *   landed and then dragged with the finger;
@@ -113,11 +115,10 @@ export const KEY_PROBE_FRAMES = 2;
  *   it landed and then dragged with the finger;
  * - lifting within `SLOP_PX` before `HOLD_MS` is a tap, the trigger pressed
  *   and let go;
- * - landing on a key (`pointsAtKey`, asked `KEY_PROBE_FRAMES` frames after
- *   it lands, if it is still undecided by then) makes it the trigger at
- *   once, pressed where it landed and dragged with the finger, as a phone's
- *   keyboard takes a finger: the key goes down as the finger lands and
- *   comes up as it lifts, and a key held still is held, not a grip.
+ * - landing on a key (`pointsAtKey`) makes it the trigger at once, pressed
+ *   where it landed and dragged with the finger, as a phone's keyboard
+ *   takes a finger: the key goes down as the finger lands and comes up as
+ *   it lifts, and a key held still is held, not a grip.
  *
  * The finger's lift ends the press it made. The browser cancelling it (a
  * system gesture, a palm) ends it too, as a hand that went rather than let
@@ -133,6 +134,14 @@ export const KEY_PROBE_FRAMES = 2;
  * `selectstart` the page hears is cancelled). All of this is
  * for `touch` on, the default;
  * with `touch: false` none of it happens, and a finger is the page's.
+ *
+ * More fingers. A finger that lands on a key while others are down presses
+ * it too, with a group of its own (`anotherPointer`), so two keys can be
+ * held at once, and each comes up as its own finger lifts. It does so
+ * whatever the other fingers do, but for one case: while the first finger
+ * holds something, a second starts a reach (below) wherever it lands.
+ * Such a finger only ever presses the trigger, and neither turns the
+ * camera nor pinches.
  *
  * The camera. With `look: "orbit"`, a press of the trigger that begins on
  * nothing (`pointsAtNothing`), from the left button or from a finger,
@@ -181,7 +190,8 @@ export const KEY_PROBE_FRAMES = 2;
  *   apart and what is on the screen is drawn twice as large. It never
  *   zooms out past the camera's `zoom` as this started, nor in past a
  *   vertical field of view of `MIN_FOVY`.
- * - At any other time a second finger is ignored, and a third always is.
+ * - At any other time a second finger is ignored, and a third always is,
+ *   unless it lands on a key.
  * - The second finger's lift or cancel ends the pinch and nothing else. The
  *   first finger's ends the pinch and its own press, if it made one (a
  *   zoom's first finger lets go of a press that began on nothing, and a
@@ -216,13 +226,19 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
   const at = new THREE.Vector2();
   const raycaster = new THREE.Raycaster();
 
-  /** @param {string} type */
-  const send = (type) => {
-    pointer.dispatchEvent(/** @type {never} */ ({ type }));
+  /**
+   * @param {string} type
+   * @param {THREE.Object3D<XREventMap>} [group]
+   */
+  const send = (type, group = pointer) => {
+    group.dispatchEvent(/** @type {never} */ ({ type }));
   };
 
-  /** @param {PointerEvent} event */
-  const aim = (event) => {
+  /**
+   * @param {PointerEvent} event
+   * @param {THREE.Object3D<XREventMap>} [group]
+   */
+  const aim = (event, group = pointer) => {
     const rect = canvas.getBoundingClientRect();
     at.set(
       ((event.clientX - rect.left) / rect.width) * 2 - 1,
@@ -231,11 +247,11 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
     raycaster.setFromCamera(at, camera);
     // Not placed: the pointer is under no panel, and its world matrix is
     // brought up to date here.
-    pointer.position.copy(raycaster.ray.origin);
-    pointer.quaternion.setFromUnitVectors(FORWARD, raycaster.ray.direction);
-    pointer.updateMatrixWorld(true);
-    pointer.visible = true;
-    send("move");
+    group.position.copy(raycaster.ray.origin);
+    group.quaternion.setFromUnitVectors(FORWARD, raycaster.ray.direction);
+    group.updateMatrixWorld(true);
+    group.visible = true;
+    send("move", group);
   };
 
   /**
@@ -325,13 +341,63 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
    *   landing: PointerEvent,
    *   now: { x: number, y: number },
    *   button: "select" | "squeeze" | null,
-   *   hold: ReturnType<typeof setTimeout>,
-   *   probe: number,
+   *   hold: ReturnType<typeof setTimeout> | undefined,
    *   onNothing: boolean,
    *   zoomed: boolean,
    * } | null}
    */
   let finger = null;
+
+  /**
+   * The fingers that hold a key beside the first, by pointer id, each with
+   * the group it drives.
+   *
+   * @type {Map<number, THREE.Object3D<XREventMap>>}
+   */
+  const keyFingers = new Map();
+
+  /**
+   * The groups `anotherPointer` made that no finger drives now.
+   *
+   * @type {THREE.Object3D<XREventMap>[]}
+   */
+  const spare = [];
+
+  /**
+   * Press the key a further finger landed on, if it landed on one.
+   *
+   * @param {PointerEvent} event
+   * @returns {boolean} Whether it did.
+   */
+  const pressKey = (event) => {
+    if (!options.pointsAtKey || !options.anotherPointer) {
+      return false;
+    }
+    const group = spare.pop() ?? options.anotherPointer();
+    aim(event, group);
+    if (!options.pointsAtKey(group)) {
+      group.visible = false;
+      spare.push(group);
+      return false;
+    }
+    canvas.setPointerCapture(event.pointerId);
+    keyFingers.set(event.pointerId, group);
+    send("selectstart", group);
+    return true;
+  };
+
+  /**
+   * Let go of the key a further finger holds, as a hand that went.
+   *
+   * @param {number} id
+   * @param {THREE.Object3D<XREventMap>} group
+   */
+  const loseKey = (id, group) => {
+    keyFingers.delete(id);
+    group.visible = false;
+    send("disconnected", group);
+    spare.push(group);
+  };
 
   /**
    * The second finger of a pinch, while one is under way: where it is, how
@@ -347,6 +413,17 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
    * } | null}
    */
   let pinch = null;
+
+  /**
+   * The buttons a mouse or a pen holds since a press on the canvas, each
+   * with the pointer that pressed it. A panel sends the page a `pointerup`
+   * of its own for every ray that lets go of it, a key finger's among them,
+   * and it bubbles to `view` looking like a mouse's; only the pointer that
+   * pressed a button here lets go of it.
+   *
+   * @type {Map<"select" | "squeeze", number>}
+   */
+  const pressedBy = new Map();
 
   // The camera's lens, if a pinch can zoom it: its `zoom` as this starts is
   // the widest, and the narrowest is the one that shows `MIN_FOVY`.
@@ -425,9 +502,6 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
   const lift = () => {
     if (finger) {
       clearTimeout(finger.hold);
-      if (finger.probe) {
-        cancelAnimationFrame(finger.probe);
-      }
       finger = null;
     }
     turning = null;
@@ -440,6 +514,11 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
     if (event.pointerType !== "touch") {
       turn(event);
       follow(event);
+      return;
+    }
+    const keyGroup = keyFingers.get(event.pointerId);
+    if (keyGroup) {
+      aim(event, keyGroup);
       return;
     }
     if (pinch && event.pointerId === pinch.id) {
@@ -477,11 +556,15 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
   /** @param {PointerEvent} event */
   const onDown = (event) => {
     if (event.pointerType === "touch") {
-      if (finger && !pinch && !finger.zoomed) {
-        const holding = pointer.children.length > 0;
-        const reach = holding && finger.button !== null;
+      const holding = pointer.children.length > 0;
+      const free = finger && !pinch && !finger.zoomed ? finger : null;
+      const reach = free !== null && holding && free.button !== null;
+      if (!reach && (finger || !event.isPrimary) && pressKey(event)) {
+        return;
+      }
+      if (free) {
         const zoom =
-          !holding && (finger.button === null || (finger.button === "select" && finger.onNothing))
+          !holding && (free.button === null || (free.button === "select" && free.onNothing))
             ? lens
             : null;
         if (reach || zoom) {
@@ -489,11 +572,8 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
           pinch = { id: event.pointerId, x: event.clientX, y: event.clientY, spread: 0, zoom };
           pinch.spread = spread();
           if (zoom) {
-            clearTimeout(finger.hold);
-            if (finger.probe) {
-              cancelAnimationFrame(finger.probe);
-            }
-            finger.zoomed = true;
+            clearTimeout(free.hold);
+            free.zoomed = true;
             turning = null;
             pointer.visible = false;
           }
@@ -505,39 +585,27 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
       }
       canvas.setPointerCapture(event.pointerId);
       aim(event);
-      const landed = {
+      finger = {
         id: event.pointerId,
         x: event.clientX,
         y: event.clientY,
         landing: event,
         now: { x: event.clientX, y: event.clientY },
-        button: /** @type {"select" | "squeeze" | null} */ (null),
-        hold: setTimeout(() => press("squeeze", event), HOLD_MS),
-        probe: 0,
+        button: null,
+        hold: undefined,
         onNothing: false,
         zoomed: false,
       };
-      finger = landed;
-      if (options.pointsAtKey) {
-        const { pointsAtKey } = options;
-        let frames = KEY_PROBE_FRAMES;
-        const probe = () => {
-          if (finger !== landed) {
-            return;
-          }
-          if (--frames > 0) {
-            landed.probe = requestAnimationFrame(probe);
-          } else if (landed.button === null && !landed.zoomed && pointsAtKey()) {
-            // Pressed where it landed, which is where the group still points.
-            press("select", landed.landing);
-          }
-        };
-        landed.probe = requestAnimationFrame(probe);
+      if (options.pointsAtKey?.(pointer)) {
+        press("select", event);
+      } else {
+        finger.hold = setTimeout(() => press("squeeze", event), HOLD_MS);
       }
       return;
     }
     const button = buttonOf(event);
     if (button) {
+      pressedBy.set(button, event.pointerId);
       follow(event);
       if (button === "select") {
         startTurning(event, onNothing());
@@ -548,6 +616,17 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
   /** @param {PointerEvent} event */
   const onUp = (event) => {
     if (event.pointerType === "touch") {
+      const keyGroup = keyFingers.get(event.pointerId);
+      if (keyGroup) {
+        // As the first finger's release below: ended while still shown.
+        aim(event, keyGroup);
+        keyFingers.delete(event.pointerId);
+        send("selectend", keyGroup);
+        send("select", keyGroup);
+        keyGroup.visible = false;
+        spare.push(keyGroup);
+        return;
+      }
       if (pinch && event.pointerId === pinch.id) {
         pinch = null;
         return;
@@ -578,7 +657,8 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
       return;
     }
     const button = buttonOf(event);
-    if (button) {
+    if (button && pressedBy.has(button) && pressedBy.get(button) === event.pointerId) {
+      pressedBy.delete(button);
       follow(event);
       // A controller's `…end` is followed by the button's own event; the
       // manager turns the pair into a press or a miss.
@@ -598,8 +678,14 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
       // hand that went, and stops any turn it began. `disconnected` ends
       // every press the group holds, a finger's among them, so the finger
       // is let go here too and its lift is not heard.
+      pressedBy.clear();
       lift();
       send("disconnected");
+      return;
+    }
+    const keyGroup = keyFingers.get(event.pointerId);
+    if (keyGroup) {
+      loseKey(event.pointerId, keyGroup);
       return;
     }
     if (pinch && event.pointerId === pinch.id) {
@@ -663,7 +749,7 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
 
   /** @param {Event} event */
   const onSelectStart = (event) => {
-    if (finger) {
+    if (finger || keyFingers.size > 0) {
       event.preventDefault();
     }
   };
@@ -702,6 +788,9 @@ export function followMouse(pointer, camera, canvas, view = window, options = {}
     ownStyles.forEach((name, i) => {
       style[name] = hadStyles[i] ?? "";
     });
+    for (const [id, group] of keyFingers) {
+      loseKey(id, group);
+    }
     lift();
     zoomTo(wideZoom);
   };
@@ -740,7 +829,9 @@ function buttonOf(event) {
 
 /**
  * The mouse, as one more controller, for a scene that is also a page. A
- * finger on a touch screen drives it too (`followMouse` says how).
+ * finger on a touch screen drives it too (`followMouse` says how), and one
+ * that lands on a key while another is down gets a group of its own beside
+ * this one, registered and hung off the scene in the same way.
  *
  * The interaction manager routes a ray to the things it meets (hover,
  * press, release) but only ever casts from an XR controller. On a page there
@@ -784,6 +875,14 @@ function buttonOf(event) {
 export function mouse(ctx, options = {}) {
   const pointer = /** @type {THREE.Group<XREventMap>} */ (new THREE.Group());
   pointer.name = "mouse";
+  /**
+   * The groups for further fingers, made as they are first needed and kept
+   * for the next time the mouse drives: each is a pointer of its own to
+   * the page, which never forgets one.
+   *
+   * @type {THREE.Group<XREventMap>[]}
+   */
+  const others = [];
   return $(pointer, [
     effects(() => {
       const renderer = RendererContext.get(ctx);
@@ -792,28 +891,41 @@ export function mouse(ctx, options = {}) {
       }
       const camera = getCamera(ctx);
       const manager = InteractionContext.get(ctx);
-      // The manager casts in the cast phase, as it does for a controller
-      // `render()` registers: after everything that moves the scene this
-      // frame has moved it and the panels have flushed, so the hover and the
-      // cursor land on where things are drawn rather than where they were a
-      // frame ago.
-      const registration = manager
-        .addController(
-          /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (pointer)),
-          castFrames(ctx),
-        )
-        .subscribe();
+      /**
+       * The manager casts in the cast phase, as it does for a controller
+       * `render()` registers: after everything that moves the scene this
+       * frame has moved it and the panels have flushed, so the hover and the
+       * cursor land on where things are drawn rather than where they were a
+       * frame ago.
+       *
+       * @param {THREE.Object3D<XREventMap>} group
+       */
+      const register = (group) => manager.addController(asRay(group), castFrames(ctx)).subscribe();
+      const registrations = [register(pointer)];
+      let used = 0;
       const stop = followMouse(pointer, camera, renderer.domElement, window, {
         ...options,
-        pointsAtKey: () => isRayOnKey(renderer.domElement.ownerDocument),
-        pointsAtNothing: () =>
-          !manager.getIntersection(
-            /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (pointer)),
-          ),
+        pointsAtKey: (group) => isOnKey(manager.getIntersection(asRay(group))?.object),
+        pointsAtNothing: () => !manager.getIntersection(asRay(pointer)),
+        anotherPointer: () => {
+          const other = (others[used] ??= /** @type {THREE.Group<XREventMap>} */ (
+            new THREE.Group()
+          ));
+          other.name = "finger";
+          used += 1;
+          pointer.parent?.add(other);
+          registrations.push(register(other));
+          return other;
+        },
       });
       return () => {
         stop();
-        registration.unsubscribe();
+        for (const registration of registrations) {
+          registration.unsubscribe();
+        }
+        for (const other of others) {
+          other.removeFromParent();
+        }
       };
     }),
     // Joining the stack reads nothing, so it is undone only on unmount. It
@@ -826,6 +938,16 @@ export function mouse(ctx, options = {}) {
       return () => mounted.set(mounted.peek().filter((other) => other !== pointer));
     }),
   ]);
+}
+
+/**
+ * The group as the manager takes a controller.
+ *
+ * @param {THREE.Object3D<XREventMap>} group
+ * @returns {THREE.XRTargetRaySpace}
+ */
+function asRay(group) {
+  return /** @type {THREE.XRTargetRaySpace} */ (/** @type {unknown} */ (group));
 }
 
 /**

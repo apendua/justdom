@@ -11,6 +11,7 @@ import {
 } from "justdom-signal";
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { $, children, Nothing } from "../operators.js";
+import { cellSize, cutIntoCells } from "./cut.js";
 import { applyClip, clipRadiiUniform, clipRaycast, writeClip } from "../elements/clip.js";
 import { bendMesh, CurveContext } from "../elements/curve.js";
 import {
@@ -2164,6 +2165,18 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
     // Apart from the chain, so a transform animated above the shape
     // reaches the geometry only when it crosses a rung.
     const scale = new Derived(() => samplingScale(matrixScale(node.chain().ctm)));
+    const curve = CurveContext.get(ctx);
+    /** How small to cut the triangles so that they bend, null on a flat panel. */
+    const cell = new Derived(() => curve && cellSize(node.chain().ctm, curve.panelWidth()));
+
+    /**
+     * @param {THREE.BufferGeometry | null} geometry
+     * @returns {THREE.BufferGeometry | null}
+     */
+    const toBend = (geometry) => {
+      const size = cell.get();
+      return geometry && size ? cutIntoCells(geometry, size) : geometry;
+    };
 
     /**
      * @param {THREE.Mesh} obj
@@ -2316,7 +2329,9 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
               ? node.mesh({
                   geometry: () => {
                     const current = path.get();
-                    return current ? buildFillGeometry(current, fillRule.get(), scale.get()) : null;
+                    return toBend(
+                      current ? buildFillGeometry(current, fillRule.get(), scale.get()) : null,
+                    );
                   },
                   origin: () => origin.get(),
                   ...(route === "server"
@@ -2341,7 +2356,9 @@ export function shape(ctx, element, { instance = null, decorate } = {}) {
             return node.mesh({
               geometry: () => {
                 const current = path.get();
-                return current ? buildStrokeGeometry(current, outline.get(), scale.get()) : null;
+                return toBend(
+                  current ? buildStrokeGeometry(current, outline.get(), scale.get()) : null,
+                );
               },
               origin: () => origin.get(),
               ...tint,

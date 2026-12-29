@@ -54,13 +54,21 @@ test("a curved panel that moves is drawn bent where it went", async () => {
 });
 
 test("a curved panel is not drawn from outside the curve", async () => {
-  assert.equal((await call("seenFromBehind", false)).length, 10);
+  assert.equal((await call("seenFromBehind", false)).length, 12);
   assert.deepEqual(await call("seenFromBehind", true), []);
 });
 
 test("a curved panel hides what is behind its bent edge", async () => {
   assert.equal(await call("showsThrough", false), true);
   assert.equal(await call("showsThrough", true), false);
+});
+
+test("a drag's ghost is a flat picture of a curved panel, drawn bent", async () => {
+  assert.deepEqual(await call("ghostMisplaced"), { pictured: [], drawn: [], after: [] });
+});
+
+test("a curved panel's handles are drawn at its bent edges", async () => {
+  assert.deepEqual(await call("barsMisplaced"), []);
 });
 
 test("a curved panel's loading frame and update indicator are bent with it", async () => {

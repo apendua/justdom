@@ -2,9 +2,22 @@ import * as THREE from "three";
 import { children, dom, getScene, render } from "justdom-three";
 import { svgElements } from "justdom-three/svg";
 import { effectsOnly, useEffects } from "justdom-signal";
+import { createPanelHandles } from "../../../packages/three/src/elements/panelHandles.js";
+import {
+  InteractionContext,
+  InteractionManager,
+} from "../../../packages/three/src/interactions.js";
+import { RendererContext } from "../../../packages/three/src/scene.js";
+import { placeAndScale } from "../../../packages/three/src/elements/place.js";
 import { createLoadingFrame } from "../../../packages/three/src/elements/portal/loadingFrame.js";
 import { createUpdateIndicator } from "../../../packages/three/src/elements/portal/updateIndicator.js";
-import { Curve, CURVE_VERTEX_GLSL } from "../../../packages/three/src/elements/curve.js";
+import {
+  Curve,
+  curveAbove,
+  CURVE_VERTEX_GLSL,
+} from "../../../packages/three/src/elements/curve.js";
+import { createGhost } from "../../../packages/three/src/elements/input/dragAndDrop.js";
+import { takeSnapshot } from "../../../packages/three/src/elements/input/ghostSnapshot.js";
 
 /**
  * @import {PortalOptions} from '../../../packages/three/src/elements/portal/portal.js';
@@ -188,6 +201,33 @@ const PIECES = [
       `<rect x="388" y="1" width="12" height="8" fill="${color}"/></svg>`,
   },
   {
+    name: "a shape in an SVG, as wide as the panel",
+    color: [0, 128, 128],
+    points: [
+      [3, 180, 0],
+      [100, 180, 0],
+      [200, 180, 0],
+      [397, 180, 0],
+    ],
+    html: (color) =>
+      `<svg style="position:absolute;left:0;top:175px" width="400" height="10">` +
+      `<rect y="2" width="400" height="6" fill="${color}"/></svg>`,
+  },
+  {
+    name: "a stroke in an SVG, turned on its side",
+    color: [128, 128, 0],
+    points: [
+      [3, 192, 0],
+      [100, 192, 0],
+      [200, 192, 0],
+      [397, 192, 0],
+    ],
+    html: (color) =>
+      `<svg style="position:absolute;left:0;top:185px" width="400" height="14">` +
+      `<g transform="translate(0 7) rotate(-90)"><path d="M0 0V400" stroke="${color}"` +
+      ` stroke-width="6"/></g></svg>`,
+  },
+  {
     name: "a run of text",
     color: [128, 255, 0],
     points: [
@@ -311,6 +351,7 @@ export async function mountPieces(curved) {
   };
 
   return {
+    renderer,
     /** @type {THREE.Scene} */
     scene: /** @type {THREE.Scene} */ (/** @type {unknown} */ (scene)),
     panel,
@@ -371,6 +412,20 @@ const isNear = (drawn, color) =>
   drawnAs(color).every((channel, i) => Math.abs(channel - (drawn[i] ?? 0)) < 40);
 
 /**
+ * Which points of the pieces are not the colour they should be.
+ *
+ * @param {(point: number[]) => number[]} colorAt By the point on the flat
+ *   panel.
+ * @returns {string[]}
+ */
+const pointsOff = (colorAt) =>
+  PIECES.flatMap(({ name, color, points }) =>
+    points
+      .filter((point) => !isNear(colorAt(point), color))
+      .map((point) => `${name} at ${point}: ${colorAt(point)}`),
+  );
+
+/**
  * Which points of which pieces are not drawn where the panel puts them.
  *
  * @param {boolean} curved
@@ -384,11 +439,7 @@ export async function misplaced(curved, moved) {
     panel.position.fromArray(moved);
   }
   const colorAt = photograph(ABOVE);
-  return PIECES.flatMap(({ name, color, points }) =>
-    points
-      .filter((point) => !isNear(colorAt(placed(point)), color))
-      .map((point) => `${name} at ${point}: ${colorAt(placed(point))}`),
-  );
+  return pointsOff((point) => colorAt(placed(point)));
 }
 
 /**
@@ -427,6 +478,113 @@ export async function showsThrough(curved) {
   bead.position.set((at.x - PANEL.width / 2) / 100, (PANEL.height / 2 - at.y) / 100, -at.z / 100);
   scene.add(bead);
   return photograph(ABOVE)(bead.position).every((channel) => channel > 200);
+}
+
+/**
+ * What a drag's ghost shows of a curved panel, and where it is drawn: the
+ * whole panel is pictured and carried 20 px down it.
+ *
+ * @returns {Promise<{ pictured: string[], drawn: string[], after: string[] }>}
+ *   The points missing from the picture, those the ghost does not draw where
+ *   the panel bends them, and those of the panel gone once it was pictured.
+ */
+export async function ghostMisplaced() {
+  const { renderer, scene, panel, placed, photograph } = await mountPieces(true);
+  /** @type {THREE.Object3D | undefined} */
+  let container;
+  panel.traverse((object) => {
+    container ??= curveAbove(object) ? object : undefined;
+  });
+  const { width, height } = PANEL;
+  const target = /** @type {THREE.Object3D} */ (container);
+  // Lit from straight ahead for the picture, so that a lit box is as bright
+  // as its colour only where it faces that way, as all of a flat one does.
+  const ahead = new THREE.DirectionalLight(0xffffff, Math.PI);
+  ahead.position.set(0, 0, 1);
+  const ambient = /** @type {THREE.Object3D} */ (
+    scene.children.find((object) => object instanceof THREE.AmbientLight)
+  );
+  ambient.visible = false;
+  scene.add(ahead);
+  const snapshot = /** @type {THREE.WebGLRenderTarget} */ (
+    takeSnapshot(renderer, target, target, { x: 0, y: 0, width, height })
+  );
+  ambient.visible = true;
+  ahead.removeFromParent();
+  const pixel = new Uint8Array(4);
+  const pictured = pointsOff(([x, y]) => {
+    const texel = [Math.floor((x / width) * snapshot.width), 0];
+    texel[1] = Math.floor((1 - y / height) * snapshot.height);
+    renderer.readRenderTargetPixels(snapshot, texel[0], texel[1], 1, 1, pixel);
+    return [...pixel.subarray(0, 3)];
+  });
+  const again = photograph(ABOVE);
+  const after = pointsOff((point) => again(placed(point)));
+
+  const ghost = createGhost(document.body, width, height, snapshot);
+  ghost.bend(curveAbove(target));
+  target.add(ghost.mesh);
+  placeAndScale(ghost.mesh, 0, 20, -2, width, height, 1);
+  // Alone, and at its own strength.
+  for (const object of target.children) {
+    object.visible = object === ghost.mesh;
+  }
+  const { material } = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>} */ (
+    ghost.mesh
+  );
+  material.color.set("white");
+  material.opacity = 1;
+  const ghosted = photograph(ABOVE);
+  const drawn = pointsOff(([x, y]) => ghosted(placed([x, y + 20, -2])));
+  return { pictured, drawn, after };
+}
+
+/**
+ * The handles' bars of a curved panel, in white, at their middles and near
+ * their ends: the points that are not white where the panel's edges are.
+ *
+ * @returns {string[]}
+ */
+export function barsMisplaced() {
+  const { width, height } = PANEL;
+  const renderer = new THREE.WebGLRenderer();
+  const curve = new Curve(new THREE.Object3D(), RADIUS * 100);
+  curve.resize(width);
+  const ctx = RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer);
+  const handles = createPanelHandles(ctx, {}, "world", curve);
+  handles.layout(width, height, 0.01);
+  handles.setShown(true);
+  const scene = new THREE.Scene();
+  scene.add(handles.frame);
+  for (const side of ["top", "bottom", "left", "right"]) {
+    const bar = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>} */ (
+      handles.frame.getObjectByName(`panel-handle-${side}-bar`)
+    );
+    bar.visible = true;
+    bar.material.opacity = 1;
+  }
+  const colorAt = photograph(renderer, scene, ABOVE);
+  // The bars run along the middles of strips 14 px wide, 0.4 of a side. The
+  // side ones go on straight from the edge, 7 px of it, where the curve is
+  // 0.1 px off that.
+  return [
+    [125, -7],
+    [200, -7],
+    [275, -7],
+    [125, 207],
+    [200, 207],
+    [275, 207],
+    [-7, 65],
+    [-7, 135],
+    [407, 65],
+    [407, 135],
+  ].flatMap(([x, y]) => {
+    const at = curve.bend(new THREE.Vector3(x, y, 0));
+    const color = colorAt(
+      new THREE.Vector3((at.x - width / 2) / 100, (height / 2 - at.y) / 100, -at.z / 100),
+    );
+    return color.every((channel) => channel > 150) ? [] : [`${x}, ${y}: ${color}`];
+  });
 }
 
 /**

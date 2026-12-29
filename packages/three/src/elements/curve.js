@@ -28,6 +28,9 @@ import { createProperty } from "justdom-signal";
  *   alone writes them (`Curve.resize`).
  * - Only the inside is drawn (`CURVE_FRAGMENT_GLSL`).
  *
+ * A radius of 0 stands for no bend, for a picture of the panel as it is laid
+ * out (`Curve.flattened`): the same programs, and nothing moves.
+ *
  * A panel with no curve has none of this. Its materials get no define, no
  * uniform and no patch, and its quads keep their four corners.
  */
@@ -97,12 +100,23 @@ export class Curve {
   ray = new BentRay(this);
 
   /**
+   * How wide the panel is laid out, in px, for what is built to be bent
+   * (`cellSize` in `svg/cut.js`): a tracked read, where the uniforms' are
+   * not.
+   *
+   * @type {() => number}
+   */
+  panelWidth;
+
+  /**
    * @param {Object3D} container
    * @param {number} radius In px.
+   * @param {() => number} [panelWidth]
    */
-  constructor(container, radius) {
+  constructor(container, radius, panelWidth = () => 0) {
     this.#container = container;
     this.#asked = radius;
+    this.panelWidth = panelWidth;
     containers.set(container, this);
     this.resize(0);
   }
@@ -136,6 +150,34 @@ export class Curve {
   }
 
   /**
+   * Draw the panel's materials as if it were flat.
+   *
+   * @param {() => void} draw
+   * @returns {void}
+   */
+  flattened(draw) {
+    const { value } = this.uniforms.uCurve;
+    const radius = value.y;
+    value.y = 0;
+    try {
+      draw();
+    } finally {
+      value.y = radius;
+    }
+  }
+
+  /**
+   * How far the panel has turned at `x`, in radians.
+   *
+   * @param {number} x In the container's frame.
+   * @returns {number}
+   */
+  angleAt(x) {
+    const { x: middle, y: radius } = this.uniforms.uCurve.value;
+    return (x - middle) / radius;
+  }
+
+  /**
    * Take a point of the flat panel to where it is drawn, in place.
    *
    * @param {Vector3} point In the container's frame.
@@ -143,7 +185,7 @@ export class Curve {
    */
   bend(point) {
     const { x: middle, y: radius } = this.uniforms.uCurve.value;
-    const angle = (point.x - middle) / radius;
+    const angle = this.angleAt(point.x);
     const reach = radius + Math.max(point.z, -HIGHEST_LIFT * radius);
     return point.set(middle + reach * Math.sin(angle), point.y, reach * Math.cos(angle) - radius);
   }
@@ -607,6 +649,10 @@ uniform mat4 uCurveToWorld;
 uniform mat4 uCurveFromWorld;
 varying vec4 vCurveSides;
 vec4 curveBend(vec4 point) {
+  if (uCurve.y == 0.0) {
+    vCurveSides = vec4(1.0);
+    return point;
+  }
   float angle = (point.x - uCurve.x) / uCurve.y;
   float reach = uCurve.y + max(point.z, -${HIGHEST_LIFT} * uCurve.y);
   vec3 bent = vec3(uCurve.x + reach * sin(angle), point.y, reach * cos(angle) - uCurve.y);
@@ -618,6 +664,9 @@ vec4 curveView(vec4 world) {
   return viewMatrix * uCurveToWorld * curveBend(uCurveFromWorld * world);
 }
 mat2 curveTurn(float x) {
+  if (uCurve.y == 0.0) {
+    return mat2(1.0);
+  }
   float angle = (x - uCurve.x) / uCurve.y;
   return mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
 }

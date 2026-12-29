@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import { holdThroughLoss } from "../../lostContext.js";
+import { curveAbove } from "../curve.js";
 
 /**
  * A picture of what is being dragged, for the ghost to carry.
@@ -20,6 +21,9 @@ import { holdThroughLoss } from "../../lostContext.js";
  * drawn behind the element inside its box, a card it sits on, is in it as
  * well, where a browser's drag image has the element and its descendants
  * alone.
+ *
+ * A curved panel is pictured flat (`Curve.flattened`), as the element is
+ * laid out, and the ghost is bent when it is drawn.
  */
 
 /** How many texels a px of the panel gets, for a picture that stays sharp. */
@@ -215,9 +219,15 @@ export function takeSnapshot(renderer, panel, frame, box) {
     Math.max(1, Math.round(box.height * TEXELS_PER_PX * fit)),
   );
   const camera = cameraFor(frame, box);
+  const draw = () => withSceneLights(panel, () => renderer.render(panel, camera));
+  const curve = curveAbove(panel);
   intoTarget(renderer, target, () => {
     renderer.clear();
-    withSceneLights(panel, () => renderer.render(panel, camera));
+    if (curve) {
+      curve.flattened(draw);
+    } else {
+      draw();
+    }
   });
   return target;
 }

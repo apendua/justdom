@@ -687,7 +687,7 @@ describe("a draggable panel", () => {
    * A panel under a renderer that never draws, which is what a carry needs
    * to be set up; the panel never mounts, and need not.
    *
-   * @param {import('./portal.js').PortalOptions} options
+   * @param {import('./portal.js').PortalOptions & { curve?: import('../curve.js').CurveOptions }} options
    * @param {{ renderer?: boolean }} [room]
    */
   function setup(options, { renderer = true } = {}) {
@@ -714,6 +714,16 @@ describe("a draggable panel", () => {
     portal.disconnect();
     assert.equal(parent.children.length, 0, "the frame goes with the panel");
     assert.equal(targets.has(top), false);
+  });
+
+  test("strips are bent with a curved panel", () => {
+    const { portal, parent } = setup({
+      draggable: true,
+      curve: { shape: "cylinder", radius: 1 },
+    });
+    const top = /** @type {THREE.Mesh} */ (parent.getObjectByName("panel-handle-top"));
+    assert.ok(top.geometry.getAttribute("position").count > 4, "in columns");
+    portal.disconnect();
   });
 
   test("strips are in their panel's layer, for the ray and the draw", () => {

@@ -8,6 +8,8 @@ import { isUnder } from "../../test/rays.js";
 import { describeScroller } from "../../test/scroller.js";
 import { createDragAndDrop, dragAndDrop } from "./dragAndDrop.js";
 import { movesList } from "./scroll.js";
+import { isBent, stripGeometry } from "../curve.js";
+import { rectGeometry } from "../paint/sdfRect.js";
 import { createPortal } from "../portal/portal.js";
 import { clientRect } from "justdom-mirror/testing";
 
@@ -598,6 +600,33 @@ describe("drag and drop in a panel", () => {
     s.aim(150, 60);
     assert.equal(ghost.parent, s.panel, "and back on this one with the ray");
     s.trigger("selectend");
+    s.teardown();
+  });
+
+  test("the ghost is bent by the panel it is in, and flat in a flat one", async () => {
+    const s = await sortableList({ second: true, curve: { shape: "cylinder", radius: 2 } });
+    s.aim(150, 20);
+    s.trigger("selectstart");
+    s.aim(150, 60);
+    const ghost = /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.Material>} */ (s.ghost());
+    const bent = ghost.material;
+    let disposed = 0;
+    bent.addEventListener("dispose", () => disposed++);
+    assert.ok(isBent(bent));
+    assert.equal(ghost.geometry, stripGeometry);
+    assert.equal(ghost.frustumCulled, false);
+
+    s.aim(150, 50, /** @type {NonNullable<typeof s.other>} */ (s.other));
+    const flat = ghost.material;
+    flat.addEventListener("dispose", () => disposed++);
+    assert.equal(isBent(flat), false);
+    assert.equal(ghost.geometry, rectGeometry);
+
+    s.aim(150, 60);
+    assert.equal(ghost.material, bent, "the one it had there");
+    assert.equal(disposed, 0);
+    s.trigger("selectend");
+    assert.equal(disposed, 2);
     s.teardown();
   });
 

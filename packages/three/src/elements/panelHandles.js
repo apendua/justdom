@@ -5,12 +5,14 @@ import { interactions } from "../interactions.js";
 import { $ } from "../operators.js";
 import { keepProgram } from "./paint/programKeeper.js";
 import { markLayer } from "../drawOrder.js";
+import { CURVE_COLUMNS } from "./curve.js";
 
 /**
  * @import {Unsubscribable} from 'justdom-signal';
  * @import {PointerCancelEvent, PointerEvent, XREventMap} from '../core.js';
  * @import {ProgramKind} from './paint/programKeeper.js';
  * @import {PanelLayer} from '../drawOrder.js';
+ * @import {Curve} from './curve.js';
  */
 
 /**
@@ -52,6 +54,12 @@ import { markLayer } from "../drawOrder.js";
  * face, inside it, is the panel and its strips, and only a ray on the face
  * shows them, so typing on a board below the panel does not light up the
  * panel's strips.
+ *
+ * A curved panel's strips are where its edges are drawn. The two at the
+ * sides stay flat, each beside its edge and turned as far as the edge is.
+ * The two above and below follow the bend, and so do their bars. Their
+ * vertices are put on the curve here and not in a shader, so that a ray
+ * meets them there too.
  */
 
 /**
@@ -134,6 +142,48 @@ const BAR_PROGRAM = { name: "freedom-handle-bar", create: barMaterial };
 /** @type {readonly Side[]} */
 const SIDES = ["top", "bottom", "left", "right"];
 
+/** Whether a side runs across the panel. @param {Side} side */
+const isAcross = (side) => side === "top" || side === "bottom";
+
+/**
+ * A plane in columns, for `writeBent`.
+ *
+ * @returns {THREE.PlaneGeometry}
+ */
+const createColumns = () => new THREE.PlaneGeometry(1, 1, CURVE_COLUMNS, 1);
+
+const onCurve = new THREE.Vector3();
+
+/**
+ * Lay a plane in columns along a curved panel, centred on its middle.
+ *
+ * @param {THREE.PlaneGeometry} geometry
+ * @param {Curve} curve
+ * @param {number} panelWidth In px.
+ * @param {number} width In px, along the curve.
+ * @param {number} height In px.
+ * @param {number} units A px, in the geometry's units.
+ * @returns {void}
+ */
+function writeBent(geometry, curve, panelWidth, width, height, units) {
+  const position = geometry.getAttribute("position");
+  for (let vertex = 0; vertex < position.count; vertex += 1) {
+    const along = (vertex % (CURVE_COLUMNS + 1)) / CURVE_COLUMNS - 0.5;
+    const up = vertex > CURVE_COLUMNS ? -0.5 : 0.5;
+    curve.bend(onCurve.set(panelWidth / 2 + along * width, 0, 0));
+    // From the container's frame to the face's: half a turn about x.
+    position.setXYZ(
+      vertex,
+      (onCurve.x - panelWidth / 2) * units,
+      up * height * units,
+      -onCurve.z * units,
+    );
+  }
+  position.needsUpdate = true;
+  // For the raycast, and for the cull.
+  geometry.computeBoundingSphere();
+}
+
 /**
  * @typedef {object} PanelHandles
  * @property {THREE.Group} frame What is carried, unless `carried` says
@@ -179,9 +229,11 @@ const SIDES = ["top", "bottom", "left", "right"];
  *   overlay or HUD panel the frame marked as in its layer, so that a ray on
  *   a strip, or on what hangs in the frame, is on it whatever it met nearer
  *   in a lower layer (`getLayerRank`).
+ * @param {Curve | null} [curve] How the panel is bent. Resized before each
+ *   `layout`.
  * @returns {PanelHandles}
  */
-export function createPanelHandles(ctx, options = {}, layer = "world") {
+export function createPanelHandles(ctx, options = {}, layer = "world", curve = null) {
   const frame = new THREE.Group();
   /** @type {THREE.Group<XREventMap>} */
   const face = new THREE.Group();
@@ -202,11 +254,15 @@ export function createPanelHandles(ctx, options = {}, layer = "world") {
   group.visible = false;
   face.add(group);
   let laidOut = false;
+  /** What the bent strips were last written for. The radius follows the width. */
+  let written = { w: NaN, units: NaN };
   let shown = false;
   const updateVisible = () => {
     group.visible = laidOut && shown;
   };
   const plane = new THREE.PlaneGeometry(1, 1);
+  /** What the strips above and below and their bars are, on a curved panel. */
+  const bent = curve && { curve, strip: createColumns(), bar: createColumns() };
   // Never drawn, always hit: the manager leaves out what is not `visible`,
   // and three's raycast does not ask the material.
   const hitMaterial = new THREE.MeshBasicMaterial({ visible: false });
@@ -215,10 +271,13 @@ export function createPanelHandles(ctx, options = {}, layer = "world") {
 
   const strips = SIDES.map((side) => {
     const hit = /** @type {THREE.Mesh<THREE.PlaneGeometry, THREE.Material, XREventMap>} */ (
-      new THREE.Mesh(plane, hitMaterial)
+      new THREE.Mesh(bent && isAcross(side) ? bent.strip : plane, hitMaterial)
     );
     hit.name = `panel-handle-${side}`;
-    const bar = new THREE.Mesh(plane, keepProgram(barMaterial(), BAR_PROGRAM));
+    const bar = new THREE.Mesh(
+      bent && isAcross(side) ? bent.bar : plane,
+      keepProgram(barMaterial(), BAR_PROGRAM),
+    );
     bar.name = `panel-handle-${side}-bar`;
     bar.visible = false;
     bar.renderOrder = HANDLE_ORDERS[layer];
@@ -317,14 +376,38 @@ export function createPanelHandles(ctx, options = {}, layer = "world") {
         // Not placed: the strips hang beside the panel, not under it, and
         // three composes their matrices as it does any object's.
         hit.position.set(x * units, y * units, 0);
-        hit.scale.set(Math.max(sx, 1e-3) * units, Math.max(sy, 1e-3) * units, 1);
-        const across = side === "top" || side === "bottom";
+        const across = isAcross(side);
+        if (bent && !across) {
+          const edge = side === "left" ? 0 : w;
+          const out = side === "left" ? -hw / 2 : hw / 2;
+          const turn = bent.curve.angleAt(edge);
+          bent.curve.bend(onCurve.set(edge, 0, 0));
+          // Not placed: as above. On from the edge, the way it points.
+          hit.position.set(
+            (onCurve.x - w / 2 + out * Math.cos(turn)) * units,
+            0,
+            (out * Math.sin(turn) - onCurve.z) * units,
+          );
+          hit.rotation.y = -turn;
+          bar.rotation.y = -turn;
+        }
         bar.position.copy(hit.position);
+        if (bent && across) {
+          // Their sizes are in their vertices (`writeBent`).
+          continue;
+        }
+        // Not placed: as above.
+        hit.scale.set(Math.max(sx, 1e-3) * units, Math.max(sy, 1e-3) * units, 1);
         bar.scale.set(
           (across ? sx * BAR_LENGTH : BAR_THICKNESS) * units || 1e-6,
           (across ? BAR_THICKNESS : sy * BAR_LENGTH) * units || 1e-6,
           1,
         );
+      }
+      if (bent && !(w === written.w && units === written.units)) {
+        written = { w, units };
+        writeBent(bent.strip, bent.curve, w, Math.max(w, 1e-3), Math.max(hw, 1e-3), units);
+        writeBent(bent.bar, bent.curve, w, Math.max(w * BAR_LENGTH, 1e-6), BAR_THICKNESS, units);
       }
     },
     setShown(next) {
@@ -341,6 +424,8 @@ export function createPanelHandles(ctx, options = {}, layer = "world") {
       group.removeFromParent();
       frame.removeFromParent();
       plane.dispose();
+      bent?.strip.dispose();
+      bent?.bar.dispose();
       hitMaterial.dispose();
       for (const { bar } of strips) {
         bar.material.dispose();

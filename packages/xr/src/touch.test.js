@@ -868,7 +868,6 @@ describe("installTouch", () => {
         value: (/** @type {number} */ ms) => buzzes.push(ms),
       });
       finger("pointerdown", 200, 400);
-      frames(STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, []);
       frames(STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
@@ -881,6 +880,29 @@ describe("installTouch", () => {
       frames(STEP_FRAMES);
       assert.ok(rightParked());
       delete (/** @type {any} */ (navigator).vibrate);
+    });
+
+    it("stays down for a step when the finger lifts as soon as it is down", () => {
+      finger("pointerdown", 200, 400);
+      frames(STEP_FRAMES);
+      finger("pointerup", 200, 400);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"], "not up unseen");
+      frames(STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
+      frames(STEP_FRAMES);
+      assert.ok(rightParked());
+    });
+
+    it("keeps up with a finger tapping ten times a second", () => {
+      // Six frames from one landing to the next, at 60 frames a second.
+      for (let i = 1; i <= 8; i++) {
+        finger("pointerdown", 200, 400);
+        frames(3);
+        const downs = headset.controllers.right.buttons.filter((b) => b === "trigger 1");
+        assert.equal(downs.length, i, `tap ${i} is down as its finger is`);
+        finger("pointerup", 200, 400);
+        frames(3);
+      }
     });
 
     it("is a tap when it lifts before the step", () => {
@@ -965,7 +987,16 @@ describe("installTouch", () => {
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
     };
 
-    it("pulls the trigger a step later, where the finger landed", () => {
+    it("pulls the trigger at once when the ray has rested, where the finger landed", () => {
+      finger("pointerdown", 200, 400);
+      frames(STEP_FRAMES);
+      mock.timers.tick(HOLD_MS);
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
+      near(rightRay().x, 0);
+    });
+
+    it("pulls it only once the ray has rested for a step", () => {
       dragFrom();
       assert.deepEqual(headset.controllers.right.buttons, []);
       // Still aimed where it landed: the middle of the screen's height.
@@ -995,7 +1026,7 @@ describe("installTouch", () => {
 
     it("then keeps the ray under the finger, and leaves the head where it is", () => {
       dragFrom();
-      frames(STEP_FRAMES);
+      frames(2 * STEP_FRAMES);
       finger("pointermove", 200, 0);
       near(Math.asin(rightRay().y), fovy / 2);
       near(headAhead().y, 0);
@@ -1015,7 +1046,7 @@ describe("installTouch", () => {
 
     it("keeps the ray under the finger through a tilt", () => {
       dragFrom();
-      frames(STEP_FRAMES);
+      frames(2 * STEP_FRAMES);
       finger("pointermove", 200, 0);
       tilt(0, 60);
       tilt(30, 40);
@@ -1034,7 +1065,7 @@ describe("installTouch", () => {
 
     it("lets the trigger go on the lift, then parks a step later", () => {
       dragFrom();
-      frames(STEP_FRAMES);
+      frames(2 * STEP_FRAMES);
       finger("pointerup", 200, 0);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
       assert.ok(!rightParked());
@@ -1044,7 +1075,7 @@ describe("installTouch", () => {
 
     it("lets it go on the browser's cancel too", () => {
       dragFrom();
-      frames(STEP_FRAMES);
+      frames(2 * STEP_FRAMES);
       finger("pointercancel", 200, 0);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
     });

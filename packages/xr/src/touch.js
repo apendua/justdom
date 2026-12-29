@@ -41,10 +41,13 @@ export const START_PITCH = -0.45;
 
 /**
  * Frames to wait between each step of a press: aim, button down, button
- * up, park. A panel takes a ray's hover on one frame and the press on a
- * later one, as `aimAt` and `press` in `justdom-xr/driver` wait for.
+ * up, park. Two is the fewest that has a whole frame of the session between
+ * one step and the next, whichever of the two runs first in a frame: the
+ * scene casts the ray and a panel takes its hover on that frame, and the
+ * press lands on the one after. A tap takes three steps, and one that lands
+ * meanwhile waits, so any more and quick taps would fall behind the finger.
  */
-export const STEP_FRAMES = 4;
+export const STEP_FRAMES = 2;
 
 /**
  * How long the phone buzzes, in milliseconds, when a finger held still
@@ -262,11 +265,20 @@ const afterStep = (then) => {
  * What the right controller is doing for the finger, while it is aimed
  * rather than parked: a tap running its steps, a held finger's aim with no
  * button chosen yet (`button` null), a long press's grip, or a drag's
- * trigger. `held` says the button has gone down, and `lifted` that the
- * finger has come up, so a drag lifted before its trigger goes down lets go
- * as soon as it has.
+ * trigger. `rested` says the ray has been where it is aimed for a step, so
+ * that a button may go down, and `onRest` is what waits for that. `held`
+ * says the button has gone down, `seen` that it has been down for a step,
+ * so that the app has seen it and it may come up, and `lifted` that the
+ * finger has come up, so a button that goes down after that comes up as
+ * soon as it has been seen.
  *
- * @typedef {{ button: "trigger" | "squeeze" | null, held: boolean, lifted: boolean }} Press
+ * @typedef {object} Press
+ * @property {"trigger" | "squeeze" | null} button
+ * @property {boolean} rested
+ * @property {(() => void) | null} onRest
+ * @property {boolean} held
+ * @property {boolean} seen
+ * @property {boolean} lifted
  */
 
 /**
@@ -332,21 +344,20 @@ const afterStep = (then) => {
  *   finger becoming a look or a pinch lets go of the aim, and the
  *   controller parks at once.
  * - A step after it lands, a finger still undecided whose ray is on a key
- *   (`isRayOnKey`) is a drag at once: the trigger goes down a step later
- *   where the ray rests, as a phone's keyboard takes a finger, and comes up
- *   as the finger lifts. It is never a look, a hold or a long press, so a
- *   key held still stays held. A finger lifted before then is a tap.
+ *   (`isRayOnKey`) is a drag, and the trigger goes down at once where the
+ *   ray rests, as a phone's keyboard takes a finger, and comes up as the
+ *   finger lifts. It is never a look, a hold or a long press, so a key held
+ *   still stays held. A finger lifted before then is a tap.
  * - A hold whose finger then gets more than `SLOP_PX` from where it
- *   landed is a drag: a step later the trigger goes down where the ray
- *   rests, and from the step after, the ray follows the finger until it
- *   lifts or the browser cancels it, which lets the trigger go and parks
- *   the controller a step later. A drag lifted before its trigger has gone
- *   down keeps the trigger down for a step, so the app sees the press; one
- *   the browser cancels by then presses nothing and parks.
- * - A hold that lifts without moving is a long press: a step later the
- *   grip goes down where the ray rests, a step after it comes up, and a
- *   step after that the controller parks. A hold the browser cancels
+ *   landed is a drag: the trigger goes down where the ray rests, and from
+ *   a step after, the ray follows the finger until it lifts or the browser
+ *   cancels it, which lets the trigger go and parks the controller a step
+ *   later. A drag the browser cancels before its trigger has gone down
  *   presses nothing and parks.
+ * - A hold that lifts without moving is a long press: the grip goes down
+ *   where the ray rests, a step after it comes up, and a step after that
+ *   the controller parks. A hold the browser cancels presses nothing and
+ *   parks.
  * - A pinch zooms as the page's pointer does: spread the fingers twice as
  *   far apart and what is on the screen is drawn twice as large (the
  *   tangent of half the vertical field of view goes inversely with the
@@ -357,8 +368,11 @@ const afterStep = (then) => {
  *   pixel, follow the field of view, so they work the same at any zoom.
  * - A look never presses anything, a hold and a drag never turn the head,
  *   and a pinch does neither.
- * - A tap's trigger goes down a step after the lift, where the ray rests,
- *   and comes up a step after that.
+ * - A button goes down where the ray rests, as soon as the ray has rested
+ *   there for a step: at once for a key, a drag and a long press, whose
+ *   finger has been down for longer, and for a tap on the lift, or a step
+ *   after the finger landed if it lifted sooner. It stays down for a step
+ *   at the least, however soon the finger lifts, so the app sees it.
  * - A finger that lands while the last press is still finishing its steps,
  *   its own finger lifted, waits for it, so keys typed quickly one after
  *   another all type. A waiting finger stays undecided however long it
@@ -477,7 +491,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
     if (!on?.press || on.press !== press || on.kind === "look" || on.kind === "pinch") {
       return null;
     }
-    return on.kind === "drag" && on.press.held ? on : on.landed;
+    return on.kind === "drag" && on.press.seen ? on : on.landed;
   };
 
   /**
@@ -526,50 +540,76 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       return null;
     }
     /** @type {Press} */
-    const run = { button: null, held: false, lifted: false };
+    const run = {
+      button: null,
+      rested: false,
+      onRest: null,
+      held: false,
+      seen: false,
+      lifted: false,
+    };
     press = run;
     aimThrough(x, y);
+    step(run, () => {
+      run.rested = true;
+      run.onRest?.();
+    });
     return run;
   };
 
   /**
-   * Put `button` down a step from now, where the ray rests: the trigger
-   * for a drag, which stays down until the finger lets go, or the grip for
-   * a long press, which comes up a step later.
+   * Call `then` once the ray has rested for a step where it is aimed: at
+   * once if it has already. The last to ask before it has is the one called.
+   *
+   * @param {Press} run
+   * @param {() => void} then
+   */
+  const whenRested = (run, then) => {
+    if (run.rested) {
+      then();
+    } else {
+      run.onRest = then;
+    }
+  };
+
+  /**
+   * Put `button` down where the ray rests, as soon as it has rested: the
+   * trigger for a tap, a key or a drag, or the grip for a long press. It
+   * stays down until the finger lets go, and for a step at the least.
    *
    * @param {Press} run
    * @param {"trigger" | "squeeze"} button
    */
   const pressDown = (run, button) => {
     run.button = button;
-    step(run, () => {
+    whenRested(run, () => {
       // Cancelled by the browser before it went down: `letGo` parks it.
       if (!run.button) {
         return;
       }
       headset.controllers.right?.updateButtonValue(run.button, 1);
       run.held = true;
-      if (run.lifted) {
-        // A finger that lifted while the button was going down: it stays
-        // down for a step, so the app sees it pressed before it comes up.
-        step(run, () => release(run));
-      } else {
-        // A drag's trigger, pressed where the ray rested: from the next
-        // step the ray is under the finger, moving or not.
-        step(run, () => {
-          const at = aimedAt(finger);
-          if (at) {
-            aimThrough(at.x, at.y);
-          }
-        });
-      }
+      step(run, () => {
+        run.seen = true;
+        if (run.lifted) {
+          release(run);
+          return;
+        }
+        // Pressed where the ray rested: from here the ray is under the
+        // finger, moving or not.
+        const at = aimedAt(finger);
+        if (at) {
+          aimThrough(at.x, at.y);
+        }
+      });
     });
   };
 
   /**
    * The finger is off the screen: what its press has down comes up, and a
-   * press with nothing down yet parks, unless it is a lift that a button
-   * is still going down for (`pressDown` sees to that one).
+   * press with nothing down yet parks. Two cases are left to `pressDown`: a
+   * button the app has not yet seen down, and a lift that a button is still
+   * going down for.
    *
    * @param {Press} run
    * @param {boolean} cancelled Whether the browser cancelled the finger,
@@ -578,7 +618,9 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   const letGo = (run, cancelled) => {
     run.lifted = true;
     if (run.held) {
-      release(run);
+      if (run.seen) {
+        release(run);
+      }
     } else if (run.button === null || cancelled) {
       run.button = null;
       done(run);
@@ -610,8 +652,8 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
 
   /**
    * Aim for a finger that has landed, or that has waited for the
-   * controller, start its `HOLD_MS` clock, and a step later press the key
-   * its ray is on, if it is still undecided.
+   * controller, start its `HOLD_MS` clock, and press the key its ray is on
+   * once it has rested there, if the finger is still undecided.
    *
    * @param {Finger} landed
    */
@@ -629,7 +671,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
     if (!run) {
       return;
     }
-    step(run, () => {
+    whenRested(run, () => {
       if (finger === landed && landed.kind === "undecided" && isRayOnKey()) {
         clearTimeout(landed.timer);
         landed.kind = "drag";
@@ -755,7 +797,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
     if (finger.kind === "look") {
       look.drag(dx, dy, headset.fovy / viewport().height);
       applyLook();
-    } else if (finger.kind === "drag" && finger.press?.held && finger.press === press) {
+    } else if (finger.kind === "drag" && finger.press?.seen && finger.press === press) {
       aimThrough(finger.x, finger.y);
     }
   });

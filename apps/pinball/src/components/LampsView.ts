@@ -17,10 +17,11 @@ import type { Decor, Lamp, LampShape } from "../style/types.ts";
  * a soft glow round every lamp is one more. Each instance's colour is the
  * lamp's lit colour times its level from `Lights`, added to what is under
  * it, so a lamp at level 0 adds nothing. Once a frame only those colours and
- * the ball's glow move, with the ball onto a deck too, and the tail, one ribbon whose points and shades
- * `trail` rewrites each frame; nothing is allocated. The tail is one colour,
- * let through by its shade, and its theme says whether it is added to what
- * is under it, as the lamps are, or laid over it (`Tail.blend`).
+ * the ball's glow move, with the ball onto a deck too, and the tail, one ribbon
+ * whose points and shades `trail` rewrites each frame; nothing is allocated.
+ * The tail is one colour, let through by its shade, and its theme says whether
+ * it is added to what is under it, as the lamps are, or laid over it
+ * (`Tail.blend`).
  */
 
 /** How far over the playfield the lit lamps lie, in centimetres. */

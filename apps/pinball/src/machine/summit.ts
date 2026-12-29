@@ -13,7 +13,10 @@ import type { Deck, Machine, Point, Rail, Track } from "./types.ts";
  * the bumpers of the playfield.
  */
 
-/** How high the deck's top is: a ball and the parts of the playfield fit under it. */
+/**
+ * How high the deck's top is: a ball and the parts of the playfield fit under
+ * it.
+ */
 export const DECK_HEIGHT = 7;
 
 /** The way up, from its mouth on the playfield. */

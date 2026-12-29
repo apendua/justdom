@@ -20,7 +20,9 @@ import type { Gate, Machine, Point, Rail, Slingshot } from "./types.ts";
  * drawing is flat, and gravity leans down the table by `tilt`.
  */
 
-/** How tall the parts stand, which is where a table of one level has its glass. */
+/**
+ * How tall the parts stand, which is where a table of one level has its glass.
+ */
 export const PART_HEIGHT = 3.4;
 
 const WIDTH = 52;

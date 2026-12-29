@@ -60,8 +60,8 @@ export interface LightsInput {
   /** Where the ball's middle is, in the drawing. */
   ball: Point;
   /**
-   * Whether the ball is over the playfield rather than on it: on a deck, or in
-   * a track. It lights no pass lamp and latches no lane.
+   * Whether the ball is over the playfield rather than on it
+   * (`Table.ballRaised`). It lights no pass lamp and latches no lane.
    */
   raised: boolean;
   /** Whether the game is live: a ball in play that scores. */

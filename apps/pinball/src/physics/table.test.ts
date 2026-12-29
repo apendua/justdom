@@ -9,7 +9,7 @@ import {
   orbits,
 } from "../machine/crown.ts";
 import { guides, LANE_INNER } from "../machine/frame.ts";
-import { climb, DECK_HEIGHT, descent, summitMachine } from "../machine/summit.ts";
+import { climb, climbSides, DECK_HEIGHT, descent, summitMachine } from "../machine/summit.ts";
 import { TABLES } from "../machine/tables.ts";
 import {
   MIN_SLINGSHOT_THICKNESS,
@@ -1324,7 +1324,7 @@ describe("the Crown table's lanes and orbits", () => {
 });
 
 describe("the Summit table's two levels", () => {
-  const { ballRadius, partHeight, tracks } = summitMachine;
+  const { ballRadius, partHeight } = summitMachine;
   const [mouth, next] = climb.points;
   const long = Math.hypot(next[0] - mouth[0], next[1] - mouth[1]);
   /** The way into the climb, across the table. */
@@ -1557,8 +1557,93 @@ describe("the Summit table's two levels", () => {
     table.dispose();
   });
 
-  it("has a track that scores only on the way up", () => {
-    expect(tracks.map(({ score }) => score)).toEqual([climb.score, 0]);
+  it("never keeps a ball in the climb, however near it stops to the crest", () => {
+    /** How long a ball let in at `speed` stays, and whether it got over. */
+    const ride = (speed: number): { stayed: number; over: boolean } => {
+      const table = new Table(summitMachine);
+      shoot(table, speed);
+      let over = false;
+      let entered = 0;
+      let left = 0;
+      for (let i = 1; i < 240 * 12 && !left; i++) {
+        over ||= table.step(STEP).hits.some(({ kind }) => kind === "track");
+        const up = height(table) > 0.3;
+        if (up && !entered) {
+          entered = i;
+        } else if (entered && (over || !up)) {
+          left = i;
+        }
+      }
+      table.dispose();
+      return { stayed: left ? (left - entered) * STEP : Infinity, over };
+    };
+    // Halve down on the speed that only just gets over.
+    let [weak, strong] = [110, 190];
+    expect([ride(weak).over, ride(strong).over]).toEqual([false, true]);
+    let longest = 0;
+    for (let i = 0; i < 18; i++) {
+      const middle = (weak + strong) / 2;
+      const { stayed, over } = ride(middle);
+      longest = Math.max(longest, stayed);
+      if (over) {
+        strong = middle;
+      } else {
+        weak = middle;
+      }
+    }
+    expect(longest).toBeLessThan(8);
+  });
+
+  it("scores nothing for a ball that goes in at the top and comes back out there", () => {
+    const table = new Table(summitMachine);
+    const [x, y] = climb.points[climb.points.length - 1];
+    lift(table, [x - 0.6, y], DECK_HEIGHT);
+    throwBall(table, [16, 0]);
+    let furthest = -Infinity;
+    const kinds: string[] = [];
+    run(table, 2, ({ hits }) => {
+      kinds.push(...hits.map(({ kind }) => kind));
+      furthest = Math.max(furthest, where(table)[0]);
+      return furthest > x + 0.2 && where(table)[0] < x - 0.5;
+    });
+    expect(furthest).toBeGreaterThan(x + 0.2);
+    expect(where(table)[0]).toBeLessThan(x - 0.5);
+    expect(height(table)).toBeCloseTo(DECK_HEIGHT, 0);
+    expect(kinds).not.toContain("track");
+    table.dispose();
+  });
+
+  it("takes in no ball that passes under a track's end", () => {
+    const table = new Table(summitMachine);
+    const [x, y, h] = descent.points[descent.points.length - 1];
+    expect(h).toBeGreaterThan(2 * ballRadius);
+    table.dropBall([x, y - 4], [0, 200]);
+    run(table, 0.1, () => {
+      expect(height(table)).toBeLessThan(1);
+      return false;
+    });
+    expect(where(table)[1]).toBeGreaterThan(y + 8);
+    table.dispose();
+  });
+
+  it("takes in no ball that passes beside a track's end", () => {
+    // Without the rails that steer a ball into the climb or keep it out.
+    const open = { ...summitMachine, rails: summitMachine.rails.filter((r) => r !== climbSides) };
+    for (const [off, taken] of [
+      [1.2, true],
+      [1.9, false],
+      [-1.9, false],
+    ] as const) {
+      const table = new Table(open);
+      shoot(table, 200, off);
+      let raised = false;
+      run(table, 0.12, () => {
+        raised ||= table.ballRaised();
+        return false;
+      });
+      expect(raised, `${off} off the middle`).toBe(taken);
+      table.dispose();
+    }
   });
 });
 

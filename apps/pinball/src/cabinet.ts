@@ -128,7 +128,7 @@ export function cabinetLoop(
     const placed = table.placements !== placements;
     placements = table.placements;
     toLights.dt = dt;
-    toLights.raised = ball.y > machine.partHeight;
+    toLights.raised = table.ballRaised();
     toLights.live = game.state.phase === "live";
     toLights.hits = result.hits;
     toLights.placed = placed;

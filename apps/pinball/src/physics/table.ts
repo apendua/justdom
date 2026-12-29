@@ -103,7 +103,8 @@ import {
  * down from either.
  *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
- * open, and on the playfield rather than over it. That is for the drawing, and the physics does not read it.
+ * open, and on the playfield rather than over it. That is for the drawing, and
+ * the physics does not read it.
  */
 
 /** Earth's, in centimetres a second squared. */
@@ -168,8 +169,12 @@ const RAIL_FRICTION = 0.1;
  */
 const ROLLING = 5 / 7;
 
-/** What a track's rods take off a rolling ball's speed, in cm/s a second. */
-const TRACK_DRAG = 8;
+/**
+ * What share of its speed a track's rods take off a rolling ball, a second. A
+ * share, so that it is nothing to a ball that has stopped: a steady drag held
+ * one at the crest of a climb, where the slope pulls less than that.
+ */
+const TRACK_DRAG = 0.06;
 
 /**
  * How far from the middle of a track's end a ball may cross it and be let in,
@@ -395,6 +400,7 @@ export class Table {
    * (the header's rules).
    */
   private readonly cover: RAPIER.Collider | null;
+  private covered = true;
   /** The track the ball is in, by its index, or -1 in none. */
   private riding = -1;
   /** Which end of it the ball came in at: whether it was the first point. */
@@ -404,6 +410,8 @@ export class Table {
   private trackSpeed = 0;
   /** How far off the track's line the ball was as it was let in. */
   private readonly offLine: [number, number, number] = [0, 0, 0];
+  /** Scratch for what `ride` hands Rapier. */
+  private readonly vector = { x: 0, y: 0, z: 0 };
   /** Scratch for `alongLine`. */
   private readonly lineAt: [number, number, number] = [0, 0, 0];
   private readonly lineWay: [number, number, number] = [0, 0, 0];
@@ -769,8 +777,12 @@ export class Table {
     }
     this.turnGates();
     // Under the cover once it fits, and then until it goes into a track.
-    if (this.cover && this.riding < 0 && this.heightNow() <= 0) {
-      this.cover.setEnabled(true);
+    if (this.cover && !this.covered && this.riding < 0) {
+      const { ballRadius, partHeight } = this.machine;
+      if (this.ball.translation().y + ballRadius <= partHeight) {
+        this.covered = true;
+        this.cover.setEnabled(true);
+      }
     }
     this.world.step(this.events);
     if (this.riding >= 0) {
@@ -866,10 +878,12 @@ export class Table {
     }
   }
 
-  /** How far the top of the ball is over the parts of the playfield. */
-  private heightNow(): number {
-    const { ballRadius, partHeight } = this.machine;
-    return this.ball.translation().y + ballRadius - partHeight;
+  /**
+   * Whether the ball is over the playfield rather than on it: in a track, or
+   * higher than the playfield's parts, as on a deck.
+   */
+  ballRaised(): boolean {
+    return this.riding >= 0 || this.ballAt.y > this.machine.partHeight;
   }
 
   /**
@@ -878,12 +892,14 @@ export class Table {
    */
   private enterTracks(): void {
     const { ballRadius } = this.machine;
-    const { ballAt, ballPoint, lineAt: end, lineWay: way, offLine } = this;
+    const { ballAt, ballPoint, lineAt, lineWay, offLine } = this;
     for (let i = 0; i < this.lines.length; i++) {
       const line = this.lines[i];
       for (let e = 0; e < 2; e++) {
         const first = e === 0;
-        alongLine(line, first ? 0 : line.length, end, way);
+        const place = first ? 0 : line.points.length - 1;
+        const end = line.points[place];
+        const way = line.ways[place];
         const up = ballAt.y - ballRadius - end[2];
         if (Math.abs(up) > MOUTH_UP * ballRadius) {
           continue;
@@ -905,11 +921,12 @@ export class Table {
         this.rodeUp = first;
         this.along = first ? now : line.length - now;
         this.trackSpeed = v.x * way[0] - v.z * way[1] + v.y * way[2];
-        alongLine(line, this.along, end, way);
-        offLine[0] = ballAt.x - end[0];
-        offLine[1] = -ballAt.z - end[1];
+        alongLine(line, this.along, lineAt, lineWay);
+        offLine[0] = ballAt.x - lineAt[0];
+        offLine[1] = -ballAt.z - lineAt[1];
         offLine[2] = up;
         this.renewBall(false);
+        this.covered = false;
         this.cover?.setEnabled(false);
         return;
       }
@@ -927,26 +944,28 @@ export class Table {
     alongLine(line, this.along, at, way);
     const pull =
       -GRAVITY * ROLLING * (Math.cos(tilt * DEGREES) * way[2] + Math.sin(tilt * DEGREES) * way[1]);
-    const drag = Math.min(TRACK_DRAG * STEP, Math.abs(this.trackSpeed));
-    this.trackSpeed += pull * STEP - Math.sign(this.trackSpeed) * drag;
+    this.trackSpeed += (pull - TRACK_DRAG * this.trackSpeed) * STEP;
     this.along += this.trackSpeed * STEP;
     alongLine(line, this.along, at, way);
     // Eased onto the line over its first stretch, from where it was let in.
     const inside = this.rodeUp ? this.along : line.length - this.along;
     const off = Math.min(1, Math.max(0, 1 - inside / MOUTH_SETTLE));
-    this.ball.setTranslation(
-      {
-        x: at[0] + offLine[0] * off,
-        y: at[2] + offLine[2] * off + ballRadius,
-        z: -(at[1] + offLine[1] * off),
-      },
-      true,
-    );
+    const { vector } = this;
+    vector.x = at[0] + offLine[0] * off;
+    vector.y = at[2] + offLine[2] * off + ballRadius;
+    vector.z = -(at[1] + offLine[1] * off);
+    this.ball.setTranslation(vector, true);
     const v = this.trackSpeed;
-    this.ball.setLinvel({ x: way[0] * v, y: way[2] * v, z: -way[1] * v }, true);
+    vector.x = way[0] * v;
+    vector.y = way[2] * v;
+    vector.z = -way[1] * v;
+    this.ball.setLinvel(vector, true);
     // Rolling: about the line across the table square to the track.
     const spin = v / ballRadius;
-    this.ball.setAngvel({ x: -way[1] * spin, y: 0, z: -way[0] * spin }, true);
+    vector.x = -way[1] * spin;
+    vector.y = 0;
+    vector.z = -way[0] * spin;
+    this.ball.setAngvel(vector, true);
     if (this.along >= 0 && this.along <= line.length) {
       return;
     }
@@ -968,7 +987,7 @@ export class Table {
     const { ballRadius } = this.machine;
     return (
       !this.shut[i] &&
-      this.ballAt.y < this.machine.partHeight &&
+      !this.ballRaised() &&
       this.through(i) > -ballRadius - GATE_THICKNESS &&
       this.pastEnd(i) < ballRadius
     );

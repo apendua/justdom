@@ -37,7 +37,8 @@ import {
 } from "./geometry.ts";
 import { climb } from "./summit.ts";
 import { TABLES } from "./tables.ts";
-import type { Deck, Machine, Point, Rail } from "./types.ts";
+import type { Deck, Machine, Point, Rail, Wall } from "./types.ts";
+import { createField, reaches } from "../style/field.ts";
 import { faceOf } from "../test/faces.ts";
 
 /**
@@ -303,6 +304,29 @@ describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
             const off = Math.hypot(x - at[0], y - at[1]) - radius;
             expect(off, `a round part at ${x}, ${y}`).toBeGreaterThan(half);
           }
+        }
+      }
+    }
+  });
+
+  it("lets no ball on the playfield under a track too low to pass", () => {
+    // The mouths at the playfield are closed, since a ball goes into the track
+    // there, and the tracks themselves taken away: what is left to keep a ball
+    // from under them is the rails beside them.
+    const plugs = machine.tracks.flatMap((track) => {
+      const { points, ways } = trackLine(track);
+      return [0, points.length - 1].flatMap((i): Wall[] => {
+        const [x, y, h] = points[i];
+        const [wx, wy] = ways[i];
+        return h > 0 ? [] : [{ from: [x - wy * 3, y + wx * 3], to: [x + wy * 3, y - wx * 3] }];
+      });
+    });
+    expect(plugs.length).toBeGreaterThan(0);
+    const field = createField({ ...machine, tracks: [], walls: [...machine.walls, ...plugs] });
+    for (const track of machine.tracks) {
+      for (const [x, y, h] of trackLine(track).points) {
+        if (h - TRACK_DEPTH < 2 * r) {
+          expect(reaches(field, [x, y]), `under ${x}, ${y}`).toBe(false);
         }
       }
     }

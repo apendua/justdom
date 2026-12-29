@@ -236,8 +236,8 @@ export function facesBall(face: SlingshotFace, at: Point, reach: number): boolea
 /**
  * A slingshot as a cloud of points in the physics' frame, where the
  * drawing's `[x, y]` is `(x, h, -y)`: its three corners on the playfield and
- * again at `partHeight`. The physics takes their convex hull as the collider and
- * the scene takes the same hull as the mesh.
+ * again at `partHeight`. The physics takes their convex hull as the collider
+ * and the scene takes the same hull as the mesh.
  */
 export function slingshotPoints(machine: Machine, slingshot: Slingshot): Float32Array {
   const points: number[] = [];
@@ -253,11 +253,11 @@ export function slingshotPoints(machine: Machine, slingshot: Slingshot): Float32
 export const RAIL_RADIUS = 0.3;
 
 /**
- * How high a rail's rod stands off the level it is on: level with the middle of a
- * ball on it, so the ball meets the rod square on. Nothing passes under the
- * rod, whose underside is below the top of a ball on that level. Nothing
- * passes over it either while the glass is lower over that level than `3 * ballRadius +
- * RAIL_RADIUS`, the height a ball's top would reach with the ball resting on
+ * How high a rail's rod stands off the level it is on: level with the middle of
+ * a ball on it, so the ball meets the rod square on. Nothing passes under the
+ * rod, whose underside is below the top of a ball on that level. Nothing passes
+ * over it either while the glass is lower over that level than `3 * ballRadius
+ * + RAIL_RADIUS`, the height a ball's top would reach with the ball resting on
  * the rod; `machine.test.ts` holds every table to that.
  */
 export function railHeight(machine: Machine): number {

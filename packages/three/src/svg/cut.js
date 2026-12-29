@@ -29,6 +29,12 @@ import { samplingScale } from "./geometry.js";
  *   not cut at all, as an icon is not.
  * - At most `MOST_CELLS` across and down. That is for a shape many times
  *   larger than the panel, which a clip leaves a little of.
+ *
+ * The cost is vertices, and garbage for each of them, in every build. On a
+ * panel 1240 px wide a circle of radius 580 goes from about 100 to 4,000 and
+ * takes 1.6 ms in Node, and a dashed stroke of 200 segments from 1,800 to
+ * 13,000 and takes 6 ms. A shape whose outline or stroke width is animated
+ * pays that in every frame. One that only moves or turns does not.
  */
 
 const MOST_CELLS = 64;

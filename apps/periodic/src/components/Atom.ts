@@ -1,8 +1,16 @@
 import * as THREE from "three";
-import { $, children, useFrame } from "justdom-three";
-import { effects } from "justdom-signal";
+import { $, children, drag, interactions, useFrame, type XREventMap } from "justdom-three";
+import { effects, on } from "justdom-signal";
 import { lookOf } from "../looks";
-import { ATOM_AT, FIRST_SHELL, NUCLEON, SHELL_STEP } from "../placement";
+import {
+  ATOM_RADIUS,
+  atomAt,
+  FIRST_SHELL,
+  HELD_AT,
+  HELD_SCALE,
+  NUCLEON,
+  SHELL_STEP,
+} from "../placement";
 import { shownElement, type TableState } from "../store/TableState";
 
 /** The most nucleons any element has, oganesson's 294, with room to spare. */
@@ -62,6 +70,15 @@ function ballPoints(count: number, seed: number, out: Float32Array): void {
  * what mounts them, which each session calls. A session that built its own
  * would leave the last one's geometries and materials on the GPU, since
  * three frees neither until it is told to.
+ *
+ * The grip picks it up. A squeeze with the ray on it brings it straight into
+ * that hand, at `HELD_SCALE` and `HELD_AT` along the ray, and letting go
+ * sends it back under the table, to `atomAt` the height `tableHeight` gives,
+ * in metres. What a ray meets is one sphere round the outermost shell,
+ * drawn by nothing, so the ray need not find a nucleon or an electron to
+ * take hold, and the cast tests one mesh rather than three hundred. The
+ * sphere is hidden from rays while the atom is held, or the hand holding it
+ * would have its ray stopped by it and could not point at the table.
  */
 export function Atom(state: TableState) {
   const nucleonGeometry = new THREE.SphereGeometry(NUCLEON, 12, 8);
@@ -95,6 +112,10 @@ export function Atom(state: TableState) {
     return ring;
   });
   const glow = new THREE.PointLight(0xffffff, 0.6, 0.6);
+  const grip = new THREE.Mesh<THREE.BufferGeometry, THREE.Material, XREventMap>(
+    new THREE.SphereGeometry(ATOM_RADIUS, 16, 12),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
   const body = new THREE.Group();
   body.add(nucleus, electrons, glow, ...rings);
 
@@ -159,11 +180,35 @@ export function Atom(state: TableState) {
     body.scale.setScalar(pop);
   };
 
-  return (ctx: WeakKey) =>
-    $(new THREE.Group(), [
+  return (ctx: WeakKey, tableHeight: () => number) => {
+    const { makeInteractive } = interactions(ctx);
+    const { draggable, held } = drag(ctx, { buttons: ["squeeze"] });
+    return $(new THREE.Group<XREventMap>(), [
       effects((o) => {
-        o.position.set(...ATOM_AT);
+        // For `tests/xr-check.mjs`, which finds it by this name.
+        o.name = "atom";
       }),
+      // Under the table whenever no hand has it, including the frame it is
+      // let go on: `drag` puts it back under the scene where the hand left
+      // it, and this, run again as the hold ends, puts it back in place.
+      effects((o) => {
+        if (held()) {
+          return;
+        }
+        o.position.set(...atomAt(tableHeight()));
+        o.quaternion.identity();
+        o.scale.setScalar(1);
+      }),
+      // Picked up, it is a child of the controller, kept where the hand
+      // had it. It is moved into the hand once, here, and then the hand's
+      // own movement carries it.
+      on("dragstart", (event) => {
+        const o = event.target;
+        o.position.set(...HELD_AT);
+        o.quaternion.identity();
+        o.scale.setScalar(HELD_SCALE);
+      }),
+      draggable(),
       effects(() => {
         show();
       }),
@@ -177,6 +222,15 @@ export function Atom(state: TableState) {
       effects(() => {
         useFrame(ctx, tick);
       }),
-      children($(body)),
+      children(
+        $(body),
+        $(grip, [
+          effects((o) => {
+            o.visible = !held();
+          }),
+          makeInteractive(),
+        ]),
+      ),
     ]);
+  };
 }

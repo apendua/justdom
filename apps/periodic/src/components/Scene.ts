@@ -54,7 +54,8 @@ function curve() {
 
 /**
  * The scene: the page's own table, mirrored into one panel in front of the
- * viewer, and beside it the atom of the element the table shows.
+ * viewer, and under it the atom of the element the table shows, which the
+ * grip brings into the hand.
  *
  * Nothing here builds the table. The element handed in is the one the page
  * mounted it into and is showing right now; `dom(ctx, element)` watches it
@@ -118,7 +119,14 @@ export const Scene = (table: HTMLElement, state: TableState) =>
             { updateIndicator: updateIndicator(), curve: curve() },
           ),
         ),
-        whilePresenting(ctx, () => atom(ctx)),
+        whilePresenting(ctx, () =>
+          atom(ctx, () => {
+            // The card's height in metres, at the scale the panel above is
+            // drawn at, so the atom stands under its lower edge.
+            const { width, height } = clientRect(table);
+            return 0.01 * tableScale(width) * height;
+          }),
+        ),
         cursors(ctx, { color: "#5cc8ff" }),
       ),
     ]);

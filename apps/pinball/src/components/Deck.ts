@@ -99,6 +99,9 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
         o.scale.setScalar(PANEL_SCALE);
       }),
     ],
+    // Only its buttons take a ray, so a trigger pulled between two of them is
+    // still a flipper (`input/aim.ts`).
+    { opaqueToRays: false },
   );
 });
 

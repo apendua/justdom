@@ -38,7 +38,7 @@ grip. Three balls to a game; a ball through the gap between the flippers is lost
 
 | Input               | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
-| Trigger, each hand  | That side's flipper, while held                                        |
+| Trigger, each hand  | That side's flipper, while held, or the button its ray is on           |
 | Grip, either hand   | Pull the plunger; let go to shoot                                      |
 | A or X              | New game, or carry on with a paused one                                |
 | B or Y              | The menu, which pauses the game                                        |
@@ -60,7 +60,8 @@ The backglass stands past the far end of the table with the table's name, the sc
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
 machine is waiting for. The **deck** is the strip of buttons on the cabinet's near edge: both
 flippers, the plunger with its charge along the foot of it, and **Menu**. A tracked hand has no grip
-and a phone has no keys, so the deck is how they pull the plunger.
+and a phone has no keys, so the deck is how they pull the plunger. A trigger pulled with the ray on
+one of these buttons presses that button and does not move the hand's own flipper.
 
 ## The menu
 

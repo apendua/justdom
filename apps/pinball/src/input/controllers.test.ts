@@ -28,10 +28,13 @@ function session(...sources: XRInputSource[]): XRSession {
   return { inputSources: sources } as unknown as XRSession;
 }
 
+/** Every ray clear of the deck, as while playing by the triggers alone. */
+const offButtons = () => false;
+
 describe("the controllers", () => {
   it("report a trigger on the frame it changes, for the hand's side, as the source", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const right = controller("right");
     const xr = session(right.source);
     input.poll(xr);
@@ -43,9 +46,48 @@ describe("the controllers", () => {
     expect(actions.calls).toEqual(["flipper 1 true by right", "flipper 1 false by right"]);
   });
 
+  it("flip nothing with a trigger that presses a button, until it is pulled again", () => {
+    const actions = recorder();
+    const left = controller("left");
+    const right = controller("right");
+    let aimed: XRInputSource | null = right.source;
+    const input = new ControllerInput(actions, (source) => source === aimed);
+    const xr = session(left.source, right.source);
+    input.poll(xr);
+    right.trigger(true);
+    left.trigger(true);
+    input.poll(xr);
+    // The other hand's trigger is still its flipper.
+    expect(actions.calls).toEqual(["flipper 0 true by left"]);
+    // The ray slides off the button with the trigger still down.
+    aimed = null;
+    input.poll(xr);
+    right.trigger(false);
+    input.poll(xr);
+    expect(actions.calls).toHaveLength(1);
+    right.trigger(true);
+    input.poll(xr);
+    expect(actions.calls.slice(1)).toEqual(["flipper 1 true by right"]);
+  });
+
+  it("lower a flipper whose ray came onto a button while it was up", () => {
+    const actions = recorder();
+    const right = controller("right");
+    let aimed = false;
+    const input = new ControllerInput(actions, () => aimed);
+    const xr = session(right.source);
+    right.trigger(true);
+    input.poll(xr);
+    aimed = true;
+    input.poll(xr);
+    right.trigger(false);
+    input.poll(xr);
+    expect(actions.calls).toEqual(["flipper 1 true by right", "flipper 1 false by right"]);
+  });
+
   it("pull on a grip closing and shoot on it opening", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const left = controller("left");
     const xr = session(left.source);
     left.grip(true);
@@ -57,7 +99,7 @@ describe("the controllers", () => {
 
   it("start a game on the face button's press alone", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const left = controller("left");
     const xr = session(left.source);
     left.face(true);
@@ -70,7 +112,7 @@ describe("the controllers", () => {
 
   it("drop what a source held when it goes", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const left = controller("left");
     const right = controller("right");
     left.trigger(true);
@@ -84,7 +126,7 @@ describe("the controllers", () => {
 
   it("drop everything when the session ends, and start the next from nothing", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const right = controller("right");
     right.grip(true);
     right.trigger(true);
@@ -108,7 +150,7 @@ describe("the controllers", () => {
     const game = new Game(table, 3, () => 0);
     game.start();
     table.calls.length = 0;
-    const input = new ControllerInput(createControls(game, table));
+    const input = new ControllerInput(createControls(game, table), offButtons);
     const left = controller("left");
     const right = controller("right");
     const xr = session(left.source, right.source);
@@ -128,7 +170,7 @@ describe("the controllers", () => {
 
   it("open the menu once for a press of the upper face button", () => {
     const actions = recorder();
-    const input = new ControllerInput(actions);
+    const input = new ControllerInput(actions, offButtons);
     const left = controller("left");
     const xr = session(left.source);
     left.upperFace(true);

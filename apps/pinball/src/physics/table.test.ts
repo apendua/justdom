@@ -1238,6 +1238,8 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
     expect(new Set(paths).size, paths.join("; ")).toBeGreaterThanOrEqual(4);
   });
 
+  // Drops a ball from all over the table and follows each one down, which can
+  // take CI's runner longer than the 5 s a test has by default.
   it("drains a ball put down anywhere it can get to, with the flippers down", () => {
     const field = createField(machine);
     const table = new Table(machine);
@@ -1262,7 +1264,7 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
     }
     expect(stuck).toEqual([]);
     table.dispose();
-  });
+  }, 20_000);
 });
 
 describe("the Crown table's lanes and orbits", () => {

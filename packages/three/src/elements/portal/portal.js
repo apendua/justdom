@@ -385,7 +385,11 @@ function buildPortal(ctx, ownOptions = {}) {
   const baseCtx = state.ctx;
   state.containerObject = new THREE.Group();
   state.curve = curveOptions
-    ? new Curve(state.containerObject, curveOptions.radius / PANEL_SCALE)
+    ? new Curve(
+        state.containerObject,
+        curveOptions.radius / PANEL_SCALE,
+        () => getBorderBoxSize(state.containerElement).width,
+      )
     : null;
   state.ctx = CurveContext.set(state.ctx, state.curve);
 
@@ -714,7 +718,7 @@ function buildPortal(ctx, ownOptions = {}) {
    */
   state.handles =
     draggable && hasRenderer
-      ? createPanelHandles(baseCtx, draggable === true ? {} : draggable, layer)
+      ? createPanelHandles(baseCtx, draggable === true ? {} : draggable, layer, state.curve)
       : null;
 
   /**

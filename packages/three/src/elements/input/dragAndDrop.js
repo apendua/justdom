@@ -25,7 +25,7 @@ import {
   probePanelFrame,
 } from "justdom-mirror";
 import { placeAndScale } from "../place.js";
-import { curveAbove, flatPointOf, planeOf } from "../curve.js";
+import { bendMaterial, curveAbove, flatPointOf, planeOf, stripGeometry } from "../curve.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
@@ -779,28 +779,68 @@ export function planeInit(panel, x, y) {
  * with or the panel does not draw the element, it is the element's outline,
  * one quad in the material every box already uses.
  *
+ * It is on one panel after another, and is bent by the curve of the one it
+ * is on, so it has a material for each curve. They are kept until the drag
+ * ends, since a program whose last material is disposed is linked again
+ * when the ghost comes back.
+ *
+ * @typedef {object} Ghost
+ * @property {THREE.Mesh} mesh A unit quad, or a strip on a curved panel.
+ * @property {(curve: Curve | null) => void} bend Draw it bent, or flat.
+ * @property {() => void} dispose Take it down.
+ */
+
+/**
  * @param {Element} shown
  * @param {number} width
  * @param {number} height
  * @param {THREE.WebGLRenderTarget | null} snapshot
- * @returns {THREE.Mesh}
+ * @returns {Ghost} Flat, until it is told otherwise.
  */
-function createGhost(shown, width, height, snapshot) {
-  const mesh = snapshot ? picturedGhost(snapshot) : outlineGhost(shown, width, height);
+export function createGhost(shown, width, height, snapshot) {
+  /** @type {Map<Curve | null, THREE.Material>} */
+  const materials = new Map();
+  /** @param {Curve | null} curve */
+  const materialFor = (curve) => {
+    let material = materials.get(curve);
+    if (!material) {
+      material = snapshot ? picturedGhost(snapshot) : outlineGhost(shown, width, height);
+      if (curve) {
+        bendMaterial(material, curve);
+      }
+      materials.set(curve, material);
+    }
+    return material;
+  };
+  const mesh = new THREE.Mesh(rectGeometry, materialFor(null));
   mesh.name = "drag-ghost";
   mesh.renderOrder = GHOST_RENDER_ORDER;
   // Never a ray target: it sits on the ray by construction, and would
   // otherwise be what every drag is over.
   mesh.raycast = () => {};
-  return mesh;
+  return {
+    mesh,
+    bend(curve) {
+      mesh.material = materialFor(curve);
+      mesh.geometry = curve ? stripGeometry : rectGeometry;
+      // A curved panel's meshes have the bounds of the flat one.
+      mesh.frustumCulled = !curve;
+    },
+    dispose() {
+      mesh.removeFromParent();
+      for (const material of materials.values()) {
+        material.dispose();
+      }
+    },
+  };
 }
 
 /**
  * @param {THREE.WebGLRenderTarget} snapshot
- * @returns {THREE.Mesh}
+ * @returns {THREE.Material}
  */
 function picturedGhost(snapshot) {
-  const material = new THREE.MeshBasicMaterial({
+  return new THREE.MeshBasicMaterial({
     map: snapshot.texture,
     // What the panel blends into a transparent target is premultiplied, so
     // it is composited once, as it is, with the opacity scaling colour and
@@ -819,14 +859,13 @@ function picturedGhost(snapshot) {
     depthWrite: false,
     side: THREE.DoubleSide,
   });
-  return new THREE.Mesh(rectGeometry, material);
 }
 
 /**
  * @param {Element} shown
  * @param {number} width
  * @param {number} height
- * @returns {THREE.Mesh}
+ * @returns {THREE.Material}
  */
 function outlineGhost(shown, width, height) {
   const material = createRectMaterial();
@@ -839,7 +878,7 @@ function outlineGhost(shown, width, height) {
   uBorder.value.set(2, 2, 2, 2);
   uFillColor.value.set(1, 1, 1, 0.35);
   uBorderColor.value.set(0, 0, 0, 0.6);
-  return new THREE.Mesh(rectGeometry, material);
+  return material;
 }
 
 /**
@@ -864,7 +903,7 @@ function outlineGhost(shown, width, height) {
  *   asked where that panel is.
  * @property {PanelDataTransfer | null} dataTransfer Null until the press
  *   has become a drag.
- * @property {THREE.Mesh | null} ghost
+ * @property {Ghost | null} ghost
  * @property {THREE.WebGLRenderTarget | null} snapshot The picture the ghost
  *   carries, until the drag ends.
  * @property {THREE.Vector2} hold Where the ghost is held, in its own px.
@@ -1038,8 +1077,9 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
         ? snapshots.take(session.panel, object, { x: 0, y: 0, width, height })
         : null;
     const ghost = createGhost(shown, width, height, session.snapshot);
-    placeAndScale(ghost, 0, 0, GHOST_Z, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
-    session.panel.add(ghost);
+    placeAndScale(ghost.mesh, 0, 0, GHOST_Z, Math.max(width, 1e-6), Math.max(height, 1e-6), 1);
+    session.panel.add(ghost.mesh);
+    ghost.bend(curveAbove(session.panel));
     session.ghost = ghost;
     return true;
   }
@@ -1129,10 +1169,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     }
     session.unlisten();
     const { dataTransfer, current, ghost } = session;
-    if (ghost) {
-      ghost.removeFromParent();
-      /** @type {THREE.Material} */ (ghost.material).dispose();
-    }
+    ghost?.dispose();
     session.snapshot?.dispose();
     session.snapshot = null;
     if (!dataTransfer) {
@@ -1186,7 +1223,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
    * @returns {void}
    */
   function placeGhost(session, hit, panel) {
-    const ghost = /** @type {THREE.Mesh} */ (session.ghost);
+    const { mesh: ghost, bend } = /** @type {Ghost} */ (session.ghost);
     if (panel) {
       session.ghostPanel = panel;
     } else if (!panels.has(session.ghostPanel)) {
@@ -1196,6 +1233,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     const target = session.ghostPanel;
     if (ghost.parent !== target) {
       target.add(ghost);
+      bend(curveAbove(target));
     }
     if (hit && panel) {
       scratch.copy(flatPointOf(hit));

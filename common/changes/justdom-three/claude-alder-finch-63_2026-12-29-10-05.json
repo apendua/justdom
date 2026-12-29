@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The handles, a drag's ghost and SVG shapes follow a panel drawn on a cylinder, still behind the internal option",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

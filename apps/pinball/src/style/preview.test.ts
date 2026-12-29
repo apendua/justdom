@@ -21,6 +21,8 @@ describe("a table's preview", () => {
       for (const { at, radius } of machine.bumpers) {
         expect(discs).toContainEqual([at[0], -at[1], radius]);
       }
+      const decks = [...picture.querySelectorAll("svg > polygon[fill-opacity]")];
+      expect(decks).toHaveLength(machine.decks.length);
     },
   );
 });

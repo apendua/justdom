@@ -20,6 +20,9 @@ import type { Gate, Machine, Point, Rail, Slingshot } from "./types.ts";
  * drawing is flat, and gravity leans down the table by `tilt`.
  */
 
+/** How tall the parts stand, which is where a table of one level has its glass. */
+export const PART_HEIGHT = 3.4;
+
 const WIDTH = 52;
 export const HALF = WIDTH / 2;
 
@@ -122,7 +125,8 @@ export const frame = {
   width: WIDTH,
   length: ARC_BASE + ARC_RADIUS,
   tilt: 6.5,
-  glassHeight: 3.4,
+  glassHeight: PART_HEIGHT,
+  partHeight: PART_HEIGHT,
   ballRadius: 1.35,
   drain: -4,
   walls: [
@@ -138,6 +142,8 @@ export const frame = {
     ...arc(ARC_CENTRE, ARC_RADIUS, 0, 180, 24),
   ],
   slingshots,
+  tracks: [],
+  decks: [],
   flippers: [
     { pivot: [-PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: -30, raised: 22 },
     { pivot: [PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: 210, raised: 158 },

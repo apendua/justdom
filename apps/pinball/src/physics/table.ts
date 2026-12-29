@@ -4,6 +4,8 @@
 import RAPIER from "@dimforge/rapier3d/rapier.js";
 import type { Flipper, Machine, Point } from "../machine/types.ts";
 import {
+  alongLine,
+  deckPoints,
   DEGREES,
   facesBall,
   FLOOR_THICKNESS,
@@ -14,11 +16,14 @@ import {
   layAlong,
   RAIL_RADIUS,
   railHeight,
+  postHeight,
   railRuns,
   slab,
   slingshotFace,
   type SlingshotFace,
   slingshotPoints,
+  type TrackLine,
+  trackLine,
   WALL_THICKNESS,
   wallPose,
 } from "../machine/geometry.ts";
@@ -72,8 +77,33 @@ import {
  * The ball put down by hand opens every flap first, and the rules go on from
  * there. One put down across a flap is partway through it.
  *
+ * A track carries the ball along its line, by these rules, rather than by
+ * Rapier's contacts with its rods. Rapier meets a chain of rods one piece at a
+ * time and sees the end of the next one coming, which at the speed of a shot
+ * knocks the ball about between the rods and stops it halfway up.
+ *
+ * - **It goes in** when its middle crosses either end of the track inwards,
+ *   no further from the end's middle than `MOUTH_ACROSS` and `MOUTH_UP`, and
+ *   keeps the speed it has along the track. The rails of the level it comes
+ *   from are what steer it there. Off the middle, it is brought onto the line
+ *   over the first `MOUTH_SETTLE` centimetres.
+ * - **Inside**, it rolls: the slope and the climb pull it as they pull a
+ *   rolling ball, the rods drag on it a little, and it meets nothing else. One
+ *   that runs out of speed on the way up rolls back.
+ * - **It comes out** past either end with the speed it has, in the air if
+ *   there is no level there. Out at the last point after going in at the
+ *   first is a hit of kind `track`; no other way through is one.
+ * - **Put down by hand**, it is in no track.
+ *
+ * On a table with a deck the glass is as high over the deck as it is over the
+ * playfield of one without, so over the playfield a hopping ball would clear
+ * the walls. A second glass, the cover, lies over the playfield at the height
+ * of its parts. It is there to a ball that has come down under it, until that
+ * ball goes into a track, and not to one in a track, on a deck or on its way
+ * down from either.
+ *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
- * open. That is for the drawing, and the physics does not read it.
+ * open, and on the playfield rather than over it. That is for the drawing, and the physics does not read it.
  */
 
 /** Earth's, in centimetres a second squared. */
@@ -131,6 +161,25 @@ const FACE_MARGIN = 0.5;
 /** Steel: a rail gives back little and lets the ball slide along it. */
 const RAIL_RESTITUTION = 0.2;
 const RAIL_FRICTION = 0.1;
+
+/**
+ * How much of the slope's pull speeds up a ball rolling along a track: the
+ * rest turns it, as with any solid ball that rolls without slipping.
+ */
+const ROLLING = 5 / 7;
+
+/** What a track's rods take off a rolling ball's speed, in cm/s a second. */
+const TRACK_DRAG = 8;
+
+/**
+ * How far from the middle of a track's end a ball may cross it and be let in,
+ * as shares of the ball's radius: across the track, and up or down.
+ */
+const MOUTH_ACROSS = 1.1;
+const MOUTH_UP = 0.8;
+
+/** How far along a track a ball let in off its middle takes to reach it. */
+const MOUTH_SETTLE = 6;
 
 /**
  * What the walls give back until the setting is changed: what the ball got from
@@ -209,7 +258,16 @@ interface Contact {
  * one flip is never reported twice.
  */
 export interface Hit {
-  kind: "bumper" | "post" | "flipper" | "wall" | "rail" | "gate" | "slingshot" | "slingshotSide";
+  kind:
+    | "bumper"
+    | "post"
+    | "flipper"
+    | "wall"
+    | "rail"
+    | "gate"
+    | "slingshot"
+    | "slingshotSide"
+    | "track";
   /** The part's index in its list of the drawing; a flipper's is its side. */
   index: number;
   /**
@@ -331,6 +389,24 @@ export class Table {
   private readonly gateColliders: RAPIER.Collider[] = [];
   /** Per flap, whether it is shut. */
   private readonly shut: boolean[];
+  private readonly lines: TrackLine[];
+  /**
+   * On a table of more than one level, the glass over the playfield alone
+   * (the header's rules).
+   */
+  private readonly cover: RAPIER.Collider | null;
+  /** The track the ball is in, by its index, or -1 in none. */
+  private riding = -1;
+  /** Which end of it the ball came in at: whether it was the first point. */
+  private rodeUp = false;
+  /** How far along the track the ball is, and its speed along it. */
+  private along = 0;
+  private trackSpeed = 0;
+  /** How far off the track's line the ball was as it was let in. */
+  private readonly offLine: [number, number, number] = [0, 0, 0];
+  /** Scratch for `alongLine`. */
+  private readonly lineAt: [number, number, number] = [0, 0, 0];
+  private readonly lineWay: [number, number, number] = [0, 0, 0];
   private launchedStrength: number | null = null;
   private readonly events = new RAPIER.EventQueue(true);
   private accumulator = 0;
@@ -381,22 +457,25 @@ export class Table {
       .setTranslation(centreX, -FLOOR_THICKNESS / 2, centreZ)
       .setFriction(BALL_FRICTION);
     this.world.createCollider(bouncy(floor, BOARD_RESTITUTION), fixed);
-    // The glass, which nothing should reach; it is there so that nothing
-    // which does leaves the table.
-    const glass = RAPIER.ColliderDesc.cuboid(spanX / 2, 0.5, spanY / 2).setTranslation(
-      centreX,
-      machine.glassHeight + 0.5,
-      centreZ,
-    );
-    this.world.createCollider(bouncy(glass, BOARD_RESTITUTION), fixed);
+    // The glass, which keeps a ball that hops from leaving the table.
+    const glassAt = (height: number) => {
+      const glass = RAPIER.ColliderDesc.cuboid(spanX / 2, 0.5, spanY / 2).setTranslation(
+        centreX,
+        height + 0.5,
+        centreZ,
+      );
+      return this.world.createCollider(bouncy(glass, BOARD_RESTITUTION), fixed);
+    };
+    glassAt(machine.glassHeight);
+    this.cover = machine.glassHeight > machine.partHeight ? glassAt(machine.partHeight) : null;
     for (const wall of machine.walls) {
       const { centre, length, angle } = wallPose(wall);
       const desc = RAPIER.ColliderDesc.cuboid(
         length / 2,
-        machine.glassHeight / 2,
+        machine.partHeight / 2,
         WALL_THICKNESS / 2,
       )
-        .setTranslation(centre[0], machine.glassHeight / 2, -centre[1])
+        .setTranslation(centre[0], machine.partHeight / 2, -centre[1])
         .setRotation(turnAbout(angle / DEGREES, rotation()))
         .setFriction(0.2);
       const collider = this.world.createCollider(bouncy(desc, DEFAULT_WALL_BOUNCE), fixed);
@@ -405,17 +484,19 @@ export class Table {
     }
     for (const [index, bumper] of machine.bumpers.entries()) {
       const desc = RAPIER.ColliderDesc.cylinder(
-        machine.glassHeight / 2,
+        machine.partHeight / 2,
         bumper.radius,
-      ).setTranslation(bumper.at[0], machine.glassHeight / 2, -bumper.at[1]);
+      ).setTranslation(bumper.at[0], (bumper.base ?? 0) + machine.partHeight / 2, -bumper.at[1]);
       const collider = this.world.createCollider(bouncy(desc, BUMPER_RESTITUTION), fixed);
       this.bumpers.set(collider.handle, index);
     }
     for (const [index, post] of machine.posts.entries()) {
-      const desc = RAPIER.ColliderDesc.cylinder(
-        machine.glassHeight / 2,
-        post.radius,
-      ).setTranslation(post.at[0], machine.glassHeight / 2, -post.at[1]);
+      const height = postHeight(machine, post);
+      const desc = RAPIER.ColliderDesc.cylinder(height / 2, post.radius).setTranslation(
+        post.at[0],
+        height / 2,
+        -post.at[1],
+      );
       const collider = this.world.createCollider(bouncy(desc, RUBBER_RESTITUTION), fixed);
       this.posts.set(collider.handle, index);
     }
@@ -439,12 +520,21 @@ export class Table {
     for (const [index, rail] of machine.rails.entries()) {
       for (const { centre, length, angle } of railRuns(rail)) {
         const desc = RAPIER.ColliderDesc.capsule(length / 2, RAIL_RADIUS)
-          .setTranslation(centre[0], railHeight(machine), -centre[1])
+          .setTranslation(centre[0], (rail.base ?? 0) + railHeight(machine), -centre[1])
           .setRotation(layAlong(angle))
           .setFriction(RAIL_FRICTION);
         const collider = this.world.createCollider(bouncy(desc, RAIL_RESTITUTION), fixed);
         this.railIndex.set(collider.handle, index);
       }
+    }
+    this.lines = machine.tracks.map(trackLine);
+    // A deck's plate is a floor, which is not a hit.
+    for (const [index, deck] of machine.decks.entries()) {
+      const hull = RAPIER.ColliderDesc.convexHull(deckPoints(deck));
+      if (!hull) {
+        throw new Error(`Deck ${index} has no convex hull`);
+      }
+      this.world.createCollider(bouncy(hull.setFriction(BALL_FRICTION), BOARD_RESTITUTION), fixed);
     }
     this.gateLines = machine.gates.map(gateLine);
     this.shut = machine.gates.map(() => false);
@@ -452,10 +542,10 @@ export class Table {
       const { centre, length, angle } = wallPose(gate);
       const desc = RAPIER.ColliderDesc.cuboid(
         length / 2,
-        machine.glassHeight / 2,
+        machine.partHeight / 2,
         GATE_THICKNESS / 2,
       )
-        .setTranslation(centre[0], machine.glassHeight / 2, -centre[1])
+        .setTranslation(centre[0], machine.partHeight / 2, -centre[1])
         .setRotation(turnAbout(angle / DEGREES, rotation()))
         .setFriction(RAIL_FRICTION)
         .setEnabled(false);
@@ -516,22 +606,33 @@ export class Table {
   dropBall(at: Point, velocity: Point = [0, 0]): void {
     this.poseBall(at, velocity);
     this.placementCount++;
-    // Moved by hand, so no meeting the ball was part of happens now (`Hit`).
-    // Rapier keeps a pair, and the impulse it last pushed with, across a
-    // move, so the ball's collider is made anew: every pair it had ends, and
-    // the next step starts a pair with whatever the ball is in reach of.
-    this.world.removeCollider(this.ballCollider, false);
-    this.ballCollider = this.createBallCollider();
-    this.contactCount = 0;
-    // The slingshots' contacts end with the pairs, and a ball put down
-    // starts afresh: whatever it is put against may kick, the slingshot it
-    // has just kicked off included, since the next step starts its contact
-    // anew.
-    this.inContact.fill(false);
-    this.kicked.fill(false);
+    this.riding = -1;
+    this.renewBall(true);
     for (let i = 0; i < this.shut.length; i++) {
       this.setShut(i, false);
     }
+  }
+
+  /**
+   * End every meeting the ball is part of, for a ball that is put somewhere
+   * by hand or goes into or out of a track: none of them happens now (`Hit`).
+   * Rapier keeps a pair, and the impulse it last pushed with, across a move,
+   * so the ball's collider is made anew: every pair it had ends, and the next
+   * step starts a pair with whatever the ball is in reach of. One that does
+   * not meet the parts (`meets`) starts none.
+   */
+  private renewBall(meets: boolean): void {
+    this.world.removeCollider(this.ballCollider, false);
+    this.ballCollider = this.createBallCollider();
+    if (!meets) {
+      this.ballCollider.setCollisionGroups(0);
+    }
+    this.contactCount = 0;
+    // The slingshots' contacts end with the pairs, and the ball starts
+    // afresh: whatever it is put against may kick, the slingshot it has just
+    // kicked off included, since the next step starts its contact anew.
+    this.inContact.fill(false);
+    this.kicked.fill(false);
   }
 
   /** Set the ball on the playfield at `[x, y]`, moving at `velocity`. */
@@ -667,7 +768,14 @@ export class Table {
       this.flipperBodies[i].setNextKinematicRotation(turnAbout(this.angles[i], this.rotations[i]));
     }
     this.turnGates();
+    // Under the cover once it fits, and then until it goes into a track.
+    if (this.cover && this.riding < 0 && this.heightNow() <= 0) {
+      this.cover.setEnabled(true);
+    }
     this.world.step(this.events);
+    if (this.riding >= 0) {
+      this.ride();
+    }
     const t = this.ball.translation();
     this.ballAt.x = t.x;
     this.ballAt.y = t.y;
@@ -714,6 +822,9 @@ export class Table {
         this.kick(face.out[0], face.out[1], kick);
       }
     }
+    if (this.riding < 0) {
+      this.enterTracks();
+    }
     const drained = -this.ballAt.z < this.machine.drain;
     if (drained && !this.wasDrained) {
       this.result.drained = true;
@@ -755,11 +866,109 @@ export class Table {
     }
   }
 
+  /** How far the top of the ball is over the parts of the playfield. */
+  private heightNow(): number {
+    const { ballRadius, partHeight } = this.machine;
+    return this.ball.translation().y + ballRadius - partHeight;
+  }
+
+  /**
+   * Let the ball into a track whose end it has just crossed on its way in (the
+   * header's rules). It keeps the speed it has along the track.
+   */
+  private enterTracks(): void {
+    const { ballRadius } = this.machine;
+    const { ballAt, ballPoint, lineAt: end, lineWay: way, offLine } = this;
+    for (let i = 0; i < this.lines.length; i++) {
+      const line = this.lines[i];
+      for (let e = 0; e < 2; e++) {
+        const first = e === 0;
+        alongLine(line, first ? 0 : line.length, end, way);
+        const up = ballAt.y - ballRadius - end[2];
+        if (Math.abs(up) > MOUTH_UP * ballRadius) {
+          continue;
+        }
+        // The way in, across the table, and how far past the end the ball's
+        // middle was as the step started and is now.
+        const level = Math.hypot(way[0], way[1]) * (first ? 1 : -1);
+        const inX = way[0] / level;
+        const inY = way[1] / level;
+        const x = ballAt.x - end[0];
+        const y = -ballAt.z - end[1];
+        const before = (ballPoint[0] - end[0]) * inX + (ballPoint[1] - end[1]) * inY;
+        const now = x * inX + y * inY;
+        if (before >= 0 || now < 0 || Math.abs(x * inY - y * inX) > MOUTH_ACROSS * ballRadius) {
+          continue;
+        }
+        const v = this.ball.linvel();
+        this.riding = i;
+        this.rodeUp = first;
+        this.along = first ? now : line.length - now;
+        this.trackSpeed = v.x * way[0] - v.z * way[1] + v.y * way[2];
+        alongLine(line, this.along, end, way);
+        offLine[0] = ballAt.x - end[0];
+        offLine[1] = -ballAt.z - end[1];
+        offLine[2] = up;
+        this.renewBall(false);
+        this.cover?.setEnabled(false);
+        return;
+      }
+    }
+  }
+
+  /**
+   * Take the ball one step along the track it is in, and let it go past
+   * either end (the header's rules).
+   */
+  private ride(): void {
+    const { tilt, ballRadius, tracks } = this.machine;
+    const { lineAt: at, lineWay: way, offLine } = this;
+    const line = this.lines[this.riding];
+    alongLine(line, this.along, at, way);
+    const pull =
+      -GRAVITY * ROLLING * (Math.cos(tilt * DEGREES) * way[2] + Math.sin(tilt * DEGREES) * way[1]);
+    const drag = Math.min(TRACK_DRAG * STEP, Math.abs(this.trackSpeed));
+    this.trackSpeed += pull * STEP - Math.sign(this.trackSpeed) * drag;
+    this.along += this.trackSpeed * STEP;
+    alongLine(line, this.along, at, way);
+    // Eased onto the line over its first stretch, from where it was let in.
+    const inside = this.rodeUp ? this.along : line.length - this.along;
+    const off = Math.min(1, Math.max(0, 1 - inside / MOUTH_SETTLE));
+    this.ball.setTranslation(
+      {
+        x: at[0] + offLine[0] * off,
+        y: at[2] + offLine[2] * off + ballRadius,
+        z: -(at[1] + offLine[1] * off),
+      },
+      true,
+    );
+    const v = this.trackSpeed;
+    this.ball.setLinvel({ x: way[0] * v, y: way[2] * v, z: -way[1] * v }, true);
+    // Rolling: about the line across the table square to the track.
+    const spin = v / ballRadius;
+    this.ball.setAngvel({ x: -way[1] * spin, y: 0, z: -way[0] * spin }, true);
+    if (this.along >= 0 && this.along <= line.length) {
+      return;
+    }
+    const last = this.along > line.length;
+    const track = this.riding;
+    this.riding = -1;
+    this.renewBall(true);
+    if (last && this.rodeUp) {
+      const t = this.ball.translation();
+      this.ballAt.x = t.x;
+      this.ballAt.y = t.y;
+      this.ballAt.z = t.z;
+      this.addHit("track", track, tracks[track].score);
+    }
+  }
+
   /** Whether flap `i` is held up by the ball, on its way through it. */
   gateLifted(i: number): boolean {
     const { ballRadius } = this.machine;
     return (
       !this.shut[i] &&
+      this.ballAt.y < this.machine.partHeight &&
       this.through(i) > -ballRadius - GATE_THICKNESS &&
       this.pastEnd(i) < ballRadius
     );

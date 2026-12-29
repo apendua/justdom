@@ -82,7 +82,7 @@ export function createCabinet(
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
-  { table, game, lamps, lights, trail, feedback }: Cabinet,
+  { machine, table, game, lamps, lights, trail, feedback }: Cabinet,
   paused: () => boolean,
   presenting: () => XRSession | null,
 ): (time: number) => void {
@@ -94,6 +94,7 @@ export function cabinetLoop(
   const toLights: LightsInput = {
     dt: 0,
     ball: ballAt,
+    raised: false,
     live: false,
     hits: [],
     placed: false,
@@ -127,6 +128,7 @@ export function cabinetLoop(
     const placed = table.placements !== placements;
     placements = table.placements;
     toLights.dt = dt;
+    toLights.raised = ball.y > machine.partHeight;
     toLights.live = game.state.phase === "live";
     toLights.hits = result.hits;
     toLights.placed = placed;
@@ -135,6 +137,6 @@ export function cabinetLoop(
     if (placed) {
       trail.reset();
     }
-    trail.frame(ballAt, dt);
+    trail.frame(ballAt, dt, Math.max(0, ball.y - machine.ballRadius));
   };
 }

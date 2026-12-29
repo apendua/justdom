@@ -1,6 +1,7 @@
 import { cascadeMachine } from "./cascade.ts";
 import { crownMachine } from "./crown.ts";
 import { deltaMachine } from "./delta.ts";
+import { summitMachine } from "./summit.ts";
 import type { Machine } from "./types.ts";
 
 /**
@@ -12,6 +13,7 @@ export const TABLES = {
   crown: crownMachine,
   delta: deltaMachine,
   cascade: cascadeMachine,
+  summit: summitMachine,
 } as const satisfies Record<string, Machine>;
 
 export type TableId = keyof typeof TABLES;
@@ -21,6 +23,7 @@ export const TABLE_NOTES: Record<TableId, string> = {
   crown: "Top lanes, two orbits",
   delta: "Five narrow channels",
   cascade: "A tumble of posts",
+  summit: "A climb to a deck",
 };
 
 /** Every table's id, in the order `TABLES` lists them. */

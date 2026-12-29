@@ -1,5 +1,5 @@
-import { slab } from "../machine/geometry.ts";
-import type { Machine, Point } from "../machine/types.ts";
+import { onPlayfield, slab, trackSides } from "../machine/geometry.ts";
+import type { Machine, OnLevel, Point } from "../machine/types.ts";
 import type { Decor } from "./types.ts";
 
 /**
@@ -16,10 +16,16 @@ const SHOWN = 66;
 /** The picture's px to a centimetre. */
 const RESOLUTION = 8;
 
+/** How much of what is under it a deck's tint hides. */
+export const DECK_OPACITY = 0.28;
+
 /** A point of the drawing in the art's frame, where y runs down. */
 const at = ([x, y]: Point): string => `${x} ${-y}`;
 
-export function tablePreview(machine: Machine, { art, theme: { parts: colors } }: Decor): string {
+export function tablePreview(
+  machine: Machine,
+  { art, theme: { parts: colors, lit } }: Decor,
+): string {
   const { min, max } = slab(machine);
   const width = max[0] - min[0];
   const line = (points: readonly Point[], color: string, thickness: number) =>
@@ -27,16 +33,35 @@ export function tablePreview(machine: Machine, { art, theme: { parts: colors } }
     `stroke-width="${thickness}" stroke-linecap="round" stroke-linejoin="round"/>`;
   const disc = (centre: Point, radius: number, color: string) =>
     `<circle cx="${centre[0]}" cy="${-centre[1]}" r="${radius}" fill="${color}"/>`;
+  // The playfield's parts first, then the deck over them and what is on it.
+  const levels = [onPlayfield, (part: OnLevel) => !onPlayfield(part)];
+  const [low, high] = levels.map((on) => [
+    ...machine.rails.filter(on).map(({ points }) => line(points, colors.rail, 0.8)),
+    ...machine.bumpers.filter(on).map((bumper) => disc(bumper.at, bumper.radius, colors.cap)),
+  ]);
   const parts = [
     ...machine.walls.map(({ from, to }) => line([from, to], colors.wall, 1.4)),
     ...machine.gates.map(({ from, to }) => line([from, to], colors.gate, 0.6)),
-    ...machine.rails.map(({ points }) => line(points, colors.rail, 0.8)),
     ...machine.slingshots.map(
       ({ from, to, back }) =>
         `<polygon points="${[from, to, back].map(at).join(" ")}" fill="${colors.slingshot}"/>`,
     ),
     ...machine.posts.map((post) => disc(post.at, post.radius, colors.post)),
-    ...machine.bumpers.map((bumper) => disc(bumper.at, bumper.radius, colors.cap)),
+    ...low,
+    ...machine.decks.map(
+      ({ corners }) =>
+        `<polygon points="${corners.map(at).join(" ")}" fill="${lit.cyan}" fill-opacity="${DECK_OPACITY}"/>`,
+    ),
+    ...high,
+    ...machine.tracks.flatMap((track) =>
+      trackSides(machine, track).map((rod) =>
+        line(
+          rod.map(([x, y]) => [x, y]),
+          colors.rail,
+          0.8,
+        ),
+      ),
+    ),
   ];
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width * RESOLUTION}" ` +

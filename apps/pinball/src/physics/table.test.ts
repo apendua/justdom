@@ -9,11 +9,18 @@ import {
   orbits,
 } from "../machine/crown.ts";
 import { guides, LANE_INNER } from "../machine/frame.ts";
+import { climb, DECK_HEIGHT, descent, summitMachine } from "../machine/summit.ts";
 import { TABLES } from "../machine/tables.ts";
-import { MIN_SLINGSHOT_THICKNESS, RAIL_RADIUS, slingshotFace } from "../machine/geometry.ts";
+import {
+  MIN_SLINGSHOT_THICKNESS,
+  RAIL_RADIUS,
+  slingshotFace,
+  trackLine,
+  withinDeck,
+} from "../machine/geometry.ts";
 import { faceOf } from "../test/faces.ts";
 import type { Machine, Point } from "../machine/types.ts";
-import { createField, reaches } from "../style/field.ts";
+import { createField, nearestPart, partsOf, reaches } from "../style/field.ts";
 import { MIN_LAUNCH, SHOT_SPREAD } from "../game/Game.ts";
 import { QUIET_IMPACT } from "../feedback.ts";
 import {
@@ -1313,6 +1320,245 @@ describe("the Crown table's lanes and orbits", () => {
     const [left, across] = overTheTop([(rightRail.points[3][0] + LANE_INNER) / 2, 62], [0, 260]);
     expect(across).toBeGreaterThan(LANE_RAILS_X[3]);
     expect(left, "stopped by the flap").toBeGreaterThan(flapX - 2);
+  });
+});
+
+describe("the Summit table's two levels", () => {
+  const { ballRadius, partHeight, tracks } = summitMachine;
+  const [mouth, next] = climb.points;
+  const long = Math.hypot(next[0] - mouth[0], next[1] - mouth[1]);
+  /** The way into the climb, across the table. */
+  const way: Point = [(next[0] - mouth[0]) / long, (next[1] - mouth[1]) / long];
+
+  /** Shoot the ball at the climb's mouth from `off` its middle. */
+  function shoot(table: Table, speed: number, off = 0): void {
+    table.dropBall(
+      [mouth[0] - way[0] * 8 - way[1] * off, mouth[1] - way[1] * 8 + way[0] * off],
+      [way[0] * speed, way[1] * speed],
+    );
+  }
+
+  /** The height the top of a ball has when it rests on a rail's rod. */
+  const overRail = 3 * ballRadius + RAIL_RADIUS;
+
+  /** How high the bottom of the ball is over the playfield. */
+  function height(table: Table): number {
+    const pose: BallPose = { x: 0, y: 0, z: 0 };
+    table.readBall(pose);
+    return pose.y - ballRadius;
+  }
+
+  /** The ball's body, to put it where `dropBall` cannot: over the playfield. */
+  function lift(table: Table, [x, y]: Point, h: number, up = 0): void {
+    table.dropBall([x, y]);
+    table.world.forEachRigidBody((body) => {
+      if (body.isDynamic()) {
+        body.setTranslation({ x, y: h + ballRadius, z: -y }, true);
+        body.setLinvel({ x: 0, y: up, z: 0 }, true);
+      }
+    });
+  }
+
+  it("carries a good shot up to the deck and scores it once", () => {
+    for (const speed of [190, 250, 350, 500]) {
+      for (const off of [-1, 0, 0.6]) {
+        const table = new Table(summitMachine);
+        shoot(table, speed, off);
+        const scores: number[] = [];
+        run(table, 1.2, ({ hits }) => {
+          for (const { kind, index, score } of hits) {
+            if (kind === "track") {
+              expect(index).toBe(0);
+              scores.push(score);
+            }
+          }
+          return scores.length > 0;
+        });
+        expect(scores, `${speed} from ${off}`).toEqual([climb.score]);
+        expect(height(table)).toBeCloseTo(DECK_HEIGHT, 0);
+        expect(withinDeck(summitMachine.decks[0], where(table))).toBe(true);
+        table.dispose();
+      }
+    }
+  });
+
+  it("rolls a weak shot back out of the mouth, and scores nothing", () => {
+    const table = new Table(summitMachine);
+    shoot(table, 110);
+    let highest = 0;
+    let out = false;
+    const kinds = new Set<string>();
+    run(table, 3, ({ hits }) => {
+      hits.forEach(({ kind }) => kinds.add(kind));
+      highest = Math.max(highest, height(table));
+      out = highest > 1 && where(table)[1] < mouth[1] - 5;
+      return out;
+    });
+    expect(highest).toBeLessThan(DECK_HEIGHT - 1);
+    expect(out).toBe(true);
+    expect(height(table)).toBeLessThan(0.5);
+    expect(kinds).not.toContain("track");
+    table.dispose();
+  });
+
+  it("keeps a ball in the climb on its line all the way up", () => {
+    const table = new Table(summitMachine);
+    const line = trackLine(climb);
+    shoot(table, 300);
+    let seen = 0;
+    run(table, 1, ({ hits }) => {
+      const [x, y] = where(table);
+      const h = height(table);
+      if (h > 2 && !hits.some(({ kind }) => kind === "track") && y < 76) {
+        seen++;
+        const off = Math.min(...line.points.map((p) => Math.hypot(p[0] - x, p[1] - y, p[2] - h)));
+        expect(off, `at ${x}, ${y}`).toBeLessThan(0.6);
+      }
+      return hits.some(({ kind }) => kind === "track");
+    });
+    expect(seen).toBeGreaterThan(3);
+    table.dispose();
+  });
+
+  it("brings a ball down the other side into the left inlane", () => {
+    const table = new Table(summitMachine);
+    const start = descent.points[0];
+    lift(table, [start[0] + 3, start[1] + 1.8], DECK_HEIGHT);
+    let landed: Point | null = null;
+    run(table, 6, () => {
+      if (height(table) < 0.5) {
+        landed = where(table);
+      }
+      return landed !== null;
+    });
+    expect(landed).not.toBeNull();
+    const [x, y] = landed!;
+    // Between the left side and the slingshot, above the flipper's guide.
+    expect(x).toBeLessThan(summitMachine.slingshots[0].back[0]);
+    expect(y).toBeGreaterThan(20);
+    table.dispose();
+  });
+
+  it("drains a ball put down anywhere on the deck, with the flippers down", () => {
+    const table = new Table(summitMachine);
+    const stuck: string[] = [];
+    for (let y = 68; y < 84; y += 3) {
+      for (let x = -9.7; x < 10; x += 3.1) {
+        const at: Point = [x, y];
+        const clear = summitMachine.bumpers.every(
+          (bumper) =>
+            !bumper.base ||
+            Math.hypot(x - bumper.at[0], y - bumper.at[1]) > bumper.radius + ballRadius + 0.2,
+        );
+        const onDeck = nearestPart(partsOf(deckAsPlayfield), at).distance > ballRadius + 0.2;
+        if (!clear || !onDeck || !withinDeck(summitMachine.decks[0], at)) {
+          continue;
+        }
+        lift(table, at, DECK_HEIGHT);
+        let drained = false;
+        run(table, 40, (result) => {
+          drained = result.drained;
+          return drained;
+        });
+        if (!drained) {
+          stuck.push(`${at} at ${where(table)}, ${height(table)} up`);
+        }
+      }
+    }
+    expect(stuck).toEqual([]);
+    table.dispose();
+  }, 20_000);
+
+  /** The deck's own rails, as a drawing of one level. */
+  const deckAsPlayfield: Machine = {
+    ...summitMachine,
+    tracks: [],
+    walls: [],
+    bumpers: [],
+    posts: [],
+    slingshots: [],
+    rails: summitMachine.rails.filter(({ base }) => base).map(({ points }) => ({ points })),
+  };
+
+  it("lets a ball on the playfield pass under the deck", () => {
+    const table = new Table(summitMachine);
+    table.dropBall([2, 67.5], [0, 260]);
+    let passed = false;
+    run(table, 0.5, () => {
+      expect(height(table)).toBeLessThan(partHeight);
+      passed ||= where(table)[1] > 86;
+      return passed;
+    });
+    expect(passed).toBe(true);
+    table.dispose();
+  });
+
+  it("keeps a ball that hops off the playfield too low to clear a rail", () => {
+    const table = new Table(summitMachine);
+    lift(table, [0, 40], 0, 300);
+    let highest = 0;
+    for (let i = 0; i < 240; i++) {
+      table.step(STEP);
+      highest = Math.max(highest, height(table) + 2 * ballRadius);
+    }
+    expect(highest).toBeLessThan(overRail);
+    table.dispose();
+  });
+
+  it("does so again once a ball has been up and come down", () => {
+    const table = new Table(summitMachine);
+    const start = descent.points[0];
+    lift(table, [start[0] + 3, start[1] + 1.8], DECK_HEIGHT);
+    run(table, 6, () => height(table) < 0.3);
+    throwUp(table, 300);
+    let highest = 0;
+    for (let i = 0; i < 120; i++) {
+      table.step(STEP);
+      highest = Math.max(highest, height(table) + 2 * ballRadius);
+    }
+    expect(highest).toBeLessThan(overRail);
+    table.dispose();
+  });
+
+  function throwUp(table: Table, up: number): void {
+    table.world.forEachRigidBody((body) => {
+      if (body.isDynamic()) {
+        body.setLinvel({ x: 0, y: up, z: 0 }, true);
+      }
+    });
+  }
+
+  it("takes a ball put down by hand out of the track it was in", () => {
+    const table = new Table(summitMachine);
+    shoot(table, 300);
+    run(table, 1, () => height(table) > 3);
+    expect(height(table)).toBeGreaterThan(3);
+    table.placeBall();
+    run(table, 0.5);
+    expect(table.ballInLane()).toBe(true);
+    expect(height(table)).toBeLessThan(0.1);
+    // And it meets the parts again: the plunger's shot is held by the lane.
+    table.launch(MIN_LAUNCH);
+    run(table, 0.2);
+    expect(where(table)[0]).toBeGreaterThan(LANE_INNER);
+    table.dispose();
+  });
+
+  it("lifts no flap for a ball that is over it", () => {
+    const flap = summitMachine.gates[1];
+    const middle: Point = [(flap.from[0] + flap.to[0]) / 2, (flap.from[1] + flap.to[1]) / 2];
+    const table = new Table(summitMachine);
+    lift(table, middle, 0);
+    table.step(STEP);
+    expect(table.gateLifted(1)).toBe(true);
+    lift(table, middle, DECK_HEIGHT);
+    table.step(STEP);
+    expect(table.gateLifted(1)).toBe(false);
+    table.dispose();
+  });
+
+  it("has a track that scores only on the way up", () => {
+    expect(tracks.map(({ score }) => score)).toEqual([climb.score, 0]);
   });
 });
 

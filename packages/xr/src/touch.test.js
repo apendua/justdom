@@ -662,19 +662,14 @@ describe("installTouch", () => {
   });
 
   describe("on iOS", () => {
-    const { AbortController } = globalThis;
-
     beforeEach(() => {
-      // What `ios-haptics` looks for: an iPhone's user agent, and a switch
-      // the browser knows, as Safari 17.4 and later do.
+      // The emulated headset's user agent, as IWER leaves it before the
+      // layer is built, and a switch the browser knows, as Safari 17.4 and
+      // later do: the switch goes by the second alone.
       Object.defineProperty(navigator, "userAgent", {
         configurable: true,
-        value: "Mozilla/5.0 (iPhone; CPU iPhone OS 26_5 like Mac OS X)",
-      });
-      // jsdom's own, which its `addEventListener` takes a signal from.
-      Object.assign(globalThis, {
-        getComputedStyle: window.getComputedStyle,
-        AbortController: window.AbortController,
+        value:
+          "Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/33.0 Chrome/126.0 VR Safari/537.36",
       });
       Object.defineProperty(window.HTMLInputElement.prototype, "switch", {
         configurable: true,
@@ -687,12 +682,10 @@ describe("installTouch", () => {
     afterEach(() => {
       delete (/** @type {any} */ (window.HTMLInputElement.prototype).switch);
       delete (/** @type {any} */ (navigator).userAgent);
-      Object.assign(globalThis, { AbortController });
-      delete (/** @type {any} */ (globalThis).getComputedStyle);
     });
 
     const haptic = () =>
-      /** @type {HTMLInputElement} */ (layer.querySelector("[data-haptic-drag] input[switch]"));
+      /** @type {HTMLInputElement} */ (layer.querySelector("[data-haptic-switch] input[switch]"));
 
     it("lays a switch over the scene, under the buttons and the ring", async () => {
       install();
@@ -717,6 +710,18 @@ describe("installTouch", () => {
       finger("pointerup", 200, 400, 1, haptic());
       frames(2 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, ["squeeze 1", "squeeze 0"]);
+    });
+
+    it("keeps the switch's own events from the page", async () => {
+      install();
+      await startSession();
+      /** @type {string[]} */
+      const heard = [];
+      for (const type of ["click", "input", "change"]) {
+        document.addEventListener(type, () => heard.push(type));
+      }
+      haptic().click();
+      assert.deepEqual(heard, []);
     });
 
     it("leaves a touch on the switch to Safari, which ticks it", async () => {

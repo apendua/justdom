@@ -254,8 +254,8 @@ export function createPanelHandles(ctx, options = {}, layer = "world", curve = n
   group.visible = false;
   face.add(group);
   let laidOut = false;
-  /** What the bent strips were last written for. The radius follows the width. */
-  let written = { w: NaN, units: NaN };
+  /** What the bent strips were last written for. */
+  const written = { w: NaN, radius: NaN, units: NaN };
   let shown = false;
   const updateVisible = () => {
     group.visible = laidOut && shown;
@@ -404,8 +404,11 @@ export function createPanelHandles(ctx, options = {}, layer = "world", curve = n
           1,
         );
       }
-      if (bent && !(w === written.w && units === written.units)) {
-        written = { w, units };
+      const radius = bent ? bent.curve.uniforms.uCurve.value.y : NaN;
+      if (bent && !(w === written.w && radius === written.radius && units === written.units)) {
+        written.w = w;
+        written.radius = radius;
+        written.units = units;
         writeBent(bent.strip, bent.curve, w, Math.max(w, 1e-3), Math.max(hw, 1e-3), units);
         writeBent(bent.bar, bent.curve, w, Math.max(w * BAR_LENGTH, 1e-6), BAR_THICKNESS, units);
       }

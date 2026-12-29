@@ -7,11 +7,13 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { Signal } from "justdom-signal";
 import { pagePanel } from "../../test/pagePanel.js";
+import { pump } from "../../test/portalHarness.js";
 import { stubCanvas } from "../../test/stubCanvas.js";
 import { paintBatch } from "../../test/textRuns.js";
 import { createBlocker, coverBox } from "../blocker.js";
-import { bendMesh, Curve } from "../curve.js";
+import { bendMesh, Curve, curveAbove } from "../curve.js";
 import { placeAndScale } from "../place.js";
 import { batchedBoxMaterial, createRectUniforms, rectGeometry } from "./sdfRect.js";
 
@@ -354,5 +356,33 @@ describe("a curved panel's elements", () => {
     assert.equal(pointAt(55), left);
     assert.equal(pointAt(345), right);
     assert.equal(pointAt(65), between);
+  });
+
+  test("are bent again when the radius is a function and changes", async () => {
+    // About a quarter turn, and then an eighth.
+    const radius = Signal.of(2.55);
+    const { panel, manager } = await pagePanel(
+      [{ id: "left", style: "position: absolute; background: white", at: [0, 100, 60, 60] }],
+      { portal: { curve: { shape: "cylinder", radius: () => radius.get() } } },
+    );
+    const { uniforms } = /** @type {Curve} */ (curveAbove(panel));
+    assert.ok(Math.abs(uniforms.uCurve.value.y - 255) < 1e-9);
+    radius.set(5.1);
+    await pump();
+    assert.ok(Math.abs(uniforms.uCurve.value.y - 510) < 1e-9);
+
+    // Where the box is on the new curve, 39 px from the old one.
+    const expected = new Curve(new THREE.Object3D(), 510);
+    expected.resize(400);
+    panel.updateWorldMatrix(true, true);
+    const at = panel.localToWorld(expected.bend(new THREE.Vector3(3, 133, 0)));
+    const controller = /** @type {THREE.XRTargetRaySpace} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    controller.position.copy(panel.localToWorld(new THREE.Vector3(200, 150, -200)));
+    controller.lookAt(controller.position.clone().multiplyScalar(2).sub(at));
+    controller.updateMatrixWorld(true);
+    const point = manager.getIntersection(controller)?.point;
+    assert.ok(point && point.distanceTo(at) < 1e-6);
   });
 });

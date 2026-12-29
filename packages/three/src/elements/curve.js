@@ -24,8 +24,10 @@ import { createProperty } from "justdom-signal";
  *   one asked for or the panel's width over pi, whichever is larger.
  * - A layer raised towards the viewer stays short of the axis: z is held
  *   above -0.9 R, on both sides of the map's two versions.
- * - The radius and the middle follow the panel's width, and `placeContainer`
- *   alone writes them (`Curve.resize`).
+ * - The radius and the middle follow the panel's width and the radius asked
+ *   for, and `placeContainer` alone writes them (`Curve.resize`). A radius
+ *   given as a function is read there, so the effect that places the panel
+ *   runs again when it changes, and the bend with the rest of that commit.
  * - Only the inside is drawn (`CURVE_FRAGMENT_GLSL`).
  *
  * A radius of 0 stands for no bend, for a picture of the panel as it is laid
@@ -46,8 +48,9 @@ const HIGHEST_LIFT = 0.9;
  *
  * @typedef {object} CurveOptions
  * @property {"cylinder"} shape
- * @property {number} radius In the units of the panel's parent. Best close
- *   to the distance the panel is seen from.
+ * @property {number | (() => number)} radius In the units of the panel's
+ *   parent. Best close to the distance the panel is seen from. A function may
+ *   read signals, and the panel is bent again when they change.
  */
 
 /** The curves by the container they bend. @type {WeakMap<Object3D, Curve>} */
@@ -76,7 +79,7 @@ export function curveAbove(object) {
 export class Curve {
   /** The panel's container, whose frame the map is in. @type {Object3D} */
   #container;
-  /** The radius asked for, in px. */
+  /** The radius asked for, in px. @type {() => number} */
   #asked;
   /** The container's world matrix as last inverted. */
   #inverted = new THREE.Matrix4();
@@ -110,25 +113,26 @@ export class Curve {
 
   /**
    * @param {Object3D} container
-   * @param {number} radius In px.
+   * @param {number | (() => number)} radius In px.
    * @param {() => number} [panelWidth]
    */
   constructor(container, radius, panelWidth = () => 0) {
     this.#container = container;
-    this.#asked = radius;
+    this.#asked = typeof radius === "function" ? radius : () => radius;
     this.panelWidth = panelWidth;
     containers.set(container, this);
     this.resize(0);
   }
 
   /**
-   * Bend a panel of this width.
+   * Bend a panel of this width, to the radius asked for now. A tracked read
+   * of it.
    *
    * @param {number} width In px.
    * @returns {void}
    */
   resize(width) {
-    this.uniforms.uCurve.value.set(width / 2, Math.max(this.#asked, width / Math.PI));
+    this.uniforms.uCurve.value.set(width / 2, Math.max(this.#asked(), width / Math.PI));
   }
 
   /**

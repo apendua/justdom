@@ -156,7 +156,8 @@ describe("createPanelHandles", () => {
 
     /** @param {number} arc In radians. */
     function setupBent(arc) {
-      const curve = new Curve(new THREE.Object3D(), WIDTH / arc);
+      let radius = WIDTH / arc;
+      const curve = new Curve(new THREE.Object3D(), () => radius);
       const bent = setup({}, curve);
       const layout = (/** @type {number} */ width) => {
         curve.resize(width);
@@ -182,7 +183,10 @@ describe("createPanelHandles", () => {
         // The manager casts at the strips alone, and the bars are not shown.
         return ray.intersectObject(bent.room).filter(({ object }) => object.visible);
       };
-      return { ...bent, layout, drawn, cast };
+      const setRadius = (/** @type {number} */ next) => {
+        radius = next;
+      };
+      return { ...bent, layout, drawn, cast, setRadius };
     }
 
     for (const arc of [Math.PI / 2, Math.PI]) {
@@ -244,6 +248,19 @@ describe("createPanelHandles", () => {
       layout(WIDTH / 2);
       geometry.computeBoundingBox();
       assert.ok(/** @type {THREE.Box3} */ (geometry.boundingBox).max.x < 0.6 * wide);
+      handles.dispose();
+    });
+
+    test("the strips follow the radius at the same width", () => {
+      const { handles, layout, drawn, setRadius } = setupBent(Math.PI / 4);
+      setRadius(WIDTH / (Math.PI / 2));
+      layout(WIDTH);
+      const strip = /** @type {THREE.Mesh} */ (handles.frame.getObjectByName("panel-handle-top"));
+      const corner = new THREE.Vector3().fromBufferAttribute(
+        strip.geometry.getAttribute("position"),
+        0,
+      );
+      assert.ok(strip.localToWorld(corner).distanceTo(drawn(0, -2 * HALF)) < 1e-6);
       handles.dispose();
     });
 

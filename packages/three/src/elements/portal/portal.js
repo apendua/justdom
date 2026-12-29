@@ -304,8 +304,10 @@ import {
  *   where the scene puts it and the sides come forward, by half a turn in
  *   all at the most, however small the radius. Rays, scrolling, dragging,
  *   the caret and the strips of `draggable` follow the bend. The keyboard a
- *   field brings up stays flat. Fixed when the panel is built. Not among
- *   the scene's `PanelOptions`, since it goes with where the panel stands.
+ *   field brings up stays flat. A radius that is a function may read signals,
+ *   and the panel is bent again when they change. Whether a panel is curved
+ *   at all is fixed when it is built. Not among the scene's `PanelOptions`,
+ *   since it goes with where the panel stands.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through
  *   `render()`'s `portalPlugins` and before the portal's own dispatch. For
@@ -388,7 +390,10 @@ function buildPortal(ctx, ownOptions = {}) {
   state.curve = curveOptions
     ? new Curve(
         state.containerObject,
-        curveOptions.radius / PANEL_SCALE,
+        () => {
+          const { radius } = curveOptions;
+          return (typeof radius === "function" ? radius() : radius) / PANEL_SCALE;
+        },
         () => getBorderBoxSize(state.containerElement).width,
       )
     : null;

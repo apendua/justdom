@@ -1222,6 +1222,22 @@ the player on the cylinder's axis. The panel's middle stays where the scene puts
 come forward. It is never bent by more than half a turn: with a radius too small for the panel's
 width, the smallest that fits is used. `"cylinder"` is the only shape there is.
 
+The radius can also be a function. It may read signals, and the panel is bent again when they
+change, without being built again:
+
+```js
+import { dom } from "justdom-three";
+import { Signal } from "justdom-signal";
+
+const radius = Signal.of(1.6);
+
+dom(ctx, Menu(ctx), [], { curve: { shape: "cylinder", radius: () => radius.get() } });
+
+radius.set(0.9);
+```
+
+A radius many times the panel's width looks flat, and still costs what a curved panel does.
+
 The page's layout does not change. The bend is the last thing that happens to what the panel draws,
 and a ray is taken back through it, so hover, clicks, scrolling, dragging, the caret, SVG and the
 strips of a [draggable](#letting-the-player-move-a-panel) panel work as they do on a flat one. In
@@ -1229,7 +1245,8 @@ the scene, a hit on the panel has two points: `point`, where the ray meets it in
 `flatPoint`, where that is on the flat panel, for code that turns a hit into the panel's px. The
 type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `point` alone.
 
-- **It is set when the panel is built,** and is not one of the scene's panel defaults.
+- **Whether a panel is curved is set when it is built.** Only the radius can change later. `curve`
+  is not one of the scene's panel defaults.
 - **What stays flat.** The keyboard a field brings up, and a mesh a plugin draws with a material of
   its own.
 - **Only the inside is drawn.** From behind, there is nothing to see or to hit.

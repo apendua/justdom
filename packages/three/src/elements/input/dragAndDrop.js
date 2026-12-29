@@ -25,6 +25,7 @@ import {
   probePanelFrame,
 } from "justdom-mirror";
 import { placeAndScale } from "../place.js";
+import { curveAbove, flatPointOf, planeOf } from "../curve.js";
 import { controllerRay, DRAG_THRESHOLD, sampleRay } from "./scroll.js";
 import { createRectMaterial, rectGeometry } from "../paint/sdfRect.js";
 import { BOX_BUCKET_BIAS } from "../paint/boxBatch.js";
@@ -35,6 +36,7 @@ import { getMountedGenerated } from "../pseudoElements.js";
 /**
  * @import {DropEffect} from './dataTransfer.js';
  * @import {ClipBox, PanelFrame} from 'justdom-mirror';
+ * @import {Curve} from '../curve.js';
  * @import {Generated} from '../pseudoElements.js';
  */
 
@@ -88,7 +90,7 @@ const GHOST_RENDER_ORDER = OVERLAY_RENDER_ORDER;
 /**
  * What a ray needs of a panel: its container object, its root element, its
  * own record of which object draws which element, which is also what says
- * what is under the ray (see `elementAt`), and where and at what scale the
+ * what is under the ray (see `hitElement`), and where and at what scale the
  * page last laid the root element out (see `probePanel`).
  *
  * @typedef {object} Panel
@@ -208,6 +210,11 @@ const scratch = new THREE.Vector3();
 const toLocal = new THREE.Matrix4();
 const localRay = new THREE.Ray();
 const met = new THREE.Vector3();
+const inPanelMatrix = new THREE.Matrix4();
+const boxPlane = new THREE.Plane();
+
+/** The curve of the panel being scanned. @type {Curve | null} */
+let scannedCurve = null;
 
 /**
  * The scan's candidates, in the order it found them, as three parallel
@@ -333,8 +340,10 @@ function gatherGenerated(generated, object, ray) {
 
 /**
  * How far along a ray it meets a box in an object's plane, or -1 where it
- * misses. The object's frame is a border box's: top-left origin, y down,
- * met at z = 0. The box is `width` by `height` at `left`, `top`, and a
+ * misses. On a curved panel, where it meets the box as it is bent, by the
+ * hit index's rules (`BentRay`): the first crossing of the plane that is
+ * inside the box. The object's frame is a border box's: top-left origin, y
+ * down, met at z = 0. The box is `width` by `height` at `left`, `top`, and a
  * point counts only inside `clip`, which is in a frame `clipX`, `clipY`
  * up and to the left of the object's.
  *
@@ -351,11 +360,45 @@ function gatherGenerated(generated, object, ray) {
  */
 function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY = 0) {
   toLocal.copy(object.matrixWorld).invert();
+  if (!scannedCurve) {
+    return meetFlatBox(ray, left, top, width, height, clip, clipX, clipY)
+      ? met.applyMatrix4(object.matrixWorld).distanceTo(ray.origin)
+      : -1;
+  }
+  const { ray: bent, uniforms } = scannedCurve;
+  const { value: toPanel } = uniforms.uCurveFromWorld;
+  if (!planeOf(inPanelMatrix.multiplyMatrices(toPanel, object.matrixWorld), boxPlane)) {
+    return -1;
+  }
+  for (let at = bent.crossing(boxPlane, 0); at; at = bent.crossing(boxPlane, at)) {
+    if (meetFlatBox(bent.crossed.world, left, top, width, height, clip, clipX, clipY)) {
+      scannedCurve.bend(met.applyMatrix4(inPanelMatrix));
+      return met.applyMatrix4(uniforms.uCurveToWorld.value).distanceTo(ray.origin);
+    }
+  }
+  return -1;
+}
+
+/**
+ * Whether a ray meets a box in the plane of the frame `toLocal` leads to,
+ * and where, into `met`, in that frame. The rest is as `meetBox` has it.
+ *
+ * @param {THREE.Ray} ray In world space.
+ * @param {number} left
+ * @param {number} top
+ * @param {number} width
+ * @param {number} height
+ * @param {ClipBox} clip
+ * @param {number} clipX
+ * @param {number} clipY
+ * @returns {boolean}
+ */
+function meetFlatBox(ray, left, top, width, height, clip, clipX, clipY) {
   localRay.copy(ray).applyMatrix4(toLocal);
   const along = -localRay.origin.z / localRay.direction.z;
   // Parallel to the plane, or meeting it behind the origin.
   if (!(along >= 0) || !Number.isFinite(along)) {
-    return -1;
+    return false;
   }
   localRay.at(along, met);
   if (
@@ -365,15 +408,14 @@ function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY =
     met.y > top + height ||
     !clipBoxContains(clip, met.x + clipX, met.y + clipY)
   ) {
-    return -1;
+    return false;
   }
   met.z = 0;
-  met.applyMatrix4(object.matrixWorld);
-  return met.distanceTo(ray.origin);
+  return true;
 }
 
 /**
- * The element under a ray, among `element` and what is inside it: the
+ * The element of a panel under a ray, the panel's own among them: the
  * cast's rule (`onTop` in `interactions.js`) read per element. The nearest
  * candidate wins, unless candidates within `LEVEL` of it are drawn after
  * it, and then the last drawn of those; of two at one order, the first
@@ -385,17 +427,18 @@ function meetBox(object, ray, left, top, width, height, clip, clipX = 0, clipY =
  * background or a list's gaps, where no control names the element; and
  * once for a press, in development.
  *
- * @param {HTMLElement} element
- * @param {(node: Node) => THREE.Object3D | undefined} objectOf The panel's
- *   own record of which object draws which element.
+ * @param {Panel} panel
  * @param {THREE.Ray} ray In world space.
  * @returns {HTMLElement | null}
  */
-function elementAt(element, objectOf, ray) {
+export function hitElement({ object, element, objectOf }, ray) {
   candidates.length = 0;
   distances.length = 0;
   orders.length = 0;
+  scannedCurve = curveAbove(object);
+  scannedCurve?.ray.set(ray).reach();
   gather(element, objectOf, ray);
+  scannedCurve = null;
   let nearest = Infinity;
   for (let i = 0; i < distances.length; i++) {
     nearest = Math.min(nearest, distances[i]);
@@ -411,18 +454,6 @@ function elementAt(element, objectOf, ray) {
   }
   candidates.length = 0;
   return hit;
-}
-
-/**
- * The element of a panel under a ray, found as `elementAt` finds what a
- * drag is over.
- *
- * @param {Panel} panel
- * @param {THREE.Ray} ray In world space.
- * @returns {HTMLElement | null}
- */
-export function hitElement(panel, ray) {
-  return elementAt(panel.element, panel.objectOf, ray);
 }
 
 /**
@@ -456,7 +487,8 @@ export function hitElement(panel, ray) {
  * nothing at them.
  *
  * @param {Panel} panel As `getPanel` finds it.
- * @param {THREE.Vector3} point In world space, on the panel.
+ * @param {THREE.Vector3} point In world space, on the flat panel
+ *   (`flatPointOf`).
  * @param {THREE.Vector2} client Written with the point.
  * @returns {void}
  */
@@ -595,7 +627,7 @@ const init = {
  */
 function writePoint(panel, e, on) {
   if (e.intersection && panel && on) {
-    clientPointOf(panel, e.intersection.point, client);
+    clientPointOf(panel, flatPointOf(e.intersection), client);
     writeClient(init, client.x, client.y);
   } else {
     writeClient(init, 0, 0);
@@ -1032,7 +1064,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
     let under = null;
     if (hit && panel) {
       const registered = /** @type {Panel} */ (panels.get(panel));
-      under = elementAt(registered.element, registered.objectOf, controllerRay(session.controller));
+      under = hitElement(registered, controllerRay(session.controller));
       if (panel !== session.lastPanel) {
         // Arriving on a panel probes it, as a ray arriving on an element
         // does (see `pointerForwarding.js`): this panel's own ray targets
@@ -1042,7 +1074,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
         probePanel(registered);
         session.lastPanel = panel;
       }
-      panel.worldToLocal(scratch.copy(hit.point));
+      panel.worldToLocal(scratch.copy(flatPointOf(hit)));
       session.lastPoint.set(scratch.x, scratch.y);
       // Once a frame, as a move is, so against the corner last probed.
       clientPointAt(registered, scratch.x, scratch.y, session.client);
@@ -1166,7 +1198,7 @@ export function createDragAndDrop(requestFrames, readHit, snapshots) {
       target.add(ghost);
     }
     if (hit && panel) {
-      scratch.copy(hit.point);
+      scratch.copy(flatPointOf(hit));
     } else {
       if (!sampleRay(session.controller, target, onPlane)) {
         ghost.visible = false;

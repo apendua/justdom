@@ -16,7 +16,7 @@ import { placeAndScale } from "../place.js";
 import { batchedBoxMaterial, createRectUniforms, rectGeometry } from "./sdfRect.js";
 
 /**
- * @import { PanelHit } from "./hitIndex.js";
+ * @import { PanelHit } from "../curve.js";
  */
 
 // Mounted in one go, as in `paintOrder.test.js`.

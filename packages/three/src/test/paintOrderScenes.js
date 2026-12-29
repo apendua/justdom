@@ -46,6 +46,8 @@ function nextMacrotask() {
  * with it, for a test that casts.
  *
  * @param {(root: HTMLElement) => void} build
+ * @param {import("../elements/curve.js").CurveOptions} [curve] How the
+ *   panel is bent.
  * @returns {Promise<{
  *   root: HTMLElement,
  *   manager: InteractionManager,
@@ -53,9 +55,10 @@ function nextMacrotask() {
  *   dispose: () => void,
  * }>}
  */
-export async function mountScene(build) {
+export async function mountScene(build, curve) {
   const manager = new InteractionManager();
-  const portal = createPortal(InteractionContext.set({}, manager));
+  const own = /** @type {{}} */ ({ curve });
+  const portal = createPortal(InteractionContext.set({}, manager), own);
   const scene = new THREE.Group();
   portal.addTo(scene);
   const roots = document.querySelectorAll(`[${PORTAL_ATTRIBUTE}]`);

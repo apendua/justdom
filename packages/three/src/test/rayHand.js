@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { curveAbove } from "../elements/curve.js";
 import { fakeFrameLoop } from "./frameLoop.js";
 import { flushFrame } from "./portalHarness.js";
 
@@ -9,7 +10,8 @@ import { flushFrame } from "./portalHarness.js";
 /**
  * A controller in the scene, registered with a real interaction manager, and
  * the things a test does with it. Its ray points straight down -z from where
- * it is put, so aimed at a spot on a panel it lands on exactly that spot.
+ * it is put, so aimed at a spot on a panel it lands on exactly that spot,
+ * where the panel's curve puts it if it has one.
  *
  * Every move is a frame: the manager's, which casts the ray and sends what it
  * met its events, and then the page's, in which the portal answers them.
@@ -49,7 +51,9 @@ export function rayHand(manager, inputSource = null) {
      */
     aim(panel, x, y) {
       panel.updateWorldMatrix(true, true);
-      const point = panel.localToWorld(new THREE.Vector3(x, y, 0));
+      const point = new THREE.Vector3(x, y, 0);
+      curveAbove(panel)?.bend(point);
+      panel.localToWorld(point);
       controller.position.set(point.x, point.y, point.z + 1);
       controller.rotation.set(0, 0, 0);
       moved();

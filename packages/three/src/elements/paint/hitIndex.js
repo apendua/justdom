@@ -3,20 +3,11 @@ import { RAY_ONLY_LAYER } from "../../rayOnly.js";
 import { watchStructure } from "../../structureChanges.js";
 import { isDraw } from "../../drawOrder.js";
 import { isBlocker } from "../blocker.js";
-import { BentRay, isBent } from "../curve.js";
+import { isBent, isLevel, planeOf } from "../curve.js";
 
 /**
  * @import { Object3D } from 'three';
- * @import { Curve, FlatRay } from "../curve.js";
- */
-
-/**
- * A hit as the index hands it on. On a curved panel `point` is where the
- * ray meets the mesh in the room, and `flatPoint` where that is on the flat
- * panel, in world space too. A flat panel's hit, or one on a mesh the curve
- * does not bend, has only `point`.
- *
- * @typedef {THREE.Intersection & { flatPoint?: THREE.Vector3 }} PanelHit
+ * @import { Curve, FlatRay, PanelHit } from "../curve.js";
  */
 
 /**
@@ -101,9 +92,7 @@ export class HitIndex {
   #live = [];
   /** Whether a rebuild, a mount or an unmount has come since the last collect. */
   #liveStale = true;
-  /** The ray of the cast, on a curved panel. @type {BentRay | null} */
-  #bent;
-  /** @type {Curve | null} */
+  /** What the panel is bent by, null for a flat one. @type {Curve | null} */
   #curve;
   /**
    * The entries of a cast that are turned, by their place among the drawn
@@ -122,7 +111,6 @@ export class HitIndex {
   constructor(container, curve = null) {
     this.#container = container;
     this.#curve = curve;
-    this.#bent = curve && new BentRay(curve);
     watchStructure(container, () => {
       this.#liveStale = true;
     });
@@ -220,8 +208,8 @@ export class HitIndex {
     }
     above ||= isRegistered(container);
     this.#refresh();
-    if (this.#bent) {
-      this.#castBent(this.#bent, raycaster, isRegistered, above, out);
+    if (this.#curve) {
+      this.#castBent(this.#curve, raycaster, isRegistered, above, out);
       return;
     }
     toPanel.copy(container.matrixWorld).invert();
@@ -248,18 +236,19 @@ export class HitIndex {
   /**
    * `cast` on a curved panel (see the class).
    *
-   * @param {BentRay} bent
+   * @param {Curve} curve
    * @param {THREE.Raycaster} raycaster
    * @param {(object: Object3D) => boolean} isRegistered
    * @param {boolean} above
    * @param {PanelHit[]} out
    */
-  #castBent(bent, raycaster, isRegistered, above, out) {
+  #castBent(curve, raycaster, isRegistered, above, out) {
+    const bent = curve.ray.set(raycaster.ray);
+    const { value: toPanel } = curve.uniforms.uCurveFromWorld;
     const count = this.#count;
     const turned = this.#turned;
     turned.length = 0;
     let deepest = -Infinity;
-    bent.set(raycaster.ray);
     for (let i = 0; i < count; i++) {
       this.#settle(i);
       if (this.#flat[i]) {
@@ -271,10 +260,13 @@ export class HitIndex {
         deepest = Math.max(deepest, this.#deepest[i]);
         continue;
       }
-      const flat = bent.level(levelOf(plane));
       const mesh = this.#meshes[i];
-      if (flat && this.#meets(i, flat.local) && this.#counts(mesh, isRegistered, above)) {
-        this.#castFlat(mesh, flat, raycaster, out);
+      if (
+        bent.crossing(plane, 0) &&
+        this.#meets(i, bent.crossed.local) &&
+        this.#counts(mesh, isRegistered, above)
+      ) {
+        this.#castFlat(mesh, bent.crossed, raycaster, out);
       }
     }
     const live = this.#live;
@@ -291,15 +283,13 @@ export class HitIndex {
       }
       // A blocker is met in the plane of the box it covers (`meetAtBox`).
       const inPlane = isBlocker(object) && object.parent ? object.parent : object;
-      const { value: toPanel } = /** @type {Curve} */ (this.#curve).uniforms.uCurveFromWorld;
       const plane = (this.#livePlanes[i] ??= new THREE.Plane());
       if (!planeOf(entryMatrix.multiplyMatrices(toPanel, inPlane.matrixWorld), plane)) {
         continue;
       }
       if (isLevel(plane)) {
-        const flat = bent.level(levelOf(plane));
-        if (flat) {
-          this.#castFlat(object, flat, raycaster, out);
+        if (bent.crossing(plane, 0)) {
+          this.#castFlat(object, bent.crossed, raycaster, out);
         }
         continue;
       }
@@ -307,8 +297,8 @@ export class HitIndex {
       entryMatrix.multiplyMatrices(toPanel, object.matrixWorld);
       deepest = Math.max(deepest, deepestOf(boundsOf(object.geometry), entryMatrix));
     }
-    if (!turned.length || !bent.reach(deepest)) {
-      return;
+    if (turned.length) {
+      bent.reach(deepest);
     }
     for (const i of turned) {
       const object = i < count ? this.#meshes[i] : live[i - count];
@@ -377,7 +367,7 @@ export class HitIndex {
       return;
     }
     this.#inverses[i].copy(matrix).invert();
-    if (this.#bent) {
+    if (this.#curve) {
       planeOf(matrix, (this.#planes[i] ??= new THREE.Plane()));
       this.#deepest[i] = deepestOf(boundsOf(this.#meshes[i].geometry), matrix);
     }
@@ -495,21 +485,11 @@ export class HitIndex {
  */
 const EDGE = 1e-6;
 
-/**
- * How far a plane's normal may lean and still count as parallel to the
- * panel: a transform that turns nothing leaves a rounding, and this much is
- * a millionth of a pixel across a panel 1,000 px wide.
- */
-const LEAN = 1e-9;
-
 const toPanel = new THREE.Matrix4();
 const panelRay = new THREE.Ray();
 /** What a curved panel's entries are cast with. */
 const flatCaster = new THREE.Raycaster();
 const entryMatrix = new THREE.Matrix4();
-const across = new THREE.Vector3();
-const down = new THREE.Vector3();
-const corner = new THREE.Vector3();
 
 /**
  * Whether the curve bends a live entry: a mesh whose material takes it, or
@@ -524,33 +504,6 @@ function isBentMesh(object) {
     (isBlocker(object) || (!Array.isArray(object.material) && isBent(object.material)))
   );
 }
-
-/**
- * The plane z = 0 of a matrix's own frame.
- *
- * @param {THREE.Matrix4} matrix
- * @param {THREE.Plane} plane Where to put it.
- * @returns {boolean} False for a matrix that flattens the plane to a line.
- */
-function planeOf(matrix, plane) {
-  across.setFromMatrixColumn(matrix, 0);
-  down.setFromMatrixColumn(matrix, 1);
-  plane.normal.crossVectors(across, down);
-  if (plane.normal.lengthSq() === 0) {
-    return false;
-  }
-  plane.setFromNormalAndCoplanarPoint(
-    plane.normal.normalize(),
-    corner.setFromMatrixPosition(matrix),
-  );
-  return true;
-}
-
-/** @param {THREE.Plane} plane */
-const isLevel = ({ normal }) => Math.abs(normal.x) < LEAN && Math.abs(normal.y) < LEAN;
-
-/** The z of a plane parallel to the panel. @param {THREE.Plane} plane */
-const levelOf = ({ normal, constant }) => -constant / normal.z;
 
 /**
  * @param {THREE.BufferGeometry} geometry

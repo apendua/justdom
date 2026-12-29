@@ -24,8 +24,8 @@ the finger landed on, and a long press is a press of the grip. `?emulator` on a 
 touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and Menu, held as the
 keys are; a tap on the scene is the right trigger, which presses what it lands on and otherwise
 flips the right flipper. Without `?touch` a phone plays the page itself, with a finger on the
-buttons at the foot of the table. The page follows one finger at a time, so holding one flipper
-while flipping the other takes `?touch`.
+buttons at the foot of the table. Each button takes a finger of its own, so one flipper can be held
+while the other flips.
 
 ## Playing
 

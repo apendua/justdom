@@ -65,6 +65,7 @@ const LAYERS = {
   "drag.js": "scene",
   "hold.js": "scene",
   "interactions.js": "scene",
+  "keys.js": "scene",
   "mouse.js": "scene",
   "panelContexts.js": "scene",
   "pointers.js": "scene",

@@ -5,6 +5,7 @@ import { InteractionContext, LEVEL } from "../../interactions.js";
 import { initialDropEffect, PanelDataTransfer, resolveOperation } from "./dataTransfer.js";
 import { createFrameRequester } from "../portal/frameRequester.js";
 import { RendererContext } from "../../scene.js";
+import { keyPanels } from "../../keys.js";
 import {
   clipBoxContains,
   frameFor,
@@ -127,10 +128,12 @@ export function registerPanel(object, element, objectOf) {
     frame: getPanelFrame(element),
   };
   panels.set(object, panel);
+  keyPanels.set(object, panel);
   return {
     panel,
     unregister: () => {
       panels.delete(object);
+      keyPanels.delete(object);
     },
   };
 }

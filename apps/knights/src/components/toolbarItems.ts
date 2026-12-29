@@ -1,5 +1,6 @@
 import { attr, children, on, set, text, $ } from "justdom-core";
 import { canPassThrough, passthrough, xrSession } from "justdom-xr/session";
+import { nextScreen, screen } from "../screen";
 import { VERSUS_COMPUTER, type GameMode } from "../store/Root";
 import { menuItem } from "./styles";
 
@@ -22,6 +23,17 @@ export const PassthroughItem = () =>
 
 /** Whether a headset session is running. */
 export const inSession = () => xrSession.get() !== null;
+
+/**
+ * How the screen is bent, in the menu during a session. A press goes on to
+ * the next way and leaves the menu open, so the player sees what it does.
+ */
+export const ScreenItem = () =>
+  $("li", [
+    set("className", menuItem),
+    on("click", nextScreen),
+    children(text`Screen: ${() => screen.get()}`),
+  ]);
 
 /**
  * The item that ends the session: the × at the end of the toolbar, with a

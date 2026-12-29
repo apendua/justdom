@@ -1239,8 +1239,8 @@ type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `po
   as the panel comes to about 1,500 vertices. One whose outline is animated is cut again in every
   frame.
 - **Boxes turned in the panel's plane** bend along their longer reach across it only. A small one
-  shows nothing of it. A large one turned by 45 degrees has its edges on the curve and its middle
-  off it.
+  shows nothing of it. A large one turned by 45 degrees has its corners and two of its edges on the
+  curve and its middle off it.
 - **Cards turned out of the panel's plane.** Near the panel's edges, one turned by 60 degrees or
   more can be drawn in front of what it is behind, or behind what it is in front of. A ray within a
   few degrees of a turned card's own plane can miss it.

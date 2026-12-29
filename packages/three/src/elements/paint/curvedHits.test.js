@@ -293,18 +293,23 @@ describe("the hit index of a curved panel", () => {
       () => new THREE.Mesh(rectGeometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide })),
     );
     bendMesh(bent, bent.material, panel.curve);
+    // Any app's instanced mesh is one too, and not a draw of the batch's.
+    const instanced = new THREE.InstancedMesh(rectGeometry, plain.material, 1);
+    instanced.setMatrixAt(0, new THREE.Matrix4());
+    placeAndScale(instanced, 0, 300, 0, 100, 100, 1);
     placeAndScale(plain, 0, 300, 0, 100, 100, 1);
     placeAndScale(bent, 0, 300, 0, 100, 100, 1);
-    container.add(plain, bent);
+    container.add(plain, instanced, bent);
     panel.draws.invalidate();
     panel.draws.flush();
     container.updateMatrixWorld(true);
     const flat = container.localToWorld(new THREE.Vector3(61, 343, 0));
-    const [hit, ...rest] = panel.cast(EYE, flat);
-    assert.equal(hit.object, plain);
-    assert.equal(hit.flatPoint, undefined);
-    assert.ok(hit.point.distanceTo(flat) < 1e-9);
-    assert.deepEqual(rest, []);
+    const hits = panel.cast(EYE, flat);
+    assert.deepEqual(new Set(hits.map((hit) => hit.object)), new Set([plain, instanced]));
+    for (const { point, flatPoint } of hits) {
+      assert.equal(flatPoint, undefined);
+      assert.ok(point.distanceTo(flat) < 1e-9);
+    }
     const [other] = panel.cast(EYE, panel.placed(new THREE.Vector3(61, 343, 0)));
     assert.equal(other.object, bent);
   });

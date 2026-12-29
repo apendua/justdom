@@ -196,11 +196,16 @@ export class BentRay {
   #a = 0;
   #b = 0;
   #c = 0;
-  /** The flat rays of `level`, by the plane's z. @type {Map<number, FlatRay | null>} */
-  #levels = new Map();
-  /** Flat rays to hand out again, and how many this ray has. @type {FlatRay[]} */
-  #pool = [];
-  #used = 0;
+  /**
+   * What `level` has answered for this ray, the first `#levelCount` of
+   * them. The rest are left from other rays, to be written again: a cast
+   * runs for each hand in each frame, and makes nothing here. Searched in
+   * line, since a panel's raised layers are on a few planes.
+   *
+   * @type {{ z: number, met: boolean, flat: FlatRay }[]}
+   */
+  #levels = [];
+  #levelCount = 0;
   /** Where along the ray the search starts, and how long a step is. */
   #from = 0;
   #step = 0;
@@ -229,8 +234,7 @@ export class BentRay {
     this.#a = direction.x ** 2 + direction.z ** 2;
     this.#b = this.#across * direction.x + this.#out * direction.z;
     this.#c = this.#across ** 2 + this.#out ** 2;
-    this.#levels.clear();
-    this.#used = 0;
+    this.#levelCount = 0;
   }
 
   /**
@@ -241,21 +245,29 @@ export class BentRay {
    * @returns {FlatRay | null}
    */
   level(z) {
-    let flat = this.#levels.get(z);
-    if (flat === undefined) {
-      const radius = this.#curve.uniforms.uCurve.value.y;
-      const at = this.#leaves(radius + Math.max(z, -HIGHEST_LIFT * radius));
-      flat = null;
-      if (at > 0) {
-        flat = this.#pool[this.#used++] ??= { local: new THREE.Ray(), world: new THREE.Ray() };
-        this.#unbendAt(at, point, tangent);
-        // A layer held short of the axis is drawn nearer than it is.
-        point.z = z;
-        this.#aim(flat);
+    for (let i = 0; i < this.#levelCount; i += 1) {
+      const level = this.#levels[i];
+      if (level.z === z) {
+        return level.met ? level.flat : null;
       }
-      this.#levels.set(z, flat);
     }
-    return flat;
+    const level = (this.#levels[this.#levelCount++] ??= {
+      z,
+      met: false,
+      flat: { local: new THREE.Ray(), world: new THREE.Ray() },
+    });
+    const radius = this.#curve.uniforms.uCurve.value.y;
+    const at = this.#leaves(radius + Math.max(z, -HIGHEST_LIFT * radius));
+    level.z = z;
+    level.met = at > 0;
+    if (!level.met) {
+      return null;
+    }
+    this.#unbendAt(at, point, tangent);
+    // A layer held short of the axis is drawn nearer than it is.
+    point.z = z;
+    this.#aim(level.flat);
+    return level.flat;
   }
 
   /**
@@ -275,7 +287,7 @@ export class BentRay {
     }
     from = Math.max(from, 0);
     // A pixel more, so that a crossing at the deepest point is inside.
-    let to = this.#leaves(radius + deepest + 1);
+    let to = this.#leaves(Math.max(radius + deepest + 1, 0));
     // Within a quarter turn is in front of the axis.
     const abreast = -this.#out / slope;
     if (slope > 0) {

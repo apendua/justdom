@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RAY_ONLY_LAYER } from "../../rayOnly.js";
 import { watchStructure } from "../../structureChanges.js";
+import { isDraw } from "../../drawOrder.js";
 import { isBlocker } from "../blocker.js";
 import { BentRay, isBent } from "../curve.js";
 
@@ -235,7 +236,9 @@ export class HitIndex {
         mesh.raycast(raycaster, out);
       }
     }
-    for (const object of this.#live) {
+    const live = this.#live;
+    for (let i = 0; i < live.length; i++) {
+      const object = live[i];
       if (this.#castable(object, raycaster, isRegistered, above)) {
         object.raycast(raycaster, out);
       }
@@ -279,10 +282,7 @@ export class HitIndex {
       const object = live[i];
       // The batch's own draws are among the live ones. Their instances are
       // on many planes, and what they draw is in the drawn entries.
-      if (
-        object instanceof THREE.InstancedMesh ||
-        !this.#castable(object, raycaster, isRegistered, above)
-      ) {
+      if (isDraw(object) || !this.#castable(object, raycaster, isRegistered, above)) {
         continue;
       }
       if (!isBentMesh(object)) {

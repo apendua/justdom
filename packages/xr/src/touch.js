@@ -344,10 +344,10 @@ const afterStep = (then) => {
  *   finger becoming a look or a pinch lets go of the aim, and the
  *   controller parks at once.
  * - A step after it lands, a finger still undecided whose ray is on a key
- *   (`isRayOnKey`) is a drag, and the trigger goes down at once
- *   where the ray rests, as a phone's keyboard takes a finger, and comes up
- *   as the finger lifts. It is never a look, a hold or a long press, so a
- *   key held still stays held. A finger lifted before then is a tap.
+ *   (`isRayOnKey`) is a drag, and the trigger goes down at once where the
+ *   ray rests, as a phone's keyboard takes a finger, and comes up as the
+ *   finger lifts. It is never a look, a hold or a long press, so a key held
+ *   still stays held. A finger lifted before then is a tap.
  * - A hold whose finger then gets more than `SLOP_PX` from where it
  *   landed is a drag: the trigger goes down where the ray rests, and from
  *   a step after, the ray follows the finger until it lifts or the browser
@@ -606,10 +606,10 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   };
 
   /**
-   * The finger is off the screen: what its press has down comes up, once
-   * the app has seen it down, and a press with nothing down yet parks,
-   * unless it is a lift that a button is still going down for (`pressDown`
-   * sees to both that wait).
+   * The finger is off the screen: what its press has down comes up, and a
+   * press with nothing down yet parks. Two cases are left to `pressDown`: a
+   * button the app has not yet seen down, and a lift that a button is still
+   * going down for.
    *
    * @param {Press} run
    * @param {boolean} cancelled Whether the browser cancelled the finger,

@@ -378,12 +378,11 @@ describe("installTouch", () => {
     if (element.style.display === "none") {
       return null;
     }
-    const [x, y] = (element.style.transform.match(/-?[\d.]+/g) ?? []).map(Number);
     const half = HOLD_RING_PX / 2;
     return {
       state: element.dataset.state,
-      x: x + parseFloat(element.style.left) + half,
-      y: y + parseFloat(element.style.top) + half,
+      x: parseFloat(element.style.left) + half,
+      y: parseFloat(element.style.top) + half,
     };
   };
 

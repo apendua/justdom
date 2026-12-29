@@ -1079,18 +1079,32 @@ function holdRing() {
   element.dataset.xrHoldRing = "";
   const half = HOLD_RING_PX / 2;
   element.style.cssText =
-    `position:absolute;left:${-half}px;top:${-half}px;width:${HOLD_RING_PX}px;` +
+    `position:absolute;left:0;top:0;width:${HOLD_RING_PX}px;` +
     `height:${HOLD_RING_PX}px;box-sizing:border-box;border-radius:50%;` +
     "border:3px solid rgba(255,255,255,0.9);" +
     "box-shadow:0 0 0 1px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(0,0,0,0.35);" +
     "pointer-events:none;display:none";
+  // Placed by `left` and `top`, not by `transform`, so the grow's `scale`
+  // works about the ring's own centre and not about the layer's corner.
   /** @param {number} x @param {number} y */
-  const move = (x, y) => {
-    element.style.transform = `translate(${x}px,${y}px)`;
+  const place = (x, y) => {
+    element.style.left = `${x - half}px`;
+    element.style.top = `${y - half}px`;
   };
   return {
     element,
-    move,
+    /**
+     * Put it at (`x`, `y`) if it shows. A finger on a key is a drag too,
+     * and moves no ring.
+     *
+     * @param {number} x
+     * @param {number} y
+     */
+    move(x, y) {
+      if (element.dataset.state) {
+        place(x, y);
+      }
+    },
     /**
      * Show it on (`x`, `y`), growing into place so the eye catches it.
      *
@@ -1098,7 +1112,7 @@ function holdRing() {
      * @param {number} y
      */
     show(x, y) {
-      move(x, y);
+      place(x, y);
       element.dataset.state = "hold";
       element.style.background = "rgba(255,255,255,0.12)";
       element.style.display = "block";
@@ -1119,7 +1133,7 @@ function holdRing() {
      * @param {number} y
      */
     drag(x, y) {
-      move(x, y);
+      place(x, y);
       element.dataset.state = "drag";
       element.style.background = "rgba(255,255,255,0.45)";
     },

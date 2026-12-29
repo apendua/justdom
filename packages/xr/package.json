@@ -52,6 +52,7 @@
   },
   "dependencies": {
     "@iwer/devui": "^2.4.0",
+    "ios-haptics": "^3.4.0",
     "iwer": "^2.4.0"
   },
   "devDependencies": {

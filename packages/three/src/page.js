@@ -6,10 +6,12 @@
  * keyboard types into, and the controls a ray is on and is pressing, and
  * `followUserActions`, for a page that sets those flags with no panel, and
  * `pageHud`, the place an emulator offers on the page for a HUD, and
- * `isHandOnKey`, for a layer that plays the hands. Nothing
- * here imports three.js, so a widget that a page shows, and a portal may
- * mirror, can ask these questions without the page's own bundle carrying a
- * renderer it never makes. `index.js` exports the same for a scene.
+ * `isHandOnKey`, for a layer that plays the hands, with `keyHands`, the
+ * panels' answers it asks, for a test of such a layer to answer in place of
+ * a panel. Nothing here imports three.js, so a widget that a page shows, and
+ * a portal may mirror, can ask these questions without the page's own bundle
+ * carrying a renderer it never makes. `index.js` exports the same for a
+ * scene, but for `keyHands`.
  */
 export {
   ACTIVE_ATTRIBUTE,

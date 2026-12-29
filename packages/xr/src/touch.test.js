@@ -901,6 +901,27 @@ describe("installTouch", () => {
       near(headset.fovy, fovy);
     });
 
+    it("drags the second's ray with its finger, and a turned head leaves it there", () => {
+      finger("pointerdown", 100, 400, 1);
+      frames(2 * STEP_FRAMES);
+      finger("pointerdown", 300, 400, 2);
+      // Moved before its trigger has been seen: under the finger from then.
+      finger("pointermove", 300, 300, 2);
+      frames(STEP_FRAMES);
+      near(leftRay().y, 0, "pressed where it landed");
+      frames(STEP_FRAMES);
+      assert.ok(leftRay().y > 0.1, "then under the finger");
+      finger("pointermove", 300, 500, 2);
+      assert.ok(leftRay().y < -0.1, "and it follows from there");
+      tilt(0, 90);
+      const fromHead = () => leftRay().applyQuaternion(quaternion(headset.quaternion).invert());
+      const before = fromHead();
+      const ahead = headAhead();
+      tilt(30, 90);
+      assert.ok(headAhead().angleTo(ahead) > 0.1);
+      near(fromHead().angleTo(before), 0);
+    });
+
     it("types every quick tap of a second finger beside a held key", () => {
       finger("pointerdown", 100, 400, 1);
       frames(2 * STEP_FRAMES);

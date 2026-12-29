@@ -350,8 +350,13 @@ const afterStep = (then) => {
  *   view would move it.
  * - Each finger ends its own press and not the other's. With the first
  *   lifted and the second still on its key, the next finger to land is a
- *   first finger again. A finger that lands while a first and a second are
- *   both down is ignored, as there is no third controller.
+ *   first finger again. A finger that lands while the left controller is
+ *   still for a second one that is down is ignored, as there is no third
+ *   controller. One that turned out to be on no key, a pinch's or an
+ *   ignored one, holds no controller, so a further finger is a second one
+ *   beside it: it presses a key it lands on and is otherwise ignored, but
+ *   for the pinch it starts if the first is undecided or looking and none
+ *   is under way.
  * - A finger that lands aims the right controller through the point it
  *   landed on, from just behind the eye, and presses nothing yet. The ray
  *   rests there while the finger is undecided and while it is a hold,
@@ -375,13 +380,14 @@ const afterStep = (then) => {
  *   the controller parks. A hold the browser cancels presses nothing and
  *   parks.
  * - A pinch zooms as the page's pointer does: spread the fingers twice as
- *   far apart and what is on the screen is drawn twice as large (the
- *   tangent of half the vertical field of view goes inversely with the
- *   spread), between `MIN_FOVY` and the headset's own, which is the
- *   widest. The pinch ends when either finger lifts, and the one left on
- *   the screen does nothing until it lifts too, though another that lands
- *   on a key presses it. The zoom stays where the pinch left it. A tap's and a hold's ray, and a look's turn for each
- *   pixel, follow the field of view, so they work the same at any zoom.
+ *   far apart and what is on the screen is drawn twice as large (the tangent
+ *   of half the vertical field of view goes inversely with the spread),
+ *   between `MIN_FOVY` and the headset's own, which is the widest. The pinch
+ *   ends when either finger lifts, and the one left on the screen does
+ *   nothing until it lifts too, though another that lands on a key presses
+ *   it. The zoom stays where the pinch left it. A tap's and a hold's ray,
+ *   and a look's turn for each pixel, follow the field of view, so they work
+ *   the same at any zoom.
  * - A look never presses anything, a hold and a drag never turn the head,
  *   and a pinch does neither.
  * - A button goes down where the ray rests, as soon as the ray has rested
@@ -399,8 +405,8 @@ const afterStep = (then) => {
  *   as one; a look or a pinch it became meanwhile presses nothing. Fingers
  *   that land while others wait queue behind them in the order they
  *   landed. Each controller has a queue of its own.
- * - The session ending hides the layer, lets go of whatever the controller
- *   holds and parks it at once, forgets the fingers, and zooms back out to
+ * - The session ending hides the layer, lets go of whatever the controllers
+ *   hold and parks them at once, forgets the fingers, and zooms back out to
  *   the headset's own field of view.
  *
  * @param {XRDevice} headset

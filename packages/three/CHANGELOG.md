@@ -1,6 +1,22 @@
 # Change Log - justdom-three
 
-This log was last generated on Sun, 27 Dec 2026 13:24:54 GMT and should not be manually modified.
+This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+
+## 0.48.0
+Tue, 29 Dec 2026 18:49:37 GMT
+
+### Minor changes
+
+- A panel can be bent onto a cylinder round the player, with the option `curve`
+- Several fingers can each hold a key (KEY_ATTRIBUTE) at once with pointer: true and mouse(ctx), and a key goes down as the finger lands rather than two frames later. followMouse takes anotherPointer, a source of groups for the further fingers, and hands pointsAtKey the group it asks about; KEY_PROBE_FRAMES is gone from mouse.js. isHandOnKey(handedness), here and in justdom-three/page, replaces isRayOnKey and says whether that hand's ray is on a key; keyHands, in justdom-three/page, is what it asks, for tests
+- A curved panel's `radius` can be a function, and the panel is bent again when what it reads changes
+
+### Patches
+
+- The handles, a drag's ghost and SVG shapes follow a panel drawn on a cylinder, still behind the internal option
+- Panels can be drawn bent onto a cylinder, behind an internal option that no type names yet
+- Scrolling, dragging and the caret follow a panel drawn on a cylinder, still behind the internal option
+- A ray meets a panel drawn on a cylinder where it is drawn, still behind the internal option
 
 ## 0.47.0
 Sun, 27 Dec 2026 13:24:54 GMT

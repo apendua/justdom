@@ -15,7 +15,7 @@ import { HOTSEAT, VERSUS_COMPUTER, type GameMode } from "../store/Root";
 import { narrow } from "../viewport";
 import ActionItem from "./ActionItem";
 import { menuItem, modal, modalFill } from "./styles";
-import { LeaveItem, PassthroughItem, inSession, modeName } from "./toolbarItems";
+import { LeaveItem, PassthroughItem, ScreenItem, inSession, modeName } from "./toolbarItems";
 
 interface MenuModalProps {
   isVisible: boolean;
@@ -52,6 +52,8 @@ const menuList = stylesheet`
  * The full screen menu behind the hamburger button, and the only place the two
  * ways of playing are chosen.
  *
+ * In a headset session it also holds how the screen is bent.
+ *
  * On a narrow page it also holds what the toolbar has no room for: the way
  * the battle is being played and, in a headset session, the passthrough
  * switch and the way out.
@@ -85,6 +87,7 @@ const MenuModal = component((ctx: WeakKey, props: MenuModalProps) => {
                 children(text`Playing ${() => modeName(props.mode)}`),
               ]),
           ),
+          when(inSession, ScreenItem),
           when(narrowSession, PassthroughItem),
           when(narrowSession, () => LeaveItem("Leave the headset", () => props.onClose?.())),
           $("li", [

@@ -38,6 +38,11 @@ Two controls are there only in a session: Passthrough, which takes down the dark
 session is set against and shows the room, and the × at the end of the toolbar, which ends the
 session. On a narrow page both are in the menu behind ☰ instead.
 
+The panel is bent round the player, on a cylinder about the head, so the sides of the battlefield
+are as near as its middle. **Screen** in the menu, there only in a session, goes from **Curved** to
+**More curved** to **Flat** while the panel is up. `src/screen.ts` holds the choice, until the page
+is loaded again, and `src/placement.ts` the radius of each.
+
 The battle theme is the page's until a session starts. The page plays it from an `<audio>` element,
 from the first click or key press on. Once a session has started, the scene plays it through
 `@apendua/sound/xr`'s `Music`, as Castle does, from the moment each session starts to the moment it
@@ -85,21 +90,21 @@ if the Enter button covers the toolbar. Then it plays on the emulated headset, w
 minute: it checks that the theme the page played before the session now plays from the scene and not
 from the page, points the ray at a field the white stack can reach and checks that the route is
 drawn, pulls the trigger and checks that the click reached the board at that place and the turn
-passed on, then turns the passthrough on, leaves by the × and checks that the theme stopped. The
-page alone must play the theme itself after a click. `SHOTS=<dir>` also photographs the page and the
-session, and `STACKS=1` prints a stack for anything the page throws. It drives the browser and the
-controller through `justdom-xr/driver`, which launches the Chromium at
-`/opt/pw-browsers/chromium-1194/chrome-linux/chrome`; `CHROMIUM=<path>` points it at one installed
-elsewhere. A pull request that changes this app or a package it imports, other than in docs, unit
-tests or benchmarks, runs it, with minesweeper's, the desk's, Euclid's and the periodic table's,
-from `.github/workflows/driven.yml`.
+passed on, then bends the screen more and makes it flat from the menu, turns the passthrough on,
+leaves by the × and checks that the theme stopped. The page alone must play the theme itself after a
+click. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a stack for
+anything the page throws. It drives the browser and the controller through `justdom-xr/driver`,
+which launches the Chromium at `/opt/pw-browsers/chromium-1194/chrome-linux/chrome`;
+`CHROMIUM=<path>` points it at one installed elsewhere. A pull request that changes this app or a
+package it imports, other than in docs, unit tests or benchmarks, runs it, with minesweeper's, the
+desk's, Euclid's and the periodic table's, from `.github/workflows/driven.yml`.
 
 | File                      | What it is                                                                                                                                                                                  |
 | ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `src/main.ts`             | Mounts the game into `#root`, then offers a session through `offerHeadset` from `justdom-xr/offer`, which loads `xr.ts` only where one can open.                                            |
 | `src/xr.ts`               | Makes the renderer with `justdom-three`'s SVG plugin and the controller and hand models from `justdom-xr`'s `inputModels()`, follows `?theming` and `?outlines`, and adds the Enter button. |
 | `src/components/Scene.ts` | The panel, `justdom-xr/scene`'s backdrop, lights, the cursors and the session's music.                                                                                                      |
-| `src/placement.ts`        | Where the panel hangs, in plain numbers, shared with `tests/xr-check.mjs`.                                                                                                                  |
+| `src/placement.ts`        | Where the panel hangs and how it is bent, in plain numbers, shared with `tests/xr-check.mjs`.                                                                                               |
 
 ## How it is put together
 

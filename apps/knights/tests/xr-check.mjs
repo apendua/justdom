@@ -23,6 +23,8 @@
  *   handler, at the place on the page the ray met, and the turn passes on;
  * - the battle theme, which the page played before, plays from the scene
  *   and not from the page;
+ * - Screen, in the menu, bends the panel more and then makes it flat, and
+ *   the ray meets the items where the panel then is;
  * - Passthrough, in the toolbar, takes the backdrop down;
  * - the × ends the session, and the theme stops with it.
  *
@@ -338,9 +340,12 @@ async function main() {
     // `local` space the scene is laid out in.
     const head = await headPosition(page);
 
+    /** How the screen is bent now. @type {import("../src/placement.ts").Screen} */
+    let screen = "Curved";
+
     /**
      * Where a point on the page, in its px, is in the scene: the panel is
-     * the whole of `#root`, which is the whole window.
+     * the whole of `#root`, which is the whole window, bent as `screen` says.
      *
      * @param {number} x
      * @param {number} y
@@ -351,10 +356,12 @@ async function main() {
       );
       const metres = 0.01 * placement.gameScale(width);
       const [gx, gy, gz] = placement.GAME_AT;
+      const radius = placement.SCREENS[screen];
+      const turn = ((x - left - width / 2) * metres) / radius;
       return /** @type {[number, number, number]} */ ([
-        gx + (x - left - width / 2) * metres,
+        gx + radius * Math.sin(turn),
         gy - (y - top - height / 2) * metres,
-        gz,
+        gz + radius * (1 - Math.cos(turn)),
       ]);
     };
 
@@ -455,6 +462,30 @@ async function main() {
       )
       .catch(() => {});
     check((await standing()) !== from, "the stack went and the turn passed on");
+
+    console.log("\n== the screen");
+    // The menu lies over the toolbar, whose Continue reads the same as its
+    // own, so it is closed by a click on the page.
+    await pressInToolbar("\u2630");
+    for (const next of /** @type {const} */ (["More curved", "Flat"])) {
+      await pressInToolbar(`Screen: ${screen}`);
+      const shown = await page.evaluate(() =>
+        [...document.querySelectorAll("#root li")].map((li) => li.textContent),
+      );
+      check(shown.includes(`Screen: ${next}`), `the menu makes the screen ${next.toLowerCase()}`);
+      screen = next;
+      if (SHOTS) {
+        await page.screenshot({ path: join(SHOTS, `screen-${next.replace(" ", "-")}.png`) });
+      }
+    }
+    await page.evaluate(() =>
+      /** @type {HTMLElement | undefined} */ (
+        [...document.querySelectorAll("#root li")]
+          .filter((li) => li.textContent === "Continue")
+          .at(-1)
+      )?.click(),
+    );
+    await frames(page, 10);
 
     console.log("\n== the toolbar");
     await pressInToolbar("Passthrough");

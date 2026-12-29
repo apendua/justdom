@@ -281,10 +281,11 @@ const NARROWINGS = 40;
  *   for, on the part of it `reach` has worked out: from a tenth of the
  *   radius out, where no layer comes nearer the axis, to the deepest thing
  *   asked about, and within a quarter turn of the panel's middle, where the
- *   angle cannot wrap. A plane is tested against the ends of 16 equal steps along that
- *   part, and a step with an end on each side of it is narrowed to 1e-6 px.
- *   One that does not get there in 40 tries is no crossing. A plane crossed
- *   twice within one step is missed, which takes a card seen nearly edge on.
+ *   angle cannot wrap. A plane is tested against the ends of 16 equal steps
+ *   along that part, and a step with an end on each side of it is narrowed
+ *   to 1e-6 px. One that does not get there in 40 tries is no crossing. A
+ *   plane crossed twice within one step is missed, which takes a card seen
+ *   nearly edge on.
  */
 export class BentRay {
   /** @type {Curve} */

@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The touch layer presses sooner and keeps up with quick taps: a key goes down 2 frames after the finger lands, where it took 8, and a tap holds the controller for 6 frames, where it took 12, so taps no longer queue behind each other",
+      "type": "patch",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

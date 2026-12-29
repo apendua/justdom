@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { HOVER_ATTRIBUTE, KEY_ATTRIBUTE, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
+import { keyHands, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -843,21 +843,127 @@ describe("installTouch", () => {
   });
 
   describe("a finger on a key", () => {
-    /** @type {HTMLElement} */
-    let key;
+    /**
+     * The hands whose ray is on a key, as a panel's forwarder answers.
+     *
+     * @type {Set<XRHandedness>}
+     */
+    let onKey;
+    /** @param {XRHandedness} handedness */
+    const answer = (handedness) => onKey.has(handedness);
 
     beforeEach(async () => {
       install({ pitch: 0 });
       await startSession();
-      // What a panel's forwarder writes on a key once the ray is on it.
-      key = document.createElement("div");
-      key.setAttribute(KEY_ATTRIBUTE, "");
-      key.setAttribute(HOVER_ATTRIBUTE, "");
-      document.body.append(key);
+      // The stand-in browser captures only the mouse's pointer, id 1.
+      layer.setPointerCapture = () => {};
+      onKey = new Set(/** @type {const} */ (["left", "right"]));
+      keyHands.add(answer);
     });
 
     afterEach(() => {
-      key.remove();
+      keyHands.delete(answer);
+    });
+
+    /** Where the left controller's ray points. */
+    const leftRay = () => aheadOf(quaternion(headset.controllers.left.quaternion));
+
+    it("holds a second key with the left controller, each until its own finger lifts", () => {
+      finger("pointerdown", 100, 400, 1);
+      frames(2 * STEP_FRAMES);
+      finger("pointerdown", 300, 400, 2);
+      const right = rightRay();
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1"]);
+      assert.ok(right.x < -0.1 && leftRay().x > 0.1, "each ray is under its finger");
+      near(rightRay().angleTo(right), 0);
+      finger("pointerup", 100, 400, 1);
+      frames(3 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1"]);
+      assert.ok(leftRay().x > 0.1, "the first controller parking leaves the second aimed");
+      // The next finger is a first finger again, with the second still held.
+      finger("pointerdown", 100, 400, 3);
+      frames(2 * STEP_FRAMES);
+      assert.equal(headset.controllers.right.buttons.at(-1), "trigger 1");
+      finger("pointerup", 300, 400, 2);
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1", "trigger 0"]);
+      assert.equal(headset.controllers.right.buttons.at(-1), "trigger 1");
+    });
+
+    it("holds both keys two fingers land on in the same instant, and does not zoom", () => {
+      finger("pointerdown", 100, 400, 1);
+      finger("pointerdown", 300, 400, 2);
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1"]);
+      near(headset.fovy, fovy);
+    });
+
+    it("types every quick tap of a second finger beside a held key", () => {
+      finger("pointerdown", 100, 400, 1);
+      frames(2 * STEP_FRAMES);
+      for (let i = 0; i < 3; i++) {
+        finger("pointerdown", 300, 400, 2 + i);
+        frames(1);
+        finger("pointerup", 300, 400, 2 + i);
+        frames(1);
+      }
+      frames(12 * STEP_FRAMES);
+      const tap = ["trigger 1", "trigger 0"];
+      assert.deepEqual(headset.controllers.left.buttons, [...tap, ...tap, ...tap]);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
+      assert.ok(leftRay().y < -0.99, "and parks");
+    });
+
+    it("presses nothing with a second finger on no key, though the first is on one", () => {
+      onKey.delete("left");
+      finger("pointerdown", 100, 400, 1);
+      frames(2 * STEP_FRAMES);
+      finger("pointerdown", 300, 400, 2);
+      frames(2 * STEP_FRAMES);
+      finger("pointermove", 350, 400, 2);
+      finger("pointerup", 350, 400, 2);
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.left.buttons, []);
+      assert.ok(leftRay().y < -0.99, "the left controller is parked");
+      near(headset.fovy, fovy);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"]);
+    });
+
+    it("presses a second finger's key while the first looks round, and starts no pinch", () => {
+      onKey.delete("right");
+      finger("pointerdown", 100, 400, 1);
+      finger("pointermove", 100 + 2 * SLOP_PX, 400, 1);
+      finger("pointerdown", 300, 400, 2);
+      frames(2 * STEP_FRAMES);
+      const ahead = headAhead();
+      finger("pointermove", 100 + 4 * SLOP_PX, 400, 1);
+      assert.ok(headAhead().angleTo(ahead) > 0.01, "the look goes on");
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1"]);
+      near(headset.fovy, fovy);
+    });
+
+    it("presses nothing for a second finger the browser cancels before its ray rests", () => {
+      finger("pointerdown", 100, 400, 1);
+      frames(2 * STEP_FRAMES);
+      finger("pointerdown", 300, 400, 2);
+      finger("pointercancel", 300, 400, 2);
+      frames(4 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.left.buttons, []);
+      assert.ok(leftRay().y < -0.99);
+    });
+
+    it("lets go of both keys when the session ends", () => {
+      finger("pointerdown", 100, 400, 1);
+      finger("pointerdown", 300, 400, 2);
+      frames(2 * STEP_FRAMES);
+      session?.dispatchEvent(new Event("end"));
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
+      assert.deepEqual(headset.controllers.left.buttons, ["trigger 1", "trigger 0"]);
+      assert.ok(rightParked());
+      assert.ok(leftRay().y < -0.99);
     });
 
     it("holds the trigger from a step after it lands until it lifts, and is never a grip", () => {
@@ -964,7 +1070,7 @@ describe("installTouch", () => {
     });
 
     it("is not a key when the ray is on none", () => {
-      key.removeAttribute(HOVER_ATTRIBUTE);
+      onKey.delete("right");
       finger("pointerdown", 200, 400);
       frames(4 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, []);
@@ -1104,6 +1210,8 @@ describe("installTouch", () => {
     const pinchFrom = () => {
       finger("pointerdown", 150, 400, 1);
       finger("pointerdown", 250, 400, 2);
+      // Until the second finger's ray has rested, on no key.
+      frames(STEP_FRAMES);
     };
 
     /**
@@ -1120,6 +1228,15 @@ describe("installTouch", () => {
       near(headset.fovy, magnified(1.5));
       finger("pointermove", 100, 400, 1);
       // To 200: twice as large, which at 90 degrees is not half the angle.
+      near(headset.fovy, magnified(2));
+    });
+
+    it("counts what the fingers spread before the second's ray had rested", () => {
+      finger("pointerdown", 150, 400, 1);
+      finger("pointerdown", 250, 400, 2);
+      finger("pointermove", 350, 400, 2);
+      near(headset.fovy, fovy);
+      frames(STEP_FRAMES);
       near(headset.fovy, magnified(2));
     });
 
@@ -1157,6 +1274,7 @@ describe("installTouch", () => {
       finger("pointermove", 150 + 2 * SLOP_PX, 400, 1);
       const turned = headAhead();
       finger("pointerdown", 300, 400, 2);
+      frames(STEP_FRAMES);
       finger("pointermove", 100, 400, 1);
       near(headAhead().angleTo(turned), 0);
       assert.ok(headset.fovy < fovy);

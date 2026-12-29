@@ -21,5 +21,4 @@ export {
   HOVER_ATTRIBUTE,
   KEY_ATTRIBUTE,
   getPortalRoot,
-  isRayOnKey,
 } from "./elements/portal/portalRoot.js";

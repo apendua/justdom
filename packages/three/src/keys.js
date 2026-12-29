@@ -49,3 +49,29 @@ export function isOnKey(object) {
   }
   return false;
 }
+
+/**
+ * The panels that are up, each able to say whether a hand has one of its
+ * keys: each panel's forwarder puts its answer in while it is up.
+ *
+ * @type {Set<(handedness: XRHandedness) => boolean>}
+ */
+export const keyHands = new Set();
+
+/**
+ * Whether the ray of the session's `handedness` hand is on a key, as of the
+ * last frame it was cast on. For what plays the hands from outside the
+ * scene and has no hit to ask `isOnKey` about, as the touch layer of
+ * `justdom-xr` does.
+ *
+ * @param {XRHandedness} handedness
+ * @returns {boolean}
+ */
+export function isHandOnKey(handedness) {
+  for (const has of keyHands) {
+    if (has(handedness)) {
+      return true;
+    }
+  }
+  return false;
+}

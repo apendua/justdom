@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { createProperty, onCleanup } from "justdom-signal";
 import { interactions } from "../../interactions.js";
 import { isBlocker } from "../blocker.js";
+import { keyHands } from "../../keys.js";
 import { getParentObject } from "../contentGroup.js";
 import {
   dragAndDrop,
@@ -28,6 +29,7 @@ import {
   getPortalRoot,
   HOVER_ATTRIBUTE,
   isPortalRoot,
+  KEY_ATTRIBUTE,
   nodeCache,
   nodeDerived,
 } from "justdom-mirror";
@@ -1513,6 +1515,19 @@ export function createPanelForwarder(ctx, container, { thumbstickWheel = false }
     },
   };
   forwarders.push(state.registered);
+  /** @param {XRHandedness} handedness */
+  const isHandOnKeyHere = (handedness) => {
+    for (const hand of state.panelHands.values()) {
+      if (
+        hand.source?.handedness === handedness &&
+        hand.hovering.some((element) => element.hasAttribute(KEY_ATTRIBUTE))
+      ) {
+        return true;
+      }
+    }
+    return false;
+  };
+  keyHands.add(isHandOnKeyHere);
 
   /**
    * Take a target until the function returned is called, which also takes
@@ -1559,6 +1574,7 @@ export function createPanelForwarder(ctx, container, { thumbstickWheel = false }
       if (index !== -1) {
         forwarders.splice(index, 1);
       }
+      keyHands.delete(isHandOnKeyHere);
       state.letGoOfCapture();
       state.following.clear();
       state.stopFollowing?.();

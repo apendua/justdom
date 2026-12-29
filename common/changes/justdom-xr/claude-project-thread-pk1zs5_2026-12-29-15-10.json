@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "On the touch layer a second finger holds a second key (KEY_ATTRIBUTE) with the left controller, so two buttons can be held at once in a session on a phone. A pinch starts 2 frames after the second finger lands, once it is known to be on no key",
+      "type": "minor",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

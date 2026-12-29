@@ -5,7 +5,8 @@
  * scrolls one, and the attributes a panel marks elements with: the field the
  * keyboard types into, and the controls a ray is on and is pressing, and
  * `followUserActions`, for a page that sets those flags with no panel, and
- * `pageHud`, the place an emulator offers on the page for a HUD. Nothing
+ * `pageHud`, the place an emulator offers on the page for a HUD, and
+ * `isHandOnKey`, for a layer that plays the hands. Nothing
  * here imports three.js, so a widget that a page shows, and a portal may
  * mirror, can ask these questions without the page's own bundle carrying a
  * renderer it never makes. `index.js` exports the same for a scene.
@@ -16,9 +17,9 @@ export {
   followUserActions,
   getPortalRoot,
   HOVER_ATTRIBUTE,
-  isRayOnKey,
   KEY_ATTRIBUTE,
   scrollElementBy,
   scrollElementByHand,
 } from "justdom-mirror/page";
+export { isHandOnKey, keyHands } from "./keys.js";
 export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";

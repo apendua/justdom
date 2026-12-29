@@ -8,6 +8,8 @@ import { InteractionContext } from "../../interactions.js";
 import { mouse } from "../../mouse.js";
 import { CameraContext, RendererContext } from "../../scene.js";
 import { pagePanel } from "../../test/pagePanel.js";
+import { rayHand } from "../../test/rayHand.js";
+import { isHandOnKey } from "../../keys.js";
 
 /**
  * Two keys and a control that is none, side by side, each 100 px wide, on
@@ -168,4 +170,29 @@ describe("fingers on a panel's keys, through mouse(ctx)", () => {
     assert.ok(!scene.children.some(({ name }) => name === "finger"));
     assert.equal(heard.at(-1), "right pointercancel 2");
   });
+});
+
+test("isHandOnKey says which hand's ray is on a key, and forgets a panel that went", async () => {
+  const page = await pagePanel(PAGE, {
+    decorate: (element, { id }) => {
+      if (id === "left" || id === "right") {
+        element.setAttribute(KEY_ATTRIBUTE, "");
+      }
+    },
+  });
+  /** @param {XRHandedness} handedness */
+  const hand = (handedness) =>
+    rayHand(page.manager, /** @type {XRInputSource} */ ({ handedness, gamepad: undefined }));
+  const right = hand("right");
+  const left = hand("left");
+  right.aim(page.panel, 50, 150);
+  left.aim(page.panel, 250, 150);
+  // On the menu, a control that is no key, beside the other hand's key.
+  assert.deepEqual([isHandOnKey("right"), isHandOnKey("left")], [true, false]);
+  left.aim(page.panel, 150, 150);
+  right.turnAway();
+  assert.deepEqual([isHandOnKey("right"), isHandOnKey("left")], [false, true]);
+  page.portal.disconnect();
+  page.root.remove();
+  assert.equal(isHandOnKey("left"), false);
 });

@@ -1,8 +1,8 @@
 {
   "changes": [
     {
-      "comment": "The comments on KEY_ATTRIBUTE's module and isRayOnKey say who asks them now; no code changes",
-      "type": "none",
+      "comment": "isRayOnKey is gone: a page asks isHandOnKey of justdom-three/page, which says which hand",
+      "type": "minor",
       "packageName": "justdom-mirror"
     }
   ],

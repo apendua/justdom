@@ -317,9 +317,10 @@ export async function mountPieces(curved) {
     scene = getScene(ctx);
     // As bright as a colour is: the lit box's light is a share of pi.
     scene.add(new THREE.AmbientLight(0xffffff, Math.PI), panel);
+    /** @type {PortalOptions["curve"]} */
     const curve = curved ? { shape: "cylinder", radius: RADIUS } : undefined;
     const options = { loadingFrame: false, plugins: [svgElements()], curve };
-    useEffects(panel, [children(dom(ctx, page, [], /** @type {PortalOptions} */ (options)))]);
+    useEffects(panel, [children(dom(ctx, page, [], options))]);
   });
   /** @type {THREE.WebGLRenderer} */
   const renderer = await new Promise((resolve) => {

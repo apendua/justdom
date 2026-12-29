@@ -138,3 +138,12 @@ has the numbers and the options, `portalBudget` on `render()` first among them.
 while a ray is on the panel, that pick it up with a
 [carry](./pointing-and-grabbing#carrying-things-level) and put it down where the hand leaves it. The
 keyboard has them without asking.
+
+## A panel that surrounds the player
+
+A wide menu shows its sides at a slant and further away than its middle.
+`dom(ctx, Menu(ctx), [], { curve: { shape: "cylinder", radius: 1.6 } })` bends the panel round the
+player, at the radius of the distance it is seen from. The page is laid out as before, and pointing,
+scrolling and dragging follow the bend. The <a href="/demos/periodic/" target="_self">periodic
+table</a> is such a panel in a headset. [Bending a panel](/api/three/panels#bending-a-panel) has the
+cost and the limits.

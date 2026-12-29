@@ -296,6 +296,16 @@ import {
  *   among the scene's `PanelOptions`, since each panel says for itself
  *   that it can be moved. The keyboard a field brings up has the same
  *   strips, always.
+ * @property {CurveOptions} [curve] Bends the panel onto the inside of a
+ *   vertical cylinder, so that a wide one faces the player across all of its
+ *   width. Flat when left out. `{ shape: "cylinder", radius: 1.6 }` is the
+ *   whole of it, with the radius in the units of the panel's parent, best
+ *   close to the distance the panel is seen from. The panel's middle stays
+ *   where the scene puts it and the sides come forward, by half a turn in
+ *   all at the most, however small the radius. Rays, scrolling, dragging,
+ *   the caret and the strips of `draggable` follow the bend. The keyboard a
+ *   field brings up stays flat. Fixed when the panel is built. Not among
+ *   the scene's `PanelOptions`, since it goes with where the panel stands.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through
  *   `render()`'s `portalPlugins` and before the portal's own dispatch. For
@@ -320,17 +330,8 @@ export function createPortal(ctx, options) {
 }
 
 /**
- * What `buildPortal` takes that `createPortal`'s type does not say yet: how
- * the panel is bent, a radius in the units of its parent. A ray still meets
- * the flat panel, so the option stays out of the public type until one meets
- * the bent one.
- *
- * @typedef {PortalOptions & { curve?: CurveOptions }} BuildOptions
- */
-
-/**
  * @param {WeakKey} ctx
- * @param {BuildOptions} [ownOptions]
+ * @param {PortalOptions} [ownOptions]
  */
 function buildPortal(ctx, ownOptions = {}) {
   // The scene's panel options first, this panel's over them; the defaults

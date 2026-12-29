@@ -95,10 +95,14 @@ pinch:
   not from the touch, so a finger that waits is never a hold by then and a key under it still goes
   down.
 - **Hold.** Staying within 10 px for 400 ms (`HOLD_MS`) keeps the ray where the finger landed,
-  presses nothing yet, and buzzes the phone for 15 ms (`HOLD_BUZZ_MS`), as a phone does for a long
-  press. Safari on iOS has no `navigator.vibrate`, so it does not buzz there. The layer cancels the
-  browser's own long press, so a hold selects none of the page and opens no menu. What the finger
-  does next decides the press:
+  presses nothing yet, buzzes the phone for 15 ms (`HOLD_BUZZ_MS`), as a phone does for a long
+  press, and puts a white ring 72 px across (`HOLD_RING_PX`) where the finger landed. Safari on iOS
+  has no `navigator.vibrate`, and a page there cannot reach the phone's haptics, so the ring is the
+  only sign of the hold on an iPhone. The ring fills and follows the finger once the hold drags, and
+  goes as the finger lifts. It has `data-xr-hold-ring`, with `data-state` set to `hold` or `drag`
+  while it shows, for a test or a script that looks for it. The layer cancels the browser's own long
+  press, so a hold selects none of the page and opens no menu. What the finger does next decides the
+  press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets

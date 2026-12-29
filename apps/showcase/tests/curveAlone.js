@@ -176,19 +176,25 @@ const PIECES = [
       `<rect x="388" y="1" width="12" height="8" fill="${color}"/></svg>`,
   },
   {
-    // Blocks of a font's own, which fill a line from end to end. The shadow
-    // is baked into its raster, which keeps it out of the panel's batch.
-    name: "a run of text that draws itself",
-    color: [255, 128, 0],
+    name: "a run of text",
+    color: [128, 255, 0],
     points: [
       [10, 135, 0],
       [200, 135, 0],
       [390, 135, 0],
     ],
-    html: (color) =>
-      `<div style="position:absolute;left:0;top:127px;width:400px;height:16px;overflow:hidden;` +
-      `font:8px/16px monospace;white-space:nowrap;color:${color};text-shadow:0 0 1px ${color}">` +
-      `${"\u2588".repeat(120)}</div>`,
+    html: (color) => blocks(127, `color:${color}`),
+  },
+  {
+    // Its shadow is baked into its raster, which keeps it out of the batch.
+    name: "a run of text that draws itself",
+    color: [255, 128, 0],
+    points: [
+      [10, 149, 0],
+      [200, 149, 0],
+      [390, 149, 0],
+    ],
+    html: (color) => blocks(141, `color:${color};text-shadow:0 0 1px ${color}`),
   },
 ];
 
@@ -209,6 +215,19 @@ function at(left, top, width) {
  */
 function piece(left, top, width, style) {
   return `<div style="${at(left, top, width)};${style}"></div>`;
+}
+
+/**
+ * A line of a font's full blocks, which fill it from end to end.
+ *
+ * @param {number} top
+ * @param {string} style
+ */
+function blocks(top, style) {
+  return (
+    `<div style="position:absolute;left:0;top:${top}px;width:400px;height:16px;overflow:hidden;` +
+    `font:8px/16px monospace;white-space:nowrap;${style}">${"\u2588".repeat(120)}</div>`
+  );
 }
 
 /**

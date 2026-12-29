@@ -810,8 +810,10 @@ export class TextBatch {
     const positions = /** @type {THREE.BufferAttribute} */ (
       member.mesh.geometry.getAttribute("position")
     ).array;
-    member.width = positions[3];
-    member.height = positions[7];
+    // The last vertex is the corner opposite the origin, in a quad and in the
+    // strip a run on a curved panel has.
+    member.width = positions[positions.length - 3];
+    member.height = positions[positions.length - 2];
     let slot = member.slots.get(canvas);
     if (!slot) {
       const sizeClass = this.#classFor(canvas);

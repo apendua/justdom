@@ -1613,6 +1613,18 @@ describe("the Summit table's two levels", () => {
     table.dispose();
   });
 
+  it("counts a ball as raised from the climb's mouth on, before it is high", () => {
+    const table = new Table(summitMachine);
+    shoot(table, 200);
+    expect(table.ballRaised()).toBe(false);
+    for (let i = 0; i < 60 && !table.ballRaised(); i++) {
+      table.step(STEP);
+    }
+    expect(table.ballRaised()).toBe(true);
+    expect(height(table)).toBeLessThan(1);
+    table.dispose();
+  });
+
   it("takes in no ball that passes under a track's end", () => {
     const table = new Table(summitMachine);
     const [x, y, h] = descent.points[descent.points.length - 1];

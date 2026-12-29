@@ -841,8 +841,12 @@ export function bendMaterial(material, curve, { strip = false } = {}) {
     material.onBeforeCompile = function (shader, renderer) {
       before.call(this, shader, renderer);
       // This material's own curve, which on a copy that took the patch over
-      // is not the curve the patch was made for.
-      patchCurve(shader, /** @type {Curve} */ (curves.get(this)), strip);
+      // is not the curve the patch was made for. A copy made outside the
+      // panel, which took the hook over and nothing else (a renderer's
+      // warm-up compiling the scene's recipes ahead of time, say), has no
+      // curve of its own: it takes the keepers', since what it compiles is
+      // the program and not where anything is drawn.
+      patchCurve(shader, curves.get(this) ?? KEEPERS_CURVE, strip);
     };
     material.customProgramCacheKey = () => `${key}+curve${strip ? "-strip" : ""}`;
   }

@@ -302,9 +302,10 @@ export function writeStrip(strip, left, top, right, bottom, uLeft, vTop, uRight,
     turned.setXYZW(vertex, left + down * width, top + along * height, width, height);
     turnedUv.setXY(vertex, uLeft + down * (uRight - uLeft), vTop + along * (vBottom - vTop));
   }
-  for (const attribute of [position, uv, turned, turnedUv]) {
-    attribute.needsUpdate = true;
-  }
+  position.needsUpdate = true;
+  uv.needsUpdate = true;
+  turned.needsUpdate = true;
+  turnedUv.needsUpdate = true;
 }
 
 /**
@@ -350,7 +351,9 @@ export function bendMaterial(material, curve, { strip = false } = {}) {
      */
     material.onBeforeCompile = function (shader, renderer) {
       before.call(this, shader, renderer);
-      patchCurve(shader, curve, strip);
+      // This material's own curve, which on a copy that took the patch over
+      // is not the curve the patch was made for.
+      patchCurve(shader, /** @type {Curve} */ (curves.get(this)), strip);
     };
     material.customProgramCacheKey = () => `${key}+curve${strip ? "-strip" : ""}`;
   }
@@ -377,13 +380,21 @@ export function bendMesh(mesh, material, curve, options) {
 }
 
 /**
- * The curve a material is bent by, or null for a flat one.
+ * Bend a copy as the material it was made from is. The copy has the define
+ * and the uniforms, or the patch, already. What it lacks is the curve its
+ * patch reads when it compiles, and the hook, since it can draw before the
+ * material does.
  *
+ * @param {Material} copy
  * @param {Material} material
- * @returns {Curve | null}
+ * @returns {void}
  */
-export function curveOf(material) {
-  return curves.get(material) ?? null;
+export function bendCopy(copy, material) {
+  const curve = curves.get(material);
+  if (curve) {
+    curves.set(copy, curve);
+    followBefore(copy, curve);
+  }
 }
 
 /**
@@ -394,7 +405,7 @@ export function curveOf(material) {
  * @param {Curve} curve
  * @returns {void}
  */
-export function followBefore(material, curve) {
+function followBefore(material, curve) {
   const before = material.onBeforeRender;
   material.onBeforeRender = (renderer, scene, camera, geometry, object, group) => {
     curve.follow();
@@ -418,6 +429,22 @@ const KEEPERS_CURVE = new Curve(new THREE.Object3D(), 1);
  */
 export function bendKeeper(keeper, material) {
   return curves.has(material) ? bendMaterial(keeper, KEEPERS_CURVE) : keeper;
+}
+
+/**
+ * As `bendKeeper`, for a keeper that took the material's own patch over,
+ * the bend included, and lacks only a curve for it to read.
+ *
+ * @template {Material} M
+ * @param {M} keeper
+ * @param {Material} material
+ * @returns {M}
+ */
+export function bendPatchedKeeper(keeper, material) {
+  if (curves.has(material)) {
+    curves.set(keeper, KEEPERS_CURVE);
+  }
+  return keeper;
 }
 
 /**

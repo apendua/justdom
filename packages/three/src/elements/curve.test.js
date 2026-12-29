@@ -6,6 +6,7 @@ import { panel } from "../test/textRuns.js";
 import { createDepthQuad } from "./blocker.js";
 import { applyClip, applyReveal } from "./clip.js";
 import {
+  bendCopy,
   bendMaterial,
   bendMesh,
   createStrip,
@@ -160,6 +161,42 @@ describe("the curve", () => {
       scene.remove(mesh, depth);
     }
     assert.deepEqual([counts.programs, counts.programsFreed], [3, 0]);
+  });
+
+  test("is not held by the material that keeps a mark's program linked", () => {
+    const { curve } = curveOver(100, 100);
+    const mark = createMarkMaterial();
+    applyClip(mark, { value: new THREE.Vector4() });
+    bendMaterial(mark, curve, { strip: true });
+    /** @type {THREE.Material[]} */
+    const drawn = [];
+    const renderer = {
+      properties: {},
+      getRenderTarget: () => null,
+      renderBufferDirect: (/** @type {unknown[]} */ ...args) => {
+        drawn.push(/** @type {THREE.Material} */ (args[3]));
+      },
+    };
+    const args = [renderer, new THREE.Scene(), new THREE.Camera(), stripGeometry, null, null];
+    mark.onBeforeRender(.../** @type {Parameters<typeof mark.onBeforeRender>} */ (args));
+    const [keeper] = drawn;
+    assert.ok(keeper);
+    // A cut piece's copy (`copyMaterial` in `layerCut.js`) has the patch the
+    // same way, and draws on the panel.
+    const copy = mark.clone();
+    copy.onBeforeCompile = mark.onBeforeCompile;
+    bendCopy(copy, mark);
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
+    /** @type {{ uniforms: Record<string, unknown> }[]} */
+    const shaders = [mark, copy, keeper].map((material) => {
+      const shader = { uniforms: {}, vertexShader, fragmentShader };
+      material.onBeforeCompile(/** @type {never} */ (shader), /** @type {never} */ (null));
+      return shader;
+    });
+    assert.equal(shaders[0]?.uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
+    assert.equal(shaders[1]?.uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
+    assert.ok(shaders[2]?.uniforms.uCurveToWorld);
+    assert.notEqual(shaders[2].uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
   });
 });
 

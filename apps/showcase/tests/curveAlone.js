@@ -152,6 +152,18 @@ const PIECES = [
     html: (color) => `<div data-xr-lit style="${at(0, 90, 400)};background:${color}"></div>`,
   },
   {
+    name: "a lit box a transform turned on its side",
+    color: [0, 128, 255],
+    points: [
+      [20, 53, 0],
+      [130, 53, 0],
+      [240, 53, 0],
+    ],
+    html: (color) =>
+      `<div data-xr-lit style="position:absolute;left:127px;top:-67px;width:6px;height:240px;` +
+      `transform:rotate(90deg);background:${color}"></div>`,
+  },
+  {
     name: "a picture in an SVG, turned on its side",
     color: [0, 255, 255],
     points: [

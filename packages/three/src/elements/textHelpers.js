@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { createStrip, writeStrip } from "./curve.js";
+import { bendPatchedKeeper, createStrip, writeStrip } from "./curve.js";
 import { keepProgram } from "./paint/programKeeper.js";
 import { SHADOW_LENGTH, splitShadowLayers } from "./shadows.js";
 
@@ -770,7 +770,7 @@ const MARK_PROGRAM = {
     keeper.customProgramCacheKey = material.customProgramCacheKey;
     keeper.map = material.map && NO_PICTURE;
     keeper.alphaMap = material.alphaMap && NO_PICTURE;
-    return keeper;
+    return bendPatchedKeeper(keeper, material);
   },
 };
 

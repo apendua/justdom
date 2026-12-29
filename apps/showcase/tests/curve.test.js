@@ -54,7 +54,7 @@ test("a curved panel that moves is drawn bent where it went", async () => {
 });
 
 test("a curved panel is not drawn from outside the curve", async () => {
-  assert.equal((await call("seenFromBehind", false)).length, 9);
+  assert.equal((await call("seenFromBehind", false)).length, 10);
   assert.deepEqual(await call("seenFromBehind", true), []);
 });
 

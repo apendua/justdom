@@ -1226,7 +1226,8 @@ The page's layout does not change. The bend is the last thing that happens to wh
 and a ray is taken back through it, so hover, clicks, scrolling, dragging, the caret, SVG and the
 strips of a [draggable](#letting-the-player-move-a-panel) panel work as they do on a flat one. In
 the scene, a hit on the panel has two points: `point`, where the ray meets it in the room, and
-`flatPoint`, where that is on the flat panel, for code that turns a hit into the panel's px.
+`flatPoint`, where that is on the flat panel, for code that turns a hit into the panel's px. The
+type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `point` alone.
 
 - **It is set when the panel is built,** and is not one of the scene's panel defaults.
 - **What stays flat.** The keyboard a field brings up, and a mesh a plugin draws with a material of
@@ -1234,9 +1235,15 @@ the scene, a hit on the panel has two points: `point`, where the ray meets it in
 - **Only the inside is drawn.** From behind, there is nothing to see or to hit.
 - **It draws more vertices.** Every box and run of text is a strip of 16 columns, 34 vertices where
   a flat one has 4. On a Quest 3 the periodic table took about 1.5 ms more of GPU time a frame for
-  it, and kept its frame rate.
+  it, and kept its frame rate. An SVG shape is cut into small cells instead, and a rectangle as wide
+  as the panel comes to about 1,500 vertices. One whose outline is animated is cut again in every
+  frame.
 - **Boxes turned in the panel's plane** bend along their longer reach across it only. A small one
-  shows nothing of it, and a large one turned by 45 degrees comes off the curve near its corners.
+  shows nothing of it. A large one turned by 45 degrees has its edges on the curve and its middle
+  off it.
+- **Cards turned out of the panel's plane.** Near the panel's edges, one turned by 60 degrees or
+  more can be drawn in front of what it is behind, or behind what it is in front of. A ray within a
+  few degrees of a turned card's own plane can miss it.
 - **Two panels that cross** are ordered and cut as if both were flat, which can look wrong near a
   curved one's edges.
 

@@ -84,8 +84,9 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
 
 Opening the menu in a game pauses it. The ball, its tail, the flippers and the lamps stand still,
 and go on from there afterwards. Whatever was held is let go, so a plunger being pulled loses its
-charge and does not shoot. `game/menu.ts` has the rules, and `menu.test.ts` runs them. In a headset
-the menu also has **Leave**, which ends the session.
+charge and does not shoot. The **×** in the menu's corner closes it and goes back to the game from
+any tab; with no game on it is not there. `game/menu.ts` has the rules, and `menu.test.ts` runs
+them. In a headset the menu also has **Leave**, which ends the session.
 
 The emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, which is why none of
 the keys above are among them.

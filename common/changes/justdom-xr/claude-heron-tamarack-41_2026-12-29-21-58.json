@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The touch layer's hold shows a magnifying glass beside the finger, in place of the ring under it",
+      "type": "minor",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

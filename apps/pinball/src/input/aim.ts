@@ -8,8 +8,11 @@ import { withComputation } from "justdom-signal";
  * `components/Deck.ts`), so there it is one of them the ray is on.
  *
  * `rays` holds each hand's last cast, made at the end of the frame before.
- * A press goes to what that same cast met, so asked on the frame a trigger
- * goes down this agrees with where the press went.
+ * A press makes a cast of its own as it arrives, before this frame's
+ * callbacks, and with the ray where that last cast had it. So asked on the
+ * frame a trigger goes down, this agrees with where the press went, but for
+ * a press on the very frame its hand stops being tracked, which presses
+ * nothing, or the first one after something under the ray came or went.
  */
 export function isAimedAt(
   panel: THREE.Object3D,

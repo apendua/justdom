@@ -21,9 +21,10 @@ import type { Actions } from "./actions.ts";
  * called as it ends, drops everything held, so that the page and the next
  * session start from nothing. Each source holds as itself.
  *
- * The poll runs in the headset's frame loop and allocates nothing: a
- * source's buttons are written into the one record kept for it, and the
- * records are walked with `forEach` rather than an iterator.
+ * The poll runs in the headset's frame loop and allocates nothing but in
+ * `onButton`, which is asked once for each press of a trigger: a source's
+ * buttons are written into the one record kept for it, and the records are
+ * walked with `forEach` rather than an iterator.
  */
 
 /** The buttons, by their place in a WebXR gamepad's `buttons`. */

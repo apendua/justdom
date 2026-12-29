@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { curveOf, followBefore } from "../curve.js";
 import { markMoved } from "../place.js";
 import {
   carryHalfPlanes,
@@ -839,6 +840,11 @@ function createProxy(mesh) {
     proxy = instanced;
   } else {
     proxy = new THREE.Mesh(mesh.geometry, material);
+  }
+  // The proxy can draw before its mesh, and a copy has no hook of its own.
+  const curve = curveOf(/** @type {THREE.Material} */ (mesh.material));
+  if (curve) {
+    followBefore(material, curve);
   }
   proxy.raycast = () => {};
   proxy.frustumCulled = false;

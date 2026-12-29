@@ -69,13 +69,16 @@ function inSlot(order, slot) {
  *   option of that name.
  * @param {InteractionManager} [options.manager] Another page's, for a test
  *   with two panels in one hand's reach.
+ * @param {import("./curve.js").CurveOptions} [options.curve] How the panel
+ *   is bent.
  */
 async function page(
   children,
-  { rootStyle = "", opaqueToRays = true, layer = "world", manager: shared } = {},
+  { rootStyle = "", opaqueToRays = true, layer = "world", manager: shared, curve } = {},
 ) {
+  const own = { opaqueToRays, layer, curve };
   const { root, manager, portal, scene, panel, get } = await pagePanel(children, {
-    portal: { opaqueToRays, layer },
+    portal: own,
     rootStyle,
     manager: shared,
   });
@@ -1070,6 +1073,36 @@ describe("a panel drawn in paint order", () => {
       return uniforms && uniforms.uHalfPlaneCount.value > 0;
     });
     assert.equal(cut.length, 0, "nothing cut");
+    g.teardown();
+  });
+
+  test("bends the copy that draws a swung card's further piece", async () => {
+    // The copy can draw before the mesh it copies, so it brings the curve
+    // up to the container itself. Goes red without its own hook, with the
+    // curve still where the container was built.
+    const g = await page(
+      [
+        {
+          id: "card",
+          style: `${CARD}; transform: ${matrix3d(["rotateY", 30])}; transform-origin: 50px 50px 0px`,
+          at: [100, 100, 100, 100],
+        },
+      ],
+      { curve: { shape: "cylinder", radius: 3 } },
+    );
+    await g.walk();
+    await g.walk();
+    const [proxy] = proxiesOf(g.panel);
+    assert.ok(proxy);
+    const { defines, uniforms, onBeforeRender } = /** @type {THREE.ShaderMaterial} */ (
+      proxy.material
+    );
+    assert.ok("CURVED" in defines);
+    onBeforeRender(
+      .../** @type {Parameters<typeof onBeforeRender>} */ (/** @type {unknown} */ ([])),
+    );
+    assert.deepEqual(uniforms.uCurveToWorld.value, g.panel.matrixWorld);
+    assert.deepEqual(uniforms.uCurve.value.toArray(), [200, 300]);
     g.teardown();
   });
 

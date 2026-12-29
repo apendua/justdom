@@ -31,6 +31,7 @@ import {
 } from "../textHelpers.js";
 import { parseColor } from "../VisualProperties.js";
 import { applyClip } from "../clip.js";
+import { bendMesh, CurveContext } from "../curve.js";
 import { rectGeometry } from "../paint/sdfRect.js";
 import { placeAndScale } from "../place.js";
 import { registerDrawOrder } from "../../drawOrder.js";
@@ -551,6 +552,7 @@ function fieldContent(ctx, element, surface, focus, locator) {
       set("material", () => {
         const material = createMarkMaterial();
         applyClip(material, caretClipUniform);
+        bendMesh(caretMesh, material, CurveContext.get(ctx));
         onCleanup(() => {
           material.dispose();
         });

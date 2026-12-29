@@ -12,6 +12,7 @@ import {
 import { SVGLoader } from "three/addons/loaders/SVGLoader.js";
 import { $, children, Nothing } from "../operators.js";
 import { applyClip, clipRadiiUniform, clipRaycast, writeClip } from "../elements/clip.js";
+import { bendMesh, CurveContext } from "../elements/curve.js";
 import {
   findSvgElement,
   getAttributeCached,
@@ -1636,6 +1637,8 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  *   install on the material once it carries its clip patch: the paint
  *   patch (`applyPaint`) of a region a gradient or a pattern paints. A
  *   region in a flat colour has none.
+ * @property {boolean} [strip] Whether the geometry is a strip on a curved
+ *   panel (`buildImageGeometry`), as a picture's and a run of text's are.
  * @property {() => boolean} hidden Whether `visibility` hides the element
  *   this mesh paints.
  * @property {() => boolean} hit Whether a ray can hit this region.
@@ -1662,6 +1665,7 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * answer is yes. It is drawn only for the first and raycast only for the
  * second.
  *
+ * @param {WeakKey} ctx
  * @param {MeshOptions} options
  * @param {(layer: 0 | 1 | 2) => PaintSlot} slot The element's paint slot,
  *   which `options.layer` picks the mesh's render order from.
@@ -1669,7 +1673,8 @@ emptyGeometry.setAttribute("position", new THREE.BufferAttribute(new Float32Arra
  * @returns {Source<Component>}
  */
 function paintedMesh(
-  { geometry, origin = () => USER_ORIGIN, paints, paint, patch, hidden, hit, covers, layer },
+  ctx,
+  { geometry, origin = () => USER_ORIGIN, paints, paint, patch, strip, hidden, hit, covers, layer },
   slot,
   uniforms,
 ) {
@@ -1733,6 +1738,7 @@ function paintedMesh(
       const material = new THREE.MeshBasicMaterial(MARK_MATERIAL_SETTINGS);
       applyClip(material, clip, clipMatrix, clipRadii, clipOrigin);
       patch?.(material);
+      bendMesh(mesh, material, CurveContext.get(ctx), { strip });
       onCleanup(() => {
         material.dispose();
       });
@@ -1959,7 +1965,12 @@ export function svgNode(ctx, element, instance, draw, decorate = []) {
       opacity: () => opacity.get(),
       slot,
       mesh: (options) =>
-        paintedMesh({ ...options, hit: () => instance === null && options.hit() }, slot, uniforms),
+        paintedMesh(
+          ctx,
+          { ...options, hit: () => instance === null && options.hit() },
+          slot,
+          uniforms,
+        ),
     });
     // Gated by value: the ray target's handlers are mounted while this is
     // true, and a region switching on beside one already hit must not

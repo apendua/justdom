@@ -1,10 +1,12 @@
 import * as THREE from "three";
+import { createStrip, writeStrip } from "./curve.js";
 import { keepProgram } from "./paint/programKeeper.js";
 import { SHADOW_LENGTH, splitShadowLayers } from "./shadows.js";
 
 /**
  * @import {TextBounds, TextLine} from 'justdom-mirror';
  * @import {ProgramKind} from './paint/programKeeper.js';
+ * @import {Curve} from './curve.js';
  */
 
 /**
@@ -1080,9 +1082,16 @@ export const generateTextTexture = (
 /**
  * @param {number} width
  * @param {number} height
+ * @param {Curve | null} [curve] The curve of the panel the run is on, which
+ *   makes its quad a strip.
  * @returns {THREE.BufferGeometry}
  */
-export function makeTextQuadGeometry(width, height) {
+export function makeTextQuadGeometry(width, height, curve = null) {
+  if (curve) {
+    const strip = createStrip();
+    writeStrip(strip, 0, 0, width, height, 0, 1, 1, 0);
+    return strip;
+  }
   const geometry = new THREE.BufferGeometry();
   const positions = new Float32Array([0, 0, 0, width, 0, 0, 0, height, 0, width, height, 0]);
   const uvs = new Float32Array([0, 1, 1, 1, 0, 0, 1, 0]);

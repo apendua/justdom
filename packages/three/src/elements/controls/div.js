@@ -11,6 +11,7 @@ import {
   createRectMaterial,
   rectGeometry,
 } from "../paint/sdfRect.js";
+import { bendMesh, CurveContext, stripGeometry } from "../curve.js";
 import { RampSlot } from "../paint/gradient.js";
 import { backgroundImage, contentImage, isImageElement } from "./image.js";
 import { AnimationWatch } from "./animatedImage.js";
@@ -279,6 +280,7 @@ const committedPlacements = new WeakMap();
  * these or paints, and hides the one it has while it is none of them
  * (`hasQuad` and `quadUsed` in `box`).
  *
+ * @param {WeakKey} ctx
  * @param {THREE.Mesh} mesh
  * @param {BoxNumbers['uniforms']} uniforms
  * @param {() => import('../paint/boxBatch.js').BoxBatch | null} batch
@@ -288,7 +290,8 @@ const committedPlacements = new WeakMap();
  *   is not. Only a box that draws itself can be lit.
  * @returns {EntityEffect<THREE.Mesh>[]}
  */
-export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
+export function drawQuad(ctx, mesh, uniforms, batch, paints, lit = null) {
+  const curve = CurveContext.get(ctx);
   return [
     set("material", () => {
       const drawnBy = batch();
@@ -308,6 +311,8 @@ export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
       // box that paints nothing does not take, and back to layer 0 with a
       // material of its own.
       setRayOnly(mesh, !!drawnBy);
+      // The batch has strips of its own, and a ray needs the four corners.
+      mesh.geometry = curve && !drawnBy ? stripGeometry : rectGeometry;
       if (drawnBy) {
         // Shared, invisible, and never disposed — see `batchedBoxMaterial`.
         // The numbers live in `uniforms` instead, which is what the batch
@@ -322,6 +327,7 @@ export function drawQuad(mesh, uniforms, batch, paints, lit = null) {
       // The panel's depth is one quad over its root's
       // (`createDepthQuad`), and no box writes any.
       material.depthWrite = false;
+      bendMesh(mesh, material, curve);
       onCleanup(() => {
         material.dispose();
       });
@@ -967,7 +973,7 @@ export function box(ctx, element, options = {}) {
    */
   const quad = () =>
     $(boxMesh, [
-      ...drawQuad(boxMesh, numbers.uniforms, batch, () => properties.paints, lit),
+      ...drawQuad(ctx, boxMesh, numbers.uniforms, batch, () => properties.paints, lit),
       // The quad is the element's own painting, so it goes when the element
       // is hidden — out of the draw, out of the batch's walk and out of the
       // raycast, all three of which follow this flag — while the content

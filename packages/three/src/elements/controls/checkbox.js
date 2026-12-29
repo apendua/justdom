@@ -4,6 +4,7 @@ import { $, Nothing } from "../../operators.js";
 import { box } from "./div.js";
 import { CHECKED_ATTRIBUTE, getCheckedCached, getComputedStyleCached } from "justdom-mirror";
 import { applyClip } from "../clip.js";
+import { bendMesh, CurveContext } from "../curve.js";
 import { place } from "../place.js";
 import { MARK_MATERIAL_SETTINGS } from "../textHelpers.js";
 import { registerDrawOrder } from "../../drawOrder.js";
@@ -135,10 +136,11 @@ function makeTickGeometry(width, height, originX, originY) {
  * neither a discarded fragment nor `visible` — go on being clickable out
  * there. `applyClip` handles the drawing, `clipMesh` the hit region.
  *
+ * @param {WeakKey} ctx
  * @param {BoxSurface} surface
  * @returns {import("justdom-signal").Source<Component>}
  */
-function tick({ properties, contentRenderOrder, clipBox, clipMesh, hidden }) {
+function tick(ctx, { properties, contentRenderOrder, clipBox, clipMesh, hidden }) {
   // Created here rather than inline, because `clipMesh` wraps `raycast` and
   // has to do so exactly once — the same reason `div` builds its own quad
   // outside the operators that dress it.
@@ -155,6 +157,7 @@ function tick({ properties, contentRenderOrder, clipBox, clipMesh, hidden }) {
       // A mark, blended and depth-tested as every mark on a panel is.
       const material = new THREE.MeshBasicMaterial(MARK_MATERIAL_SETTINGS);
       applyClip(material, clipUniform);
+      bendMesh(mesh, material, CurveContext.get(ctx));
       onCleanup(() => {
         material.dispose();
       });
@@ -245,7 +248,7 @@ export function checkbox(ctx, element) {
       // No `distinctUntilChanged` between the two: `checked` is a `Derived`,
       // and a recomputation that lands on the value it already held stops
       // there and tells nobody.
-      flatMap((/** @type {boolean} */ isChecked) => (isChecked ? tick(surface) : Nothing()))(
+      flatMap((/** @type {boolean} */ isChecked) => (isChecked ? tick(ctx, surface) : Nothing()))(
         observable(() => checked.get()),
       ),
     ],

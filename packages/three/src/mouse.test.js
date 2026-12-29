@@ -507,6 +507,19 @@ describe("a finger on a key", () => {
     assert.notDeepEqual(others[0]?.group.quaternion.toArray(), second);
   });
 
+  test("no selection starts while only the second finger is still down", () => {
+    canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
+    canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));
+    canvas.dispatchEvent(finger("pointerup", 50, 50, 1));
+    const held = new Event("selectstart", { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(held);
+    assert.equal(held.defaultPrevented, true);
+    canvas.dispatchEvent(finger("pointerup", 70, 50, 2));
+    const after = new Event("selectstart", { bubbles: true, cancelable: true });
+    canvas.dispatchEvent(after);
+    assert.equal(after.defaultPrevented, false);
+  });
+
   test("a second finger the browser cancels loses its key and leaves the first's", () => {
     canvas.dispatchEvent(finger("pointerdown", 50, 50, 1));
     canvas.dispatchEvent(finger("pointerdown", 70, 50, 2));

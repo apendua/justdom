@@ -80,9 +80,11 @@ export const MIN_REACH = 0.2;
  *   aimed where the finger landed: true presses that group's trigger there
  *   and then (see `KEY_ATTRIBUTE`). Left out, nothing is a key.
  *   `anotherPointer` makes one more group, set up as `pointer` is, for a
- *   finger that lands on a key beside the first. It is asked only when
- *   every group it made before is in use, and a group is used again once
- *   its finger lifts. Left out, one finger presses at a time.
+ *   finger that lands beside the first: the group is aimed there for
+ *   `pointsAtKey` to be asked, and the finger keeps it only if it is on a
+ *   key. It is asked only when every group it made before is in use, and a
+ *   group is used again once its finger lifts or was on no key. Left out,
+ *   one finger presses at a time.
  */
 
 /**

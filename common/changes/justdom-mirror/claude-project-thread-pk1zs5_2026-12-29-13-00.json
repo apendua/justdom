@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The comments on KEY_ATTRIBUTE's module and isRayOnKey say who asks them now; no code changes",
+      "type": "none",
+      "packageName": "justdom-mirror"
+    }
+  ],
+  "packageName": "justdom-mirror",
+  "email": "noreply@anthropic.com"
+}

@@ -118,6 +118,10 @@ export {
  */
 
 /**
+ * @typedef {import('./elements/curve.js').PanelHit} PanelHit
+ */
+
+/**
  * @typedef {import('./drawOrder.js').PanelLayer} PanelLayer
  */
 

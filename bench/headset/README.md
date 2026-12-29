@@ -134,6 +134,36 @@ run of one build overlaps a run of the other on any of these figures. Idle, head
 
 The panel comes up about 0.2 seconds later than it did, and nobody has looked into why.
 
+## Curved panels
+
+What a panel bent onto a cylinder costs, on the periodic table at `3356550`, 29 December. One build,
+with `?curve=off` for the flat arm. The columns are how many strips a box is bent in,
+`CURVE_COLUMNS` in [`curve.js`](../../packages/three/src/elements/curve.js), which the build read
+from the address for these runs. Idle, two runs an arm of 60 seconds, at 120 Hz.
+
+| Arm        | GPU ms a frame      | GPU clock | Triangles a frame | Frames a second | Callback, median ms |
+| ---------- | ------------------- | --------- | ----------------- | --------------- | ------------------- |
+| Flat       | 2.95 (2.94 to 2.95) | 456 MHz   | 98,464            | 115.2           | 3.9                 |
+| 8 columns  | 3.94 (3.91 to 3.97) | 456 MHz   | 115,768           | 114.3           | 3.9                 |
+| 16 columns | 4.54 (4.54 to 4.55) | 456 MHz   | 135,544           | 114.6           | 3.9                 |
+| 32 columns | 4.92 (4.90 to 4.94) | 545 MHz   | 175,096           | 114.8           | 3.85                |
+
+The draw calls are 62 in every arm. The headset raised its GPU clock for 32 columns, which would
+take about 5.9 ms at the clock of the others.
+
+A box as wide as the table is off the true curve by up to 2.9 px with 8 columns, 0.7 px with 16 and
+0.2 px with 32, by arithmetic. So 8 columns save 0.6 ms for four times the error, and 32 spend about
+1.3 ms to take off half a pixel. The library uses 16.
+
+Pointing costs the same on both. A ray over 18 tiles, four runs an arm:
+
+| Arm        | Callback, median ms | Callback, 95th percentile ms | Frames a second        |
+| ---------- | ------------------- | ---------------------------- | ---------------------- |
+| Flat       | 4.30 (4.1 to 4.5)   | 9.25 (9.1 to 9.4)            | 103.1 (102.4 to 104.5) |
+| 16 columns | 4.25 (4.2 to 4.3)   | 8.90 (8.6 to 9.4)            | 104.0 (103.5 to 104.3) |
+
+GPU time was not recorded while pointing.
+
 ## What the idle Desk allocates
 
 A sampling heap profile of `3750b5a` on 22 December, two runs. The Desk allocates 89 kB a frame at
@@ -171,5 +201,5 @@ commit pair in the pull request. Add the row here in the same pull request, or i
 the headset run comes after the merge. Add it whether or not it passed.
 
 The runs were made with `quest-harness`, which is not part of this repository. Its results folder
-has the per-run tables, the traces and the scripts, and this page summarises its notes from 17 to 23
+has the per-run tables, the traces and the scripts, and this page summarises its notes from 17 to 29
 December.

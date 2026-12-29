@@ -42,12 +42,12 @@ export const CURVE_COLUMNS = 16;
 const HIGHEST_LIFT = 0.9;
 
 /**
- * How a panel is bent. `radius` is in the units of the panel's parent, and
- * looks best close to the distance the panel is seen from.
+ * How a panel is bent: `PortalOptions.curve`.
  *
  * @typedef {object} CurveOptions
  * @property {"cylinder"} shape
- * @property {number} radius
+ * @property {number} radius In the units of the panel's parent. Best close
+ *   to the distance the panel is seen from.
  */
 
 /** The curves by the container they bend. @type {WeakMap<Object3D, Curve>} */

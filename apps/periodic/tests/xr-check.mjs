@@ -19,6 +19,7 @@
  *   popup stays down, the inspector leaves its Bohr model to the atom, and
  *   nothing on the table has a transition to run;
  * - the trigger pins it;
+ * - the ray on a tile at each edge, where the curve has it, hovers it;
  * - Discovery, then the 1869 chip, turn the table back to Mendeleev's year,
  *   with gallium's tile a gap he foretold;
  * - the × ends the session;
@@ -145,7 +146,8 @@ async function main() {
     const head = await headPosition(page);
 
     /**
-     * Where the middle of the element `selector` finds is in the scene.
+     * Where the middle of the element `selector` finds is in the scene, on
+     * the cylinder the table is bent round.
      *
      * @param {string} selector
      */
@@ -162,10 +164,13 @@ async function main() {
       }, selector);
       const metres = 0.01 * placement.tableScale(table.width);
       const [tx, ty, tz] = placement.TABLE_AT;
+      const radius = placement.TABLE_RADIUS;
+      const across = element.left + element.width / 2 - table.left - table.width / 2;
+      const turn = (across * metres) / radius;
       return /** @type {[number, number, number]} */ ([
-        tx + (element.left + element.width / 2 - table.left - table.width / 2) * metres,
+        tx + radius * Math.sin(turn),
         ty - (element.top + element.height / 2 - table.top - table.height / 2) * metres,
-        tz,
+        tz + radius * (1 - Math.cos(turn)),
       ]);
     };
 
@@ -248,6 +253,15 @@ async function main() {
     await press(page, "trigger");
     await frames(page, 10);
     check(await has(iron, "data-pinned"), "the trigger pins it");
+
+    console.log("\n== the edges");
+    // So far round that the ray would go past the edge of a flat table.
+    for (const name of ["Francium", "Oganesson"]) {
+      const tile = `button[aria-label=${name}]`;
+      await aimAt(page, head, await onTable(tile));
+      await frames(page, 10);
+      check(await has(tile, "data-xr-hover"), `the ray is on ${name}'s tile`);
+    }
 
     console.log("\n== Mendeleev's year");
     await pressButton("Discovery");

@@ -5,8 +5,8 @@ a temperature you set, by electronegativity, and by the year each was discovered
 Mendeleev left in 1869 and 1871 shown as the elements he predicted, under the names he gave them
 in 1871. Point at a tile and a popup comes up over it while the panel above the transition metals
 shows the element in full, with a Bohr model of its shells. In a headset it is the same DOM,
-mirrored into one panel, without the popup or the Bohr model, and the atom of the element under the
-ray turns in three dimensions beside the table.
+mirrored into one panel bent round the viewer, without the popup or the Bohr model, and the atom of
+the element under the ray turns in three dimensions beside the table.
 
 ## Running it
 
@@ -31,18 +31,22 @@ by default, `&dim=<ms>` dims the old page after that long, and `?indicator=off` 
 The check below and the site's clips use `off`, so that what they photograph does not depend on how
 long an update took.
 
+The panel is bent onto a cylinder about the viewer's head, so the columns at its sides face them as
+the middle ones do and are no further away. `?curve=off` leaves it flat, to compare the two.
+
 `node tests/xr-check.mjs` first builds the app for production and fails unless its service worker
 precaches exactly the JS the page loads. It then loads the page alone in headless Chromium, which
 can present nothing, and fails if the headset scene is fetched. Then it plays a session on the
 emulated headset: it points the ray at iron's tile and checks that the inspector shows iron, that no
 popup comes up and that nothing on the table has a transition to run, pins it with the trigger,
-presses Discovery and the 1869 chip and checks that the table counts 63 known elements with
-gallium's tile a predicted gap, and leaves by the ×. Last it enters and leaves a second session and
-fails if the renderer then holds more geometries than after the first. `SHOTS=<dir>` also
-photographs the page and the session, and `STACKS=1` prints a stack for anything the page throws. It
-drives the browser and the controller through `justdom-xr/driver`; `CHROMIUM=<path>` points it at a
-Chromium other than the one it looks for. A pull request that changes this app or a package it
-imports runs it, with the other apps' checks, from `.github/workflows/driven.yml`.
+points at a tile at each edge of the curve, presses Discovery and the 1869 chip and checks that the
+table counts 63 known elements with gallium's tile a predicted gap, and leaves by the ×. Last it
+enters and leaves a second session and fails if the renderer then holds more geometries than after
+the first. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a stack
+for anything the page throws. It drives the browser and the controller through `justdom-xr/driver`;
+`CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull request that
+changes this app or a package it imports runs it, with the other apps' checks, from
+`.github/workflows/driven.yml`.
 
 ## How it is put together
 

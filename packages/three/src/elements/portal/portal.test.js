@@ -687,7 +687,7 @@ describe("a draggable panel", () => {
    * A panel under a renderer that never draws, which is what a carry needs
    * to be set up; the panel never mounts, and need not.
    *
-   * @param {import('./portal.js').PortalOptions & { curve?: import('../curve.js').CurveOptions }} options
+   * @param {import('./portal.js').PortalOptions} options
    * @param {{ renderer?: boolean }} [room]
    */
   function setup(options, { renderer = true } = {}) {
@@ -714,6 +714,16 @@ describe("a draggable panel", () => {
     portal.disconnect();
     assert.equal(parent.children.length, 0, "the frame goes with the panel");
     assert.equal(targets.has(top), false);
+  });
+
+  test("the type takes a cylinder with a radius, and no other curve", () => {
+    /** @type {import('./portal.js').PortalOptions["curve"]} */
+    let curve = { shape: "cylinder", radius: 1.6 };
+    // @ts-expect-error no such shape
+    curve = { shape: "sphere", radius: 1.6 };
+    // @ts-expect-error a curve has a radius
+    curve = { shape: "cylinder" };
+    assert.ok(curve);
   });
 
   test("strips are bent with a curved panel", () => {

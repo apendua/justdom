@@ -1,8 +1,9 @@
 /**
- * The flags a ray and a page share that are asked about with no panel in
- * hand: `keys.js` of `justdom-three` reads the key's, and the touch layer of
- * `justdom-xr` calls `isRayOnKey`. This module imports nothing. `elements/portal/portalRoot.js` exports them with the rest of
- * the flags.
+ * The flags a ray and a page share, kept apart from the panel code so that
+ * a module without it can read them: `keys.js` of `justdom-three` reads the
+ * key's, and the touch layer of `justdom-xr` calls `isRayOnKey`. This module
+ * imports nothing. `elements/portal/portalRoot.js` exports them with the
+ * rest of the flags.
  */
 
 /**

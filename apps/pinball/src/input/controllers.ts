@@ -7,6 +7,12 @@ import type { Actions } from "./actions.ts";
  * the menu. Each is reported on the frame it changes and not again, so a
  * trigger held across a hundred frames is one press and one release.
  *
+ * The trigger is also what a ray presses a button with. A trigger pulled with
+ * its hand's ray on one of the deck's buttons (`onButton`) is that button's
+ * press and moves no flipper, until it is let go and pulled again: otherwise
+ * the right hand pressing Left, or Plunger, would flip the right flipper too.
+ * Where the ray goes while the trigger is held changes nothing.
+ *
  * A source can go while a button is down, when a controller sleeps or loses
  * tracking or the hands take over from it, and it then sends no release of
  * its own: what it held is dropped for it, on the first poll it is missing
@@ -15,9 +21,10 @@ import type { Actions } from "./actions.ts";
  * called as it ends, drops everything held, so that the page and the next
  * session start from nothing. Each source holds as itself.
  *
- * The poll runs in the headset's frame loop and allocates nothing: a
- * source's buttons are written into the one record kept for it, and the
- * records are walked with `forEach` rather than an iterator.
+ * The poll runs in the headset's frame loop and allocates nothing but in
+ * `onButton`, which is asked once for each press of a trigger: a source's
+ * buttons are written into the one record kept for it, and the records are
+ * walked with `forEach` rather than an iterator.
  */
 
 /** The buttons, by their place in a WebXR gamepad's `buttons`. */
@@ -28,6 +35,8 @@ const UPPER_FACE = 5;
 
 interface Pressed {
   trigger: boolean;
+  /** Whether the trigger's press raised the flipper, for its release to lower. */
+  flipping: boolean;
   grip: boolean;
   face: boolean;
   upperFace: boolean;
@@ -39,7 +48,11 @@ export class ControllerInput {
   private readonly pressed = new Map<XRInputSource, Pressed>();
   private frame = 0;
 
-  constructor(private readonly actions: Actions) {}
+  /** `onButton` says whether a source's ray is on a button it would press. */
+  constructor(
+    private readonly actions: Actions,
+    private readonly onButton: (source: XRInputSource) => boolean,
+  ) {}
 
   poll(session: XRSession): void {
     this.frame += 1;
@@ -52,7 +65,14 @@ export class ControllerInput {
       }
       let state = this.pressed.get(source);
       if (!state) {
-        state = { trigger: false, grip: false, face: false, upperFace: false, seen: 0 };
+        state = {
+          trigger: false,
+          flipping: false,
+          grip: false,
+          face: false,
+          upperFace: false,
+          seen: 0,
+        };
         this.pressed.set(source, state);
       }
       state.seen = this.frame;
@@ -95,7 +115,11 @@ export class ControllerInput {
     lost = false,
   ): void {
     if (trigger !== state.trigger && source.handedness !== "none") {
-      this.actions.flipper(source.handedness === "left" ? 0 : 1, trigger, source);
+      const flipping = trigger && !this.onButton(source);
+      if (flipping !== state.flipping) {
+        this.actions.flipper(source.handedness === "left" ? 0 : 1, flipping, source);
+        state.flipping = flipping;
+      }
     }
     if (grip !== state.grip) {
       this.actions.plunger(grip ? "pull" : lost ? "drop" : "shoot", source);

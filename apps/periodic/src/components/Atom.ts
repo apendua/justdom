@@ -78,7 +78,9 @@ function ballPoints(count: number, seed: number, out: Float32Array): void {
  * drawn by nothing, so the ray need not find a nucleon or an electron to
  * take hold, and the cast tests one mesh rather than three hundred. The
  * sphere is hidden from rays while the atom is held, or the hand holding it
- * would have its ray stopped by it and could not point at the table.
+ * would have its ray stopped by it and could not point at the table. Hidden
+ * from every ray, so the other hand cannot take the atom over: it is let go
+ * and picked up again.
  */
 export function Atom(state: TableState) {
   const nucleonGeometry = new THREE.SphereGeometry(NUCLEON, 12, 8);

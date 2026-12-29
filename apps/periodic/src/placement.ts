@@ -21,6 +21,14 @@ export function tableScale(width: number): number {
   return TABLE_WIDTH / (0.01 * Math.max(1, width));
 }
 
+/**
+ * How tall the table stands, in metres, for a card laid out `width` by
+ * `height` px, at the scale `tableScale` fits it to.
+ */
+export function tableHeight({ width, height }: { width: number; height: number }): number {
+  return 0.01 * tableScale(width) * height;
+}
+
 /** The middle of the table: straight ahead, a little under eye level. */
 export const TABLE_AT = [0, -0.08, -1.25] as const;
 

@@ -8,8 +8,8 @@ shows the element in full, with a Bohr model of its shells. In a headset it is t
 mirrored into one panel bent round the viewer, without the popup or the Bohr model, and the atom of
 the element under the ray turns in three dimensions under the table. Point at the atom and squeeze
 the grip, and it comes straight into that hand, at half its size, to look at from any side; let go
-and it goes back under the table. While you hold it, the same hand's ray still points at tiles, and
-the atom in your hand changes with them.
+and it goes back under the table. The other hand cannot take it from the first. While you hold it,
+the same hand's ray still points at tiles, and the atom in your hand changes with them.
 
 ## Running it
 

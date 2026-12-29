@@ -5,7 +5,13 @@ import { effects, effectsOnly, useEffects } from "justdom-signal";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, clientRect, whilePresenting } from "justdom-xr/scene";
 import { NIGHT } from "./theme";
-import { SESSION_LAYOUT_WIDTH, TABLE_AT, TABLE_RADIUS, tableScale } from "../placement";
+import {
+  SESSION_LAYOUT_WIDTH,
+  TABLE_AT,
+  TABLE_RADIUS,
+  tableHeight,
+  tableScale,
+} from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
@@ -120,12 +126,9 @@ export const Scene = (table: HTMLElement, state: TableState) =>
           ),
         ),
         whilePresenting(ctx, () =>
-          atom(ctx, () => {
-            // The card's height in metres, at the scale the panel above is
-            // drawn at, so the atom stands under its lower edge.
-            const { width, height } = clientRect(table);
-            return 0.01 * tableScale(width) * height;
-          }),
+          // Measured again as the card is resized, so the atom stays under
+          // its lower edge.
+          atom(ctx, () => tableHeight(clientRect(table))),
         ),
         cursors(ctx, { color: "#5cc8ff" }),
       ),

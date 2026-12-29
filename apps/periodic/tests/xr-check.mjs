@@ -286,7 +286,7 @@ async function main() {
           };
         });
       const table = await page.$eval("#table", (t) => t.getBoundingClientRect().toJSON());
-      const height = 0.01 * placement.tableScale(table.width) * table.height;
+      const height = placement.tableHeight(table);
       const home = placement.atomAt(height);
       const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
         Math.hypot(...a.map((v, i) => v - b[i])) < 0.01;

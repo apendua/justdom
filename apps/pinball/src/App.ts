@@ -4,10 +4,12 @@ import {
   $,
   branch,
   children,
+  controllers as hands,
   cursors,
   getCamera,
   getScene,
   getXRSession,
+  pointers,
   RendererContext,
   size,
   useFrame,
@@ -33,6 +35,7 @@ import MenuPanel from "./components/Menu.ts";
 import { MENU_WIDTH } from "./components/styles.ts";
 import TableView from "./components/TableView.ts";
 import { Menu } from "./game/menu.ts";
+import { isAimedAt } from "./input/aim.ts";
 import { ControllerInput } from "./input/controllers.ts";
 import { bindKeys } from "./input/keyboard.ts";
 import { TABLES } from "./machine/tables.ts";
@@ -105,7 +108,12 @@ const App = effectsOnly((ctx: WeakKey) => {
   };
 
   const menu = new Menu(() => cabinet.peek(), placeMenu);
-  const controllers = new ControllerInput(menu);
+  // The group the deck hangs in, whose buttons a trigger presses rather than
+  // flips.
+  const deckStand = new THREE.Group();
+  const controllers = new ControllerInput(menu, (source) =>
+    isAimedAt(deckStand, source, hands(ctx), pointers(ctx)),
+  );
   const viewport = fromObservable(size(ctx));
   const game = () => cabinet.get().game.state;
   /** The theme the table standing now is dressed in. */
@@ -233,7 +241,7 @@ const App = effectsOnly((ctx: WeakKey) => {
           ]),
         ),
       ]),
-      $(new THREE.Group(), [
+      $(deckStand, [
         effects((o) => {
           o.position.set(...deckAt(cabinet.get().machine));
           o.rotation.x = DECK_TILT;

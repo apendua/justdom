@@ -1234,7 +1234,7 @@ type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `po
   its own.
 - **Only the inside is drawn.** From behind, there is nothing to see or to hit.
 - **It draws more vertices.** Every box and run of text is a strip of 16 columns, 34 vertices where
-  a flat one has 4. On a Quest 3 the periodic table took about 1.5 ms more of GPU time a frame for
+  a flat one has 4. On a Quest 3 the periodic table took about 1.6 ms more of GPU time a frame for
   it, and kept its frame rate. An SVG shape is cut into small cells instead, and a rectangle as wide
   as the panel comes to about 1,500 vertices. One whose outline is animated is cut again in every
   frame.

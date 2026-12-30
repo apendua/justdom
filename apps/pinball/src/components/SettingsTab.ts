@@ -2,7 +2,13 @@ import { component, on, type Op, set } from "justdom-signal";
 import { $, attr, children, renderText, text, when } from "justdom-core";
 import type { DiagnosticsControls } from "justdom-three-ui";
 import { canPassThrough, passthrough, xrSession } from "justdom-xr/session";
-import { LEVEL_RANGE, type Settings, SPEED_RANGE, WALL_BOUNCE_RANGE } from "../settings.ts";
+import {
+  LEVEL_RANGE,
+  type Settings,
+  SHADING_RANGE,
+  SPEED_RANGE,
+  WALL_BOUNCE_RANGE,
+} from "../settings.ts";
 import { Slider } from "./Slider.ts";
 import type { SliderRange } from "./sliderDrag.ts";
 import { button, heading, lamp, page, switchButton, switches } from "./styles.ts";
@@ -16,7 +22,7 @@ type KeysOf<Value> = {
 type Level = KeysOf<number>;
 type Choice = KeysOf<boolean>;
 
-/** A setting from 0 to 1, as a whole percentage. */
+/** A share of something, as a whole percentage. */
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 
 interface SwitchProps {
@@ -43,8 +49,9 @@ const Switch = (label: string, props: Readonly<SwitchProps>, toggle: () => void)
   ]);
 
 /**
- * How the table plays, how loud it is, how hard it rumbles, how much its glass
- * reflects and whether coins and drones turn up on it, each taking effect as it
+ * How the table plays, how loud it is, how hard it rumbles, how dark its parts
+ * shade it, how much its glass reflects and whether coins and drones turn up on
+ * it, each taking effect as it
  * is changed. In a session there are two more, for what only a session has: the
  * room behind the table, and the frame rate readout.
  */
@@ -90,6 +97,7 @@ const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsContr
       ),
       slider("Volume", "volume", LEVEL_RANGE, percent),
       slider("Rumble", "rumble", LEVEL_RANGE, percent),
+      slider("Shading", "shading", SHADING_RANGE, percent),
       slider("Glass", "glass", LEVEL_RANGE, percent),
       $("div", [
         set("className", switches),

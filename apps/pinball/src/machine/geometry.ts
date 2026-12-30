@@ -164,6 +164,17 @@ export function flipperBladePoints(flipper: Flipper): Float32Array {
 }
 
 /**
+ * The outline of the same blade from above, the drawing's `y` up: the outer
+ * half of each round, which its hull runs round.
+ */
+export function bladeOutline({ length, baseRadius, tipRadius }: Flipper): Point[] {
+  return [
+    ...arcPoints([length, 0], tipRadius, -90, 90, BLADE_SIDES / 2),
+    ...arcPoints([0, 0], baseRadius, 90, 270, BLADE_SIDES / 2),
+  ];
+}
+
+/**
  * Every flipper of a machine, in the order the physics numbers them: the
  * playfield's left and right, and then the decks'.
  */

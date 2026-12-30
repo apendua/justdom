@@ -7,6 +7,7 @@ import {
   HOLD_BUZZ_MS,
   HOLD_MS,
   LOUPE_PX,
+  LOUPE_RIM,
   LOUPE_ZOOM,
   Look,
   MIN_FOVY,
@@ -391,6 +392,10 @@ describe("installTouch", () => {
       y: parseFloat(element.style.top),
     };
   };
+
+  /** The colour of the glass's rim. */
+  const rim = () =>
+    /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]")).style.borderColor;
 
   /**
    * The glass as it shows the point (`x`, `y`) in `state`.
@@ -854,6 +859,7 @@ describe("installTouch", () => {
       assert.equal(glass(), null);
       mock.timers.tick(1);
       assert.deepEqual(glass(), showing("hold", 210, 300));
+      assert.equal(rim(), LOUPE_RIM.hold);
       jitter(210, 300);
       assert.deepEqual(glass(), showing("hold", 210, 300), "stays put within the slop");
     });
@@ -863,6 +869,7 @@ describe("installTouch", () => {
       mock.timers.tick(HOLD_MS);
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
+      assert.equal(rim(), LOUPE_RIM.drag, "its rim turns as the trigger goes down");
       finger("pointermove", 100, 50);
       assert.deepEqual(glass(), showing("drag", 100, 50), "beside it, near the top");
       finger("pointerup", 100, 500);
@@ -926,7 +933,8 @@ describe("installTouch", () => {
       };
 
       /**
-       * The colour of the glass's picture at a fraction across its middle row.
+       * The colour of the glass's picture at a fraction across a row above
+       * its crosshair.
        *
        * @param {number} across
        */
@@ -935,7 +943,7 @@ describe("installTouch", () => {
         const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
         const [r, g, b] = context.getImageData(
           Math.floor(element.width * across),
-          Math.floor(element.height / 2),
+          Math.floor(element.height * 0.3),
           1,
           1,
         ).data;
@@ -982,6 +990,26 @@ describe("installTouch", () => {
         mock.timers.tick(HOLD_MS);
         frames(1);
         assert.deepEqual(pixel(0.5 + 15 / LOUPE_PX), [0, 0, 255]);
+      });
+
+      it("marks where the ray rests with a crosshair, and leaves its middle clear", () => {
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
+        const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
+        const middle = element.width / 2;
+        /** @param {number} x @param {number} y */
+        const at = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+        assert.deepEqual(at(middle, middle), [255, 0, 0], "the scene in the middle");
+        const arm = Math.round(element.width * 0.07);
+        for (const [x, y] of [
+          [middle - arm, middle],
+          [middle, middle - arm],
+          [middle, middle + arm],
+        ]) {
+          assert.deepEqual(at(x, y), [255, 255, 255], `an arm at ${x}, ${y}`);
+        }
       });
 
       it("copies nothing while it is hidden", () => {

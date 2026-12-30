@@ -61,6 +61,12 @@ export const STEP_FRAMES = 2;
 export const HOLD_BUZZ_MS = 15;
 
 /**
+ * The rim of the magnifying glass while the finger holds, and once the hold
+ * is a drag, whose trigger is down.
+ */
+export const LOUPE_RIM = { hold: "rgba(255, 255, 255, 0.9)", drag: "rgb(59, 130, 246)" };
+
+/**
  * The diameter, in CSS pixels, of the magnifying glass that rises beside a
  * finger as it becomes a hold, on every phone, buzz or none. It shows what
  * the finger covers around the ray, `LOUPE_ZOOM` times larger: the landing
@@ -70,7 +76,7 @@ export const HOLD_BUZZ_MS = 15;
 export const LOUPE_PX = 150;
 
 /** How much larger the magnifying glass shows what is under the finger. */
-export const LOUPE_ZOOM = 2;
+export const LOUPE_ZOOM = 1.5;
 
 /** From the finger to the near edge of the magnifying glass, clear of a thumb. */
 const LOUPE_CLEARANCE = 56;
@@ -1126,15 +1132,50 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
 }
 
 /**
+ * A crosshair on the middle of the glass's picture, where the ray rests: four
+ * white arms edged in black, so it shows on a light scene and a dark one,
+ * with a gap in the middle that leaves the aimed-at pixels to be seen.
+ *
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} size The picture's width and height, in its own pixels.
+ */
+function crosshair(context, size) {
+  const middle = size / 2;
+  const gap = size * 0.03;
+  const arm = size * 0.08;
+  const line = size / 150;
+  context.lineCap = "round";
+  for (const [colour, width] of /** @type {const} */ ([
+    ["rgba(0,0,0,0.6)", 4 * line],
+    ["#fff", 2 * line],
+  ])) {
+    context.strokeStyle = colour;
+    context.lineWidth = width;
+    context.beginPath();
+    for (const [dx, dy] of /** @type {const} */ ([
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ])) {
+      context.moveTo(middle + dx * gap, middle + dy * gap);
+      context.lineTo(middle + dx * (gap + arm), middle + dy * (gap + arm));
+    }
+    context.stroke();
+  }
+}
+
+/**
  * The magnifying glass beside a held finger, `LOUPE_PX` across, hidden until
  * a finger becomes a hold. It shows what the finger covers, `LOUPE_ZOOM`
- * times larger, centred where the ray rests, and stands clear of the
- * finger (`loupePlace`). A phone has a glass of its own, but no page can ask
- * for it, so this copies a piece of the scene's canvas after every frame of
- * the session while it shows, and none while it is hidden. It takes no
- * touches, so the finger's own events still land on the layer. The
- * `data-state` attribute is `hold` or `drag` while it shows, for a test or
- * a script that looks for it.
+ * times larger, with a crosshair where the ray rests, and stands clear of
+ * the finger (`loupePlace`). Its rim (`LOUPE_RIM`) turns from white to
+ * blue as the hold becomes a drag and the trigger goes down. A phone has a
+ * glass of its own, but no page can ask for it, so this copies a piece of
+ * the scene's canvas after every frame of the session while it shows, and
+ * none while it is hidden. It takes no touches, so the finger's own events
+ * still land on the layer. The `data-state` attribute is `hold` or `drag`
+ * while it shows, for a test or a script that looks for it.
  *
  * @param {() => HTMLCanvasElement | undefined} scene The canvas the
  *   session draws on.
@@ -1144,7 +1185,7 @@ function holdLoupe(scene) {
   element.dataset.xrLoupe = "";
   element.style.cssText =
     `position:absolute;left:0;top:0;width:${LOUPE_PX}px;height:${LOUPE_PX}px;` +
-    "box-sizing:border-box;border-radius:50%;border:3px solid rgba(255,255,255,0.9);" +
+    "box-sizing:border-box;border-radius:50%;border:3px solid;" +
     "box-shadow:0 0 0 1px rgba(0,0,0,0.35),0 4px 16px rgba(0,0,0,0.4);" +
     "pointer-events:none;display:none";
   const context = element.getContext("2d");
@@ -1220,6 +1261,7 @@ function holdLoupe(scene) {
         size,
       );
     }
+    crosshair(context, size);
   };
 
   return {
@@ -1259,6 +1301,7 @@ function holdLoupe(scene) {
       behind = !page || page === "transparent" || page === "rgba(0, 0, 0, 0)" ? "#fff" : page;
       place(x, y);
       element.dataset.state = "hold";
+      element.style.borderColor = LOUPE_RIM.hold;
       element.style.display = "block";
       if (session && painting !== session) {
         paintIn(session);
@@ -1283,6 +1326,7 @@ function holdLoupe(scene) {
     drag(x, y) {
       place(x, y);
       element.dataset.state = "drag";
+      element.style.borderColor = LOUPE_RIM.drag;
     },
     hide() {
       element.style.display = "none";

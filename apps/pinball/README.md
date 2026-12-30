@@ -21,12 +21,12 @@ dev UI and with the `XRDevice` on `window.xrDevice` for a script to drive. The e
 emulator without its panels, and `justdom-xr`'s touch layer in front of it, where a drag turns the
 head, a tap points the right controller and pulls its trigger, a hold and then a drag carries what
 the finger landed on, and a long press is a press of the grip. `?emulator` on a phone gives the
-touch layer too. The keys are buttons along the bottom, ◀, Left, Plunger, Right, ▶ and Menu, held as
-the keys are, and the two arrows nudge the table; a tap on the scene is the right trigger, which
-presses what it lands on and otherwise flips the right flipper. The cabinet's own buttons take two
-fingers there, one for each controller. Without `?touch` a phone plays the page itself, with a
-finger on the buttons at the foot of the table. Each button takes a finger of its own, so one
-flipper can be held while the other flips.
+touch layer too. The keys are buttons along the bottom, ◀, Left, Plunger, ▲, Right and ▶, held as
+the keys are, and the arrows nudge the table; a tap on the scene is the right trigger, which presses
+what it lands on and otherwise flips the right flipper. The cabinet's own buttons take two fingers
+there, one for each controller. Without `?touch` a phone plays the page itself, with a finger on the
+buttons at the foot of the table. Each button takes a finger of its own, so one flipper can be held
+while the other flips.
 
 ## Playing
 
@@ -45,19 +45,20 @@ backglass, and a third within a second or so tilts it. The flippers then hang de
 scores until the ball drains, and the playfield goes dark. A nudge does nothing while the ball waits
 for the plunger.
 
-| Input               | What it does                                                                       |
-| ------------------- | ---------------------------------------------------------------------------------- |
-| Trigger, each hand  | That side's flipper, while held, or the button its ray is on                       |
-| Grip, either hand   | Pull the plunger; let go to shoot                                                  |
-| A or X              | New game, or carry on with a paused one                                            |
-| B or Y              | The menu, which pauses the game                                                    |
-| A thumbstick        | Flicked left, right or forward: a nudge that way                                   |
-| Shift keys, Z and / | The flippers, on a keyboard                                                        |
-| Space               | The plunger, on a keyboard                                                         |
-| X, B and .          | A nudge left, up and right, on a keyboard                                          |
-| Enter or N          | New game or carry on, on a keyboard                                                |
-| Esc or P            | The menu, on a keyboard                                                            |
-| The deck            | The flippers, the plunger, the nudges and the menu, for a ray, a mouse or a finger |
+| Input                 | What it does                                                             |
+| --------------------- | ------------------------------------------------------------------------ |
+| Trigger, each hand    | That side's flipper, while held, or the button its ray is on             |
+| Grip, either hand     | Pull the plunger; let go to shoot                                        |
+| A or X                | New game, or carry on with a paused one                                  |
+| B or Y                | The menu, which pauses the game                                          |
+| A thumbstick          | Flicked left, right or forward: a nudge that way                         |
+| Shift keys, Z and /   | The flippers, on a keyboard                                              |
+| Space                 | The plunger, on a keyboard                                               |
+| X, B and .            | A nudge left, up and right, on a keyboard                                |
+| Enter or N            | New game or carry on, on a keyboard                                      |
+| Esc or P              | The menu, on a keyboard                                                  |
+| The deck              | The flippers, the plunger and the nudges, for a ray, a mouse or a finger |
+| Menu, up by the score | The menu, for a ray, a mouse or a finger                                 |
 
 The playfield's lamps follow the ball. Arrows light as it runs past them, and a ring round a bumper
 or a post flashes when it is hit. In a game there are two things to light. Each bumper hit lights a
@@ -69,11 +70,12 @@ is in play, the lamps run a slow wave.
 
 The backglass stands past the far end of the table with the table's name, the score, a lamp for each
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
-machine is waiting for, or that it is about to tilt, or has. The **deck** is the strip of buttons on
-the cabinet's near edge: both flippers, the plunger with its charge along the foot of it, and
-**Menu**, with the three nudges in a row under them. A tracked hand has no grip and a phone has no
-keys, so the deck is how they pull the plunger. A trigger pulled with the ray on one of these
-buttons presses that button and does not move the hand's own flipper.
+machine is waiting for, or that it is about to tilt, or has. **Menu**, a button, hangs beside it
+while a ball is being played. The **deck** is the strip of buttons on the cabinet's near edge, in
+one row: both flippers, the plunger with its charge along the foot of it, and an arrow for each way
+to nudge. A tracked hand has no grip and a phone has no keys, so the deck is how they pull the
+plunger. A trigger pulled with the ray on one of these buttons, or on Menu, presses that button and
+does not move the hand's own flipper.
 
 ## The menu
 
@@ -484,6 +486,7 @@ the gamepad's actuator interfaces.
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
+| `components/MenuButton.ts`  | The way to the menu, beside the backglass.                                                                             |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |
 | `components/Slider.ts`      | A setting: a track to press or drag along, and a step either way.                                                      |

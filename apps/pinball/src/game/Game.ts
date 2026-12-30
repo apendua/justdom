@@ -36,12 +36,12 @@ import type { Nudge } from "../physics/table.ts";
  * - **A nudge** in `live` shoves the table, and in every other phase is
  *   nothing, so that a ball waiting for the plunger cannot be shaken out of the
  *   lane past it. It sets the table swaying, by `NUDGE_SWAY`, and the sway dies
- *   down by `SWAY_SETTLE` a second. Over `SWAY_WARNING` the player is `warned`. At 1 the table is
- *   `tilted`: until the ball drains, or the game ends or starts again,
- *   nothing scores, a nudge is nothing, and `controls.ts` holds the flippers
- *   down. So the odd nudge is free, and three in a second cost the ball. The
- *   plunger still works on a tilted table, since a ball that rolled back into
- *   the lane could not drain without it.
+ *   down by `SWAY_SETTLE` a second. Over `SWAY_WARNING` the player is `warned`.
+ *   At 1 the table is `tilted`: until the ball drains, or the game ends or
+ *   starts again, nothing scores, a nudge is nothing, and `controls.ts` holds
+ *   the flippers down. So the odd nudge is free, and three in a second cost the
+ *   ball. The plunger still works on a tilted table, since a ball that rolled
+ *   back into the lane could not drain without it.
  * - **The drain** in `live` spends a ball: `ready` for the next one if any are
  *   left, `over` if none. In every other phase it only puts the ball back in
  *   the lane. In every phase the table stops swaying.

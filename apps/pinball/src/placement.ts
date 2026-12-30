@@ -35,12 +35,6 @@ export function backglassAt(machine: Machine): Vec3 {
 /** The deck lies back towards the player's eyes, off the near edge. */
 export const DECK_TILT = -0.95;
 
-/**
- * How far down its own slope the deck's middle is from the cabinet's near
- * edge, in metres, which keeps its top off the lettering on the apron.
- */
-const DECK_DOWN = 0.012;
-
 /** The deck of buttons stands on the cabinet's near edge, over the apron. */
 export function deckAt(machine: Machine): Vec3 {
   const tilt = machine.tilt * DEGREES;
@@ -50,12 +44,8 @@ export function deckAt(machine: Machine): Vec3 {
   return [
     // The lane makes the cabinet wider on the right than on the left.
     TABLE_AT[0] + (min[0] + max[0]) / 200,
-    TABLE_AT[1] -
-      near * Math.sin(tilt) +
-      FLOOR_THICKNESS / 100 +
-      0.03 -
-      DECK_DOWN * Math.cos(DECK_TILT),
-    TABLE_AT[2] + near * Math.cos(tilt) - DECK_DOWN * Math.sin(DECK_TILT),
+    TABLE_AT[1] - near * Math.sin(tilt) + FLOOR_THICKNESS / 100 + 0.03,
+    TABLE_AT[2] + near * Math.cos(tilt),
   ];
 }
 

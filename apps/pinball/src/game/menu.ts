@@ -22,8 +22,8 @@ import type { Phase } from "./Game.ts";
  * The inputs, for the menu open and closed:
  *
  * - **A flipper, the plunger or a nudge** reaches the cabinet while the menu is
- *   closed and is nothing while it is open. A button held across the pause has to be
- *   let go and pressed again.
+ *   closed and is nothing while it is open. A button held across the pause has
+ *   to be let go and pressed again.
  * - **New game** starts one, from the first ball, and closes the menu. While a
  *   game is paused it carries on with that one instead, so the key that
  *   starts a game never throws one away from behind the menu. `restart` is the

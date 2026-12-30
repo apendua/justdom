@@ -5,7 +5,8 @@ import { withComputation } from "justdom-signal";
 /**
  * Whether `source`'s ray is on something under `panel`. The deck lets rays
  * through everywhere but on its buttons (`opaqueToRays` in
- * `components/Deck.ts`), so there it is one of them the ray is on.
+ * `components/Deck.ts`), so there it is one of them the ray is on, and the
+ * menu's button is nothing but a button.
  *
  * `rays` holds each hand's last cast, made at the end of the frame before.
  * A press makes a cast of its own as it arrives, before this frame's

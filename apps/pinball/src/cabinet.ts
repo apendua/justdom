@@ -80,8 +80,8 @@ export function createCabinet(
  * takes the same, for the noises and the controllers' rumble, and is told of a
  * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`.
  * The `Lights` take it with where the ball is, and its `Trail` where the ball
- * is; a frame whose ball the table put somewhere by hand (`Table.placements`), at
- * the drain or for a new game, resets both.
+ * is; a frame whose ball the table put somewhere by hand (`Table.placements`),
+ * at the drain or for a new game, resets both.
  *
  * While `paused` says so no time passes, by the pause's rule in
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.

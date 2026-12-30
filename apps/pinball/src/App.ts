@@ -32,7 +32,8 @@ import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import Backglass from "./components/Backglass.ts";
 import Deck from "./components/Deck.ts";
 import MenuPanel from "./components/Menu.ts";
-import { MENU_WIDTH } from "./components/styles.ts";
+import MenuButton from "./components/MenuButton.ts";
+import { BACKGLASS_WIDTH, MENU_BUTTON_WIDTH, MENU_WIDTH } from "./components/styles.ts";
 import TableView from "./components/TableView.ts";
 import { Menu } from "./game/menu.ts";
 import { isAimedAt } from "./input/aim.ts";
@@ -57,10 +58,13 @@ import { createSounds } from "./sounds.ts";
 const LAMP = 0.9;
 const SKY = 0.55;
 
+/** How far to the right of the backglass's middle the menu's button hangs. */
+const MENU_BUTTON_X = (BACKGLASS_WIDTH / 2 + 16 + MENU_BUTTON_WIDTH / 2) / 1000;
+
 /**
  * The scene: the chosen machine on its cabinet in front of the player, the
- * backglass standing past its far end, the deck of buttons on its near edge,
- * and the menu in front of it all while no ball is being played.
+ * backglass standing past its far end with the menu's button beside it, the
+ * deck of buttons on its near edge, and the menu in front of it all while no ball is being played.
  *
  * The cabinet (`cabinet.ts`) is everything built from a machine and a theme,
  * and it is derived from the settings for the two: choosing another of either
@@ -69,9 +73,9 @@ const SKY = 0.55;
  * settings, the sounds, the menu, the panels, the keys and the controllers.
  * The panels read the cabinet standing now.
  *
- * The three panels stay mounted for the app's life, and the menu and the deck
- * take turns by their groups' `visible`, which takes a panel out of the draw
- * and out of the rays' way. A panel is built over several frames, so one
+ * The panels stay mounted for the app's life. The menu takes turns with the deck
+ * and the menu's button by their groups' `visible`, which takes a panel out of
+ * the draw and out of the rays' way. A panel is built over several frames, so one
  * mounted as it is asked for would come up late over a game just paused.
  */
 const App = effectsOnly((ctx: WeakKey) => {
@@ -108,11 +112,15 @@ const App = effectsOnly((ctx: WeakKey) => {
   };
 
   const menu = new Menu(() => cabinet.peek(), placeMenu);
-  // The group the deck hangs in, whose buttons a trigger presses rather than
-  // flips.
+  // The groups the deck and the menu's button hang in, whose buttons a trigger
+  // presses rather than flips.
   const deckStand = new THREE.Group();
-  const controllers = new ControllerInput(menu, (source) =>
-    isAimedAt(deckStand, source, hands(ctx), pointers(ctx)),
+  const menuButtonStand = new THREE.Group();
+  const controllers = new ControllerInput(
+    menu,
+    (source) =>
+      isAimedAt(deckStand, source, hands(ctx), pointers(ctx)) ||
+      isAimedAt(menuButtonStand, source, hands(ctx), pointers(ctx)),
   );
   const viewport = fromObservable(size(ctx));
   const game = () => cabinet.get().game.state;
@@ -245,6 +253,13 @@ const App = effectsOnly((ctx: WeakKey) => {
               },
             }),
           ]),
+          $(menuButtonStand, [
+            effects((o) => {
+              o.position.x = MENU_BUTTON_X;
+            }),
+            set("visible", () => !menu.state.open),
+            children(MenuButton(ctx, [on("menu", () => menu.menu())])),
+          ]),
         ),
       ]),
       $(deckStand, [
@@ -259,7 +274,6 @@ const App = effectsOnly((ctx: WeakKey) => {
             on("flipper", ({ side, held, by }) => menu.flipper(side, held, by)),
             on("plunger", ({ action, by }) => menu.plunger(action, by)),
             on("nudge", (way) => menu.nudge(way)),
-            on("menu", () => menu.menu()),
           ]),
         ),
       ]),

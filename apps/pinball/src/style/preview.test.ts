@@ -21,6 +21,18 @@ describe("a table's preview", () => {
       for (const { at, radius } of machine.bumpers) {
         expect(discs).toContainEqual([at[0], -at[1], radius]);
       }
+      const decks = [...picture.querySelectorAll("svg > polygon[fill-opacity]")];
+      expect(decks).toHaveLength(machine.decks.length);
+      // A flap on a deck is drawn over the deck's tint, and any other under it.
+      const shapes = [...picture.documentElement.children];
+      for (const { from, to, base } of machine.gates) {
+        const points = [from, to].map(([x, y]) => `${x} ${-y}`).join(" ");
+        const flap = shapes.findIndex((shape) => shape.getAttribute("points") === points);
+        expect(flap).toBeGreaterThan(-1);
+        for (const deck of decks) {
+          expect(flap > shapes.indexOf(deck)).toBe(Boolean(base));
+        }
+      }
     },
   );
 });

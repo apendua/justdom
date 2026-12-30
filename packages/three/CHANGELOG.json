@@ -2,6 +2,18 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.48.1",
+      "tag": "justdom-three_v0.48.1",
+      "date": "Tue, 29 Dec 2026 21:24:44 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "A copy of a curved panel's material, made outside the panel with the material's onBeforeCompile taken over, compiles instead of throwing"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.48.0",
       "tag": "justdom-three_v0.48.0",
       "date": "Tue, 29 Dec 2026 18:49:37 GMT",

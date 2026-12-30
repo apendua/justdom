@@ -6,7 +6,6 @@ import {
   effects,
   fromEvent,
   onCleanup,
-  observeFn,
   set,
   toEffect,
 } from "justdom-signal";
@@ -14,7 +13,9 @@ import { list } from "./core.js";
 import { OVERLAY_RENDER_ORDER } from "./drawOrder.js";
 import { $ } from "./operators.js";
 import { InteractionContext } from "./interactions.js";
+import { showPointing } from "./pointing.js";
 import { RAY_REACH } from "./ray.js";
+import { getXRSession } from "./scene.js";
 
 /**
  * @import { Signal } from 'justdom-signal';
@@ -255,6 +256,12 @@ export function fitRayToHit(ray, controller, all, fallback = DEFAULT_RAY_LENGTH)
  * that tells the player what they are about to act on. One per hand that is
  * pointing at something interactive, appearing and disappearing with the hit.
  *
+ * Drawn only in a session, and there only while `showPointing` says so. On a
+ * page the mouse, or the finger, is the pointer (`mouse(ctx)`): it still
+ * hovers and presses what it is on, and a mark under it would only cover what
+ * it points at. The touch layer of an emulated session clears `showPointing`
+ * for the same reason.
+ *
  * ```js
  * children(
  *   cursors(ctx),                                  // white ball, 1 cm across
@@ -270,7 +277,8 @@ export function fitRayToHit(ray, controller, all, fallback = DEFAULT_RAY_LENGTH)
 export function cursors(ctx, options = {}) {
   const { object, scale = 1, color = DEFAULT_COLOR } = options;
   const all = pointers(ctx);
-  return list(observeFn(all).values(), (pointer) => {
+  const shown = () => (showPointing.get() && getXRSession(ctx) ? all.values() : []);
+  return list(shown, (pointer) => {
     if (object) {
       const widget = object.clone();
       // Not placed: set before the widget is attached, and attaching is

@@ -1,4 +1,4 @@
-import { describe, test, beforeEach } from "node:test";
+import { describe, test, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { InteractionContext, InteractionManager } from "./interactions.js";
@@ -6,6 +6,8 @@ import { cursors, DEFAULT_RAY_LENGTH, fitRayToHit, pointers } from "./pointers.j
 import { fakeFrameLoop } from "./test/frameLoop.js";
 import { createRay } from "./ray.js";
 import { HANDLE_RENDER_ORDER } from "./elements/panelHandles.js";
+import { showPointing } from "./pointing.js";
+import { RendererContext } from "./scene.js";
 
 /**
  * @import { Component } from './core.js';
@@ -205,6 +207,27 @@ describe("InteractionManager pointers", () => {
   });
 });
 
+/**
+ * The renderer's XR manager as `getXRSession` reads it: a session a test
+ * starts and ends, announced as three announces it, after `getSession`
+ * has changed its answer.
+ */
+function fakeXR() {
+  /** @type {object | null} */
+  let session = null;
+  const xr = /** @type {any} */ (
+    Object.assign(new THREE.EventDispatcher(), { getSession: () => session })
+  );
+  return {
+    renderer: /** @type {THREE.WebGLRenderer} */ (/** @type {unknown} */ ({ xr })),
+    /** @param {boolean} on */
+    present(on) {
+      session = on ? {} : null;
+      xr.dispatchEvent({ type: on ? "sessionstart" : "sessionend" });
+    },
+  };
+}
+
 describe("cursors", () => {
   /** @type {InteractionManager} */
   let manager;
@@ -214,6 +237,8 @@ describe("cursors", () => {
   let loop;
   /** @type {WeakKey} */
   let ctx;
+  /** @type {ReturnType<typeof fakeXR>} */
+  let xr;
 
   beforeEach(() => {
     manager = new InteractionManager();
@@ -221,7 +246,14 @@ describe("cursors", () => {
     loop = fakeFrameLoop();
     manager.addController(controller, loop.onAnimationFrame).subscribe();
     manager.add(fakeTarget());
-    ctx = InteractionContext.set({}, manager);
+    xr = fakeXR();
+    // In a session, where the cursors are drawn, unless a test says not.
+    xr.present(true);
+    ctx = RendererContext.set(InteractionContext.set({}, manager), xr.renderer);
+  });
+
+  afterEach(() => {
+    showPointing.set(true);
   });
 
   /**
@@ -257,6 +289,32 @@ describe("cursors", () => {
     move(controller);
     loop.run();
     assert.equal(parent.children.length, 0);
+  });
+
+  test("draws nothing outside a session, where the mouse or a finger points", () => {
+    xr.present(false);
+    const parent = mount(cursors(ctx));
+    loop.run();
+    // The hit is there, and hovers what it is on; it is only not drawn.
+    assert.ok(pointers(ctx).get(controller));
+    assert.equal(parent.children.length, 0);
+
+    xr.present(true);
+    assert.equal(parent.children.length, 1);
+
+    xr.present(false);
+    assert.equal(parent.children.length, 0);
+  });
+
+  test("draws nothing in a session while showPointing is false", () => {
+    showPointing.set(false);
+    const parent = mount(cursors(ctx));
+    loop.run();
+    assert.ok(pointers(ctx).get(controller));
+    assert.equal(parent.children.length, 0);
+
+    showPointing.set(true);
+    assert.equal(parent.children.length, 1);
   });
 
   test("follows the hit as the hand moves", () => {
@@ -425,6 +483,10 @@ describe("fitRayToHit", () => {
     controller.add(ray);
   });
 
+  afterEach(() => {
+    showPointing.set(true);
+  });
+
   test("reaches the default length while the hand points at nothing", () => {
     const subscription = fitRayToHit(ray, controller, manager.pointers).subscribe();
     assert.equal(ray.scale.z, DEFAULT_RAY_LENGTH);
@@ -472,6 +534,25 @@ describe("fitRayToHit", () => {
     move(controller);
     loop.run();
     assert.equal(ray.scale.z, DEFAULT_RAY_LENGTH);
+  });
+
+  test("leaves the beam hidden that the app hid, as the hand moves", () => {
+    manager.add(fakeTarget());
+    fitRayToHit(ray, controller, manager.pointers).subscribe();
+    loop.run();
+    ray.visible = false;
+
+    controller.position.set(0, 0, -0.2);
+    controller.updateMatrixWorld();
+    move(controller);
+    loop.run();
+    // Refitted to the nearer hit, and still the app's to show.
+    assert.equal(ray.scale.z, 1.3);
+    assert.equal(ray.visible, false);
+
+    showPointing.set(false);
+    showPointing.set(true);
+    assert.equal(ray.visible, false);
   });
 
   test("takes a fallback length of its own", () => {

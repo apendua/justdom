@@ -1,9 +1,13 @@
 import {
   distanceToRun,
   flipperTip,
+  onPlayfield,
   RAIL_RADIUS,
   slab,
   slingshotFace,
+  TRACK_DEPTH,
+  trackHalfWidth,
+  trackLine,
   WALL_THICKNESS,
 } from "../machine/geometry.ts";
 import type { Flipper, Machine, Point, Slingshot } from "../machine/types.ts";
@@ -16,7 +20,8 @@ import type { Flipper, Machine, Point, Slingshot } from "../machine/types.ts";
  * coordinates of its own, so a machine with its parts moved, added or taken
  * away gets art that fits it. Nothing here knows about a theme. A flap
  * (`Gate`) is no part here, since the ball goes under it, so a lamp may lie
- * under one.
+ * under one. Nor is anything the ball passes under: a deck, what stands on it,
+ * and a track where it is high enough.
  *
  * The field is a grid over the slab, `FIELD_STEP` apart. Each cell holds its
  * middle's clearance, the distance to the nearest part's surface, up to
@@ -41,7 +46,7 @@ export const FIELD_STEP = 0.5;
  */
 export const CLEARANCE_CAP = 8;
 
-export type PartKind = "wall" | "rail" | "bumper" | "post" | "slingshot" | "flipper";
+export type PartKind = "wall" | "rail" | "track" | "bumper" | "post" | "slingshot" | "flipper";
 
 /** A part of the drawing, as the field measures it. */
 export interface Part {
@@ -141,7 +146,8 @@ function flipperParts(side: number, flipper: Flipper): Part[] {
 }
 
 /**
- * Every part of the drawing as the field measures it. A slingshot too thin
+ * Every part of the drawing on the playfield as the field measures it: a part
+ * on a deck is left out, since the ball passes under it. A slingshot too thin
  * to have a face is left out, as the physics and the scene leave it out.
  */
 export function partsOf(machine: Machine): Part[] {
@@ -150,13 +156,30 @@ export function partsOf(machine: Machine): Part[] {
     parts.push(runPart("wall", i, wall.from, wall.to, WALL_THICKNESS / 2)),
   );
   machine.rails.forEach((rail, i) => {
+    if (!onPlayfield(rail)) {
+      return;
+    }
     for (let k = 1; k < rail.points.length; k++) {
       parts.push(runPart("rail", i, rail.points[k - 1], rail.points[k], RAIL_RADIUS));
     }
   });
-  machine.bumpers.forEach((bumper, i) =>
-    parts.push(roundPart("bumper", i, bumper.at, bumper.radius)),
-  );
+  machine.tracks.forEach((track, i) => {
+    // The stretches too low for a ball to pass under.
+    const { points } = trackLine(track);
+    const clear = 2 * machine.ballRadius + TRACK_DEPTH;
+    for (let k = 1; k < points.length; k++) {
+      const [a, b] = [points[k - 1], points[k]];
+      if (Math.min(a[2], b[2]) < clear) {
+        const half = trackHalfWidth(machine.ballRadius);
+        parts.push(runPart("track", i, [a[0], a[1]], [b[0], b[1]], half));
+      }
+    }
+  });
+  machine.bumpers.forEach((bumper, i) => {
+    if (onPlayfield(bumper)) {
+      parts.push(roundPart("bumper", i, bumper.at, bumper.radius));
+    }
+  });
   machine.posts.forEach((post, i) => parts.push(roundPart("post", i, post.at, post.radius)));
   machine.slingshots.forEach((slingshot, i) => {
     if (slingshotFace(slingshot)) {

@@ -2,6 +2,21 @@
   "name": "justdom-three-ui",
   "entries": [
     {
+      "version": "0.10.5",
+      "tag": "justdom-three-ui_v0.10.5",
+      "date": "Tue, 29 Dec 2026 21:24:44 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.48.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.48.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.10.4",
       "tag": "justdom-three-ui_v0.10.4",
       "date": "Tue, 29 Dec 2026 18:49:37 GMT",

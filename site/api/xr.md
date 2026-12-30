@@ -140,10 +140,12 @@ lands on a key presses it. Unlike the page's pointer, the layer cannot move a he
 further with a pinch: the thing hangs off the emulated controller, and the layer could only move it
 by moving the controller into the view. The limits (`HOLD_MS`, `SLOP_PX`, `PITCH_LIMIT`, `MIN_FOVY`)
 are `justdom-three`'s, re-exported here. Parked, both controllers sit under the head, turned with
-it, pointing at the floor, so neither model nor ray is in the view. `installTouch` sets `ipd` to 0,
-so the session is drawn from the head and a ray from the head lands on the pixel touched. The
-session ending hides the layer, lets go of the trigger and the grip, parks the controllers at once,
-forgets the fingers and zooms back out to the headset's own field of view.
+it, pointing at the floor, so neither model nor ray is in the view. Aimed, a controller draws no
+beam and no cursor either: `installTouch` clears `showPointing` in `justdom-three`, since the finger
+is the pointer. `installTouch` sets `ipd` to 0, so the session is drawn from the head and a ray from
+the head lands on the pixel touched. The session ending hides the layer, lets go of the trigger and
+the grip, parks the controllers at once, forgets the fingers and zooms back out to the headset's own
+field of view.
 
 **Tilt**, in the top right corner, turns the head with the phone as well, as a window onto the room,
 and the drag still turns it past where an arm will reach. It is off until tapped, since iOS hands a

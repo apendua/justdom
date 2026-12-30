@@ -6,6 +6,7 @@
  * keyboard types into, and the controls a ray is on and is pressing, and
  * `followUserActions`, for a page that sets those flags with no panel, and
  * `pageHud`, the place an emulator offers on the page for a HUD, and
+ * `showPointing`, which one clears to hide the beams and the cursors, and
  * `isHandOnKey`, for a layer that plays the hands, with `keyHands`, the
  * panels' answers it asks, for a test of such a layer to answer in place of
  * a panel. Nothing here imports three.js, so a widget that a page shows, and
@@ -25,3 +26,4 @@ export {
 } from "justdom-mirror/page";
 export { isHandOnKey, keyHands } from "./keys.js";
 export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";
+export { showPointing } from "./pointing.js";

@@ -50,11 +50,12 @@ export const DECK_ORDER = 1;
 const OVER_DECK = 2;
 
 /**
- * The glass goes over all of those and over the panels, since a high pane
- * stands in front of the buttons on the cabinet's near edge. Each panel in the
- * scene draws in a slot of about a million orders, and leaves its depth behind
- * it, so one in front of the glass still hides it. This is past any slot the
- * few panels here can have, and short of a panel's handles, at 1e8.
+ * The glass goes over all of those, and over the backglass and the deck of
+ * buttons, since a high pane stands in front of the buttons. A panel in the
+ * world draws in a slot of about a million orders and leaves its depth behind
+ * it, so one in front of the glass still hides it. This is past those two
+ * panels' slots, and short of 2e8, where the overlays start: the menu is one,
+ * and draws over the glass wherever it stands.
  */
 export const GLASS_ORDER = 5e7;
 

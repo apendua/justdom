@@ -19,9 +19,10 @@ import { turning as turningClass } from "./styles.ts";
  * of the art, and have to show over it. So a mesh a little higher, in the
  * shape of all of them, writes depth and no colour. It is opaque to three and
  * so drawn before any panel, and what turns is hidden wherever it passes
- * under it. Everything see-through on the table is drawn before the panels
- * too and writes no depth, so what turns shows over it, higher up or not: a
- * lamp's glow, the ball's tail, a deck's tint and a drone's rotors.
+ * under it. Everything see-through on the table but its glass is drawn before
+ * the panels too and writes no depth, so what turns shows over it, higher up
+ * or not: a lamp's glow, the ball's tail, a deck's tint and a drone's rotors.
+ * The glass is drawn after them (`GLASS_ORDER`), and reflects over what turns.
  */
 
 /** The panel's px to a centimetre. */

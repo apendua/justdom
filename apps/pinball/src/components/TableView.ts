@@ -27,6 +27,7 @@ import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import Glass from "./Glass.ts";
 import PickupsView from "./PickupsView.ts";
 import LampsView, { DECK_ORDER } from "./LampsView.ts";
 import { trackGeometry } from "./trackGeometry.ts";
@@ -179,11 +180,13 @@ interface Surroundings {
   sounds: THREE.Object3D;
   /** Whether the game is paused, and what the theme has turning with it. */
   paused: () => boolean;
+  /** The setting for how much the glass reflects. */
+  glass: () => number;
 }
 
 /** Draws the cabinet standing now, and draws the next one afresh. */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Surroundings) => {
-  const { sounds, paused } = around;
+  const { sounds, paused, glass } = around;
   const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
   const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
@@ -448,6 +451,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Su
       PickupsView(ctx, pickups),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),
+      Glass(ctx, machine, materials.rail, glass),
       $(sounds),
     ),
   ]);

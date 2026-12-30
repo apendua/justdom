@@ -77,12 +77,13 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
   score, **Play again** and **Choose a table**.
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
-  and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
-  or drag along a track, or press the steps at its ends. Under them are two switches, **Coins** and
-  **Drones**, both on to start with. Each one turned off keeps its own kind off the table. A setting
-  takes effect as it moves, on a paused game too, and lasts the session. In a headset there are two
-  switches more: **Show my room**, for the passthrough behind the table, and **Frame rate**, for the
-  readout, which starts off.
+  **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full; and
+  **Glass**, how much the glass over the table reflects, which starts halfway and at nothing takes
+  the glass away. Press or drag along a track, or press the steps at its ends. Under them are two
+  switches, **Coins** and **Drones**, both on to start with. Each one turned off keeps its own kind
+  off the table. A setting takes effect as it moves, on a paused game too, and lasts the session. In
+  a headset there are two switches more: **Show my room**, for the passthrough behind the table, and
+  **Frame rate**, for the readout, which starts off.
 - **How to play** lists the controls.
 
 Opening the menu in a game pauses it. The ball, its tail, the flippers, the lamps and the sails of
@@ -175,11 +176,12 @@ each slingshot facing across the table with room for a ball between it and the g
 guide ending over its flipper's pivot and clear of the blade's whole swing, and the top lanes and
 the orbits wider than the ball. On a table with a deck it also checks that the ball fits under the
 deck and under every track that is not closed off, that no rod or hoop reaches into the ball's way
-along a track, and that a track has no dip for the ball to rest in. `table.test.ts` checks each
-under Rapier: full pulls of nine strengths across the plunger's spread all leave the lane, never
-come back into it and, left alone, drain; they take at least four paths between them; and a ball put
-down anywhere it can get to drains, so nowhere holds it. Move a part and run it again, since a ball
-can come to rest in places a drawing does not show, such as on the bare end of two walls.
+along a track, that a track has no dip for the ball to rest in, and that its rods and hoops stay
+under the glass. `table.test.ts` checks each under Rapier: full pulls of nine strengths across the
+plunger's spread all leave the lane, never come back into it and, left alone, drain; they take at
+least four paths between them; and a ball put down anywhere it can get to drains, so nowhere holds
+it. Move a part and run it again, since a ball can come to rest in places a drawing does not show,
+such as on the bare end of two walls.
 
 `src/test/demo.ts` is the tests' own table, which the menu does not list. It is the frame with a
 plain upper half and no flaps, for the tests of one part or one rule.
@@ -354,9 +356,10 @@ of the print, and `components/TurningView.ts` lays it on the playfield as a live
 `justdom-three` mirrors into the scene. A CSS animation turns it, and stands still while the game is
 paused. It is one path, since every shape in a live SVG is a draw of its own. The lamps and the
 shade are in the print under it, so a mesh in their shape, which writes depth and no colour, hides
-it where it passes under them. What is see-through on the table is drawn before any panel, so the
-sails show over it even where it is higher up: the lamps' glow, the ball's tail, Summit's deck and a
-drone's rotors. The menu's pictures show it standing still.
+it where it passes under them. What is see-through on the table, all but its glass, is drawn before
+any panel, so the sails show over it even where it is higher up: the lamps' glow, the ball's tail,
+Summit's deck and a drone's rotors. The glass is drawn after them. The menu's pictures show it
+standing still.
 
 The art is an SVG document over the slab with every lamp printed unlit. `TableView` draws it once
 into a texture on the slab's top. `components/LampsView.ts` lights the lamps over it, one instanced
@@ -367,6 +370,14 @@ ribbon over its last 16 frames that tapers to nothing and grows stronger with th
 `style/trail.ts` writes the ribbon, and `cabinet.ts` starts it again when the table reports the ball
 put somewhere by hand rather than rolled there. Each frame only those colours, the glow's place and
 the ribbon's points change.
+
+The glass is drawn too, over all of it, for what it reflects (`components/Glass.ts`). The room the
+ball reflects is a blurred picture taken from one point, which off a flat pane is a haze with no
+depth. So the glass's shader has a ceiling of its own, with two rows of lamps, and follows each
+pixel's line of sight off the pane to it. The lamps therefore lie deep behind the glass and slide
+over the table as the head moves. Their reflections run up the two sides of the table and leave the
+middle clear. The pane is one quad with no texture and no second render of the scene. The Glass
+setting scales the reflection, and at its default the pane reflects what glass does.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
@@ -425,7 +436,7 @@ The physics gets them as `Target`s, circles with no collider. After each step th
 live ones the ball overlaps, reports each as a hit and puts it out. A coin leaves the ball's path
 alone, and a drone kicks the ball away as a bumper does, but more softly. A drone is gone at the
 first touch, so a ball cannot come to rest on one. A ball on a deck or in a raised rail passes over
-them.
+them. A coin picked up jumps and a drone that is hit flies apart, both under the glass.
 
 ## Sound and rumble
 
@@ -496,6 +507,7 @@ the gamepad's actuator interfaces.
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
 | `components/TurningView.ts` | What a theme has turning on the playfield, as a live `<svg>` over the art.                                             |
+| `components/Glass.ts`       | The glass over the table and what it reflects.                                                                         |
 | `components/PickupsView.ts` | The coins and the drones, and what is seen of one as the ball meets it.                                                |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |

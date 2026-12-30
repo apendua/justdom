@@ -79,8 +79,8 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
   and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
   or drag along a track, or press the steps at its ends. Under them are two switches, **Coins** and
-  **Drones**, both on to start with, and with either off none of them turns up. A setting takes
-  effect as it moves, on a paused game too, and lasts the session. In a headset there are two
+  **Drones**, both on to start with. Each one turned off keeps its own kind off the table. A setting
+  takes effect as it moves, on a paused game too, and lasts the session. In a headset there are two
   switches more: **Show my room**, for the passthrough behind the table, and **Frame rate**, for the
   readout, which starts off.
 - **How to play** lists the controls.
@@ -402,8 +402,8 @@ names the rules. There are at most four coins and two drones at a time. A coin c
 seconds while there is room for one and stays 15 seconds; a drone comes every 6 to 12 and stays 30,
 and either blinks for its last three. Those counts run only while a ball is in play, so what is out
 as a ball drains is still there for the next one, and a new game or the end of one clears them all.
-The settings have a switch for each kind. Turning one off clears that kind from the table, and the
-other goes on as before.
+The settings have a switch for each kind. Turning one off clears that kind from the table as the
+game goes on, and leaves the other alone.
 
 Neither is part of the machine's drawing, so every table has them without naming a place for them.
 `style/field.ts`, which the lamps and the art go by, says where the ball can get to and how much

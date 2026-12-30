@@ -13,6 +13,7 @@ import {
   SLINGSHOT,
   STRIKE,
   strengthOf,
+  TRACK_RING,
 } from "./feedback.ts";
 
 /**
@@ -100,6 +101,13 @@ describe("the feedback of a frame", () => {
     feedback.frame(result({ hits: [hit("flipper", 1, LOUD_IMPACT / 2)] }), session);
     expect(played).toEqual([`knock ${BALL.x} ${BALL.y} ${BALL.z} 0.50`]);
     expect(felt).toEqual([`right ${STRIKE.duration} ${(STRIKE.strongMagnitude / 2).toFixed(3)}`]);
+  });
+
+  it("rings the rail where the ball comes off a track", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ hits: [hit("track", 0, 0)] }), session);
+    expect(played).toEqual([`rail ${BALL.x} ${BALL.y} ${BALL.z} ${TRACK_RING.toFixed(2)}`]);
+    expect(felt).toEqual([]);
   });
 
   it("makes no noise and no pulse for a contact softer than the quiet impact", () => {

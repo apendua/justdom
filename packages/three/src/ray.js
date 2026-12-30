@@ -1,5 +1,7 @@
 import * as THREE from "three";
+import { toEffect } from "justdom-signal";
 import { RAY_RENDER_ORDER } from "./drawOrder.js";
+import { showPointing } from "./pointing.js";
 
 /**
  * How far from the hand the beam has faded out completely, in metres. A panel
@@ -135,4 +137,21 @@ export function createRay(color = 0xffffff) {
   ray.renderOrder = RAY_RENDER_ORDER;
   ray.raycast = () => {};
   return ray;
+}
+
+/**
+ * Keep the beams cloned from `beam` drawn only while `showPointing` is true.
+ *
+ * It switches the material they share, not the beams' `visible`, which is the
+ * app's own to hide a hand's beam with: the two never write the same flag, so
+ * neither undoes the other. A hidden material leaves the beam out of the draw,
+ * and the beam answers no ray either way.
+ *
+ * @param {THREE.Mesh<THREE.BufferGeometry, THREE.Material>} beam
+ * @returns {import("justdom-signal").Source<never>}
+ */
+export function hideBeamsUnlessPointing(beam) {
+  return toEffect(() => {
+    beam.material.visible = showPointing.get();
+  });
 }

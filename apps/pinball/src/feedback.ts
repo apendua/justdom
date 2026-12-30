@@ -60,6 +60,9 @@ export const PLUNGER: HapticEffect = { duration: 80, strongMagnitude: 0.9, weakM
 /** The ball lost: a long, low rumble. */
 export const DRAIN: HapticEffect = { duration: 350, strongMagnitude: 0.6, weakMagnitude: 0.1 };
 
+/** How loudly a track rings as the ball rolls off the end of it. */
+export const TRACK_RING = 0.7;
+
 export interface Feedback {
   /**
    * Sound and pulse what one frame's step reported, `session` being the one
@@ -84,8 +87,9 @@ export function createFeedback(
   const at = new THREE.Vector3();
   const pulse: HapticEffect = { duration: 0, strongMagnitude: 0, weakMagnitude: 0 };
 
-  /** A point of the drawing, on the playfield, in the table's frame. */
-  const onPlayfield = ([x, y]: Point): THREE.Vector3 => at.set(x, machine.ballRadius, -y);
+  /** A point of the drawing, on the level `base` up, in the table's frame. */
+  const onLevel = ([x, y]: Point, base = 0): THREE.Vector3 =>
+    at.set(x, base + machine.ballRadius, -y);
 
   const where = (ball: BallPose): THREE.Vector3 => at.set(ball.x, ball.y, ball.z);
 
@@ -134,7 +138,7 @@ export function createFeedback(
         if (move !== null) {
           // Letting go is the coil's spring returning it: softer, and not
           // worth the hand's attention.
-          sounds.flipper(onPlayfield(machine.flippers[i].pivot), move === "up" ? 1 : 0.4);
+          sounds.flipper(onLevel(machine.flippers[i].pivot), move === "up" ? 1 : 0.4);
           if (move === "up") {
             feel(session, i as Side, COIL, 1);
           }
@@ -144,12 +148,12 @@ export function createFeedback(
         const hit = result.hits[i];
         switch (hit.kind) {
           case "bumper":
-            sounds.bumper(onPlayfield(machine.bumpers[hit.index].at));
+            sounds.bumper(onLevel(machine.bumpers[hit.index].at, machine.bumpers[hit.index].base));
             feel(session, "both", BUMPER, 1);
             break;
           case "slingshot": {
             const { from, to } = machine.slingshots[hit.index];
-            sounds.slingshot(onPlayfield(midpoint(from, to)));
+            sounds.slingshot(onLevel(midpoint(from, to)));
             feel(session, "both", SLINGSHOT, 1);
             break;
           }
@@ -169,6 +173,9 @@ export function createFeedback(
             }
             break;
           }
+          case "track":
+            sounds.rail(where(hit.ball), TRACK_RING);
+            break;
           case "wall": {
             const strength = strengthOf(hit.impact);
             if (strength > 0) {
@@ -188,11 +195,11 @@ export function createFeedback(
       }
       if (result.launched !== null) {
         const strength = result.launched;
-        sounds.plunger(onPlayfield(machine.plunger.rest), 0.4 + 0.6 * strength);
+        sounds.plunger(onLevel(machine.plunger.rest), 0.4 + 0.6 * strength);
         feel(session, "both", PLUNGER, strength);
       }
       if (result.drained) {
-        sounds.drain(onPlayfield([0, machine.drain]));
+        sounds.drain(onLevel([0, machine.drain]));
         feel(session, "both", DRAIN, 1);
       }
     },

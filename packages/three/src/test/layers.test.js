@@ -58,6 +58,7 @@ const LAYERS = {
   "rayOnly.js": "base",
   "structureChanges.js": "base",
   "pageHud.js": "base",
+  "pointing.js": "base",
   "operators.js": "base",
   "viewport.js": "base",
   "xr.js": "base",

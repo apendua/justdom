@@ -839,8 +839,8 @@ function buttonOf(event) {
  * one: a group parked at the camera, turned to face where the mouse points,
  * registered with the manager exactly as a controller is. Every event a
  * controller gets, this gets, and what is pointed at cannot tell the two
- * apart. The cursor `cursors(ctx)` draws at a ray's hit lands on the page
- * too, which is the hover.
+ * apart, but for `cursors(ctx)`, which draws no mark outside a session: the
+ * mouse is its own pointer there.
  *
  * The manager reads a controller's ray off its world matrix, so the group is
  * posed on every mouse move and the ray is cast in the cast phase of the next
@@ -894,9 +894,8 @@ export function mouse(ctx, options = {}) {
       /**
        * The manager casts in the cast phase, as it does for a controller
        * `render()` registers: after everything that moves the scene this
-       * frame has moved it and the panels have flushed, so the hover and the
-       * cursor land on where things are drawn rather than where they were a
-       * frame ago.
+       * frame has moved it and the panels have flushed, so the hover lands
+       * on where things are drawn rather than where they were a frame ago.
        *
        * @param {THREE.Object3D<XREventMap>} group
        */

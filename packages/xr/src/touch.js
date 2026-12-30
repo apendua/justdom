@@ -1,6 +1,12 @@
 import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
-import { isHandOnKey, PAGE_HUD_BUTTON, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
+import {
+  isHandOnKey,
+  PAGE_HUD_BUTTON,
+  PAGE_HUD_SCALE,
+  pageHud,
+  showPointing,
+} from "justdom-three/page";
 import { hapticSwitch } from "./hapticSwitch.js";
 import { focusLoupe } from "./loupe.js";
 import { loupeFocus, loupeHook, loupeLook } from "./loupeState.js";
@@ -368,7 +374,8 @@ const afterStep = (then) => {
  * ends the session, since the layer covers the page's own button for it.
  * Between them is the place this layer offers a HUD (`pageHud` in
  * `justdom-three`); a touch on what is mounted there is the page's, not
- * the scene's.
+ * the scene's. The scene draws no beam and no cursor for the controllers
+ * (`showPointing` in `justdom-three`), since the finger is the pointer.
  *
  * The layer is up only while a session is, so the page's own buttons, the
  * one that starts the session among them, are tapped as they always are.
@@ -1071,6 +1078,9 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   layer.append(loupe.element);
   document.body.append(layer);
   pageHud.set(hud);
+  // The finger is the pointer: no beam from behind the eye, no cursor
+  // under the fingertip (`showPointing`).
+  showPointing.set(false);
 
   const started = () => {
     applyLook();

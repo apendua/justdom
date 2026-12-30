@@ -21,7 +21,7 @@ const BACKGLASS_WIDTH = 600;
 const DECK_WIDTH = 560;
 export const MENU_WIDTH = 680;
 /** The menu is one height on every tab, so that changing tab moves nothing. */
-const MENU_HEIGHT = 470;
+const MENU_HEIGHT = 584;
 
 export const panel = stylesheet`
   .${CLASS_NAME} {

@@ -77,7 +77,8 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
   score, **Play again** and **Choose a table**.
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
-  and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
+  **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full; and
+  **Shading**, how dark the parts shade the table, from none to twice what the theme asks for. Press
   or drag along a track, or press the steps at its ends. Under them are two switches, **Coins** and
   **Drones**, both on to start with. Each one turned off keeps its own kind off the table. A setting
   takes effect as it moves, on a paused game too, and lasts the session. In a headset there are two
@@ -368,7 +369,8 @@ result over the art in the same texture, so it adds nothing to a frame after tha
 kept, and serves every theme. The standing parts are darker at the foot by a colour at each vertex
 (`components/shade.ts`). The flippers and the ball move, so each carries a small shade of its own: a
 flipper's turns with it, and the ball's spreads and fades as the ball rises, onto the deck when it
-is over one. A flap has none.
+is over one. A flap has none. The Shading setting multiplies the theme's `occlusion`, and
+`TableView` draws every shade again when it moves, over a copy of the art it keeps without one.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on

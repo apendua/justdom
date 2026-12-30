@@ -33,49 +33,64 @@ export function drawShade(
 
 /**
  * A map as a flat mesh over the box it covers, in the physics' frame, for a
- * part that moves to carry. Whoever makes it disposes it (`disposeShade`).
+ * part that moves to carry. It is clear until it is drawn. Whoever makes it
+ * disposes it.
  */
-export function shadeMesh(
-  map: Occlusion,
-  occlusion: number,
-): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
-  const { min, max, columns, rows } = map;
-  const pixels = shadePixels(map, occlusion);
-  const texture = new THREE.DataTexture(new Uint8Array(pixels.buffer), columns, rows);
-  texture.minFilter = THREE.LinearFilter;
-  texture.magFilter = THREE.LinearFilter;
-  texture.needsUpdate = true;
-  // The drawing's (x, y) is the physics' (x, -z).
-  const geometry = new THREE.PlaneGeometry(max[0] - min[0], max[1] - min[1])
-    .rotateX(-Math.PI / 2)
-    .translate((min[0] + max[0]) / 2, 0, -(min[1] + max[1]) / 2);
-  return new THREE.Mesh(geometry, overlay({ map: texture }));
-}
+export class MovingShade {
+  readonly mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
+  private readonly texture: THREE.DataTexture;
+  private readonly pixels: Uint8Array;
 
-export function disposeShade({
-  geometry,
-  material,
-}: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>): void {
-  geometry.dispose();
-  material.map?.dispose();
-  material.dispose();
+  constructor(private readonly map: Occlusion) {
+    const { min, max, columns, rows } = map;
+    this.pixels = new Uint8Array(columns * rows * 4);
+    this.texture = new THREE.DataTexture(this.pixels, columns, rows);
+    this.texture.minFilter = THREE.LinearFilter;
+    this.texture.magFilter = THREE.LinearFilter;
+    this.texture.needsUpdate = true;
+    // The drawing's (x, y) is the physics' (x, -z).
+    const geometry = new THREE.PlaneGeometry(max[0] - min[0], max[1] - min[1])
+      .rotateX(-Math.PI / 2)
+      .translate((min[0] + max[0]) / 2, 0, -(min[1] + max[1]) / 2);
+    this.mesh = new THREE.Mesh(geometry, overlay({ map: this.texture }));
+  }
+
+  /** Draw it as dark as `occlusion` says, over what it was. */
+  draw(occlusion: number): void {
+    this.pixels.set(shadePixels(this.map, occlusion));
+    this.texture.needsUpdate = true;
+  }
+
+  dispose(): void {
+    this.mesh.geometry.dispose();
+    this.mesh.material.dispose();
+    this.texture.dispose();
+  }
 }
 
 /**
  * Darken a standing part from its foot, where the playfield hides half of what
  * is round it, up to its top, by the colour at each vertex. Its material needs
- * `vertexColors`.
+ * `vertexColors`. A part darkened before is darkened afresh.
  */
-export function shadeFoot<T extends THREE.BufferGeometry>(geometry: T, occlusion: number): T {
+export function shadeFoot(geometry: THREE.BufferGeometry, occlusion: number): void {
   const position = geometry.getAttribute("position");
-  geometry.computeBoundingBox();
+  if (!geometry.boundingBox) {
+    geometry.computeBoundingBox();
+  }
   const { min, max } = geometry.boundingBox ?? new THREE.Box3();
+  if (!geometry.hasAttribute("color")) {
+    geometry.setAttribute(
+      "color",
+      new THREE.BufferAttribute(new Float32Array(position.count * 3), 3),
+    );
+  }
+  const colour = geometry.getAttribute("color");
   const foot = 0.5 ** occlusion;
-  const colours = new Float32Array(position.count * 3);
   for (let i = 0; i < position.count; i++) {
     const up = (position.getY(i) - min.y) / (max.y - min.y);
-    colours.fill(foot + (1 - foot) * up, 3 * i, 3 * i + 3);
+    const seen = foot + (1 - foot) * up;
+    colour.setXYZ(i, seen, seen, seen);
   }
-  geometry.setAttribute("color", new THREE.BufferAttribute(colours, 3));
-  return geometry;
+  colour.needsUpdate = true;
 }

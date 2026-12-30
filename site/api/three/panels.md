@@ -395,6 +395,9 @@ dom(ctx, page, [], { ownBox: true });
   without the option, and `opaqueToRays: false` lets rays through it.
 - The element's transform is left out, as it always is for a panel's root, and so are its `::before`
   and `::after`.
+- The element does not clip its content, whatever its `overflow`: what is inside is drawn over its
+  border and its rounded corners, and past its edge. A card that relies on `overflow` stays the
+  root's child.
 - It does nothing for a panel mounted from a tree, whose root is the portal's own container.
 
 ### What a panel follows

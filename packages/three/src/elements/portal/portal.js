@@ -125,9 +125,11 @@ import {
  *   panel all the same, a card of one element: it is drawn and it loads,
  *   where otherwise a panel waits for its first content. A press on the box
  *   is a press on the panel's background, as it is without it. The root's
- *   `::before` and `::after` are not drawn either way. It says nothing about
- *   a panel with no `root`, whose container is the portal's own. Not among
- *   the scene's `PanelOptions`, since it goes with the element.
+ *   `::before` and `::after` are not drawn either way, and the root never
+ *   clips its content, to its box or to its corners, whatever its
+ *   `overflow`: a card that relies on that stays the root's child. It says
+ *   nothing about a panel with no `root`, whose container is the portal's
+ *   own. Not among the scene's `PanelOptions`, since it goes with the element.
  * @property {Partial<PortalKeyboardOptions> | false} [keyboard] A keyboard for
  *   the panel's text fields, spread over the one `PanelOptionsContext` has
  *   (see `PanelOptions`), or `false` for none whatever the context says.

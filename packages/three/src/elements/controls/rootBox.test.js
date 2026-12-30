@@ -9,11 +9,13 @@
 import { after, before, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { clientRect } from "justdom-mirror/testing";
 import { isDraw } from "../../drawOrder.js";
 import { isBlocker } from "../blocker.js";
 import { getPanel, hitElement } from "../input/dragAndDrop.js";
 import { BOX_BUCKET_BIAS, UNBATCHED_BOX_BIAS } from "../paint/boxBatch.js";
 import { isBent } from "../curve.js";
+import { LIT_ATTRIBUTE } from "./div.js";
 import { drawn, draws } from "../../test/batchBuffers.js";
 import { pagePanel } from "../../test/pagePanel.js";
 import {
@@ -142,11 +144,13 @@ describe("the box of a panel's root", () => {
       const registered = /** @type {NonNullable<ReturnType<typeof getPanel>>} */ (getPanel(panel));
       /** @type {EventTarget[]} */
       const clicks = [];
-      document.addEventListener("click", (event) => {
+      const heard = (/** @type {Event} */ event) => {
         clicks.push(/** @type {EventTarget} */ (event.target));
-      });
+      };
+      document.addEventListener("click", heard);
       const hit = manager.getIntersection(controller);
       hit?.object.dispatchEvent(/** @type {any} */ ({ type: "select", intersection: hit }));
+      document.removeEventListener("click", heard);
       return {
         blocker: !!hit && isBlocker(hit.object),
         element: hitElement(registered, raycaster.ray) === root,
@@ -170,6 +174,27 @@ describe("the box of a panel's root", () => {
     assert.equal(own[0].renderOrder % 1, UNBATCHED_BOX_BIAS);
     assert.ok(own[0].renderOrder < boxes(panel)[0].order);
     assert.ok(UNBATCHED_BOX_BIAS < BOX_BUCKET_BIAS);
+  });
+
+  test("is lit by the scene's lights for an element marked so", async () => {
+    const root = document.createElement("div");
+    root.style.cssText = CARD;
+    root.setAttribute(LIT_ATTRIBUTE, "");
+    root.getBoundingClientRect = () => clientRect(0, 0, 400, 300);
+    document.body.appendChild(root);
+    const portal = createPortal(countingManager().ctx, { root, ownBox: true, budget: 0 });
+    const scene = new THREE.Group();
+    portal.addTo(scene);
+    await settle(portal);
+    const panel = scene.children[0];
+    assert.deepEqual(boxes(panel), [], "not in the batch, whose program is unlit");
+    const lit = drawn(panel).filter(
+      ({ material }) => material instanceof THREE.ShaderMaterial && material.lights,
+    );
+    assert.equal(lit.length, 1);
+    assert.equal(lit[0].scale.x, 400);
+    portal.disconnect();
+    root.remove();
   });
 
   test("bends with the panel, in the batch and with a picture", async () => {
@@ -239,6 +264,34 @@ describe("a root with nothing in it, drawn with its own box", () => {
     await drain();
     assert.deepEqual(boxes(panel).map(fillOf), [RED]);
     assert.deepEqual(told, [false]);
+  });
+
+  test("is drawn and loaded by the next task where there are no frames", async () => {
+    const { requestAnimationFrame } = globalThis;
+    // @ts-expect-error a page's global that a test takes away
+    delete globalThis.requestAnimationFrame;
+    try {
+      /** @type {boolean[]} */
+      const told = [];
+      const root = document.createElement("div");
+      root.style.cssText = CARD;
+      document.body.appendChild(root);
+      const portal = createPortal(countingManager().ctx, {
+        root,
+        ownBox: true,
+        onLoadingChanged: (loading) => told.push(loading),
+      });
+      const scene = new THREE.Group();
+      portal.addTo(scene);
+      assert.deepEqual(told, [], "not before the caller has the portal");
+      await nextMacrotask();
+      assert.deepEqual(told, [false]);
+      assert.deepEqual(boxes(scene.children[0]).map(fillOf), [RED]);
+      portal.disconnect();
+      root.remove();
+    } finally {
+      globalThis.requestAnimationFrame = requestAnimationFrame;
+    }
   });
 
   test("is not drawn before the panel is loaded", async () => {

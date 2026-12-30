@@ -6,6 +6,7 @@ import { keyHands, PAGE_HUD_SCALE, pageHud, showPointing } from "justdom-three/p
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
+  HOLD_RING_PX,
   Look,
   MIN_FOVY,
   PITCH_LIMIT,
@@ -371,6 +372,20 @@ describe("installTouch", () => {
   /** Whether the right controller is parked: under the head, pointing down. */
   const rightParked = () => rightRay().y < -0.99 && headset.controllers.right.position.y < 1.6;
 
+  /** The hold's ring, if it shows: its state and where its centre is. */
+  const ring = () => {
+    const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-hold-ring]"));
+    if (element.style.display === "none") {
+      return null;
+    }
+    const half = HOLD_RING_PX / 2;
+    return {
+      state: element.dataset.state,
+      x: parseFloat(element.style.left) + half,
+      y: parseFloat(element.style.top) + half,
+    };
+  };
+
   beforeEach(async () => {
     setupJsdom();
     Object.assign(globalThis, {
@@ -722,6 +737,71 @@ describe("installTouch", () => {
       delete (/** @type {any} */ (navigator).vibrate);
     });
 
+    it("puts a ring where it landed as it becomes a hold, and not for a tap or a look", () => {
+      finger("pointerdown", 200, 400);
+      assert.equal(ring(), null);
+      finger("pointerup", 200, 400);
+      frames(3 * STEP_FRAMES);
+      finger("pointerdown", 200, 400);
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(ring(), null, "not for a look");
+      finger("pointerup", 200 + 2 * SLOP_PX, 400);
+      finger("pointerdown", 210, 300);
+      mock.timers.tick(HOLD_MS - 1);
+      assert.equal(ring(), null);
+      mock.timers.tick(1);
+      assert.deepEqual(ring(), { state: "hold", x: 210, y: 300 });
+      jitter(210, 300);
+      assert.deepEqual(ring(), { state: "hold", x: 210, y: 300 }, "stays put within the slop");
+    });
+
+    it("fills the ring and moves it with the finger once the hold drags", () => {
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      assert.deepEqual(ring(), { state: "drag", x: 200 + 2 * SLOP_PX, y: 400 });
+      finger("pointermove", 100, 500);
+      assert.deepEqual(ring(), { state: "drag", x: 100, y: 500 });
+      finger("pointerup", 100, 500);
+      assert.equal(ring(), null);
+    });
+
+    it("takes the ring away as a long press lifts, as the browser cancels it, and at the end", () => {
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      finger("pointerup", 200, 400);
+      assert.equal(ring(), null, "lifted");
+      frames(3 * STEP_FRAMES);
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      finger("pointercancel", 200, 400);
+      assert.equal(ring(), null, "cancelled");
+      frames(3 * STEP_FRAMES);
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.ok(ring());
+      session?.dispatchEvent(new Event("end"));
+      assert.equal(ring(), null, "session over");
+    });
+
+    it("puts up the ring for a hold that waited only once it has the controller", () => {
+      finger("pointerdown", 200, 400);
+      finger("pointerup", 200, 400);
+      frames(1);
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      frames(3 * STEP_FRAMES);
+      assert.equal(ring(), null);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(ring()?.state, "hold");
+    });
+
+    it("lets the touch under the ring reach the layer", () => {
+      const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-hold-ring]"));
+      assert.equal(element.style.pointerEvents, "none");
+    });
+
     it("aims where it lands, and presses nothing while it stays still", () => {
       finger("pointerdown", 200, 400);
       assert.ok(!rightParked());
@@ -1009,6 +1089,7 @@ describe("installTouch", () => {
       frames(4 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"], "held, not a grip");
       assert.deepEqual(buzzes, [], "and no long press's buzz");
+      assert.equal(ring(), null, "nor its ring");
       finger("pointerup", 200, 400);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
       frames(STEP_FRAMES);

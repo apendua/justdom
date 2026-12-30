@@ -59,9 +59,19 @@ export const STEP_FRAMES = 2;
  * How long the phone buzzes, in milliseconds, when a finger held still
  * becomes a hold: the short tick a phone gives a long press, so the player
  * knows the next move drags. A browser without `navigator.vibrate`, Safari
- * on iOS among them, gives none.
+ * on iOS among them, gives none, and the hold's ring (`HOLD_RING_PX`) is
+ * the only sign there.
  */
 export const HOLD_BUZZ_MS = 15;
+
+/**
+ * The diameter, in CSS pixels, of the ring that rises under a finger as it
+ * becomes a hold, on every phone, buzz or none: wide enough to show around
+ * a fingertip. It stays on the landing point while the finger is a hold,
+ * fills and follows the finger once the hold is a drag, and goes as the
+ * finger lifts.
+ */
+export const HOLD_RING_PX = 72;
 
 /**
  * The head's turn, as a drag and the phone's tilt set it: the yaw about the
@@ -382,6 +392,10 @@ const afterStep = (then) => {
  *   cancels it, which lets the trigger go and parks the controller a step
  *   later. A drag the browser cancels before its trigger has gone down
  *   presses nothing and parks.
+ * - A finger that becomes a hold with the controller buzzes the phone
+ *   (`HOLD_BUZZ_MS`) and puts a ring (`HOLD_RING_PX`) on its landing point.
+ *   The ring fills and follows the finger once the hold is a drag, and goes
+ *   as the finger lifts, the browser cancels it or the session ends.
  * - A hold that lifts without moving is a long press: the grip goes down
  *   where the ray rests, a step after it comes up, and a step after that
  *   the controller parks. A hold the browser cancels presses nothing and
@@ -721,6 +735,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
         landed.kind = "hold";
         if (run) {
           navigator.vibrate?.(HOLD_BUZZ_MS);
+          ring.show(landed.landed.x, landed.landed.y);
         }
       }
     }, HOLD_MS);
@@ -834,6 +849,8 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
 
   const layer = document.createElement("div");
   const hud = hudSlot();
+  const ring = holdRing();
+  layer.append(ring.element);
   // Over IWER's canvas, which it stands at 999.
   layer.style.cssText =
     "position:fixed;inset:0;z-index:1000;touch-action:none;display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none";
@@ -920,6 +937,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       finger.kind = "drag";
       if (isAiming(finger.press)) {
         pressDown(finger.press, "trigger");
+        ring.drag(finger.x, finger.y);
       }
       return;
     }
@@ -928,6 +946,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       applyLook();
     } else if (finger.kind === "drag") {
       reaim(finger);
+      ring.move(finger.x, finger.y);
     }
   });
   /** @param {PointerEvent} event */
@@ -966,6 +985,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       return;
     }
     clearTimeout(finger.timer);
+    ring.hide();
     if (finger.kind === "undecided" && event.type === "pointerup") {
       // A tap: the trigger, down and up where the ray rests.
       const queued = waiting.right.find((next) => next.finger === finger);
@@ -1013,6 +1033,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   };
   const ended = () => {
     layer.style.display = "none";
+    ring.hide();
     if (finger) {
       clearTimeout(finger.timer);
       finger = null;
@@ -1054,6 +1075,83 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       return opened;
     };
   }
+}
+
+/**
+ * The ring under a held finger, `HOLD_RING_PX` across, hidden until a
+ * finger becomes a hold. It takes no touches, so the finger's own events
+ * still land on the layer. White with a dark edge, so it shows over a
+ * light scene and a dark one alike. The `data-state` attribute is `hold`
+ * or `drag` while it shows, for a test or a script that looks for it.
+ */
+function holdRing() {
+  const element = document.createElement("div");
+  element.dataset.xrHoldRing = "";
+  const half = HOLD_RING_PX / 2;
+  element.style.cssText =
+    `position:absolute;left:0;top:0;width:${HOLD_RING_PX}px;` +
+    `height:${HOLD_RING_PX}px;box-sizing:border-box;border-radius:50%;` +
+    "border:3px solid rgba(255,255,255,0.9);" +
+    "box-shadow:0 0 0 1px rgba(0,0,0,0.35),inset 0 0 0 1px rgba(0,0,0,0.35);" +
+    "pointer-events:none;display:none";
+  // Placed by `left` and `top`, not by `transform`, so the grow's `scale`
+  // works about the ring's own centre and not about the layer's corner.
+  /** @param {number} x @param {number} y */
+  const place = (x, y) => {
+    element.style.left = `${x - half}px`;
+    element.style.top = `${y - half}px`;
+  };
+  return {
+    element,
+    /**
+     * Put it at (`x`, `y`) if it shows. A finger on a key is a drag too,
+     * and moves no ring.
+     *
+     * @param {number} x
+     * @param {number} y
+     */
+    move(x, y) {
+      if (element.dataset.state) {
+        place(x, y);
+      }
+    },
+    /**
+     * Show it on (`x`, `y`), growing into place so the eye catches it.
+     *
+     * @param {number} x
+     * @param {number} y
+     */
+    show(x, y) {
+      place(x, y);
+      element.dataset.state = "hold";
+      element.style.background = "rgba(255,255,255,0.12)";
+      element.style.display = "block";
+      // Absent in jsdom, and on a browser too old for it the ring shows
+      // without growing.
+      element.animate?.(
+        [
+          { scale: 0.4, opacity: 0 },
+          { scale: 1, opacity: 1 },
+        ],
+        { duration: 120, easing: "ease-out" },
+      );
+    },
+    /**
+     * Fill it, for a hold that has become a drag, and put it at (`x`, `y`).
+     *
+     * @param {number} x
+     * @param {number} y
+     */
+    drag(x, y) {
+      place(x, y);
+      element.dataset.state = "drag";
+      element.style.background = "rgba(255,255,255,0.45)";
+    },
+    hide() {
+      element.style.display = "none";
+      delete element.dataset.state;
+    },
+  };
 }
 
 /**

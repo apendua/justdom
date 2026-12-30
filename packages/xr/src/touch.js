@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
 import { isHandOnKey, PAGE_HUD_BUTTON, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
 import { hapticSwitch } from "./hapticSwitch.js";
+import { focusLoupe, loupeFocus } from "./loupe.js";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -83,38 +84,6 @@ const LOUPE_CLEARANCE = 56;
 
 /** Clear air between the magnifying glass and the edge of the screen. */
 const LOUPE_MARGIN = 8;
-
-/**
- * The point of the page the magnifying glass shows in place of the ray's,
- * while `set`: `focusLoupe` writes it, and the glass forgets it as it hides.
- */
-const loupeFocus = { x: 0, y: 0, set: false };
-
-/** Whether a glass shows, so that `focusLoupe` has something to point. */
-let loupeFocusShown = false;
-
-/**
- * Point the magnifying glass of a hold at (`point.x`, `point.y`) of the page
- * instead of where the ray rests, for an app whose finger moves something
- * that is not under it, such as a thing carried above the finger. The glass
- * still stands beside the finger. It shows the point until it hides, at the
- * finger's lift, the browser's cancel or the session's end, and the next
- * hold shows the ray again; `null` goes back to the ray sooner. Call it as
- * the thing moves, in a frame of the session before the glass copies that
- * frame's picture, which is after the app's own frame callback. It does
- * nothing while no glass shows, and allocates nothing.
- *
- * @param {{ x: number, y: number } | null} point
- */
-export function focusLoupe(point) {
-  if (point) {
-    loupeFocus.x = point.x;
-    loupeFocus.y = point.y;
-    loupeFocus.set = loupeFocusShown;
-  } else {
-    loupeFocus.set = false;
-  }
-}
 
 /**
  * Where the top left corner of the magnifying glass goes for a finger at
@@ -1164,7 +1133,8 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
 }
 
 /**
- * A crosshair on the middle of the glass's picture, where the ray rests: four
+ * A crosshair on the middle of the glass's picture, on what it shows: where
+ * the ray rests, or the point an app gave `focusLoupe`. Four
  * white arms edged in black, so it shows on a light scene and a dark one,
  * with a gap in the middle that leaves the aimed-at pixels to be seen.
  *
@@ -1207,8 +1177,8 @@ function crosshairArms(context, size) {
 /**
  * The magnifying glass beside a held finger, `LOUPE_PX` across, hidden until
  * a finger becomes a hold. It shows what the finger covers, `LOUPE_ZOOM`
- * times larger, with a crosshair where the ray rests, and stands clear of
- * the finger (`loupePlace`). Its rim (`LOUPE_RIM`) turns from white to
+ * times larger, with a crosshair where the ray rests, or on the point an
+ * app gave `focusLoupe`, and stands clear of the finger (`loupePlace`). Its rim (`LOUPE_RIM`) turns from white to
  * blue as the hold becomes a drag and the trigger goes down. A phone has a
  * glass of its own, but no page can ask for it, so this copies a piece of
  * the scene's canvas after every frame of the session while it shows, and
@@ -1281,16 +1251,47 @@ function holdLoupe(scene) {
     owner.requestAnimationFrame(paint);
   };
 
+  /** Where an app's world point lands on the page, for `focused`. */
+  const projected = new THREE.Vector3();
+  const landed = { x: 0, y: 0 };
+
+  /**
+   * The point of the page an app pointed the glass at (`focusLoupe`), a
+   * world point projected through its camera onto the canvas's box, or
+   * null for the ray's: none was given, or the world point is behind the
+   * camera.
+   *
+   * @param {DOMRect} box
+   */
+  const focused = (box) => {
+    if (!loupeFocus.set) {
+      return null;
+    }
+    const { camera } = loupeFocus;
+    if (!camera) {
+      return loupeFocus;
+    }
+    projected.set(loupeFocus.x, loupeFocus.y, loupeFocus.z).project(camera);
+    if (projected.z > 1) {
+      return null;
+    }
+    const width = box.width || innerWidth;
+    const height = box.height || innerHeight;
+    landed.x = box.left + ((projected.x + 1) / 2) * width;
+    landed.y = box.top + ((1 - projected.y) / 2) * height;
+    return landed;
+  };
+
   /** @param {CanvasRenderingContext2D} context */
   const copy = (context) => {
     const canvas = scene();
     const size = element.width;
     context.fillStyle = behind;
     context.fillRect(0, 0, size, size);
-    const shows = loupeFocus.set ? loupeFocus : at;
     if (canvas) {
       const box = canvas.getBoundingClientRect();
       const density = box.width > 0 ? canvas.width / box.width : 1;
+      const shows = focused(box) ?? at;
       const shown = LOUPE_PX / LOUPE_ZOOM;
       context.drawImage(
         canvas,
@@ -1345,8 +1346,7 @@ function holdLoupe(scene) {
       place(x, y);
       element.dataset.state = "hold";
       element.style.borderColor = LOUPE_RIM.hold;
-      loupeFocusShown = true;
-      loupeFocus.set = false;
+      focusLoupe(null);
       element.style.display = "block";
       if (session && painting !== session) {
         paintIn(session);
@@ -1376,8 +1376,7 @@ function holdLoupe(scene) {
     hide() {
       element.style.display = "none";
       delete element.dataset.state;
-      loupeFocusShown = false;
-      loupeFocus.set = false;
+      focusLoupe(null);
     },
   };
 }

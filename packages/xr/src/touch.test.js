@@ -16,11 +16,11 @@ import {
   START_PITCH,
   STEP_FRAMES,
   deviceQuaternion,
-  focusLoupe,
   installTouch,
   loupePlace,
   tapDirection,
 } from "./touch.js";
+import { focusLoupe } from "./loupe.js";
 
 /**
  * @param {number} actual
@@ -1035,6 +1035,36 @@ describe("installTouch", () => {
         mock.timers.tick(HOLD_MS);
         frames(1);
         assert.deepEqual(pixel(left), [255, 0, 0], "the next hold shows the ray");
+      });
+
+      it("shows a world point an app points it at through its camera", () => {
+        const camera = new THREE.PerspectiveCamera(60, viewport.width / viewport.height, 0.1, 100);
+        camera.updateMatrixWorld();
+        // The world point the camera draws at x = 250, y = 400 of the page.
+        const point = new THREE.Vector3(250 / 200 - 1, 0, 0.5).unproject(camera);
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        focusLoupe(point, camera);
+        frames(1);
+        const left = 0.5 - 30 / LOUPE_PX;
+        assert.deepEqual(pixel(left), [0, 255, 0], "the world point, right of the edge");
+        // Moved by as much as is between x = 250 and x = 150 at the point's
+        // depth, the camera draws the point at x = 150.
+        const at150 = new THREE.Vector3(150 / 200 - 1, 0, 0.5).unproject(camera);
+        camera.position.x = point.x - at150.x;
+        camera.updateMatrixWorld();
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "projected again as the camera moves");
+        assert.deepEqual(
+          pixel(0.5 + 75 / LOUPE_PX - 0.01),
+          [255, 0, 0],
+          "all of it left of the edge",
+        );
+        camera.position.x = 0;
+        camera.rotation.y = Math.PI;
+        camera.updateMatrixWorld();
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "the ray's while the point is behind it");
       });
 
       it("copies nothing while it is hidden", () => {

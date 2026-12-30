@@ -113,9 +113,12 @@ pinch:
   app's, every frame while it shows and never while it is hidden; where the scene draws nothing, as
   in AR, it shows the page's background colour. An app whose finger moves something that is not
   under it, such as a thing carried above the finger, points the glass at that thing with
-  `focusLoupe({ x, y })` from `justdom-xr/touch`, in page coordinates, as the thing moves. The glass
-  still stands beside the finger and shows that point until it hides, and the next hold, or
-  `focusLoupe(null)`, shows the ray again. A call while no glass shows does nothing. It has
+  `focusLoupe` from `justdom-xr/loupe`, a module of its own so that importing it does not pull the
+  touch layer into the app's main chunk. `focusLoupe({ x, y })` takes a point of the page, in CSS
+  pixels, and `focusLoupe(position, renderer.xr.getCamera())` a point of the world, which the glass
+  projects through that camera at every frame it copies. The glass still stands beside the finger,
+  the crosshair marks the app's point, and the next hold, `focusLoupe(null)`, or a world point
+  behind the camera shows the ray again. A point given while no glass shows is dropped. It has
   `data-xr-loupe`, with `data-state` set to `hold` or `drag` while it shows, for a test or a script
   that looks for it. The layer cancels the browser's own long press, so a hold selects none of the
   page and opens no menu. What the finger does next decides the press:
@@ -188,6 +191,26 @@ there, which can land in a `pageHud-<hash>.js` chunk the same way. A service wor
 the app should leave these out with the emulator's: `minesweeper` and `todo` add `"**/touch-*.js"`,
 `"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and `minesweeper`, whose build
 splits the flags and `pageHud` off, adds `"**/flags-*.js"` and `"**/pageHud-*.js"` too.
+
+## `justdom-xr/loupe`
+
+```ts
+import { focusLoupe } from "justdom-xr/loupe";
+import * as THREE from "three";
+
+declare const carried: THREE.Object3D;
+declare const renderer: THREE.WebGLRenderer;
+
+// In the app's frame, while a finger drags `carried`:
+focusLoupe(carried.getWorldPosition(new THREE.Vector3()), renderer.xr.getCamera());
+```
+
+`focusLoupe(point, camera?)` points the `?touch` hold's magnifying glass (see the hold under
+`justdom-xr/touch`) at another point than the ray's: a point of the page, `{ x, y }` in CSS pixels,
+or, with the camera the session's scene is drawn with, a point of the world, projected through it at
+every frame the glass copies. It lasts until the glass hides, and `focusLoupe(null)` goes back to
+the ray sooner. It allocates nothing, so it can be called in every frame, and it is a module of its
+own, so an app can import it at its top level without pulling in the touch layer.
 
 ## `justdom-xr/offer`
 

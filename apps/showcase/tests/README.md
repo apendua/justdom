@@ -169,14 +169,14 @@ the `bar` look on a panel that leans a little, and fails if the bar moves by mor
 pixel from one column to the next beyond the lean, which is what an edge with no smoothing does. The
 other dims a dark page and a white one, and fails if either gets lighter.
 
-`curve.test.js` checks a panel bent onto a cylinder, which no panel of the deck is yet.
-`curveAlone.js` mounts a panel of thin pieces, each in a colour of its own: a box, a turned one, a
-raised one, a lit one, a picture, an SVG and a run of text. The test bends points of each piece with
-the script's arithmetic and fails if the photograph has another colour there. It does the same for a
-flat panel first, so a piece that is missing altogether is not taken for one that is bent wrong. The
-rest check that the outside of the curve is not drawn, that the bent edge hides what is behind it,
-that a panel's loading frame and update indicator bend with it, and that the shader and the script
-bend a point to the same place.
+`curve.test.js` checks a panel bent onto a cylinder or as a turning leaf, which no panel of the deck
+is yet. `curveAlone.js` mounts a panel of thin pieces, each in a colour of its own: a box, a turned
+one, a raised one, a lit one, a picture, an SVG and a run of text. The test bends points of each
+piece with the script's arithmetic and fails if the photograph has another colour there. It does the
+same for a flat panel first, so a piece that is missing altogether is not taken for one that is bent
+wrong. The rest check that the outside of the curve is not drawn, that the bent edge hides what is
+behind it, that a panel's loading frame and update indicator bend with it, that a leaf shows its
+front and never its back, and that the shader and the script bend a point to the same place.
 
 ## When it fails
 

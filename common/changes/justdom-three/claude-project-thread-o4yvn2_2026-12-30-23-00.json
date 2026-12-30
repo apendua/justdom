@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel can bend like a turning leaf of a book, with `curve: { shape: \"leaf\", hinge, angle, edgeAngle, lift }`, and `leafPoint` is the arc it bends in",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

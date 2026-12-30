@@ -308,6 +308,10 @@ import {
  *   and the panel is bent again when they change. Whether a panel is curved
  *   at all is fixed when it is built. Not among the scene's `PanelOptions`,
  *   since it goes with where the panel stands.
+ *   `{ shape: "leaf", hinge, angle, edgeAngle, lift }` turns the panel about
+ *   its left or right edge as a page of a book instead (`LeafOptions`). While
+ *   it is turned it takes no rays, and the strips of `draggable` stay where
+ *   they are for the flat panel.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through
  *   `render()`'s `portalPlugins` and before the portal's own dispatch. For
@@ -390,10 +394,12 @@ function buildPortal(ctx, ownOptions = {}) {
   state.curve = curveOptions
     ? new Curve(
         state.containerObject,
-        () => {
-          const { radius } = curveOptions;
-          return (typeof radius === "function" ? radius() : radius) / PANEL_SCALE;
-        },
+        curveOptions.shape === "leaf"
+          ? curveOptions
+          : () => {
+              const { radius } = curveOptions;
+              return (typeof radius === "function" ? radius() : radius) / PANEL_SCALE;
+            },
         () => getBorderBoxSize(state.containerElement).width,
       )
     : null;
@@ -721,10 +727,17 @@ function buildPortal(ctx, ownOptions = {}) {
    * and the container, so the carry is on top of where the scene put the
    * panel and `placeContainer` goes on centring it. Built with the context
    * the panel was built from, whose interactions and frames are the scene's.
+   * A leaf's are the flat panel's: they are laid out when the panel is, and
+   * would keep the angle of that moment.
    */
   state.handles =
     draggable && hasRenderer
-      ? createPanelHandles(baseCtx, draggable === true ? {} : draggable, layer, state.curve)
+      ? createPanelHandles(
+          baseCtx,
+          draggable === true ? {} : draggable,
+          layer,
+          state.curve?.isLeaf ? null : state.curve,
+        )
       : null;
 
   /**

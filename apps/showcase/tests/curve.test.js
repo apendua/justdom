@@ -43,6 +43,65 @@ test("the shader bends a point to where the script does", async () => {
   }
 });
 
+test("the shader turns a leaf to where the script does", async () => {
+  /** @type {number[]} */
+  const points = [];
+  for (const x of [0, 1, 200, 617, 900, 1240]) {
+    for (const z of [0, -60, 45]) {
+      points.push(x, x / 3, z);
+    }
+  }
+  for (const hinge of /** @type {const} */ (["left", "right"])) {
+    for (const [angle, edgeAngle] of [
+      [0, 0],
+      [0.7, 0.7],
+      [0.7, 0.7004],
+      [0.4, 1.9],
+      [2.6, 1.1],
+      [Math.PI, Math.PI],
+    ]) {
+      const turn = { hinge, angle, edgeAngle, lift: 3 };
+      const { shader, script, shaderTurns, scriptTurns } = await call(
+        "bendBoth",
+        1240,
+        turn,
+        points,
+      );
+      /** @param {number[]} one @param {number[]} other */
+      const apart = (one, other) =>
+        Math.max(...one.map((value, i) => Math.abs(value - (other[i] ?? NaN))));
+      // As above: a sine good to 1e-4 is off by 0.12 px over the width.
+      assert.ok(apart(script, shader) < 0.25, `${apart(script, shader)} px, ${hinge} ${angle}`);
+      assert.ok(apart(scriptTurns, shaderTurns) < 1e-3, `turned, ${hinge} ${angle}`);
+    }
+  }
+});
+
+test("everything on a leaf is drawn where it has turned to", async () => {
+  // Curved towards the viewer, and away.
+  const turns = /** @type {const} */ ([
+    { hinge: "left", angle: 0.05, edgeAngle: 0.35 },
+    { hinge: "right", angle: 0.35, edgeAngle: 0.05 },
+  ]);
+  for (const turn of turns) {
+    assert.deepEqual(await call("misplaced", turn), []);
+  }
+});
+
+test("a leaf shows its front and never its back", async () => {
+  // Hollow towards its front, hollow towards its back, and landed.
+  const turns = /** @type {const} */ ([
+    { hinge: "left", angle: 0.4, edgeAngle: 1.2 },
+    { hinge: "right", angle: 1.2, edgeAngle: 0.4 },
+    { hinge: "left", angle: Math.PI, edgeAngle: Math.PI },
+  ]);
+  for (const turn of turns) {
+    const { front, back } = await call("seenOnLeaf", turn);
+    assert.equal(front.length, 12);
+    assert.deepEqual(back, []);
+  }
+});
+
 test("everything on a curved panel is drawn on the curve", async () => {
   // The flat panel first: the pieces are where the check looks for them.
   assert.deepEqual(await call("misplaced", false), []);

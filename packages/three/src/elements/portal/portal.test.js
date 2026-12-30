@@ -716,7 +716,7 @@ describe("a draggable panel", () => {
     assert.equal(targets.has(top), false);
   });
 
-  test("the type takes a cylinder with a radius, and no other curve", () => {
+  test("the type takes a cylinder with a radius or a leaf with its angles, and no other curve", () => {
     /** @type {import('./portal.js').PortalOptions["curve"]} */
     let curve = { shape: "cylinder", radius: 1.6 };
     curve = { shape: "cylinder", radius: () => 1.6 };
@@ -724,6 +724,10 @@ describe("a draggable panel", () => {
     curve = { shape: "sphere", radius: 1.6 };
     // @ts-expect-error a curve has a radius
     curve = { shape: "cylinder" };
+    const angle = () => 0;
+    curve = { shape: "leaf", hinge: "right", angle, edgeAngle: angle };
+    // @ts-expect-error a leaf has an angle at its free edge
+    curve = { shape: "leaf", hinge: "right", angle };
     assert.ok(curve);
   });
 
@@ -734,6 +738,17 @@ describe("a draggable panel", () => {
     });
     const top = /** @type {THREE.Mesh} */ (parent.getObjectByName("panel-handle-top"));
     assert.ok(top.geometry.getAttribute("position").count > 4, "in columns");
+    portal.disconnect();
+  });
+
+  test("strips stay flat on a leaf, which has turned since they were laid out", () => {
+    const angle = () => 1;
+    const { portal, parent } = setup({
+      draggable: true,
+      curve: { shape: "leaf", hinge: "left", angle, edgeAngle: angle },
+    });
+    const top = /** @type {THREE.Mesh} */ (parent.getObjectByName("panel-handle-top"));
+    assert.equal(top.geometry.getAttribute("position").count, 4);
     portal.disconnect();
   });
 

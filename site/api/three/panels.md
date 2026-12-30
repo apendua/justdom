@@ -40,7 +40,7 @@ The options, each with the section that says what it does:
 | `maxTextScale`     | `4`                                | The ceiling on how finely this panel's text is rasterized. [How sharp the text comes out](#how-sharp-the-text-comes-out).                                                 |
 | `minTextScale`     | `1`                                | The floor on it. Equal to `maxTextScale`, the text is drawn once. [A panel that never draws its text again](#a-panel-that-never-draws-its-text-again).                    |
 | `draggable`        | `false`                            | Whether the player can move the panel, or a `PanelDragOptions`. [Letting the player move a panel](#letting-the-player-move-a-panel).                                      |
-| `curve`            | none                               | Bends the panel onto a cylinder round the player. [Bending a panel](#bending-a-panel).                                                                                    |
+| `curve`            | none                               | Bends the panel onto a cylinder round the player, or as a turning leaf of a book. [Bending a panel](#bending-a-panel).                                                    |
 | `plugins`          | none                               | Element plugins for this panel alone, asked before the scene's. [Element plugins](#element-plugins).                                                                      |
 | `instrument`       | `false`                            | The panel measures the scene, so its work is counted apart. [Loading, budget and updates](#loading-budget-and-updates).                                                   |
 
@@ -1220,7 +1220,7 @@ dom(ctx, Menu(ctx), [], { curve: { shape: "cylinder", radius: 1.6 } });
 `radius` is in the units of the panel's parent. Take the distance the panel is seen from, which puts
 the player on the cylinder's axis. The panel's middle stays where the scene puts it, and its sides
 come forward. It is never bent by more than half a turn: with a radius too small for the panel's
-width, the smallest that fits is used. `"cylinder"` is the only shape there is.
+width, the smallest that fits is used.
 
 The radius can also be a function. It may read signals, and the panel is bent again when they
 change, without being built again:
@@ -1245,11 +1245,53 @@ the scene, a hit on the panel has two points: `point`, where the ray meets it in
 `flatPoint`, where that is on the flat panel, for code that turns a hit into the panel's px. The
 type is `PanelHit`. A hit on a flat panel, or on a mesh that stays flat, has `point` alone.
 
-- **Whether a panel is curved is set when it is built.** Only the radius can change later. `curve`
-  is not one of the scene's panel defaults.
+The other shape is `"leaf"`, a page of a book. The panel is hinged at one edge and turns about it
+towards the viewer, in an even arc from the hinge to the free edge:
+
+```js
+import { dom } from "justdom-three";
+
+const turn = { spine: 0, edge: 0 };
+
+dom(ctx, Page(ctx), [], {
+  curve: {
+    shape: "leaf",
+    hinge: "left",
+    angle: () => turn.spine,
+    edgeAngle: () => turn.edge,
+    lift: 2,
+  },
+});
+
+// In a frame: the free edge leads the hinge.
+turn.spine = 0.4;
+turn.edge = 1.3;
+```
+
+- `hinge` is `"left"` or `"right"`, the edge that stays where it is.
+- `angle` and `edgeAngle` are functions that return how far the panel has turned at the hinge and at
+  its free edge, in radians: 0 is flat, and `Math.PI` is turned all the way over. They are read
+  before each draw. A signal read in them is not tracked, so a turn costs no reactive work.
+- `lift` is how far in front of the turning surface the panel is drawn, in the panel's px, 0 unless
+  given. It is for a page on a sheet of paper that the scene draws too: half the sheet's thickness
+  and a little more.
+- The front is drawn whichever way the panel curves, and the back never is.
+- While either angle is not 0, no ray meets anything on the panel, and a press goes through it to
+  what is behind. With both at 0 it takes rays as a flat panel does.
+- The strips of a `draggable` leaf stay around the flat panel while it turns.
+
+`leafPoint(along, width, angle, edgeAngle, target)` is the arc itself, for a scene that bends a
+sheet of its own with the panel. It writes into `target`, an object with `x`, `z` and `angle`, and
+returns it: how far out from the hinge along the flat panel the point is, how far up from it towards
+the viewer, and how far the leaf has turned there.
+
+The rest holds for both shapes:
+
+- **Whether a panel is curved is set when it is built**, and so is its shape. A cylinder's radius
+  can change later, and a leaf's angles. `curve` is not one of the scene's panel defaults.
 - **What stays flat.** The keyboard a field brings up, and a mesh a plugin draws with a material of
   its own.
-- **Only the inside is drawn.** From behind, there is nothing to see or to hit.
+- **Only the inside is drawn**, or a leaf's front. From behind, there is nothing to see or to hit.
 - **It draws more vertices.** Every box and run of text is a strip of 16 columns, 34 vertices where
   a flat one has 4. On a Quest 3 the periodic table took about 1.6 ms more of GPU time a frame for
   it, and kept its frame rate. An SVG shape is cut into small cells instead, and a rectangle as wide

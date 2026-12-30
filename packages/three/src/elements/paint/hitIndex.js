@@ -58,7 +58,7 @@ import { isBent, isLevel, planeOf } from "../curve.js";
  * point, as a blocker does. Hits on one surface are at one point, so their
  * distances agree and the draw order decides between them, as it does on a
  * flat panel. A live entry the curve does not bend is cast with the ray as
- * it is.
+ * it is. A leaf off its rest is met by no ray at all, those included.
  */
 export class HitIndex {
   /** @type {Object3D} */
@@ -244,6 +244,9 @@ export class HitIndex {
    */
   #castBent(curve, raycaster, isRegistered, above, out) {
     const bent = curve.ray.set(raycaster.ray);
+    if (curve.isTurning) {
+      return;
+    }
     const { value: toPanel } = curve.uniforms.uCurveFromWorld;
     const count = this.#count;
     const turned = this.#turned;

@@ -111,10 +111,14 @@ pinch:
   ticks depends on the iOS version and the phone's settings. The glass goes as the finger lifts. It
   copies its piece of the scene's canvas in a frame callback of the session that runs after the
   app's, every frame while it shows and never while it is hidden; where the scene draws nothing, as
-  in AR, it shows the page's background colour. It has `data-xr-loupe`, with `data-state` set to
-  `hold` or `drag` while it shows, for a test or a script that looks for it. The layer cancels the
-  browser's own long press, so a hold selects none of the page and opens no menu. What the finger
-  does next decides the press:
+  in AR, it shows the page's background colour. An app whose finger moves something that is not
+  under it, such as a thing carried above the finger, points the glass at that thing with
+  `focusLoupe({ x, y })` from `justdom-xr/touch`, in page coordinates, as the thing moves. The glass
+  still stands beside the finger and shows that point until it hides, and the next hold, or
+  `focusLoupe(null)`, shows the ray again. A call while no glass shows does nothing. It has
+  `data-xr-loupe`, with `data-state` set to `hold` or `drag` while it shows, for a test or a script
+  that looks for it. The layer cancels the browser's own long press, so a hold selects none of the
+  page and opens no menu. What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets

@@ -85,6 +85,38 @@ const LOUPE_CLEARANCE = 56;
 const LOUPE_MARGIN = 8;
 
 /**
+ * The point of the page the magnifying glass shows in place of the ray's,
+ * while `set`: `focusLoupe` writes it, and the glass forgets it as it hides.
+ */
+const loupeFocus = { x: 0, y: 0, set: false };
+
+/** Whether a glass shows, so that `focusLoupe` has something to point. */
+let loupeFocusShown = false;
+
+/**
+ * Point the magnifying glass of a hold at (`point.x`, `point.y`) of the page
+ * instead of where the ray rests, for an app whose finger moves something
+ * that is not under it, such as a thing carried above the finger. The glass
+ * still stands beside the finger. It shows the point until it hides, at the
+ * finger's lift, the browser's cancel or the session's end, and the next
+ * hold shows the ray again; `null` goes back to the ray sooner. Call it as
+ * the thing moves, in a frame of the session before the glass copies that
+ * frame's picture, which is after the app's own frame callback. It does
+ * nothing while no glass shows, and allocates nothing.
+ *
+ * @param {{ x: number, y: number } | null} point
+ */
+export function focusLoupe(point) {
+  if (point) {
+    loupeFocus.x = point.x;
+    loupeFocus.y = point.y;
+    loupeFocus.set = loupeFocusShown;
+  } else {
+    loupeFocus.set = false;
+  }
+}
+
+/**
  * Where the top left corner of the magnifying glass goes for a finger at
  * (`x`, `y`) on a screen `width` by `height`: above the finger, or beside it
  * where there is no room above, on the side that has more, and always on
@@ -1196,7 +1228,10 @@ function holdLoupe(scene) {
     "box-shadow:0 0 0 1px rgba(0,0,0,0.35),0 4px 16px rgba(0,0,0,0.4);" +
     "pointer-events:none;display:none";
   const context = element.getContext("2d");
-  /** The point of the page the glass shows, where the ray rests. */
+  /**
+   * The point of the page the glass shows, where the ray rests, unless an
+   * app points it elsewhere (`focusLoupe`).
+   */
   const at = { x: 0, y: 0 };
   /** What the page shows where the scene draws nothing, as in AR. */
   let behind = "#fff";
@@ -1252,14 +1287,15 @@ function holdLoupe(scene) {
     const size = element.width;
     context.fillStyle = behind;
     context.fillRect(0, 0, size, size);
+    const shows = loupeFocus.set ? loupeFocus : at;
     if (canvas) {
       const box = canvas.getBoundingClientRect();
       const density = box.width > 0 ? canvas.width / box.width : 1;
       const shown = LOUPE_PX / LOUPE_ZOOM;
       context.drawImage(
         canvas,
-        (at.x - box.left - shown / 2) * density,
-        (at.y - box.top - shown / 2) * density,
+        (shows.x - box.left - shown / 2) * density,
+        (shows.y - box.top - shown / 2) * density,
         shown * density,
         shown * density,
         0,
@@ -1309,6 +1345,8 @@ function holdLoupe(scene) {
       place(x, y);
       element.dataset.state = "hold";
       element.style.borderColor = LOUPE_RIM.hold;
+      loupeFocusShown = true;
+      loupeFocus.set = false;
       element.style.display = "block";
       if (session && painting !== session) {
         paintIn(session);
@@ -1338,6 +1376,8 @@ function holdLoupe(scene) {
     hide() {
       element.style.display = "none";
       delete element.dataset.state;
+      loupeFocusShown = false;
+      loupeFocus.set = false;
     },
   };
 }

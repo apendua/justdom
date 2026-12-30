@@ -16,6 +16,7 @@ import {
   START_PITCH,
   STEP_FRAMES,
   deviceQuaternion,
+  focusLoupe,
   installTouch,
   loupePlace,
   tapDirection,
@@ -1010,6 +1011,30 @@ describe("installTouch", () => {
         ]) {
           assert.deepEqual(at(x, y), [255, 255, 255], `an arm at ${x}, ${y}`);
         }
+      });
+
+      it("shows the point an app points it at, until it hides", () => {
+        focusLoupe({ x: 250, y: 400 });
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        const left = 0.5 - 30 / LOUPE_PX;
+        assert.deepEqual(pixel(left), [255, 0, 0], "a point before the glass shows is not kept");
+        finger("pointermove", 195 + 2 * SLOP_PX, 400);
+        focusLoupe({ x: 250, y: 400 });
+        frames(1);
+        assert.deepEqual(pixel(left), [0, 255, 0], "the app's point, right of the edge");
+        assert.deepEqual(glass(), showing("drag", 195 + 2 * SLOP_PX, 400), "still by the finger");
+        focusLoupe(null);
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "back to the ray");
+        focusLoupe({ x: 250, y: 400 });
+        finger("pointerup", 195 + 2 * SLOP_PX, 400);
+        frames(3 * STEP_FRAMES);
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "the next hold shows the ray");
       });
 
       it("copies nothing while it is hidden", () => {

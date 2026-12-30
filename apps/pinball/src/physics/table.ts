@@ -105,8 +105,8 @@ import {
  * down from either.
  *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
- * open, and on the flap's level rather than over it or under it. That is for the drawing, and
- * the physics does not read it.
+ * open, and on the flap's level rather than over it or under it. That is for
+ * the drawing, and the physics does not read it.
  */
 
 /** Earth's, in centimetres a second squared. */
@@ -348,7 +348,7 @@ export class Table {
   readonly machine: Machine;
   readonly world: RAPIER.World;
   private readonly ball: RAPIER.RigidBody;
-  /** Every flipper (`allFlippers`); what is kept per flipper is in this order. */
+  /** Every flipper, in the order (`allFlippers`) of what is kept for each. */
   private readonly blades: readonly (Flipper & OnLevel)[];
   /** The side each flipper is on, which is the button it answers to. */
   private readonly sides: readonly Side[];

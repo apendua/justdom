@@ -36,12 +36,12 @@ export function tablePreview(
   // The playfield's parts first, then the deck over them and what is on it.
   const levels = [onPlayfield, (part: OnLevel) => !onPlayfield(part)];
   const [low, high] = levels.map((on) => [
+    ...machine.gates.filter(on).map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.rails.filter(on).map(({ points }) => line(points, colors.rail, 0.8)),
     ...machine.bumpers.filter(on).map((bumper) => disc(bumper.at, bumper.radius, colors.cap)),
   ]);
   const parts = [
     ...machine.walls.map(({ from, to }) => line([from, to], colors.wall, 1.4)),
-    ...machine.gates.map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.slingshots.map(
       ({ from, to, back }) =>
         `<polygon points="${[from, to, back].map(at).join(" ")}" fill="${colors.slingshot}"/>`,

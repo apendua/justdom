@@ -61,9 +61,9 @@ const STANDOFF_SHARE = 0.6;
 
 /**
  * A flap as it is drawn: a plate hung by its top edge this high over the
- * level it is on, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball, which
- * puts its lower edge over the ball, and closes most of the way in `GATE_TIME`
- * seconds. The physics opens and shuts it at once
+ * level it is on, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball,
+ * which puts its lower edge over the ball, and closes most of the way in
+ * `GATE_TIME` seconds. The physics opens and shuts it at once
  * (`physics/table.ts`), and the swing is only drawn.
  */
 const GATE_TOP = 3.1;

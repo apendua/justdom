@@ -399,20 +399,20 @@ drops its hold, and the last one dropped ends the charge without a shot.
 that says what each event sounds and feels like. The keys, the deck and the controllers therefore
 all hear the same machine.
 
-| Event                    | Heard                                   | Felt                                         |
-| ------------------------ | --------------------------------------- | -------------------------------------------- |
-| A flipper goes up        | The coil's clack at its pivot           | A click in the hand on that side             |
-| A flipper goes down      | The same clack, softer                  | Nothing                                      |
-| A flipper meets the ball | The ball's knock, as loud as the impact | A strike in that side's hand, just as strong |
-| A pop bumper             | The bumper's pop at the bumper          | A light thump in both hands                  |
-| A slingshot kicks        | Its coil's snap at the face's middle    | A short, sharp thump in both hands           |
-| A post                   | A rubber thud, as loud as the impact    | Nothing                                      |
-| A slingshot's rubber     | The post's rubber thud, as loud         | Nothing                                      |
-| A wall                   | The ball's knock, as loud as the impact | Nothing                                      |
-| A raised rail's far end  | The ring of a rail                      | Nothing                                      |
-| A rail or a flap         | A steel ring, as loud as the impact     | Nothing                                      |
-| The plunger's shot       | The spring's thump, by the shot         | A thump in both hands, by the shot           |
-| The drain                | A long note falling away                | A long low rumble in both hands              |
+| Event                    | Heard                                    | Felt                                         |
+| ------------------------ | ---------------------------------------- | -------------------------------------------- |
+| A flipper goes up        | A clack at the playfield flipper's pivot | A click in the hand on that side             |
+| A flipper goes down      | The same clack, softer                   | Nothing                                      |
+| A flipper meets the ball | The ball's knock, as loud as the impact  | A strike in that side's hand, just as strong |
+| A pop bumper             | The bumper's pop at the bumper           | A light thump in both hands                  |
+| A slingshot kicks        | Its coil's snap at the face's middle     | A short, sharp thump in both hands           |
+| A post                   | A rubber thud, as loud as the impact     | Nothing                                      |
+| A slingshot's rubber     | The post's rubber thud, as loud          | Nothing                                      |
+| A wall                   | The ball's knock, as loud as the impact  | Nothing                                      |
+| A raised rail's far end  | The ring of a rail                       | Nothing                                      |
+| A rail or a flap         | A steel ring, as loud as the impact      | Nothing                                      |
+| The plunger's shot       | The spring's thump, by the shot          | A thump in both hands, by the shot           |
+| The drain                | A long note falling away                 | A long low rumble in both hands              |
 
 A post, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such
 as the ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT`

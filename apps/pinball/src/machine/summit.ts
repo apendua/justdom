@@ -98,9 +98,9 @@ const leftUpper: UpperFlipper = {
 };
 
 /**
- * The rail round the deck, open where the tracks meet it. At each opening it
- * runs on past the track's end, so that a ball going through at a slant
- * cannot miss the track and fall off the deck.
+ * The rail round the deck, open where the tracks meet it. At the loop's ends it
+ * leaves little more room than the ball is wide: through a wider opening, a
+ * ball at a slant missed the track and fell off the deck.
  */
 const deckRails: Rail[] = [
   // The left side, onto the left flipper, and the right side the same but for

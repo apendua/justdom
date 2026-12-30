@@ -3,6 +3,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 import { $, children, useFrame } from "justdom-three";
 import { component, onCleanup } from "justdom-signal";
 import { KINDS, LEAVING, type Pickup, type Pickups, TAKEN } from "../game/Pickups.ts";
+import { PART_HEIGHT } from "../machine/frame.ts";
 import { palette } from "../palette.ts";
 import { overlay } from "./LampsView.ts";
 
@@ -18,7 +19,8 @@ import { overlay } from "./LampsView.ts";
  * Either has a shadow under it, grows as it appears, shrinks as it leaves, and
  * blinks for the last `WARNING` seconds of its stay. The blink goes by the
  * slot's time like the rest, so one whose stay stands still between two balls,
- * or on a tilted table, goes on blinking until the next ball.
+ * or on a tilted table, goes on blinking until the next ball. All of it stays
+ * under the glass, which over a table of one level is `PART_HEIGHT` up.
  */
 
 /** How long one takes to grow to its size, in seconds. */
@@ -32,7 +34,7 @@ const BLINK_RATE = 5;
 const COIN_THICKNESS = 0.32;
 const COIN_HEIGHT = 1.6;
 const COIN_TURNS = 0.6;
-const COIN_JUMP = 6;
+const COIN_JUMP = 1.2;
 
 /** A drone's height over the playfield, and how it bobs there. */
 const DRONE_HEIGHT = 1.8;
@@ -43,7 +45,9 @@ const DRONE_BOB_RATE = 4;
 const GUARD = 0.13;
 
 const SHARDS = 14;
-/** How fast a drone's pieces leave, in centimetres a second, and fall. */
+/** How large a drone's pieces are, from the middle out. */
+export const SHARD_RADIUS = 0.75;
+/** How fast they leave, in centimetres a second, and fall. */
 const SHARD_SPEED = 26;
 const SHARD_FALL = 50;
 
@@ -53,6 +57,24 @@ const FLASH_REACH = 3.2;
 
 /** How far over the playfield a shadow lies, over the lamps. */
 const SHADOW_LIFT = 0.08;
+
+/**
+ * How high the middle of a coin is, `taken` of the way through being picked up:
+ * a jump that the shrinking coin makes with its top under the glass.
+ */
+export function coinHeight(taken: number): number {
+  return COIN_HEIGHT + COIN_JUMP * taken * (2 - taken);
+}
+
+/**
+ * How high the middle of a hit drone's piece is, thrown at `speed` upwards
+ * `time` seconds ago and `size` of its full size: no lower than the playfield
+ * and no higher than under the glass.
+ */
+export function shardHeight(speed: number, time: number, size: number): number {
+  const flown = DRONE_HEIGHT + speed * time - SHARD_FALL * time * time;
+  return Math.min(PART_HEIGHT - SHARD_RADIUS * size, Math.max(0.2, flown));
+}
 
 /** A coin on its edge, its face along +z, with a rim round it. */
 function coinGeometry(radius: number): THREE.BufferGeometry {
@@ -143,7 +165,7 @@ const PickupsView = component((ctx: WeakKey, { slots }: Pickups) => {
     eye: new THREE.SphereGeometry(droneRadius * 0.24, 12, 8),
     // A centimetre in radius, for each kind to scale.
     shadow: new THREE.CircleGeometry(1, 24).rotateX(-Math.PI / 2),
-    shard: new THREE.TetrahedronGeometry(0.75),
+    shard: new THREE.TetrahedronGeometry(SHARD_RADIUS),
     flash: new THREE.SphereGeometry(1, 20, 14),
   };
   const materials = {
@@ -200,7 +222,7 @@ const PickupsView = component((ctx: WeakKey, { slots }: Pickups) => {
       const size = sizeOf(slot);
       shadow.pose(slot, size);
       mesh.visible = size > 0;
-      mesh.position.set(target.at[0], COIN_HEIGHT + COIN_JUMP * taken * (2 - taken), -target.at[1]);
+      mesh.position.set(target.at[0], coinHeight(taken), -target.at[1]);
       // Turning faster once it is picked up.
       mesh.rotation.y = 2 * Math.PI * time * COIN_TURNS * (state === "taken" ? 6 : 1);
       mesh.scale.setScalar(Math.max(size, Number.EPSILON));
@@ -240,17 +262,17 @@ const PickupsView = component((ctx: WeakKey, { slots }: Pickups) => {
         drone.scale.setScalar(size);
       } else if (state === "taken") {
         flash.position.set(x, DRONE_HEIGHT, z);
-        flash.scale.setScalar(
-          Math.max(FLASH_REACH * Math.sin((Math.PI * time) / FLASH), Number.EPSILON),
-        );
+        const reach = Math.max(FLASH_REACH * Math.sin((Math.PI * time) / FLASH), Number.EPSILON);
+        // Flattened under the glass.
+        flash.scale.set(reach, Math.min(reach, PART_HEIGHT - DRONE_HEIGHT), reach);
         for (let i = 0; i < SHARDS; i++) {
           // Spread round by the golden angle, alternately low and high.
           const angle = i * 2.4;
           const out = SHARD_SPEED * (0.5 + 0.5 * ((i * 0.618) % 1)) * time;
-          const up = SHARD_SPEED * (i % 2 === 0 ? 0.35 : 0.8) * time - SHARD_FALL * time * time;
+          const up = SHARD_SPEED * (i % 2 === 0 ? 0.35 : 0.8);
           place.position.set(
             x + Math.cos(angle) * out,
-            Math.max(0.2, DRONE_HEIGHT + up),
+            shardHeight(up, time, size),
             z + Math.sin(angle) * out,
           );
           place.rotation.set(time * 9 + i, time * 7 + i, 0);

@@ -370,12 +370,16 @@ export const stack = stylesheet`
 
 /* Settings. */
 
+/**
+ * As close together as lets all of the Settings tab, a session's two switches
+ * included, into `MENU_HEIGHT`.
+ */
 export const setting = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 62px;
+    min-height: 52px;
   }
 `;
 
@@ -479,7 +483,7 @@ export const switches = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     gap: 12px;
-    margin-top: 14px;
+    margin-top: 10px;
   }
 `;
 

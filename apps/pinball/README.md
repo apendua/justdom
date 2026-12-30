@@ -35,7 +35,8 @@ A short pull does not get the ball to the top of the lane, and it rolls back dow
 The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
 grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
 100, the posts and the slingshots 10 each, and the climb to the Summit table's deck and the loop
-over it 500 each.
+over it 500 each. Coins and drones turn up on the playfield while a ball is in play: rolling over a
+coin scores 200, and hitting a drone destroys it for 500 (_Coins and drones_ below).
 
 | Input               | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
@@ -77,10 +78,11 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
   and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
-  or drag along a track, or press the steps at its ends. A setting takes effect as it moves, on a
-  paused game too, and lasts the session. In a headset there are two switches more: **Show my
-  room**, for the passthrough behind the table, and **Frame rate**, for the readout, which starts
-  off.
+  or drag along a track, or press the steps at its ends. Under them are two switches, **Coins** and
+  **Drones**, both on to start with. Each one turned off keeps its own kind off the table. A setting
+  takes effect as it moves, on a paused game too, and lasts the session. In a headset there are two
+  switches more: **Show my room**, for the passthrough behind the table, and **Frame rate**, for the
+  readout, which starts off.
 - **How to play** lists the controls.
 
 Opening the menu in a game pauses it. The ball, its tail, the flippers, the lamps and the sails of
@@ -352,9 +354,9 @@ of the print, and `components/TurningView.ts` lays it on the playfield as a live
 `justdom-three` mirrors into the scene. A CSS animation turns it, and stands still while the game is
 paused. It is one path, since every shape in a live SVG is a draw of its own. The lamps and the
 shade are in the print under it, so a mesh in their shape, which writes depth and no colour, hides
-it where it passes under them. It still crosses the lamps' glow and the ball's tail, and shows
-untinted through Summit's deck, since all three are drawn before any panel. The menu's pictures show
-it standing still.
+it where it passes under them. What is see-through on the table is drawn before any panel, so the
+sails show over it even where it is higher up: the lamps' glow, the ball's tail, Summit's deck and a
+drone's rotors. The menu's pictures show it standing still.
 
 The art is an SVG document over the slab with every lamp printed unlit. `TableView` draws it once
 into a texture on the slab's top. `components/LampsView.ts` lights the lamps over it, one instanced
@@ -402,6 +404,29 @@ shoots nothing, and a grip resting closed while the ball is out never blocks the
 rather than let go, a key as the window loses focus, a controller that goes, a session that ends,
 drops its hold, and the last one dropped ends the charge without a shot.
 
+## Coins and drones
+
+`game/Pickups.ts` puts coins and drones on the playfield at random during a game, and its header
+names the rules. There are at most four coins and two drones at a time. A coin comes every 2 to 4
+seconds while there is room for one and stays 15 seconds; a drone comes every 6 to 12 and stays 30,
+and either blinks for its last three. Those counts run only while a ball is in play, so what is out
+as a ball drains is still there for the next one, and a new game or the end of one clears them all.
+The settings have a switch for each kind. Turning one off clears that kind from the table as the
+game goes on, and leaves the other alone.
+
+Neither is part of the machine's drawing, so every table has them without naming a place for them.
+`style/field.ts`, which the lamps and the art go by, says where the ball can get to and how much
+room there is, and a coin or a drone appears only where all of it fits, above the flippers, out of
+the plunger lane, and away from the ball and the others. A drone flies to and fro along a line of up
+to 6 cm each way, as far as there is room. They keep to the playfield, so the Summit table's deck
+has none.
+
+The physics gets them as `Target`s, circles with no collider. After each step the table asks which
+live ones the ball overlaps, reports each as a hit and puts it out. A coin leaves the ball's path
+alone, and a drone kicks the ball away as a bumper does, but more softly. A drone is gone at the
+first touch, so a ball cannot come to rest on one. A ball on a deck or in a raised rail passes over
+them.
+
 ## Sound and rumble
 
 `feedback.ts` turns each frame's step result into noises and controller pulses, and is the one place
@@ -420,6 +445,8 @@ all hear the same machine.
 | A wall                   | The ball's knock, as loud as the impact  | Nothing                                      |
 | A raised rail's far end  | The ring of a rail                       | Nothing                                      |
 | A rail or a flap         | A steel ring, as loud as the impact      | Nothing                                      |
+| A coin                   | A clear note, rising                     | A tick in both hands                         |
+| A drone                  | A crash, falling                         | A thump in both hands                        |
 | The plunger's shot       | The spring's thump, by the shot          | A thump in both hands, by the shot           |
 | The drain                | A long note falling away                 | A long low rumble in both hands              |
 
@@ -450,6 +477,7 @@ the gamepad's actuator interfaces.
 | `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                                 |
 | `cabinet.ts`                | Everything built from one machine and theme, and the loop that runs it.                                                |
 | `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                               |
+| `game/Pickups.ts`           | The coins and drones that turn up during a game: when, where and for how long.                                         |
 | `game/menu.ts`              | When the menu is open, what pauses, and what each input does then.                                                     |
 | `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                                             |
 | `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                                           |
@@ -468,6 +496,7 @@ the gamepad's actuator interfaces.
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
 | `components/TurningView.ts` | What a theme has turning on the playfield, as a live `<svg>` over the art.                                             |
+| `components/PickupsView.ts` | The coins and the drones, and what is seen of one as the ball meets it.                                                |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |

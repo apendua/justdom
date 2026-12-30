@@ -1,6 +1,7 @@
 import { component } from "justdom-signal";
 import { $, attr, children, set, text } from "justdom-core";
 import { keyLabels, KEYS } from "../input/keyboard.ts";
+import { KINDS } from "../game/Pickups.ts";
 import { guide, guideInput, guideNote, heading, page } from "./styles.ts";
 
 /** What each control does, on a keyboard and on a pair of controllers. */
@@ -40,7 +41,7 @@ const ControlsTab = component(() =>
       $("div", [
         set("className", guideNote),
         children(
-          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Bumper hits light the letters on the playfield.`,
+          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Bumper hits light the letters on the playfield. Roll over a coin for ${KINDS.coin.score}, and hit a drone to destroy it for ${KINDS.drone.score}.`,
         ),
       ]),
     ),

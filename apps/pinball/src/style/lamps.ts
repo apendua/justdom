@@ -1,4 +1,4 @@
-import { flipperTip, onPlayfield, RAIL_RADIUS } from "../machine/geometry.ts";
+import { onPlayfield, RAIL_RADIUS, swingTop } from "../machine/geometry.ts";
 import type { Machine, Point, Rail } from "../machine/types.ts";
 import { type Field, nearestPart, type Part, reaches } from "./field.ts";
 import type { Lamp } from "./types.ts";
@@ -237,13 +237,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   // 4. The middle line.
   const [left, right] = machine.flippers;
   const middleX = (left.pivot[0] + right.pivot[0]) / 2;
-  const swingTop = Math.max(
-    ...machine.flippers.flatMap((flipper) => [
-      flipper.pivot[1] + flipper.baseRadius,
-      flipperTip(flipper, flipper.rest)[1] + flipper.tipRadius,
-      flipperTip(flipper, flipper.raised)[1] + flipper.tipRadius,
-    ]),
-  );
+  const flippersTop = swingTop(machine);
   const lowestBumper = Math.min(
     ...machine.bumpers
       .filter(onPlayfield)
@@ -254,7 +248,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   let below = top;
   const row = (y: number): Point[] =>
     [...word].map((_, i) => [middleX + (i - (word.length - 1) / 2) * LETTER_PITCH, y]);
-  for (let y = top - LETTER_SIZE - LAMP_GAP; y > swingTop + 10; y -= SEARCH_STEP) {
+  for (let y = top - LETTER_SIZE - LAMP_GAP; y > flippersTop + 10; y -= SEARCH_STEP) {
     const spots = row(y);
     if (spots.every((at) => fits(field, lamps, at, LETTER_SIZE))) {
       spots.forEach((at, index) =>
@@ -273,7 +267,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
       break;
     }
   }
-  for (let y = below - STAR_SIZE - LAMP_GAP; y > swingTop + 6; y -= SEARCH_STEP) {
+  for (let y = below - STAR_SIZE - LAMP_GAP; y > flippersTop + 6; y -= SEARCH_STEP) {
     const at: Point = [middleX, y];
     if (fits(field, lamps, at, STAR_SIZE)) {
       lamps.push({ kind: "pass", shape: "star", at, size: STAR_SIZE, angle: 90, color: "white" });
@@ -281,7 +275,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
       break;
     }
   }
-  const floor = swingTop + LAMP_GAP;
+  const floor = flippersTop + LAMP_GAP;
   const span = below - LAMP_GAP - floor;
   if (span >= 3 * 2 * LADDER_SIZE) {
     for (let k = 0; k < 3; k++) {

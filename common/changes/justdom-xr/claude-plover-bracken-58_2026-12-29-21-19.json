@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The touch layer puts a ring under a finger as it becomes a hold, filled and following the finger once the hold drags, so a phone without navigator.vibrate (Safari on iOS) shows when a squeeze or a drag can start.",
+      "type": "minor",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

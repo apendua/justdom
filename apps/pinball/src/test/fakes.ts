@@ -60,6 +60,8 @@ export function silentSounds(): Sounds {
     post: play,
     knock: play,
     rail: play,
+    coin: play,
+    drone: play,
     plunger: play,
     drain: play,
   };

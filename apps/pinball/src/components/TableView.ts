@@ -27,6 +27,7 @@ import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import PickupsView from "./PickupsView.ts";
 import LampsView, { DECK_ORDER } from "./LampsView.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 import TurningView from "./TurningView.ts";
@@ -183,7 +184,7 @@ interface Surroundings {
 /** Draws the cabinet standing now, and draws the next one afresh. */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Surroundings) => {
   const { sounds, paused } = around;
-  const { machine, decor, table, lights, trail, lamps } = cabinet.get();
+  const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
   const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
@@ -442,8 +443,9 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Su
         $(new THREE.Mesh(keep(trackGeometry(machine, track)), materials.rail)),
       ),
       ...gateHinges.map((hinge) => $(hinge)),
-      ...(decor.turning ? [TurningView(ctx, machine, decor.lamps, decor.turning, paused)] : []),
+      ...(decor.turning ? [TurningView(ctx, machine, decor, decor.turning, paused)] : []),
       LampsView(ctx, decor, lights, trail, table),
+      PickupsView(ctx, pickups),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),
       $(sounds),

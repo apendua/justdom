@@ -5,9 +5,8 @@ import { $, children as objects, dom } from "justdom-three";
 import { component, effects, onCleanup } from "justdom-signal";
 import { DEGREES, slab } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
-import { createField } from "../style/field.ts";
 import { shadeRuns } from "../style/print.ts";
-import type { Lamp, Turning } from "../style/types.ts";
+import type { Decor, Turning } from "../style/types.ts";
 import { lampGeometry, LIFT } from "./LampsView.ts";
 import { turning as turningClass } from "./styles.ts";
 
@@ -20,9 +19,9 @@ import { turning as turningClass } from "./styles.ts";
  * of the art, and have to show over it. So a mesh a little higher, in the
  * shape of all of them, writes depth and no colour. It is opaque to three and
  * so drawn before any panel, and what turns is hidden wherever it passes
- * under it. What `LampsView` lights and a deck's tint are drawn before the
- * panels too, so what turns crosses a lamp's glow and the ball's tail, and
- * shows untinted through a deck.
+ * under it. Everything see-through on the table is drawn before the panels
+ * too and writes no depth, so what turns shows over it, higher up or not: a
+ * lamp's glow, the ball's tail, a deck's tint and a drone's rotors.
  */
 
 /** The panel's px to a centimetre. */
@@ -43,7 +42,7 @@ const MASK_LIFT = (TURNING_LIFT + LIFT) / 2;
  * at its edge here: past it the mask would hide what is drawn after it, such
  * as a controller's beam beside the cabinet.
  */
-export function maskGeometry(machine: Machine, lamps: readonly Lamp[]): THREE.BufferGeometry {
+export function maskGeometry(machine: Machine, { field, lamps }: Decor): THREE.BufferGeometry {
   const place = new THREE.Object3D();
   const parts = lamps.map((lamp) => {
     place.position.set(lamp.at[0], 0, -lamp.at[1]);
@@ -53,7 +52,7 @@ export function maskGeometry(machine: Machine, lamps: readonly Lamp[]): THREE.Bu
     return lampGeometry(lamp.shape).applyMatrix4(place.matrix);
   });
   const box = slab(machine);
-  for (const run of shadeRuns(machine, createField(machine))) {
+  for (const run of shadeRuns(machine, field)) {
     const min = [Math.max(run.min[0], box.min[0]), Math.max(run.min[1], box.min[1])];
     const max = [Math.min(run.max[0], box.max[0]), Math.min(run.max[1], box.max[1])];
     parts.push(
@@ -103,15 +102,9 @@ export function turningPicture(
 }
 
 const TurningView = component(
-  (
-    ctx: WeakKey,
-    machine: Machine,
-    lamps: readonly Lamp[],
-    turning: Turning,
-    paused: () => boolean,
-  ) => {
+  (ctx: WeakKey, machine: Machine, decor: Decor, turning: Turning, paused: () => boolean) => {
     const { at } = turning;
-    const geometry = maskGeometry(machine, lamps);
+    const geometry = maskGeometry(machine, decor);
     const material = new THREE.MeshBasicMaterial({ colorWrite: false });
     onCleanup(() => {
       geometry.dispose();

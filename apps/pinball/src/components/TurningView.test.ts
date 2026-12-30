@@ -6,7 +6,7 @@ import { decorOf } from "../cabinet.ts";
 import { slab } from "../machine/geometry.ts";
 import { TABLES } from "../machine/tables.ts";
 import type { Machine, Point } from "../machine/types.ts";
-import { covers, createField } from "../style/field.ts";
+import { covers } from "../style/field.ts";
 import { RING_INNER } from "../style/shapes.ts";
 import type { Turning } from "../style/types.ts";
 import { maskGeometry, turningPicture } from "./TurningView.ts";
@@ -42,8 +42,9 @@ describe("what turns on the playfield", () => {
 });
 
 describe.each(Object.values(TABLES))("the mask over the $name table", (machine) => {
-  const { lamps } = decorOf(machine, "tulip");
-  const mask = new THREE.Mesh(maskGeometry(machine, lamps), new THREE.MeshBasicMaterial());
+  const decor = decorOf(machine, "tulip");
+  const { field, lamps } = decor;
+  const mask = new THREE.Mesh(maskGeometry(machine, decor), new THREE.MeshBasicMaterial());
   const down = new THREE.Vector3(0, -1, 0);
   const masked = ([x, y]: Point) =>
     new THREE.Raycaster(new THREE.Vector3(x, 1, -y), down).intersectObject(mask).length > 0;
@@ -63,7 +64,6 @@ describe.each(Object.values(TABLES))("the mask over the $name table", (machine) 
   });
 
   it("covers the shade, and leaves the field between the lamps open", () => {
-    const field = createField(machine);
     // In the corner over the arc, and on the middle line over the drain.
     const corner: Point = [-machine.width / 2 + 1, machine.length - 1];
     expect(covers(field, corner)).toBe(false);

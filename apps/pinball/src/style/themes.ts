@@ -31,5 +31,5 @@ export function dress(machine: Machine, theme: Theme): Decor {
   const art = printArt(painting, theme);
   const turning = theme.turning?.(painting);
   const still = turning ? printArt(painting, theme, turning) : art;
-  return { theme, lamps, art, turning, still };
+  return { theme, field, lamps, art, turning, still };
 }

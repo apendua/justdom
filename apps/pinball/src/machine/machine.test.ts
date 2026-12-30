@@ -305,6 +305,17 @@ describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
     }
   });
 
+  it("keeps its tracks' rods and hoops under the glass", () => {
+    for (const track of machine.tracks) {
+      for (const [x, y, h] of trackRods(machine, track).flat()) {
+        expect(h + TRACK_ROD, `a rod at ${x}, ${y}`).toBeLessThan(machine.glassHeight);
+      }
+      for (const [x, y, h] of trackHoops(machine, track).flat()) {
+        expect(h + TRACK_HOOP, `a hoop at ${x}, ${y}`).toBeLessThan(machine.glassHeight);
+      }
+    }
+  });
+
   it("has nowhere along a track for a ball to come to rest", () => {
     const tilt = machine.tilt * DEGREES;
     for (const track of machine.tracks) {

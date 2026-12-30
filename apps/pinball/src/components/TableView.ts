@@ -25,6 +25,7 @@ import {
 } from "../machine/geometry.ts";
 import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
+import type { Settings } from "../settings.ts";
 import {
   ballOcclusion,
   ballSpread,
@@ -36,6 +37,7 @@ import {
 } from "../style/occlusion.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
 import type { Decor } from "../style/types.ts";
+import Glass from "./Glass.ts";
 import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
 import PickupsView from "./PickupsView.ts";
 import { drawShade, MovingShade, SHADE_LIFT, shadeFoot } from "./shade.ts";
@@ -251,12 +253,16 @@ class PrintedArt {
 /**
  * Draws the cabinet standing now, and draws the next one afresh. `sounds` is
  * the object holding the machine's voices, which goes in the group so that a
- * position read off the table is where a sound is heard. `shading` is how much
- * of the theme's shade to draw, and the shade is drawn again whenever it
- * changes, with nothing built afresh.
+ * position read off the table is where a sound is heard. The Shading and Glass
+ * settings change what is drawn already, with nothing built afresh.
  */
 const TableView = component(
-  (ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D, shading: () => number) => {
+  (
+    ctx: WeakKey,
+    cabinet: Derived<Cabinet>,
+    sounds: THREE.Object3D,
+    settings: Readonly<Pick<Settings, "shading" | "glass">>,
+  ) => {
     const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
     const { parts, glow, shade } = decor.theme;
     const box = slab(machine);
@@ -443,7 +449,7 @@ const TableView = component(
         o.scale.setScalar(0.01);
       }),
       effects(() => {
-        const occlusion = decor.theme.occlusion * shading();
+        const occlusion = decor.theme.occlusion * settings.shading;
         print.shade(occlusion);
         for (const geometry of feet) {
           shadeFoot(geometry, occlusion);
@@ -572,6 +578,7 @@ const TableView = component(
         ...flipperMeshes.map((mesh) => $(mesh)),
         $(ballShadow),
         $(ballMesh),
+        Glass(ctx, machine, materials.rail, () => settings.glass),
         $(sounds),
       ),
     ]);

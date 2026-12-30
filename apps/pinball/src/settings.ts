@@ -11,9 +11,10 @@ import { FIRST_THEME, type ThemeId } from "./style/themes.ts";
  * back, which `App.ts` hands to the table whenever they change; how loud the
  * machine is and how hard the controllers rumble, which the sounds and
  * `feedback.ts` read as each one plays; how dark the parts shade the table,
- * which `TableView` draws again whenever it changes; and whether coins and
- * drones turn up, which `game/Pickups.ts` asks every frame. They last the
- * session and are not saved.
+ * which `TableView` draws again whenever it changes; how much the glass over it
+ * reflects, which `components/Glass.ts` draws; and whether coins and drones
+ * turn up, which `game/Pickups.ts` asks every frame. They last the session and
+ * are not saved.
  */
 export interface Settings {
   /** The table chosen on the menu, from `machine/tables.ts`. */
@@ -28,6 +29,8 @@ export interface Settings {
   rumble: number;
   /** The Shading slider: how dark a theme's shade is is multiplied by it. */
   shading: number;
+  /** The Glass slider: how much the glass reflects, and at 0 there is none. */
+  glass: number;
   /** The Coins and Drones switches: whether each turns up in a game. */
   coins: boolean;
   drones: boolean;
@@ -43,8 +46,8 @@ export const SPEED_RANGE: SliderRange = { min: 0.5, max: 1.5, step: 0.1 };
 export const WALL_BOUNCE_RANGE: SliderRange = { min: 0, max: 1, step: 0.025 };
 
 /**
- * The Volume and Rumble sliders': from silent, or still, to full, in tenths.
- * Both start at full.
+ * The Volume, Rumble and Glass sliders': from nothing to full, in tenths. The
+ * first two start at full and the glass halfway.
  */
 export const LEVEL_RANGE: SliderRange = { min: 0, max: 1, step: 0.1 };
 
@@ -60,6 +63,7 @@ export function createSettings(): Settings {
     volume: 1,
     rumble: 1,
     shading: 1,
+    glass: 0.5,
     coins: true,
     drones: true,
   });

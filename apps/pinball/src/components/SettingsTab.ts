@@ -50,7 +50,8 @@ const Switch = (label: string, props: Readonly<SwitchProps>, toggle: () => void)
 
 /**
  * How the table plays, how loud it is, how hard it rumbles, how dark its parts
- * shade it and whether coins and drones turn up on it, each taking effect as it
+ * shade it, how much its glass reflects and whether coins and drones turn up on
+ * it, each taking effect as it
  * is changed. In a session there are two more, for what only a session has: the
  * room behind the table, and the frame rate readout.
  */
@@ -97,6 +98,7 @@ const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsContr
       slider("Volume", "volume", LEVEL_RANGE, percent),
       slider("Rumble", "rumble", LEVEL_RANGE, percent),
       slider("Shading", "shading", SHADING_RANGE, percent),
+      slider("Glass", "glass", LEVEL_RANGE, percent),
       $("div", [
         set("className", switches),
         children(choice("Coins", "coins"), choice("Drones", "drones")),

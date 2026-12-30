@@ -52,6 +52,16 @@ export const DECK_ORDER = 1;
 const OVER_DECK = 2;
 export const SHADE_ORDER = 3;
 
+/**
+ * The glass goes over all of those, and over the backglass and the deck of
+ * buttons, since a high pane stands in front of the buttons. A panel in the
+ * world draws in a slot of about a million orders and leaves its depth behind
+ * it, so one in front of the glass still hides it. This is past those two
+ * panels' slots, and short of 2e8, where the overlays start: the menu is one,
+ * and draws over the glass wherever it stands.
+ */
+export const GLASS_ORDER = 5e7;
+
 /** A disc of light fading from the middle to nothing at the edge. */
 function glowTexture(): THREE.Texture {
   const size = 64;

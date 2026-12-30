@@ -211,8 +211,7 @@ export const DEFAULT_RAY_LENGTH = RAY_REACH;
 
 /**
  * Ends a controller's ray where the ray itself ends: at whatever it hit, or at
- * `fallback` when it hit nothing. Hidden while `showPointing` is false, when
- * only the controller points and its beam is not drawn.
+ * `fallback` when it hit nothing.
  *
  * The ray is drawn along a unit segment down -Z (`createRay`), so its length
  * is its z scale — and the manager casts from the same origin along the same
@@ -232,7 +231,6 @@ export function fitRayToHit(ray, controller, all, fallback = DEFAULT_RAY_LENGTH)
     const pointer = all.get(controller);
     // Not placed: the ray hangs off a controller, under no panel.
     ray.scale.z = pointer ? pointer.get().distance : fallback;
-    ray.visible = showPointing.get();
   });
 }
 

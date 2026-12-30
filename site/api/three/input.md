@@ -125,9 +125,9 @@ is mounted.
 
 ```js
 import { useEffects } from "justdom-signal";
-import { children, cursors, getScene, mouse } from "justdom-three";
+import { children, getScene, mouse } from "justdom-three";
 
-useEffects(getScene(ctx), [children(mouse(ctx), cursors(ctx))]);
+useEffects(getScene(ctx), [children(mouse(ctx))]);
 ```
 
 - The left button is the trigger: a press and release on the canvas are `selectstart`, `selectend`

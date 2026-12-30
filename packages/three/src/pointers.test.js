@@ -536,20 +536,23 @@ describe("fitRayToHit", () => {
     assert.equal(ray.scale.z, DEFAULT_RAY_LENGTH);
   });
 
-  test("hides the beam while showPointing is false, and the hand still points", () => {
+  test("leaves the beam hidden that the app hid, as the hand moves", () => {
     manager.add(fakeTarget());
     fitRayToHit(ray, controller, manager.pointers).subscribe();
     loop.run();
-    assert.equal(ray.visible, true);
+    ray.visible = false;
+
+    controller.position.set(0, 0, -0.2);
+    controller.updateMatrixWorld();
+    move(controller);
+    loop.run();
+    // Refitted to the nearer hit, and still the app's to show.
+    assert.equal(ray.scale.z, 1.3);
+    assert.equal(ray.visible, false);
 
     showPointing.set(false);
-    assert.equal(ray.visible, false);
-    // Still fitted to the hit, which is still there.
-    assert.equal(ray.scale.z, 1.5);
-    assert.ok(manager.pointers.get(controller));
-
     showPointing.set(true);
-    assert.equal(ray.visible, true);
+    assert.equal(ray.visible, false);
   });
 
   test("takes a fallback length of its own", () => {

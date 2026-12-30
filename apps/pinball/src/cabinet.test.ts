@@ -11,9 +11,8 @@ const FRAME_MS = 1000 / 90;
 
 /** The Crown table's own cabinet and loop, with the menu that pauses it. */
 function setUp(sounds: Sounds = silentSounds()) {
-  const cabinet = new Derived(() =>
-    createCabinet(crownMachine, "comet", sounds, createSettings()),
-  ).get();
+  const settings = createSettings();
+  const cabinet = new Derived(() => createCabinet(crownMachine, "comet", sounds, settings)).get();
   const menu = new Menu(
     () => cabinet,
     () => {},
@@ -30,7 +29,7 @@ function setUp(sounds: Sounds = silentSounds()) {
       loop(time);
     }
   };
-  return { cabinet, menu, frames };
+  return { cabinet, menu, frames, settings };
 }
 
 describe("a paused game", () => {
@@ -121,5 +120,99 @@ describe("a nudged table", () => {
     expect(cabinet.game.state.tilted).toBe(true);
     expect(buzzes).toBe(1);
     expect(Math.max(...cabinet.lights.levels)).toBe(0);
+  });
+});
+
+describe("a coin on the table", () => {
+  it("scores for the ball that rolls over it, and is put out", () => {
+    const { cabinet, menu, frames } = setUp();
+    const { game, pickups, table } = cabinet;
+    menu.newGame();
+    game.pull();
+    game.release();
+    expect(game.state.phase).toBe("live");
+    const coin = () =>
+      pickups.slots.find(({ state, target }) => state === "out" && target.kind === "coin");
+    for (let i = 0; i < 90 * 5 && !coin(); i++) {
+      table.dropBall([0, 30]);
+      frames(1);
+    }
+    const slot = coin();
+    if (!slot) {
+      throw new Error("No coin appeared");
+    }
+    const { score } = game.state;
+    table.dropBall(slot.target.at);
+    frames(4);
+    expect(slot.state).toBe("taken");
+    expect(game.state.score).toBe(score + slot.target.score);
+  });
+});
+
+describe("a coin on a tilted table", () => {
+  it("is not met, does not run out, and is there for the next ball", () => {
+    const { cabinet, menu, frames } = setUp();
+    const { game, pickups, table } = cabinet;
+    menu.newGame();
+    game.pull();
+    game.release();
+    const coins = () =>
+      pickups.slots.filter(({ state, target }) => state === "out" && target.kind === "coin");
+    for (let i = 0; i < 90 * 5 && coins().length === 0; i++) {
+      table.dropBall([0, 30]);
+      frames(1);
+    }
+    const [slot] = coins();
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    expect(game.state.tilted).toBe(true);
+    const { left } = slot;
+    for (let i = 0; i < 90 * 5; i++) {
+      table.dropBall(slot.target.at);
+      frames(1);
+    }
+    expect(slot.state).toBe("out");
+    expect(slot.left).toBe(left);
+    expect(coins()).toHaveLength(1);
+    // The next ball picks it up.
+    game.drained();
+    game.pull();
+    game.release();
+    const { score } = game.state;
+    table.dropBall(slot.target.at);
+    frames(4);
+    expect(slot.state).toBe("taken");
+    expect(game.state.score).toBe(score + slot.target.score);
+  });
+});
+
+describe("the Coins and Drones switches", () => {
+  it("each keep their own kind off the table", () => {
+    const { cabinet, menu, frames, settings } = setUp();
+    const { game, pickups, table } = cabinet;
+    menu.newGame();
+    game.pull();
+    game.release();
+    /** Which kinds are out at any time over 15 seconds of play. */
+    const seen = () => {
+      const kinds = new Set<string>();
+      for (let i = 0; i < 90 * 15; i++) {
+        table.dropBall([0, 30]);
+        frames(1);
+        for (const { state, target } of pickups.slots) {
+          if (state === "out") {
+            kinds.add(target.kind);
+          }
+        }
+      }
+      return [...kinds].sort();
+    };
+    expect(seen()).toEqual(["coin", "drone"]);
+    settings.coins = false;
+    expect(seen()).toEqual(["drone"]);
+    settings.coins = true;
+    settings.drones = false;
+    expect(seen()).toEqual(["coin"]);
   });
 });

@@ -5,8 +5,10 @@ import type { BallPose, Hit, StepResult } from "./physics/table.ts";
 import {
   BUMPER,
   COIL,
+  COIN,
   createFeedback,
   DRAIN,
+  DRONE,
   LOUD_IMPACT,
   NUDGE,
   PLUNGER,
@@ -39,6 +41,8 @@ function setup(rumble = 1) {
     post: sound("post"),
     knock: sound("knock"),
     rail: sound("rail"),
+    coin: sound("coin"),
+    drone: sound("drone"),
     plunger: sound("plunger"),
     drain: sound("drain"),
     nudge: sound("nudge"),
@@ -194,6 +198,21 @@ describe("the feedback of a frame", () => {
     expect(felt).toEqual([
       `left ${SLINGSHOT.duration} ${SLINGSHOT.strongMagnitude.toFixed(3)}`,
       `right ${SLINGSHOT.duration} ${SLINGSHOT.strongMagnitude.toFixed(3)}`,
+    ]);
+  });
+
+  it("rings a coin and crashes a drone where the ball met them, in both hands", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ hits: [hit("coin", 0, 0), hit("drone", 4, 0)] }), session);
+    const at = `${BALL.x} ${BALL.y} ${BALL.z}`;
+    expect(played).toEqual([`coin ${at} 1.00`, `drone ${at} 1.00`]);
+    const pulse = ({ duration, strongMagnitude }: typeof COIN) =>
+      `${duration} ${strongMagnitude.toFixed(3)}`;
+    expect(felt).toEqual([
+      `left ${pulse(COIN)}`,
+      `right ${pulse(COIN)}`,
+      `left ${pulse(DRONE)}`,
+      `right ${pulse(DRONE)}`,
     ]);
   });
 

@@ -31,8 +31,8 @@ import type { Nudge } from "../physics/table.ts";
  *   hold is lost rather than let go, ends the charge and shoots nothing, in
  *   every phase. Which input's hold counts is `controls.ts`'s rule, not the
  *   game's.
- * - **A hit** on a bumper, a post or a slingshot's face scores in `live` and
- *   nowhere else, and not on a tilted table.
+ * - **A hit** on a bumper, a post, a slingshot's face, a coin or a drone scores
+ *   in `live` and nowhere else, and not on a tilted table.
  * - **A nudge** in `live` shoves the table, and in every other phase is
  *   nothing, so that a ball waiting for the plunger cannot be shaken out of the
  *   lane past it. It sets the table swaying, by `NUDGE_SWAY`, and the sway dies

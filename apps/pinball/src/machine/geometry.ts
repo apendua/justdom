@@ -179,6 +179,17 @@ export function flipperTip(flipper: Flipper, angle: number): Point {
   ];
 }
 
+/** How far up the table the playfield's flippers reach, at rest or raised. */
+export function swingTop(machine: Machine): number {
+  return Math.max(
+    ...machine.flippers.flatMap((flipper) => [
+      flipper.pivot[1] + flipper.baseRadius,
+      flipperTip(flipper, flipper.rest)[1] + flipper.tipRadius,
+      flipperTip(flipper, flipper.raised)[1] + flipper.tipRadius,
+    ]),
+  );
+}
+
 /** A slingshot's live side, measured. */
 export interface SlingshotFace {
   from: Point;

@@ -126,6 +126,8 @@ export interface Theme {
 /** A machine dressed in a theme. */
 export interface Decor {
   theme: Theme;
+  /** Where the machine has room, which its lamps and art went by. */
+  field: Field;
   lamps: readonly Lamp[];
   /**
    * The printed playfield as an SVG document, drawn over the machine's slab

@@ -27,6 +27,7 @@ import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import PickupsView from "./PickupsView.ts";
 import LampsView, { DECK_ORDER } from "./LampsView.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 
@@ -174,7 +175,7 @@ function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture 
  * position read off the table is where a sound is heard.
  */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
-  const { machine, decor, table, lights, trail, lamps, shake } = cabinet.get();
+  const { machine, decor, table, pickups, lights, trail, lamps, shake } = cabinet.get();
   const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
@@ -440,6 +441,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       ),
       ...gateHinges.map((hinge) => $(hinge)),
       LampsView(ctx, decor, lights, trail, table),
+      PickupsView(ctx, pickups),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),
       $(sounds),

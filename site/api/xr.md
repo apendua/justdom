@@ -100,9 +100,10 @@ pinch:
   near the top of the screen, to the side with more room. The glass shows what the finger covers,
   1.5 times as large (`LOUPE_ZOOM`), with a crosshair where the ray rests: the landing point while
   the finger is a hold, and the finger itself once the hold drags. Its rim (`LOUPE_RIM`) is white
-  while the finger holds and turns blue as the hold becomes a drag and the trigger goes down. Safari
-  on iOS has no `navigator.vibrate`, so there the layer ticks the phone through a near-invisible
-  native switch laid over the scene, adapted from
+  while the finger holds and turns blue as the hold becomes a drag and the trigger goes down. An app
+  sets another look, or shows the glass only while it carries something, with `configureLoupe` from
+  `justdom-xr/loupe` (below). Safari on iOS has no `navigator.vibrate`, so there the layer ticks the
+  phone through a near-invisible native switch laid over the scene, adapted from
   [`ios-haptics`](https://github.com/tijnjh/ios-haptics)' `hapticDrag`: the touch starts on the
   switch, and at the hold the switch shifts under the finger, so Safari flips it and ticks at the
   finger's next move, however small. Safari tracks the switch only as the touch moves, so a finger
@@ -111,17 +112,20 @@ pinch:
   ticks depends on the iOS version and the phone's settings. The glass goes as the finger lifts. It
   copies its piece of the scene's canvas in a frame callback of the session that runs after the
   app's, every frame while it shows and never while it is hidden; where the scene draws nothing, as
-  in AR, it shows the page's background colour. An app whose finger moves something that is not
-  under it, such as a thing carried above the finger, points the glass at that thing with
-  `focusLoupe` from `justdom-xr/loupe`, a module of its own so that importing it does not pull the
-  touch layer into the app's main chunk. `focusLoupe({ x, y })` takes a point of the page, in CSS
-  pixels, and `focusLoupe(position, renderer.xr.getCamera())` a point of the world, which the glass
-  projects through that camera at every frame it copies. The glass still stands beside the finger,
-  the crosshair marks the app's point, and the next hold, `focusLoupe(null)`, or a world point
-  behind the camera shows the ray again. A point given while no glass shows is dropped. It has
-  `data-xr-loupe`, with `data-state` set to `hold` or `drag` while it shows, for a test or a script
-  that looks for it. The layer cancels the browser's own long press, so a hold selects none of the
-  page and opens no menu. What the finger does next decides the press:
+  in AR, it shows the page's background colour, unless the app gives another. An app whose finger
+  moves something that is not under it, such as a thing carried above the finger, points the glass
+  at that thing with `focusLoupe` from `justdom-xr/loupe`, a module of its own so that importing it
+  does not pull the touch layer into the app's main chunk. `focusLoupe({ x, y })` takes a point of
+  the page, in CSS pixels, and `focusLoupe(position, renderer.xr.getCamera())` a point of the world,
+  which the glass projects through that camera at every frame it copies. The glass still stands
+  beside the finger, the crosshair marks the app's point, and the next hold, `focusLoupe(null)`, or
+  a world point behind the camera shows the ray again. A point given before the finger holds is
+  dropped. It has `data-xr-loupe`, with `data-state` set to `hold` or `drag` while the finger holds,
+  for a test or a script that looks for it. That is whether the finger holds, not whether the glass
+  is in sight: it stays out of sight until its first copy, a frame after it is due, and with
+  `auto: false` (below) until the app gives a point, so its `display` tells whether it shows. The
+  layer cancels the browser's own long press, so a hold selects none of the page and opens no menu.
+  What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets
@@ -197,14 +201,31 @@ splits the flags and `pageHud` off, adds `"**/flags-*.js"` and `"**/pageHud-*.js
 ## `justdom-xr/loupe`
 
 ```ts
-import { focusLoupe } from "justdom-xr/loupe";
+import { configureLoupe, focusLoupe } from "justdom-xr/loupe";
 import * as THREE from "three";
 
-declare const carried: THREE.Object3D;
+declare const carried: THREE.Object3D | null;
 declare const renderer: THREE.WebGLRenderer;
+declare const palette: { edge: string };
 
-// In the app's frame, while a finger drags `carried`:
-focusLoupe(carried.getWorldPosition(new THREE.Vector3()), renderer.xr.getCamera());
+// Once, and again as the theme flips: the glass shows only while the app
+// carries something, 2.2 times as large, in the app's colours.
+configureLoupe({
+  auto: false,
+  zoom: 2.2,
+  rim: palette.edge,
+  background: "#ffffff",
+  crosshair: false,
+  shadow: "0 4px 16px #0006",
+  grow: false,
+});
+
+// In the app's frame: the carried thing, or nothing.
+if (carried) {
+  focusLoupe(carried.getWorldPosition(new THREE.Vector3()), renderer.xr.getCamera());
+} else {
+  focusLoupe(null);
+}
 ```
 
 `focusLoupe(point, camera?)` points the `?touch` hold's magnifying glass (see the hold under
@@ -213,6 +234,21 @@ or, with the camera the session's scene is drawn with, a point of the world, pro
 every frame the glass copies. It lasts until the glass hides, and `focusLoupe(null)` goes back to
 the ray sooner. It allocates nothing, so it can be called in every frame, and it is a module of its
 own, so an app can import it at its top level without pulling in the touch layer.
+
+`configureLoupe(options?)` sets how the glass looks and when it shows. Each call states the whole
+look, so a field left out goes back to its default and `configureLoupe()` restores them all. It
+applies at once, to a glass that shows too, so an app that follows a light and a dark theme calls it
+again as the theme flips. The glass keeps its size and its place beside the finger.
+
+| Option       | Default                          | What it sets                                                                                                                                                                                                |
+| ------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `zoom`       | `LOUPE_ZOOM`, 1.5                | How much larger it shows things                                                                                                                                                                             |
+| `rim`        | `LOUPE_RIM`                      | One colour for its rim, or `{ hold, drag }`, one while the finger holds and one once it drags                                                                                                               |
+| `background` | `null`, the page's `body` colour | What it shows where the scene draws nothing                                                                                                                                                                 |
+| `crosshair`  | `true`                           | Whether a crosshair marks its middle                                                                                                                                                                        |
+| `shadow`     | `LOUPE_SHADOW`                   | Its CSS `box-shadow`                                                                                                                                                                                        |
+| `grow`       | `true`                           | Whether it grows into place, over 120 ms, as it shows                                                                                                                                                       |
+| `auto`       | `true`                           | Whether every hold shows it. With `false` it shows only while a finger holds or drags and the app has given a point with `focusLoupe`, and hides once the app gives `null`, so in the frame the app lets go |
 
 ## `justdom-xr/offer`
 

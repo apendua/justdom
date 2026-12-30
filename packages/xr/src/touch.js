@@ -8,7 +8,8 @@ import {
   showPointing,
 } from "justdom-three/page";
 import { hapticSwitch } from "./hapticSwitch.js";
-import { focusLoupe, loupeFocus } from "./loupe.js";
+import { focusLoupe } from "./loupe.js";
+import { loupeFocus, loupeHook, loupeLook } from "./loupeState.js";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -68,22 +69,13 @@ export const STEP_FRAMES = 2;
 export const HOLD_BUZZ_MS = 15;
 
 /**
- * The rim of the magnifying glass while the finger holds, and once the hold
- * is a drag, whose trigger is down.
- */
-export const LOUPE_RIM = { hold: "rgba(255, 255, 255, 0.9)", drag: "rgb(59, 130, 246)" };
-
-/**
  * The diameter, in CSS pixels, of the magnifying glass that rises beside a
  * finger as it becomes a hold, on every phone, buzz or none. It shows what
- * the finger covers around the ray, `LOUPE_ZOOM` times larger: the landing
+ * the finger covers around the ray, larger (`configureLoupe`): the landing
  * point while the finger is a hold, and the finger once the hold is a drag.
  * It goes as the finger lifts.
  */
 export const LOUPE_PX = 150;
-
-/** How much larger the magnifying glass shows what is under the finger. */
-export const LOUPE_ZOOM = 1.5;
 
 /** From the finger to the near edge of the magnifying glass, clear of a thumb. */
 const LOUPE_CLEARANCE = 56;
@@ -1186,15 +1178,18 @@ function crosshairArms(context, size) {
 
 /**
  * The magnifying glass beside a held finger, `LOUPE_PX` across, hidden until
- * a finger becomes a hold. It shows what the finger covers, `LOUPE_ZOOM`
- * times larger, with a crosshair where the ray rests, or on the point an
- * app gave `focusLoupe`, and stands clear of the finger (`loupePlace`). Its
- * rim (`LOUPE_RIM`) turns from white to blue as the hold becomes a drag and
- * the trigger goes down. A phone has a glass of its own, but no page can
- * ask for it, so this copies a piece of the scene's canvas after every
- * frame of the session while it shows, and none while it is hidden. It takes no touches, so the finger's own events
+ * a finger becomes a hold. It shows what the finger covers, larger, with a
+ * crosshair where the ray rests, or on the point an app gave `focusLoupe`,
+ * and stands clear of the finger (`loupePlace`). Its rim turns from the
+ * hold's colour to the drag's as the hold becomes a drag and the trigger
+ * goes down. How it looks, and whether every hold shows it or only one the
+ * app gave a point, is the app's to set (`configureLoupe`). A phone has a
+ * glass of its own, but no page can ask for it, so this copies a piece of
+ * the scene's canvas after every frame of the session while it shows, and
+ * none while it is hidden. It takes no touches, so the finger's own events
  * still land on the layer. The `data-state` attribute is `hold` or `drag`
- * while it shows, for a test or a script that looks for it.
+ * while the finger holds, shown or not, for a test or a script that looks
+ * for it; its `display` says whether it is in sight.
  *
  * @param {() => HTMLCanvasElement | undefined} scene The canvas the
  *   session draws on.
@@ -1205,7 +1200,6 @@ function holdLoupe(scene) {
   element.style.cssText =
     `position:absolute;left:0;top:0;width:${LOUPE_PX}px;height:${LOUPE_PX}px;` +
     "box-sizing:border-box;border-radius:50%;border:3px solid;" +
-    "box-shadow:0 0 0 1px rgba(0,0,0,0.35),0 4px 16px rgba(0,0,0,0.4);" +
     "pointer-events:none;display:none";
   const context = element.getContext("2d");
   /**
@@ -1220,6 +1214,8 @@ function holdLoupe(scene) {
   /** The session the glass has asked for a frame of, if it has. */
   /** @type {XRSession | null} */
   let painting = null;
+  /** Whether the glass shows: the finger holds, and the app wants it. */
+  let shown = false;
 
   /** @param {number} x @param {number} y */
   const place = (x, y) => {
@@ -1235,12 +1231,19 @@ function holdLoupe(scene) {
   /**
    * Copy the piece of the scene around `at` in each frame of `owner` while
    * the glass shows. It runs as one of the session's frame callbacks, after
-   * the app's: the app asked for its next frame before the glass showed, and
-   * in every frame it asks for the next before the glass's callback does. A
-   * WebGL canvas keeps its picture only until the task that drew it ends,
-   * and is blank to `drawImage` after that. The frame a session that ended
-   * never ran leaves `painting` on it, so the next session's glass asks for
-   * frames of its own.
+   * the app's. A WebGL canvas keeps its picture only until the task that
+   * drew it ends, and is blank to `drawImage` after that, and before the
+   * app draws it is blank too. So the glass's first request must land
+   * behind the app's, and then every later one does: in each frame the app
+   * asks for its next before the glass's callback runs to ask for its own.
+   * What shows the glass decides where its call runs: the `HOLD_MS` timer
+   * runs between frames, behind the app's request, but `focusLoupe` and
+   * `configureLoupe` are called from the app's frame callback, before the
+   * app asks for its next frame. So the first request waits for a zero
+   * timeout, which runs after the frame's callbacks are over, whatever
+   * showed the glass. The frame a session that ended never ran leaves
+   * `painting` on it, so the next session's glass asks for frames of its
+   * own.
    *
    * @param {XRSession} owner
    */
@@ -1250,15 +1253,22 @@ function holdLoupe(scene) {
         return;
       }
       painting = null;
-      if (!element.dataset.state || session !== owner || !context) {
+      if (!shown || session !== owner || !context) {
         return;
       }
       painting = owner;
       owner.requestAnimationFrame(paint);
       copy(context);
+      if (element.style.display === "none") {
+        reveal();
+      }
     };
     painting = owner;
-    owner.requestAnimationFrame(paint);
+    setTimeout(() => {
+      if (painting === owner) {
+        owner.requestAnimationFrame(paint);
+      }
+    }, 0);
   };
 
   /** Where an app's world point lands on the page, for `focused`. */
@@ -1296,26 +1306,78 @@ function holdLoupe(scene) {
   const copy = (context) => {
     const canvas = scene();
     const size = element.width;
-    context.fillStyle = behind;
+    context.fillStyle = loupeLook.background ?? behind;
     context.fillRect(0, 0, size, size);
     if (canvas) {
       const box = canvas.getBoundingClientRect();
       const density = box.width > 0 ? canvas.width / box.width : 1;
       const shows = focused(box) ?? at;
-      const shown = LOUPE_PX / LOUPE_ZOOM;
+      const piece = LOUPE_PX / loupeLook.zoom;
       context.drawImage(
         canvas,
-        (shows.x - box.left - shown / 2) * density,
-        (shows.y - box.top - shown / 2) * density,
-        shown * density,
-        shown * density,
+        (shows.x - box.left - piece / 2) * density,
+        (shows.y - box.top - piece / 2) * density,
+        piece * density,
+        piece * density,
         0,
         0,
         size,
         size,
       );
     }
-    crosshair(context, size);
+    if (loupeLook.crosshair) {
+      crosshair(context, size);
+    }
+  };
+
+  /**
+   * Bring the glass in line with the finger's state, the app's look and,
+   * unless every hold shows it (`auto`), whether the app has given it a
+   * point. It runs at every change of any of them, `focusLoupe` and
+   * `configureLoupe` included, so a theme that flips restyles a glass that
+   * shows, and an app's first point shows it, growing in if the look says.
+   * Only a change of state or of look writes the rim and the shadow, so the
+   * call an app makes in every frame writes nothing while the glass stays.
+   * A glass that is to show stays out of sight until its first copy, which
+   * comes a frame later (`paintIn`), so it never shows an empty ring.
+   *
+   * @param {boolean} restyle Whether the state or the look changed.
+   */
+  const update = (restyle) => {
+    const state = element.dataset.state;
+    const showing = !!state && (loupeLook.auto || loupeFocus.set);
+    if (restyle) {
+      element.style.borderColor = state === "drag" ? loupeLook.rimDrag : loupeLook.rimHold;
+      element.style.boxShadow = loupeLook.shadow;
+    }
+    if (showing === shown) {
+      return;
+    }
+    shown = showing;
+    if (!shown) {
+      element.style.display = "none";
+      return;
+    }
+    if (session && painting !== session) {
+      paintIn(session);
+    }
+  };
+  loupeHook.changed = update;
+
+  /** Put the glass in sight, as its first copy lands, growing if it should. */
+  const reveal = () => {
+    element.style.display = "block";
+    if (loupeLook.grow) {
+      // Absent in jsdom, and on a browser too old for it the glass shows
+      // without growing.
+      element.animate?.(
+        [
+          { scale: 0.4, opacity: 0 },
+          { scale: 1, opacity: 1 },
+        ],
+        { duration: 120, easing: "ease-out" },
+      );
+    }
   };
 
   return {
@@ -1329,7 +1391,7 @@ function holdLoupe(scene) {
       session = opened;
     },
     /**
-     * Show (`x`, `y`) and put the glass beside it, if the glass shows. A
+     * Show (`x`, `y`) and put the glass beside it, if the finger holds. A
      * finger on a key is a drag too, and moves no glass.
      *
      * @param {number} x
@@ -1342,7 +1404,8 @@ function holdLoupe(scene) {
     },
     /**
      * Show what is around (`x`, `y`) beside it, growing out of the finger so
-     * the eye catches it.
+     * the eye catches it, unless the app wants the glass only for a point
+     * of its own (`auto`), which it has yet to give.
      *
      * @param {number} x
      * @param {number} y
@@ -1355,21 +1418,8 @@ function holdLoupe(scene) {
       behind = !page || page === "transparent" || page === "rgba(0, 0, 0, 0)" ? "#fff" : page;
       place(x, y);
       element.dataset.state = "hold";
-      element.style.borderColor = LOUPE_RIM.hold;
       focusLoupe(null);
-      element.style.display = "block";
-      if (session && painting !== session) {
-        paintIn(session);
-      }
-      // Absent in jsdom, and on a browser too old for it the glass shows
-      // without growing.
-      element.animate?.(
-        [
-          { scale: 0.4, opacity: 0 },
-          { scale: 1, opacity: 1 },
-        ],
-        { duration: 120, easing: "ease-out" },
-      );
+      update(true);
     },
     /**
      * Show (`x`, `y`), for a hold that has become a drag, whose ray follows
@@ -1381,10 +1431,9 @@ function holdLoupe(scene) {
     drag(x, y) {
       place(x, y);
       element.dataset.state = "drag";
-      element.style.borderColor = LOUPE_RIM.drag;
+      update(true);
     },
     hide() {
-      element.style.display = "none";
       delete element.dataset.state;
       focusLoupe(null);
     },

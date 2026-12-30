@@ -1,18 +1,44 @@
-// The point an app gives the touch layer's magnifying glass, in a module of
-// its own so that an app can import `focusLoupe` at its top level without
-// pulling the touch layer, which `offerHeadset` loads as a chunk of its own
-// for `?touch`, into its main chunk.
+// What an app tells the touch layer's magnifying glass: the point it shows
+// and how it looks. In a module of its own so that an app can import
+// `focusLoupe` and `configureLoupe` at its top level without pulling the
+// touch layer, which `offerHeadset` loads as a chunk of its own for
+// `?touch`, into its main chunk.
+
+import {
+  LOUPE_RIM,
+  LOUPE_SHADOW,
+  LOUPE_ZOOM,
+  loupeFocus,
+  loupeHook,
+  loupeLook,
+} from "./loupeState.js";
+
+export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
 
 /**
- * The point the magnifying glass shows in place of the ray's, while `set`:
- * `focusLoupe` writes it, and the touch layer's glass clears it as it shows
- * and as it hides. With a `camera` it is a point of the world, which the
- * glass projects through that camera at every copy; without one, `x` and `y`
- * are a point of the page. For `touch.js`, not for apps.
+ * How an app wants the magnifying glass to look and when it shows, for
+ * `configureLoupe`. Every field left out takes its default.
  *
- * @type {{ x: number, y: number, z: number, camera: import("three").Camera | null, set: boolean }}
+ * @typedef {object} LoupeOptions
+ * @property {number} [zoom] How much larger it shows things; `LOUPE_ZOOM`
+ *   by default.
+ * @property {string | { hold: string, drag: string }} [rim] The colour of
+ *   its rim, one for both states, or one while the finger holds and one once
+ *   the hold drags; `LOUPE_RIM` by default.
+ * @property {string | null} [background] What it shows where the scene
+ *   draws nothing, as in AR; by default, null, the page's `body` colour.
+ * @property {boolean} [crosshair] Whether a crosshair marks its middle;
+ *   true by default.
+ * @property {string} [shadow] Its CSS `box-shadow`; `LOUPE_SHADOW` by
+ *   default.
+ * @property {boolean} [grow] Whether it grows into place as it shows; true
+ *   by default.
+ * @property {boolean} [auto] Whether every hold shows it, true by default.
+ *   An app that wants it only while it moves something says false, and the
+ *   glass then shows while a held or dragging finger is down and the app
+ *   has given it a point with `focusLoupe`, and hides once the app gives
+ *   null.
  */
-export const loupeFocus = { x: 0, y: 0, z: 0, camera: null, set: false };
 
 /**
  * Point the magnifying glass of a `?touch` hold at another point than where
@@ -25,10 +51,12 @@ export const loupeFocus = { x: 0, y: 0, z: 0, camera: null, set: false };
  * beside the finger. It shows the point until it hides, at the finger's
  * lift, the browser's cancel or the session's end, and the next hold shows
  * the ray again; `null` goes back to the ray sooner, and so does a world
- * point behind the camera, while it is there. A point given while no glass
- * shows is dropped as the next one shows. Call it as the thing moves, in a
- * frame of the session before the glass copies that frame's picture, which
- * is after the app's own frame callback. It allocates nothing.
+ * point behind the camera, while it is there. A point given before the
+ * finger holds is dropped as the hold starts. With `auto: false`
+ * (`configureLoupe`), the point is what shows the glass, and `null` hides
+ * it. Call it as the thing moves, from the app's own frame callback: the
+ * glass copies each frame's picture after that callback, so it shows where
+ * the thing is in that frame. It allocates nothing.
  *
  * @overload
  * @param {{ x: number, y: number } | null} point A point of the page.
@@ -55,4 +83,28 @@ export function focusLoupe(point, camera) {
     loupeFocus.camera = null;
     loupeFocus.set = false;
   }
+  loupeHook.changed(false);
+}
+
+/**
+ * Set how the `?touch` hold's magnifying glass looks and when it shows
+ * (`LoupeOptions`). Each call states the whole look: a field left out goes
+ * back to its default, and `configureLoupe()` restores them all. It applies
+ * at once, to a glass that shows too, so an app that follows a light and a
+ * dark theme calls it again as the theme flips. The glass's size and where
+ * it stands beside the finger stay as they are.
+ *
+ * @param {LoupeOptions} [options]
+ */
+export function configureLoupe(options = {}) {
+  const { rim = LOUPE_RIM } = options;
+  loupeLook.zoom = options.zoom ?? LOUPE_ZOOM;
+  loupeLook.rimHold = typeof rim === "string" ? rim : rim.hold;
+  loupeLook.rimDrag = typeof rim === "string" ? rim : rim.drag;
+  loupeLook.background = options.background ?? null;
+  loupeLook.crosshair = options.crosshair ?? true;
+  loupeLook.shadow = options.shadow ?? LOUPE_SHADOW;
+  loupeLook.grow = options.grow ?? true;
+  loupeLook.auto = options.auto ?? true;
+  loupeHook.changed(true);
 }

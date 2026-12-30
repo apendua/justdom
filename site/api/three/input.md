@@ -73,7 +73,11 @@ The rules:
   so an app can hide it while a hand is busy with something else.
 
 `cursors(ctx, options)` puts a mark where each ray meets something interactive, one per hand that is
-pointing at something, gone with the hit:
+pointing at something, gone with the hit. It draws only in a session: on a page the mouse or the
+finger is the pointer, and the mark would only cover what it points at. In a session it draws while
+`showPointing` from `justdom-three/page` is true, as it is unless the `?touch` emulator of
+`justdom-xr` clears it, which hides the beams as well. Hidden, the hands still point, hover and
+press.
 
 ```js
 import { children, cursors } from "justdom-three";
@@ -99,10 +103,10 @@ controller's current `THREE.Intersection`, for a snapping preview, a measurement
 The manager casts only from XR controllers, so a scene that is also a page stands the mouse in for
 one: a group parked at the camera and turned to face the point under the mouse on every move over
 the canvas, registered with the manager as one more controller. Anything that answers a ray answers
-the mouse, and `cursors(ctx)` puts the hover mark on the page too. `render(fn)` mounts it for the
-whole scene by default, for the mouse and a pen, and leaves fingers to the page, so a page scrolls
-past its canvas as it always did. `pointer: true` takes fingers too, and `pointer: false` mounts no
-mouse at all, which leaves the canvas to the app:
+the mouse, though `cursors(ctx)` draws no mark for it. `render(fn)` mounts it for the whole scene by
+default, for the mouse and a pen, and leaves fingers to the page, so a page scrolls past its canvas
+as it always did. `pointer: true` takes fingers too, and `pointer: false` mounts no mouse at all,
+which leaves the canvas to the app:
 
 ```js
 import { render } from "justdom-three";

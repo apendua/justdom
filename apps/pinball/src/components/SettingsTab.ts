@@ -50,10 +50,9 @@ const Switch = (label: string, props: Readonly<SwitchProps>, toggle: () => void)
 
 /**
  * How the table plays, how loud it is, how hard it rumbles, how dark its parts
- * shade it and whether coins
- * and drones turn up on it, each taking effect as it is changed. In a session
- * there are two more, for what only a session has: the room behind the table,
- * and the frame rate readout.
+ * shade it and whether coins and drones turn up on it, each taking effect as it
+ * is changed. In a session there are two more, for what only a session has: the
+ * room behind the table, and the frame rate readout.
  */
 const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsControls) => {
   /** What wires a slider to one of the settings. */

@@ -30,6 +30,16 @@ describe("a part darkened at its foot", () => {
     expect(new Set(again.foot)).toEqual(new Set([0.5]));
     expect(new Set(none.foot)).toEqual(new Set([1]));
   });
+
+  it("is sent to the graphics card each time", () => {
+    const box = new THREE.BoxGeometry(1, 4, 1);
+    shadeFoot(box, 2);
+    const colour = box.getAttribute("color") as THREE.BufferAttribute;
+    const { version } = colour;
+    shadeFoot(box, 1);
+    expect(box.getAttribute("color")).toBe(colour);
+    expect(colour.version).toBeGreaterThan(version);
+  });
 });
 
 describe("a moving part's shade as a mesh", () => {

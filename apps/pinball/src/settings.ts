@@ -11,9 +11,9 @@ import { FIRST_THEME, type ThemeId } from "./style/themes.ts";
  * back, which `App.ts` hands to the table whenever they change; how loud the
  * machine is and how hard the controllers rumble, which the sounds and
  * `feedback.ts` read as each one plays; how dark the parts shade the table,
- * which `TableView` draws again whenever it changes; and whether coins and drones turn up,
- * which `game/Pickups.ts` asks every frame. They last the session and are not
- * saved.
+ * which `TableView` draws again whenever it changes; and whether coins and
+ * drones turn up, which `game/Pickups.ts` asks every frame. They last the
+ * session and are not saved.
  */
 export interface Settings {
   /** The table chosen on the menu, from `machine/tables.ts`. */

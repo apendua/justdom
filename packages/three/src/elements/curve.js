@@ -156,10 +156,15 @@ export function curveAbove(object) {
 export class Curve {
   /** The panel's container, whose frame the map is in. @type {Object3D} */
   #container;
-  /** The radius asked for, in px. A leaf has none. @type {() => number} */
-  #asked;
+  /**
+   * The radius asked for, in px. A leaf has none, and any that is not 0 says
+   * that it is bent.
+   *
+   * @type {() => number}
+   */
+  #asked = () => 1;
   /** How a leaf turns, null for a cylinder. @type {LeafOptions | null} */
-  #leaf;
+  #leaf = null;
   /** The container's world matrix as last inverted. */
   #inverted = new THREE.Matrix4();
 
@@ -202,9 +207,8 @@ export class Curve {
    */
   constructor(container, shape, panelWidth = () => 0) {
     this.#container = container;
-    this.#leaf = typeof shape === "object" ? shape : null;
     if (typeof shape === "object") {
-      this.#asked = () => 1;
+      this.#leaf = shape;
       this.uniforms.uLeaf.value.set(shape.hinge === "left" ? 1 : -1, 0, 0, shape.lift ?? 0);
     } else {
       this.#asked = typeof shape === "function" ? shape : () => shape;
@@ -222,8 +226,11 @@ export class Curve {
    * @returns {void}
    */
   resize(width) {
-    const radius = this.#leaf ? 1 : Math.max(this.#asked(), width / Math.PI);
-    this.uniforms.uCurve.value.set(width / 2, radius);
+    const asked = this.#asked();
+    this.uniforms.uCurve.value.set(
+      width / 2,
+      this.#leaf ? asked : Math.max(asked, width / Math.PI),
+    );
   }
 
   /** Whether the panel is a leaf. */

@@ -7,8 +7,6 @@ import {
   HOLD_BUZZ_MS,
   HOLD_MS,
   LOUPE_PX,
-  LOUPE_RIM,
-  LOUPE_ZOOM,
   Look,
   MIN_FOVY,
   PITCH_LIMIT,
@@ -20,7 +18,7 @@ import {
   loupePlace,
   tapDirection,
 } from "./touch.js";
-import { focusLoupe } from "./loupe.js";
+import { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, configureLoupe, focusLoupe } from "./loupe.js";
 
 /**
  * @param {number} actual
@@ -453,6 +451,7 @@ describe("installTouch", () => {
 
   afterEach(() => {
     mock.timers.reset();
+    configureLoupe();
   });
 
   it("draws one eye, at the head", () => {
@@ -907,6 +906,70 @@ describe("installTouch", () => {
       assert.equal(glass()?.state, "hold");
     });
 
+    it("looks as the app says, and changes as it shows", () => {
+      const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]"));
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(element.style.boxShadow, LOUPE_SHADOW);
+      configureLoupe({ rim: "rgb(10, 20, 30)", shadow: "0 4px 16px #0006" });
+      assert.equal(rim(), "rgb(10, 20, 30)", "a theme that flips restyles it at once");
+      assert.equal(element.style.boxShadow, "0 4px 16px #0006");
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      assert.equal(rim(), "rgb(10, 20, 30)", "one colour for both");
+      configureLoupe({ rim: { hold: "rgb(1, 2, 3)", drag: "rgb(4, 5, 6)" } });
+      assert.equal(rim(), "rgb(4, 5, 6)");
+      configureLoupe();
+      assert.equal(rim(), LOUPE_RIM.drag, "a call states the whole look");
+      assert.equal(element.style.boxShadow, LOUPE_SHADOW);
+    });
+
+    it("takes a rim of one colour or of both states, not of one state alone", () => {
+      configureLoupe({ rim: "#123456" });
+      configureLoupe({ rim: { hold: "#123456", drag: "#654321" } });
+      // @ts-expect-error A rim by state names both states.
+      configureLoupe({ rim: { hold: "#123456" } });
+      // @ts-expect-error The zoom is a number.
+      configureLoupe({ zoom: "2.2" });
+    });
+
+    it("grows in only if the look says", () => {
+      const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]"));
+      const animate = mock.fn();
+      Object.assign(element, { animate });
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(animate.mock.callCount(), 1);
+      finger("pointerup", 200, 400);
+      frames(3 * STEP_FRAMES);
+      configureLoupe({ grow: false });
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.ok(glass());
+      assert.equal(animate.mock.callCount(), 1);
+    });
+
+    it("shows, if the app says, only while the app gives it a point", () => {
+      configureLoupe({ auto: false });
+      focusLoupe({ x: 1, y: 2 });
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(glass(), null, "a point before the hold is not kept");
+      focusLoupe({ x: 1, y: 2 });
+      assert.deepEqual(glass(), showing("hold", 200, 400), "beside the finger, not the point");
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
+      assert.equal(rim(), LOUPE_RIM.drag);
+      focusLoupe(null);
+      assert.equal(glass(), null, "gone once the app lets go");
+      finger("pointermove", 100, 300);
+      focusLoupe({ x: 1, y: 2 });
+      assert.deepEqual(glass(), showing("drag", 100, 300), "back, where the finger is now");
+      finger("pointerup", 100, 300);
+      assert.equal(glass(), null);
+      focusLoupe({ x: 1, y: 2 });
+      assert.equal(glass(), null, "not without a finger");
+    });
+
     it("lets the touch under the glass reach the layer", () => {
       const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]"));
       assert.equal(element.style.pointerEvents, "none");
@@ -1076,6 +1139,42 @@ describe("installTouch", () => {
         camera.updateMatrixWorld();
         frames(1);
         assert.deepEqual(pixel(left), [255, 0, 0], "the ray's while the point is behind it");
+      });
+
+      it("shows as the app says: larger, on its own fill, with no crosshair", () => {
+        configureLoupe({ zoom: 3, background: "#0000ff", crosshair: false });
+        /** @type {any} */ (headset).appCanvas = undefined;
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
+        const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
+        const middle = element.width / 2;
+        const arm = Math.round(element.width * 0.07);
+        /** @param {number} x @param {number} y */
+        const at = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+        assert.deepEqual(at(middle - arm, middle), [0, 0, 255], "the fill, and no arm over it");
+        /** @type {any} */ (headset).appCanvas = scene;
+        frames(1);
+        // At 3x, 1 px inside the left edge is 25 px of the scene left of 195,
+        // and 15 px of the glass right of its middle is right of the edge.
+        const half = LOUPE_PX / 3 / 2;
+        assert.deepEqual(pixel(0.5 - (half - 1) / LOUPE_PX), [255, 0, 0]);
+        assert.deepEqual(pixel(0.5 + 18 / LOUPE_PX), [0, 255, 0]);
+        assert.deepEqual(pixel(0.5 + 12 / LOUPE_PX), [255, 0, 0], "5 px of the scene is 15");
+      });
+
+      it("copies nothing until the app gives it a point, if the app says", () => {
+        configureLoupe({ auto: false });
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(2);
+        const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
+        const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
+        assert.equal(context.getImageData(0, 0, 1, 1).data[3], 0, "hidden, it copies nothing");
+        focusLoupe({ x: 250, y: 400 });
+        frames(1);
+        assert.deepEqual(pixel(0.5), [0, 255, 0], "the app's point");
       });
 
       it("copies nothing while it is hidden", () => {

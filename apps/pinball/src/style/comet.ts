@@ -43,6 +43,7 @@ export const comet: Theme = {
     slingshot: "#e8e2ee",
     rail: "#c4c8d0",
     gate: c.cyan,
+    deck: c.cyan,
   },
   glow: c.amber,
   lit: { amber: c.amber, coral: c.coral, cyan: c.cyan, white: "#f4f2ff" },

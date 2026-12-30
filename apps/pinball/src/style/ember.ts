@@ -67,6 +67,7 @@ export const ember: Theme = {
     slingshot: "#f2c078",
     rail: "#c9a68a",
     gate: c.pale,
+    deck: c.pale,
   },
   glow: "#ff9a4a",
   lit: { amber: "#ffc84a", coral: c.orange, cyan: c.pale, white: "#fff3d6" },

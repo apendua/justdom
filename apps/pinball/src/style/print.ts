@@ -2,7 +2,7 @@ import { DEGREES, flipperTip, onPlayfield, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
-import type { Lamp, Painting, Theme } from "./types.ts";
+import type { Lamp, LampColors, Painting, Theme } from "./types.ts";
 
 /**
  * The printed playfield, as an SVG document over the machine's slab.
@@ -29,6 +29,14 @@ function lampPath(lamp: Lamp): string {
   const loop = (points: Point[]) => `M${points.map((p) => svgPoint(place(p))).join("L")}Z`;
   const hole = lampHole(lamp.shape);
   return loop(lampOutline(lamp.shape)) + (hole ? loop(hole) : "");
+}
+
+/** The colours a theme gives a lamp: its own, but for a bumper with a face. */
+export function lampColors({ lit, unlit, faces }: Theme, lamp: Lamp): LampColors {
+  if (faces && lamp.kind === "hit" && lamp.part === "bumper") {
+    return faces.caps[lamp.index % faces.caps.length];
+  }
+  return { lit: lit[lamp.color], unlit: unlit[lamp.color] };
 }
 
 /** A small seeded generator, so the same machine prints the same stars. */
@@ -168,7 +176,7 @@ export function printArt(
   // Every lamp, unlit.
   for (const lamp of lamps) {
     add(
-      `<path d="${lampPath(lamp)}" fill="${theme.unlit[lamp.color]}" fill-rule="evenodd" stroke="#000" stroke-opacity="0.5" stroke-width="0.08"/>`,
+      `<path d="${lampPath(lamp)}" fill="${lampColors(theme, lamp).unlit}" fill-rule="evenodd" stroke="#000" stroke-opacity="0.5" stroke-width="0.08"/>`,
     );
     if (lamp.kind === "letter") {
       const at: Point = [lamp.at[0], lamp.at[1] - lamp.size * 0.38];

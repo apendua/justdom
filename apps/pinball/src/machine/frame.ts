@@ -149,6 +149,7 @@ export const frame = {
   decks: [],
   upperFlippers: [],
   inserts: [],
+  plastics: [],
   flippers: [
     { pivot: [-PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: -30, raised: 22 },
     { pivot: [PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: 210, raised: 158 },

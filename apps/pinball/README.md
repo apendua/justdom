@@ -2,7 +2,7 @@
 
 A pinball machine in WebXR, and the first step towards designing your own: the machine is a drawing
 in data, and the physics and the scene are both built from it. There are five drawings so far, the
-Crown, Delta, Cascade, Summit and Nova tables, and four themes, any of which goes on any table.
+Crown, Delta, Cascade, Summit and Nova tables, and five themes, any of which goes on any table.
 
 It is built on `justdom-signal` for reactivity, `justdom-three` for the reactive three.js renderer
 and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
@@ -118,6 +118,7 @@ numbers the physics and the scoring need:
 | `flippers`      | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
 | `upperFlippers` | The flippers on a deck, each with the `side` whose button moves it.                                |
 | `inserts`       | Lamps the drawing places itself. Only the bumpers' halos and the letters are then placed by rule.  |
+| `plastics`      | Plates over the spaces walls close in, by their corners. The physics has none of them.             |
 | `plunger`       | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
@@ -333,11 +334,13 @@ wasm a callback it could not find; the comment in `vite.config.mts` says more.
 
 A theme is what the player sees of a table apart from its shape: the art printed on the playfield,
 the word its letters spell and their lettering, the colours of the lamps, of every part and of the
-room, and the ball's tail (`Theme` in `style/types.ts`). There are four, in `style/themes.ts`:
+room, and the ball's tail (`Theme` in `style/types.ts`). There are five, in `style/themes.ts`:
 **Comet**, a night sky with a comet; **Coral**, a reef in flat bays of blue and sand; **Ember**,
-black basalt over molten rock; and **Tulip**, flower rows and a mill in the blue and white of Delft
-tiles. `dress(machine, theme)` in the same file makes a table's decor, which the views draw from.
-The physics never sees any of it.
+black basalt over molten rock; **Tulip**, flower rows and a mill in the blue and white of Delft
+tiles; and **Orbit**, a painted sky of planets and nebulae. Choosing Nova puts it in Orbit, whose
+pictures are cut from the concept Nova was drawn after (`chooseTable` in `settings.ts`), and the
+player can then choose any other. `dress(machine, theme)` in the same file makes a table's decor,
+which the views draw from. The physics never sees any of it.
 
 A theme's art is drawn for no table in particular. `Theme.paint` gets the slab, the lamps and the
 middle and reach of the bumpers, and paints the field from those, and `style/print.ts` prints the
@@ -348,7 +351,8 @@ Chango, which are all under the SIL Open Font License. Comet uses fonts the syst
 
 The lamps and the print are the playfield's. What stands on a deck has no halo, and a ball on a deck
 or in a track lights nothing under it (`raised` in `style/lights.ts`), though its glow and its tail
-go up with it. A deck is drawn clear, in the theme's cyan, so what is under it shows.
+go up with it. A deck is drawn clear, in the theme's own tint (`parts.deck`), so what is under it
+shows.
 
 The lamps are in the same places in every theme. `style/lamps.ts` places each by rule from where the
 parts stand, so a machine edited part by part is dressed again by calling `dress` again, and its
@@ -358,6 +362,14 @@ channel beside a rail that is not much wider than the ball, pointing down the sl
 arrows down an orbit and the inlanes. A round rollover goes between two short rails, which is a top
 lane. The plunger lane gets arrows, and the letters, a star and arrows go down the middle line where
 they fit.
+
+Orbit's field is a picture, `Theme.picture`, which goes under the theme's SVG. An SVG drawn as an
+image cannot load a file, so the scene draws the picture to the canvas first, and the menu's cards
+have a small one of 4 kB inlined in theirs. A picture keeps its shape and lines up with the slab at
+the near end, so a table shorter than Nova loses the picture's far end. `Theme.faces` is a second
+file, with the pictures on the bumpers' caps and the slingshots, and gives each bumper's halo the
+colour of its cap (`components/faces.ts`). The plastics are printed with the picture too, or in the
+walls' colour in a theme without one. The files are in `style/orbit/`.
 
 A pale theme needs less light than a dark one for its colours to show, so a theme says how brightly
 its room is lit (`light`), and whether the ball's tail is light added to the field or ink laid over
@@ -522,7 +534,7 @@ the gamepad's actuator interfaces.
 | `style/types.ts`            | What a theme is, and what it makes of a machine: its lamps and its printed art.                                        |
 | `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.                          |
 | `style/themes.ts`           | The themes the menu offers, by id, and `dress`, which puts one on a machine.                                           |
-| `style/comet.ts`            | The Comet theme, and beside it `coral.ts`, `ember.ts` and `tulip.ts`: colours, lettering and field art.                |
+| `style/comet.ts`            | The Comet theme, and beside it `coral.ts`, `ember.ts`, `tulip.ts` and `orbit.ts`: colours, lettering and field art.    |
 | `style/lamps.ts`            | Where a table's lamps go.                                                                                              |
 | `style/print.ts`            | The printed playfield: a theme's field art under the shade, the lettering and the unlit lamps.                         |
 | `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                                  |
@@ -532,6 +544,7 @@ the gamepad's actuator interfaces.
 | `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                                    |
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
+| `components/faces.ts`       | The tops of the caps and the slingshots, laid out for a theme's pictures.                                              |
 | `components/shade.ts`       | The shade as three draws it: over the art, under a moving part, and at a standing part's foot.                         |
 | `components/Glass.ts`       | The glass over the table and what it reflects.                                                                         |
 | `components/PickupsView.ts` | The coins and the drones, and what is seen of one as the ball meets it.                                                |

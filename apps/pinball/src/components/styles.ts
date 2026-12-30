@@ -302,7 +302,7 @@ export const themeButton = stylesheet`
     gap: 2px;
     min-height: ${TARGET};
     margin: 0;
-    padding: 0 4px;
+    padding: 0 2px;
     font-family: inherit;
     font-size: 14px;
     font-weight: 600;
@@ -328,7 +328,7 @@ export const themeButton = stylesheet`
 export const swatch = stylesheet`
   .${CLASS_NAME} {
     flex: 0 0 auto;
-    width: 8px;
+    width: 6px;
     height: 20px;
     border-radius: 3px;
   }
@@ -336,7 +336,7 @@ export const swatch = stylesheet`
 
 export const themeName = stylesheet`
   .${CLASS_NAME} {
-    margin-left: 5px;
+    margin-left: 4px;
   }
 `;
 

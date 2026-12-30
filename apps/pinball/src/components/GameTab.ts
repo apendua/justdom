@@ -3,7 +3,7 @@ import { $, attr, branch, children, style, text } from "justdom-core";
 import { decorOf } from "../cabinet.ts";
 import type { Phase } from "../game/Game.ts";
 import { TABLE_IDS, TABLE_NOTES, type TableId, TABLES } from "../machine/tables.ts";
-import type { Settings } from "../settings.ts";
+import { chooseTable, type Settings } from "../settings.ts";
 import { tablePreview } from "../style/preview.ts";
 import { type ThemeId, THEME_IDS, THEMES } from "../style/themes.ts";
 import {
@@ -57,9 +57,7 @@ const TableCard = (id: TableId, settings: Settings) => {
     set("className", tableCard),
     attr({ type: "button", role: "radio" }),
     attr("aria-checked", () => String(chosen())),
-    on("click", () => {
-      settings.table = id;
-    }),
+    on("click", () => chooseTable(settings, id)),
     children(
       $("img", [
         set("className", tablePicture),

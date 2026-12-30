@@ -24,7 +24,7 @@ const at = ([x, y]: Point): string => `${x} ${-y}`;
 
 export function tablePreview(
   machine: Machine,
-  { art, theme: { parts: colors, lit } }: Decor,
+  { art, theme: { parts: colors, picture, faces } }: Decor,
 ): string {
   const { min, max } = slab(machine);
   const width = max[0] - min[0];
@@ -38,9 +38,15 @@ export function tablePreview(
   const [low, high] = levels.map((on) => [
     ...machine.gates.filter(on).map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.rails.filter(on).map(({ points }) => line(points, colors.rail, 0.8)),
-    ...machine.bumpers.filter(on).map((bumper) => disc(bumper.at, bumper.radius, colors.cap)),
+    ...machine.bumpers.flatMap((bumper, i) =>
+      on(bumper) ? [disc(bumper.at, bumper.radius, faces?.caps[i % 4].lit ?? colors.cap)] : [],
+    ),
   ]);
   const parts = [
+    // A theme's picture runs on over the plastics.
+    ...(picture ? [] : machine.plastics).map(
+      (corners) => `<polygon points="${corners.map(at).join(" ")}" fill="${colors.wall}"/>`,
+    ),
     ...machine.walls.map(({ from, to }) => line([from, to], colors.wall, 1.4)),
     ...machine.slingshots.map(
       ({ from, to, back }) =>
@@ -51,7 +57,7 @@ export function tablePreview(
     ...low,
     ...machine.decks.map(
       ({ corners }) =>
-        `<polygon points="${corners.map(at).join(" ")}" fill="${lit.cyan}" fill-opacity="${DECK_OPACITY}"/>`,
+        `<polygon points="${corners.map(at).join(" ")}" fill="${colors.deck}" fill-opacity="${DECK_OPACITY}"/>`,
     ),
     ...high,
     ...machine.tracks.flatMap((track) =>
@@ -64,11 +70,15 @@ export function tablePreview(
       ),
     ),
   ];
+  const under = picture
+    ? `<image href="${picture.card}" x="${min[0]}" y="${-max[1]}" width="${width}" ` +
+      `height="${max[1] - min[1]}" preserveAspectRatio="xMidYMax slice"/>`
+    : "";
   const svg =
     `<svg xmlns="http://www.w3.org/2000/svg" width="${width * RESOLUTION}" ` +
     `height="${SHOWN * RESOLUTION}" viewBox="${min[0]} ${-max[1]} ${width} ${SHOWN}">` +
     // The art is a document of its own, in the same centimetres.
-    `<svg x="${min[0]}" y="${-max[1]}"${art.slice("<svg".length)}` +
+    `${under}<svg x="${min[0]}" y="${-max[1]}"${art.slice("<svg".length)}` +
     `${parts.join("")}</svg>`;
   return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }

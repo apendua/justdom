@@ -1912,7 +1912,7 @@ describe("a nudge under Rapier", () => {
   });
 
   it("leaves a ball in a track to roll on as it was", () => {
-    /** How long a ball takes up the climb, nudged on the way or not. */
+    /** How many steps a ball takes up the climb, nudged on the way or not. */
     const climbed = (nudge: boolean) => {
       const table = new Table(summitMachine);
       const [[x, y], [nextX, nextY]] = climb.points;
@@ -1921,17 +1921,19 @@ describe("a nudge under Rapier", () => {
       table.dropBall([x - way[0] * 2, y - way[1] * 2], [way[0] * 330, way[1] * 330]);
       let out = false;
       let nudged = !nudge;
-      const took = run(table, 3, (result) => {
+      let steps = 0;
+      // Step by step, since the nudge would change the time by a few only.
+      while (!out && steps < 3 / STEP) {
+        steps += 1;
+        out = table.step(STEP).hits.some((hit) => hit.kind === "track");
         if (!nudged && table.ballRaised()) {
           nudged = true;
-          table.nudge("left");
+          table.nudge("up");
         }
-        out ||= result.hits.some((hit) => hit.kind === "track");
-        return out;
-      });
+      }
       table.dispose();
       expect(out && nudged).toBe(true);
-      return took;
+      return steps;
     };
     expect(climbed(true)).toBe(climbed(false));
   });

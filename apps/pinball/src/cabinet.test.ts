@@ -78,10 +78,18 @@ describe("a paused game", () => {
 });
 
 describe("a nudged table", () => {
-  it("moves the way it is shoved and comes back to its place", () => {
-    const { cabinet, menu, frames } = setUp();
+  /** Start a game and shoot its first ball. */
+  const shoot = ({ menu, frames }: ReturnType<typeof setUp>) => {
     menu.newGame();
     frames(1);
+    menu.plunger("pull", "Space");
+    menu.plunger("shoot", "Space");
+  };
+
+  it("moves the way it is shoved and comes back to its place", () => {
+    const app = setUp();
+    const { cabinet, menu, frames } = app;
+    shoot(app);
     menu.nudge("left");
     frames(4);
     expect(cabinet.shake.x).toBeLessThan(-0.2);
@@ -91,9 +99,9 @@ describe("a nudged table", () => {
   });
 
   it("is not nudged from behind the menu", () => {
-    const { cabinet, menu, frames } = setUp();
-    menu.newGame();
-    frames(1);
+    const app = setUp();
+    const { cabinet, menu, frames } = app;
+    shoot(app);
     menu.menu();
     menu.nudge("left");
     menu.menu();
@@ -103,16 +111,15 @@ describe("a nudged table", () => {
 
   it("buzzes once for a tilt", () => {
     let buzzes = 0;
-    const { cabinet, menu, frames } = setUp({ ...silentSounds(), tilt: () => buzzes++ });
-    menu.newGame();
-    frames(1);
-    menu.plunger("pull", "Space");
-    menu.plunger("shoot", "Space");
+    const app = setUp({ ...silentSounds(), tilt: () => buzzes++ });
+    const { cabinet, menu, frames } = app;
+    shoot(app);
     for (let i = 0; i < 3; i++) {
       menu.nudge("up");
     }
     frames(20);
     expect(cabinet.game.state.tilted).toBe(true);
     expect(buzzes).toBe(1);
+    expect(Math.max(...cabinet.lights.levels)).toBe(0);
   });
 });

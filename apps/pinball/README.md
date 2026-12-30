@@ -42,7 +42,8 @@ A **nudge** shoves the cabinet to the left, to the right or up the table, and th
 enough to bring a ball coming down the middle onto a flipper, if it is given in time. Nudge too
 often and the table **tilts**. The odd nudge is free, a second one soon after gets a warning on the
 backglass, and a third within a second or so tilts it. The flippers then hang dead and nothing
-scores until the ball drains.
+scores until the ball drains, and the playfield goes dark. A nudge does nothing while the ball waits
+for the plunger.
 
 | Input               | What it does                                                                       |
 | ------------------- | ---------------------------------------------------------------------------------- |
@@ -390,12 +391,13 @@ less a random share of up to 4% (`SHOT_SPREAD`), and works whenever the ball is 
 ball that rolled back can be shot again without being spent; a ball gone from the lane by the
 release is out of its reach, and nothing is shot. Scoring counts in `live` and nowhere else.
 
-A nudge while a ball is live makes the table sway by 0.4, and the sway dies down by 0.2 a second.
+A nudge moves a live ball and is nothing while one waits for the plunger, which it could otherwise
+shake out of the lane. Each makes the table sway by 0.4, and the sway dies down by 0.2 a second.
 Past 0.45 the player is warned, and at 1 the table is tilted until the ball drains. On a tilted
-table nothing scores, the lamps' goals do not count, a nudge is nothing, and `game/controls.ts`
-lowers the flippers and keeps them down. The plunger still works, for a ball that rolled back into
-the lane. The game reaches the table through `TableControls`, four methods, so `Game.test.ts` runs
-the rules against a fake and `table.test.ts` runs the table against Rapier.
+table nothing scores, a nudge is nothing, and `game/controls.ts` lowers the flippers and keeps them
+down, and every lamp on the playfield is out. The plunger still works, for a ball that rolled back
+into the lane. The game reaches the table through `TableControls`, four methods, so `Game.test.ts`
+runs the rules against a fake and `table.test.ts` runs the table against Rapier.
 
 `cabinet.ts` joins them. Everything built from a machine and a theme, the table, the game, the
 lights and the feedback, is one cabinet, and its loop, once a frame, charges the plunger by the time

@@ -33,9 +33,10 @@ import type { Nudge } from "../physics/table.ts";
  *   game's.
  * - **A hit** on a bumper, a post or a slingshot's face scores in `live` and
  *   nowhere else, and not on a tilted table.
- * - **A nudge** shoves the table, in any phase. In `live` it also sets the
- *   table swaying, by `NUDGE_SWAY`, and the sway dies down by `SWAY_SETTLE` a
- *   second. Over `SWAY_WARNING` the player is `warned`. At 1 the table is
+ * - **A nudge** in `live` shoves the table, and in every other phase is
+ *   nothing, so that a ball waiting for the plunger cannot be shaken out of the
+ *   lane past it. It sets the table swaying, by `NUDGE_SWAY`, and the sway dies
+ *   down by `SWAY_SETTLE` a second. Over `SWAY_WARNING` the player is `warned`. At 1 the table is
  *   `tilted`: until the ball drains, or the game ends or starts again,
  *   nothing scores, a nudge is nothing, and `controls.ts` holds the flippers
  *   down. So the odd nudge is free, and three in a second cost the ball. The
@@ -156,17 +157,15 @@ export class Game {
   }
 
   nudge(way: Nudge): void {
-    if (this.state.tilted) {
+    if (this.state.phase !== "live" || this.state.tilted) {
       return;
     }
     this.table.nudge(way);
-    if (this.state.phase === "live") {
-      this.sway += NUDGE_SWAY;
-      batch(() => {
-        this.state.tilted = this.sway >= 1;
-        this.state.warned = this.sway > SWAY_WARNING && !this.state.tilted;
-      });
-    }
+    this.sway += NUDGE_SWAY;
+    batch(() => {
+      this.state.tilted = this.sway >= 1;
+      this.state.warned = this.sway > SWAY_WARNING && !this.state.tilted;
+    });
   }
 
   /** Stop the table swaying, for the next ball or game. */

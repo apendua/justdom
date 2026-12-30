@@ -710,13 +710,11 @@ export class Table {
    * once, so it goes the way the shove does, as a ball does that a shoved wall
    * or flipper pushes along. A real cabinet leaves a ball that touches nothing
    * behind; here that ball is moved too, or most nudges would do nothing. One
-   * in a track is held between its rods, and rolls on as it was.
+   * in a track is held between its rods and rolls on as it was: `ride` gives it
+   * the track's own speed on the next step, whatever it is given here.
    */
   nudge(way: Nudge): void {
     this.nudgedWay = way;
-    if (this.riding >= 0) {
-      return;
-    }
     const [x, y] = NUDGES[way];
     const v = this.ball.linvel();
     this.ball.setLinvel({ x: v.x + x, y: v.y, z: v.z - y }, true);

@@ -264,14 +264,14 @@ describe("a game", () => {
     expect(game.state.tilted).toBe(true);
   });
 
-  it("does not tilt while the ball waits for the plunger", () => {
+  it("nudges nothing while the ball waits for the plunger", () => {
     const table = fakeTable();
     const game = new Game(table, 3, () => 0);
     game.start();
     for (let i = 0; i < 5; i++) {
       game.nudge("up");
     }
-    expect(table.calls).toHaveLength(6);
+    expect(table.calls).toEqual(["place"]);
     expect(game.state).toMatchObject({ warned: false, tilted: false });
   });
 

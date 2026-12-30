@@ -5,9 +5,9 @@ import type { Actions } from "./actions.ts";
  * keys are the flippers, as they are on every desktop pinball since the
  * nineties, with Z and / for a keyboard where a shift is awkward, space is
  * the plunger, X, B and the full stop nudge the table left, up and right, a
- * thumb's or a finger's reach from the flippers, enter or N starts a game, and escape or P opens the menu. The
- * emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, so
- * none of those are taken.
+ * thumb's or a finger's reach from the flippers, enter or N starts a game, and
+ * escape or P opens the menu. The emulator's dev UI drives its controllers from
+ * WASD, the arrows and Q/E/R, so none of those are taken.
  */
 export const KEYS = {
   left: ["ShiftLeft", "KeyZ"],

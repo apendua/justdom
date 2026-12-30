@@ -78,9 +78,9 @@ export function createCabinet(
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
  * takes the same, for the noises and the controllers' rumble, and is told of a
- * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`. The
- * `Lights` take it with where the ball is, and its `Trail` where the ball is;
- * a frame whose ball the table put somewhere by hand (`Table.placements`), at
+ * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`.
+ * The `Lights` take it with where the ball is, and its `Trail` where the ball
+ * is; a frame whose ball the table put somewhere by hand (`Table.placements`), at
  * the drain or for a new game, resets both.
  *
  * While `paused` says so no time passes, by the pause's rule in
@@ -101,6 +101,7 @@ export function cabinetLoop(
     ball: ballAt,
     raised: false,
     live: false,
+    tilted: false,
     hits: [],
     placed: false,
     flippers: [null, null],
@@ -146,6 +147,7 @@ export function cabinetLoop(
     toLights.dt = dt;
     toLights.raised = table.ballRaised();
     toLights.live = game.state.phase === "live" && !game.state.tilted;
+    toLights.tilted = game.state.tilted;
     toLights.hits = result.hits;
     toLights.placed = placed;
     toLights.flippers = result.flippers;

@@ -313,9 +313,11 @@ describe("installTouch", () => {
    * @param {number} x
    * @param {number} y
    * @param {number} [id]
+   * @param {EventTarget} [on] What the touch lands on: the layer, unless
+   *   something lies over it.
    */
-  function finger(type, x, y, id = 1) {
-    layer.dispatchEvent(
+  function finger(type, x, y, id = 1, on = layer) {
+    on.dispatchEvent(
       new PointerEvent(type, {
         pointerId: id,
         pointerType: "touch",
@@ -663,6 +665,92 @@ describe("installTouch", () => {
       finger("pointercancel", 200, 400);
       frames(3 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, []);
+    });
+  });
+
+  describe("on iOS", () => {
+    beforeEach(() => {
+      // The emulated headset's user agent, as IWER leaves it before the
+      // layer is built, and a switch the browser knows, as Safari 17.4 and
+      // later do: the switch goes by the second alone.
+      Object.defineProperty(navigator, "userAgent", {
+        configurable: true,
+        value:
+          "Mozilla/5.0 (X11; Linux x86_64; Quest 3) OculusBrowser/33.0 Chrome/126.0 VR Safari/537.36",
+      });
+      Object.defineProperty(window.HTMLInputElement.prototype, "switch", {
+        configurable: true,
+        get() {
+          return this.hasAttribute("switch");
+        },
+      });
+    });
+
+    afterEach(() => {
+      delete (/** @type {any} */ (window.HTMLInputElement.prototype).switch);
+      delete (/** @type {any} */ (navigator).userAgent);
+    });
+
+    const haptic = () =>
+      /** @type {HTMLInputElement} */ (layer.querySelector("[data-haptic-switch] input[switch]"));
+
+    it("lays a switch over the scene, under the buttons and the ring", async () => {
+      install();
+      await startSession();
+      assert.ok(haptic(), "the switch is there");
+      const order = [...layer.children];
+      const surface = order.findIndex((child) => child.contains(haptic()));
+      const ringAt = order.findIndex((child) => child.matches("[data-xr-hold-ring]"));
+      const exit = [...layer.querySelectorAll("button")].find((b) => b.textContent === "Exit");
+      const exitAt = order.findIndex((child) => exit && child.contains(exit));
+      assert.ok(surface < ringAt && surface < exitAt, "drawn first, so the rest sit over it");
+    });
+
+    it("takes a finger that lands on the switch as one on the scene", async () => {
+      install({ pitch: 0 });
+      await startSession();
+      finger("pointerdown", 200, 400, 1, haptic());
+      assert.ok(!rightParked());
+      near(rightRay().y, 0);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(ring()?.state, "hold");
+      finger("pointerup", 200, 400, 1, haptic());
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["squeeze 1", "squeeze 0"]);
+    });
+
+    it("keeps the switch's own events from the page", async () => {
+      install();
+      await startSession();
+      /** @type {string[]} */
+      const heard = [];
+      for (const type of ["click", "input", "change"]) {
+        document.addEventListener(type, () => heard.push(type));
+      }
+      haptic().click();
+      assert.deepEqual(heard, []);
+    });
+
+    it("leaves a touch on the switch to Safari, which ticks it", async () => {
+      install();
+      await startSession();
+      const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+      haptic().dispatchEvent(touch);
+      assert.equal(touch.defaultPrevented, false);
+    });
+  });
+
+  describe("off iOS", () => {
+    it("lays no switch, and a finger on the scene still drives the ray", async () => {
+      install({ pitch: 0 });
+      await startSession();
+      assert.equal(layer.querySelector("input"), null);
+      const surface = /** @type {HTMLElement} */ (layer.firstElementChild);
+      finger("pointerdown", 200, 400, 1, surface);
+      assert.ok(!rightParked());
+      const touch = new Event("touchstart", { bubbles: true, cancelable: true });
+      surface.dispatchEvent(touch);
+      assert.equal(touch.defaultPrevented, true, "and its long press selects nothing");
     });
   });
 

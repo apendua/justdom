@@ -7,6 +7,7 @@ import {
   pageHud,
   showPointing,
 } from "justdom-three/page";
+import { hapticSwitch } from "./hapticSwitch.js";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -58,9 +59,10 @@ export const STEP_FRAMES = 2;
 /**
  * How long the phone buzzes, in milliseconds, when a finger held still
  * becomes a hold: the short tick a phone gives a long press, so the player
- * knows the next move drags. A browser without `navigator.vibrate`, Safari
- * on iOS among them, gives none, and the hold's ring (`HOLD_RING_PX`) is
- * the only sign there.
+ * knows the next move drags. Safari on iOS has no `navigator.vibrate`, and
+ * there the hold ticks through a native switch instead (`hapticSwitch`); a
+ * browser with neither gives none, and the hold's ring
+ * (`HOLD_RING_PX`) is the only sign there.
  */
 export const HOLD_BUZZ_MS = 15;
 
@@ -393,7 +395,8 @@ const afterStep = (then) => {
  *   later. A drag the browser cancels before its trigger has gone down
  *   presses nothing and parks.
  * - A finger that becomes a hold with the controller buzzes the phone
- *   (`HOLD_BUZZ_MS`) and puts a ring (`HOLD_RING_PX`) on its landing point.
+ *   (`HOLD_BUZZ_MS`), or on iOS ticks it through `hapticSwitch`,
+ *   and puts a ring (`HOLD_RING_PX`) on its landing point.
  *   The ring fills and follows the finger once the hold is a drag, and goes
  *   as the finger lifts, the browser cancels it or the session ends.
  * - A hold that lifts without moving is a long press: the grip goes down
@@ -735,6 +738,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
         landed.kind = "hold";
         if (run) {
           navigator.vibrate?.(HOLD_BUZZ_MS);
+          haptic.tick();
           ring.show(landed.landed.x, landed.landed.y);
         }
       }
@@ -849,6 +853,16 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
 
   const layer = document.createElement("div");
   const hud = hudSlot();
+  // What a finger on the scene lands on. On iOS `hapticSwitch` lays a
+  // native switch, near invisible, over it, so a touch starts on the switch,
+  // and `tick` shifts the switch under the finger: at its next move, however
+  // small, Safari flips it and ticks, the one tick a page there can give in
+  // the middle of a touch.
+  // Elsewhere it lays nothing, and `tick` does nothing.
+  const surface = document.createElement("div");
+  surface.style.cssText = "position:absolute;inset:0";
+  layer.append(surface);
+  const haptic = hapticSwitch(surface);
   const ring = holdRing();
   layer.append(ring.element);
   // Over IWER's canvas, which it stands at 999.
@@ -864,7 +878,10 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
     "touchstart",
     (event) => {
       const target = event.target instanceof Element ? event.target : null;
-      if (!target?.closest("button") && !hud.contains(target)) {
+      // Nor one on what `hapticSwitch` laid over the surface, since its
+      // tick needs Safari to track the switch.
+      const onSwitch = !!target && target !== surface && surface.contains(target);
+      if (!target?.closest("button") && !hud.contains(target) && !onSwitch) {
         event.preventDefault();
       }
     },
@@ -875,7 +892,10 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   });
 
   layer.addEventListener("pointerdown", (event) => {
-    if (event.target !== layer) {
+    if (
+      event.target !== layer &&
+      !(event.target instanceof Node && surface.contains(event.target))
+    ) {
       return;
     }
     if (finger && second) {

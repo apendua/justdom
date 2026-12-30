@@ -57,6 +57,7 @@ function input(over: Partial<LightsInput> = {}): LightsInput {
   return {
     dt: 0.05,
     ball: away,
+    raised: false,
     live: true,
     hits: [],
     placed: false,
@@ -87,6 +88,16 @@ describe("the lights", () => {
     const lights = new Lights(lamps, BALL);
     lights.frame(input({ ball: [pass.at[0] + pass.size + BALL, pass.at[1]] }));
     expect(level(lights, pass)).toBe(0);
+  });
+
+  it("lights nothing under a ball that is over the playfield", () => {
+    const lights = new Lights(lamps, BALL);
+    lights.frame(input({ ball: pass.at, raised: true }));
+    lights.frame(input({ ball: lanes[0].at, raised: true }));
+    expect(level(lights, pass)).toBe(0);
+    expect(level(lights, lanes[0])).toBe(0);
+    lights.frame(input({ ball: lanes[0].at }));
+    expect(level(lights, lanes[0])).toBe(1);
   });
 
   it("lights a halo on a hit of its own part only, and fades it", () => {

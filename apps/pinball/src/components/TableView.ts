@@ -4,13 +4,16 @@ import { $, children, useFrame } from "justdom-three";
 import { component, type Derived, effects, onCleanup } from "justdom-signal";
 import type { Cabinet } from "../cabinet.ts";
 import {
+  allFlippers,
   bumperShape,
+  deckPoints,
   DEGREES,
   FLOOR_THICKNESS,
   flipperBladePoints,
   GATE_THICKNESS,
   gateLine,
   layAlong,
+  postHeight,
   RAIL_RADIUS,
   railHeight,
   railRuns,
@@ -23,7 +26,9 @@ import {
 import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
-import LampsView from "./LampsView.ts";
+import { DECK_OPACITY } from "../style/preview.ts";
+import LampsView, { DECK_ORDER } from "./LampsView.ts";
+import { trackGeometry } from "./trackGeometry.ts";
 
 /**
  * The machine, drawn.
@@ -56,9 +61,9 @@ const STANDOFF_SHARE = 0.6;
 
 /**
  * A flap as it is drawn: a plate hung by its top edge this high over the
- * playfield, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball, which
- * puts its lower edge over the ball, and closes most of the way in `GATE_TIME`
- * seconds. The physics opens and shuts it at once
+ * level it is on, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball,
+ * which puts its lower edge over the ball, and closes most of the way in
+ * `GATE_TIME` seconds. The physics opens and shuts it at once
  * (`physics/table.ts`), and the swing is only drawn.
  */
 const GATE_TOP = 3.1;
@@ -188,6 +193,14 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     flipper: lambert(parts.flipper),
     skirt: lambert(parts.skirt),
     gate: lambert(parts.gate),
+    // Clear, and tinted in the theme's cyan, so that the playfield and the
+    // ball show through it.
+    deck: new THREE.MeshLambertMaterial({
+      color: decor.theme.lit.cyan,
+      transparent: true,
+      opacity: DECK_OPACITY,
+      depthWrite: false,
+    }),
     rail: new THREE.MeshStandardMaterial({
       color: parts.rail,
       metalness: 1,
@@ -237,9 +250,9 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
     materials.ball,
   );
-  const flipperMeshes = machine.flippers.map((flipper) => {
+  const flipperMeshes = allFlippers(machine).map((flipper) => {
     const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
-    mesh.position.set(flipper.pivot[0], 0, -flipper.pivot[1]);
+    mesh.position.set(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1]);
     mesh.rotation.y = flipper.rest * DEGREES;
     return mesh;
   });
@@ -249,7 +262,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32)),
       caps[index],
     );
-    mesh.position.set(bumper.at[0], capCentre, -bumper.at[1]);
+    mesh.position.set(bumper.at[0], (bumper.base ?? 0) + capCentre, -bumper.at[1]);
     return mesh;
   });
 
@@ -263,7 +276,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     mesh.position.y = -GATE_DROP / 2;
     const hinge = new THREE.Group();
     hinge.add(mesh);
-    hinge.position.set(centre[0], GATE_TOP, -centre[1]);
+    hinge.position.set(centre[0], (gate.base ?? 0) + GATE_TOP, -centre[1]);
     // Turned about the hinge last, in the flap's own frame, so the swing is
     // `rotation.x` whichever way the flap runs.
     hinge.rotation.order = "YXZ";
@@ -282,7 +295,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     table.readBallRotation(rotation);
     ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
     for (let i = 0; i < flipperMeshes.length; i++) {
-      flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
+      flipperMeshes[i].rotation.y = table.flipperAngle(i) * DEGREES;
     }
     const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
     last = time;
@@ -299,7 +312,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     }
   });
 
-  const wallGeometry = keep(new THREE.BoxGeometry(1, machine.glassHeight, WALL_THICKNESS));
+  const wallGeometry = keep(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
   const rodHeight = railHeight(machine);
   const standoffGeometry = keep(
     new THREE.CylinderGeometry(
@@ -343,7 +356,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         const { centre, length, angle } = wallPose(wall);
         return $(new THREE.Mesh(wallGeometry, materials.wall), [
           effects((o) => {
-            o.position.set(centre[0], machine.glassHeight / 2, -centre[1]);
+            o.position.set(centre[0], machine.partHeight / 2, -centre[1]);
             o.rotation.y = angle;
             o.scale.x = length;
           }),
@@ -358,25 +371,26 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
           ),
           [
             effects((o) => {
-              o.position.set(bumper.at[0], skirtHeight / 2, -bumper.at[1]);
+              o.position.set(bumper.at[0], (bumper.base ?? 0) + skirtHeight / 2, -bumper.at[1]);
             }),
           ],
         );
       }),
       ...capMeshes.map((mesh) => $(mesh)),
-      ...machine.posts.map((post) =>
-        $(
+      ...machine.posts.map((post) => {
+        const height = postHeight(machine, post);
+        return $(
           new THREE.Mesh(
-            keep(new THREE.CylinderGeometry(post.radius, post.radius, machine.glassHeight, 16)),
+            keep(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),
             materials.post,
           ),
           [
             effects((o) => {
-              o.position.set(post.at[0], machine.glassHeight / 2, -post.at[1]);
+              o.position.set(post.at[0], height / 2, -post.at[1]);
             }),
           ],
-        ),
-      ),
+        );
+      }),
       // A slingshot too thin to have a face is left out, as the physics
       // leaves it out: both go by `slingshotFace`.
       ...machine.slingshots.flatMap((slingshot, index) =>
@@ -393,7 +407,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
             ),
             [
               effects((o) => {
-                o.position.set(centre[0], rodHeight, -centre[1]);
+                o.position.set(centre[0], (rail.base ?? 0) + rodHeight, -centre[1]);
                 const q = layAlong(angle);
                 o.quaternion.set(q.x, q.y, q.z, q.w);
               }),
@@ -403,11 +417,21 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         ...rail.points.map((point) =>
           $(new THREE.Mesh(standoffGeometry, materials.rail), [
             effects((o) => {
-              o.position.set(point[0], rodHeight / 2, -point[1]);
+              o.position.set(point[0], (rail.base ?? 0) + rodHeight / 2, -point[1]);
             }),
           ]),
         ),
       ]),
+      ...machine.decks.map((deck) =>
+        $(new THREE.Mesh(keep(hull(deckPoints(deck))), materials.deck), [
+          effects((o) => {
+            o.renderOrder = DECK_ORDER;
+          }),
+        ]),
+      ),
+      ...machine.tracks.map((track) =>
+        $(new THREE.Mesh(keep(trackGeometry(machine, track)), materials.rail)),
+      ),
       ...gateHinges.map((hinge) => $(hinge)),
       LampsView(ctx, decor, lights, trail, table),
       ...flipperMeshes.map((mesh) => $(mesh)),

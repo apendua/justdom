@@ -27,5 +27,5 @@ export const FIRST_THEME: ThemeId = THEME_IDS[0];
 export function dress(machine: Machine, theme: Theme): Decor {
   const field = createField(machine);
   const lamps = placeLamps(machine, field, theme.word);
-  return { theme, lamps, art: printArt(machine, field, lamps, theme) };
+  return { theme, field, lamps, art: printArt(machine, field, lamps, theme) };
 }

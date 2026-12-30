@@ -104,6 +104,13 @@ import {
  * ball goes into a track, and not to one in a track, on a deck or on its way
  * down from either.
  *
+ * A target (`Target`) is something on the playfield that is not a part of the
+ * machine, a coin or a drone (`game/Pickups.ts`), and has no collider. After
+ * each step the ball meets every live target it overlaps, seen from above,
+ * unless the ball is raised (`ballRaised`): off the playfield on a deck or in a
+ * track. That is a hit of the target's kind, it is live no more, and one with
+ * a kick kicks the ball away from its middle as a bumper does.
+ *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
  * open, and on the flap's level rather than over it or under it. That is for
  * the drawing, and the physics does not read it.
@@ -203,6 +210,19 @@ function bouncy(desc: RAPIER.ColliderDesc, restitution: number): RAPIER.Collider
 
 export type Side = 0 | 1;
 
+/** A coin or a drone for the ball to meet (the header's rules). */
+export interface Target {
+  readonly kind: "coin" | "drone";
+  /** Where its middle is in the drawing. Whoever owns it may move it. */
+  readonly at: [number, number];
+  readonly radius: number;
+  readonly score: number;
+  /** How fast it sends the ball off, in centimetres a second, or 0 for not. */
+  readonly kick: number;
+  /** Whether the ball can meet it. The table clears it as the ball does. */
+  live: boolean;
+}
+
 /**
  * A contact begun and not yet reported (see `Hit`), of any part but a
  * bumper or a slingshot's face:
@@ -274,10 +294,12 @@ export interface Hit {
     | "gate"
     | "slingshot"
     | "slingshotSide"
-    | "track";
+    | "track"
+    | Target["kind"];
   /**
    * The part's index in its list of the drawing; a flipper's is its side,
-   * whichever level it stands on.
+   * whichever level it stands on, and a coin's or a drone's is its place in
+   * the targets the table was given.
    */
   index: number;
   /**
@@ -286,8 +308,8 @@ export interface Hit {
    */
   score: number;
   /**
-   * How hard this part met the ball, in centimetres a second, or 0 for a bumper
-   * or a slingshot's kick: the normal impulse the part's contact gave the ball,
+   * How hard this part met the ball, in centimetres a second, or 0 for a
+   * bumper, a slingshot's kick, a track, a coin or a drone: the normal impulse the part's contact gave the ball,
    * over the ball's mass, which is the change it made to the ball's speed
    * square to the part, the speed it came in with and the speed it went out
    * with together. Every hit is measured on its own pair, so a contact in the
@@ -451,6 +473,7 @@ export class Table {
    * where the ball was when a contact it reports was found.
    */
   private readonly ballPoint: [number, number] = [0, 0];
+  private targets: readonly Target[] = [];
 
   constructor(machine: Machine) {
     this.machine = machine;
@@ -720,6 +743,11 @@ export class Table {
     }
   }
 
+  /** Give the ball `targets` to meet, in place of any it had. */
+  setTargets(targets: readonly Target[]): void {
+    this.targets = targets;
+  }
+
   /** Raise every flipper on `side`, on the playfield and on a deck. */
   setFlipper(side: Side, raised: boolean): void {
     this.raised[side] = raised;
@@ -853,6 +881,7 @@ export class Table {
         this.kick(face.out[0], face.out[1], kick);
       }
     }
+    this.meetTargets();
     if (this.riding < 0) {
       this.enterTracks();
     }
@@ -864,6 +893,26 @@ export class Table {
     // Where the next step starts from, with no read of its own.
     this.ballPoint[0] = this.ballAt.x;
     this.ballPoint[1] = -this.ballAt.z;
+  }
+
+  /** Meet every live target the ball is over (the header's rules). */
+  private meetTargets(): void {
+    if (this.targets.length === 0 || this.ballRaised()) {
+      return;
+    }
+    for (let i = 0; i < this.targets.length; i++) {
+      const target = this.targets[i];
+      const dx = this.ballAt.x - target.at[0];
+      const dy = -this.ballAt.z - target.at[1];
+      if (!target.live || Math.hypot(dx, dy) >= this.machine.ballRadius + target.radius) {
+        continue;
+      }
+      target.live = false;
+      this.addHit(target.kind, i, target.score);
+      if (target.kick > 0) {
+        this.kick(dx, dy, target.kick);
+      }
+    }
   }
 
   /** How far the ball's middle is square to flap `i`, to its through side. */
@@ -1180,10 +1229,10 @@ export class Table {
   };
 
   /**
-   * A kick, a pop bumper's or a slingshot's: the ball leaves along `[x, y]`
-   * of the drawing at `kick`, keeping whatever it had across that line. A
-   * bumper kicks along the line from its centre, a slingshot square to its
-   * face.
+   * A kick, a pop bumper's, a slingshot's or a drone's: the ball leaves along
+   * `[x, y]` of the drawing at `kick`, keeping whatever it had across that
+   * line. A bumper and a drone kick along the line from their centre, a
+   * slingshot square to its face.
    */
   private kick(x: number, y: number, kick: number): void {
     const v = this.ball.linvel();

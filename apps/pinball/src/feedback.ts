@@ -15,7 +15,7 @@ import type { Sounds } from "./sounds.ts";
  * The rule for the hands: a flipper is felt in the hand on its side, which is
  * the hand whose trigger works it, when its coil fires and when its blade
  * strikes the ball; what shakes the whole cabinet, a bumper, a slingshot, the
- * plunger's shot and the drain, is felt in both. A hand with no motors, a
+ * plunger's shot and the drain, is felt in both, and so are a coin and a drone. A hand with no motors, a
  * tracked hand or the page's mouse, feels nothing, and neither does anything
  * outside a session.
  *
@@ -53,6 +53,12 @@ export const BUMPER: HapticEffect = { duration: 30, strongMagnitude: 0.3, weakMa
  * bumper's.
  */
 export const SLINGSHOT: HapticEffect = { duration: 20, strongMagnitude: 0.25, weakMagnitude: 0.3 };
+
+/** A coin picked up: a tick. */
+export const COIN: HapticEffect = { duration: 15, strongMagnitude: 0, weakMagnitude: 0.4 };
+
+/** A drone destroyed, through the cabinet: longer than a bumper's. */
+export const DRONE: HapticEffect = { duration: 90, strongMagnitude: 0.6, weakMagnitude: 0.4 };
 
 /** The plunger's shot at full strength. */
 export const PLUNGER: HapticEffect = { duration: 80, strongMagnitude: 0.9, weakMagnitude: 0.4 };
@@ -173,6 +179,14 @@ export function createFeedback(
             }
             break;
           }
+          case "coin":
+            sounds.coin(where(hit.ball));
+            feel(session, "both", COIN, 1);
+            break;
+          case "drone":
+            sounds.drone(where(hit.ball));
+            feel(session, "both", DRONE, 1);
+            break;
           case "track":
             sounds.rail(where(hit.ball), TRACK_RING);
             break;

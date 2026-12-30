@@ -3,6 +3,7 @@ import { createLamps, type TableLamps } from "./components/TableView.ts";
 import { createFeedback, type Feedback } from "./feedback.ts";
 import { type Controls, createControls } from "./game/controls.ts";
 import { Game } from "./game/Game.ts";
+import { Pickups } from "./game/Pickups.ts";
 import type { Machine } from "./machine/types.ts";
 import { type BallPose, MAX_FRAME, Table } from "./physics/table.ts";
 import type { Settings } from "./settings.ts";
@@ -15,7 +16,7 @@ import type { Decor } from "./style/types.ts";
 /**
  * Everything built from one machine and theme but its meshes: the table under
  * Rapier, the game and its controls, the playfield's lights and tail, and the
- * noises' and rumble's feedback. `TableView` draws it.
+ * noises' and rumble's feedback, and the coins and drones that turn up. `TableView` draws it.
  */
 export interface Cabinet {
   machine: Machine;
@@ -23,6 +24,7 @@ export interface Cabinet {
   table: Table;
   game: Game;
   controls: Controls;
+  pickups: Pickups;
   lamps: TableLamps;
   lights: Lights;
   trail: Trail;
@@ -55,12 +57,15 @@ export function createCabinet(
   onCleanup(() => table.dispose());
   const game = new Game(table, machine.balls);
   const decor = decorOf(machine, theme);
+  const pickups = new Pickups(decor.field);
+  table.setTargets(pickups.targets);
   return {
     machine,
     decor,
     table,
     game,
     controls: createControls(game, table),
+    pickups,
     lamps: createLamps(machine),
     lights: new Lights(decor.lamps, machine.ballRadius),
     trail: new Trail(decor.theme.tail, machine.ballRadius),
@@ -74,6 +79,7 @@ export function createCabinet(
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
  * takes the same, for the noises and the controllers' rumble. The
+ * coins and drones (`game/Pickups.ts`) go on after it, by the game's phase. The
  * `Lights` take it with where the ball is, and its `Trail` where the ball is;
  * a frame whose ball the table put somewhere by hand (`Table.placements`), at
  * the drain or for a new game, resets both.
@@ -82,7 +88,7 @@ export function createCabinet(
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
-  { machine, table, game, lamps, lights, trail, feedback }: Cabinet,
+  { machine, table, game, pickups, lamps, lights, trail, feedback }: Cabinet,
   paused: () => boolean,
   presenting: () => XRSession | null,
 ): (time: number) => void {
@@ -123,6 +129,7 @@ export function cabinetLoop(
     table.readBall(ball);
     ballAt[0] = ball.x;
     ballAt[1] = -ball.z;
+    pickups.frame(dt, game.state.phase, game.state.ball, ballAt);
     // The drain and a new game both put the ball back by hand, in this frame
     // or between the last one and this.
     const placed = table.placements !== placements;

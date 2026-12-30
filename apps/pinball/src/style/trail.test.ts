@@ -74,4 +74,15 @@ describe("the ball's tail", () => {
     expect(trail.strength).toBeGreaterThan(0.9);
     expect(trail.shade[2]).toBeGreaterThan(0);
   });
+
+  it("follows the ball up, each place at the height the ball had there", () => {
+    const trail = new Trail(tail, RADIUS);
+    for (let i = 0; i <= 10; i++) {
+      trail.frame([0, i], DT, i / 2);
+    }
+    expect([...trail.heights]).toEqual([5, 4.5, 4, 3.5, 3, 2.5, 2, 1.5]);
+    trail.reset();
+    trail.frame([0, 0], DT);
+    expect(trail.heights.every((height) => height === 0)).toBe(true);
+  });
 });

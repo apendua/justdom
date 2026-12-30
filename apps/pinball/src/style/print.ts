@@ -1,4 +1,4 @@
-import { DEGREES, flipperTip, slab } from "../machine/geometry.ts";
+import { DEGREES, flipperTip, onPlayfield, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
@@ -92,7 +92,7 @@ export function printArt(
   const box = slab(machine);
   const width = box.max[0] - box.min[0];
   const height = box.max[1] - box.min[1];
-  const { bumpers } = machine;
+  const bumpers = machine.bumpers.filter(onPlayfield);
   const centre: Point =
     bumpers.length > 0
       ? [

@@ -12,6 +12,8 @@ import type { Tail } from "./types.ts";
  * - The ribbon has two points for each of the last `tail.length` places the
  *   ball was, the newest first: one each side of the path, square to it, as
  *   far from it as the tail is wide there.
+ * - Each place has a height too, how far over the playfield the bottom of the
+ *   ball was, which both its points take.
  * - Each point's shade is how bright the tail is there, from 1 at the head
  *   to 0 at the end, times the tail's strength. A place the ball has not
  *   been yet, after a reset, has a shade of 0.
@@ -41,7 +43,10 @@ export class Trail {
   readonly ribbon: Float32Array;
   /** One shade a point of the ribbon. */
   readonly shade: Float32Array;
+  /** One height a place, the newest first, in centimetres. */
+  readonly heights: Float32Array;
   private readonly path: Float32Array;
+  private readonly pathHeights: Float32Array;
   private head = 0;
   private count = 0;
   private speed = 0;
@@ -51,6 +56,8 @@ export class Trail {
     private readonly ballRadius: number,
   ) {
     this.path = new Float32Array(tail.length * 2);
+    this.pathHeights = new Float32Array(tail.length);
+    this.heights = new Float32Array(tail.length);
     this.ribbon = new Float32Array(tail.length * 4);
     this.shade = new Float32Array(tail.length * 2);
   }
@@ -66,20 +73,26 @@ export class Trail {
     this.speed = 0;
   }
 
-  frame(at: Point, dt: number): void {
-    const { path, tail } = this;
+  /** The ball is at `at` with its bottom `height` over the playfield. */
+  frame(at: Point, dt: number, height = 0): void {
+    const { path, pathHeights, tail } = this;
     const n = tail.length;
     if (this.count > 0) {
       if (dt === 0) {
         return;
       }
       const last = this.head * 2;
-      const moved = Math.hypot(at[0] - path[last], at[1] - path[last + 1]);
+      const moved = Math.hypot(
+        at[0] - path[last],
+        at[1] - path[last + 1],
+        height - pathHeights[this.head],
+      );
       this.speed += (moved / dt - this.speed) * SMOOTHING;
     }
     this.head = (this.head + 1) % n;
     path[this.head * 2] = at[0];
     path[this.head * 2 + 1] = at[1];
+    pathHeights[this.head] = height;
     this.count = Math.min(n, this.count + 1);
 
     const strength = this.strength;
@@ -89,6 +102,7 @@ export class Trail {
       const here = this.index(known);
       const x = path[here];
       const y = path[here + 1];
+      this.heights[k] = pathHeights[here / 2];
       // Square to the path, from the places either side of this one.
       const before = this.index(Math.max(0, known - 1));
       const after = this.index(Math.min(this.count - 1, known + 1));

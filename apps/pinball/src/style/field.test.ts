@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { demoMachine } from "../test/demo.ts";
 import { flipperTip } from "../machine/geometry.ts";
+import { climb, descent, summitMachine } from "../machine/summit.ts";
 import type { Machine } from "../machine/types.ts";
 import {
   cellAt,
@@ -65,5 +66,25 @@ describe("the field of the demo machine", () => {
       posts: [...machine.posts, { at: machine.plunger.rest, radius: 1, score: 0 }],
     };
     expect(createField(boxed).reach.every((cell) => cell === 0)).toBe(true);
+  });
+});
+
+describe("the field under a table's upper level", () => {
+  const field = createField(summitMachine);
+
+  it("reaches under a deck and under a track high enough to pass", () => {
+    expect(reaches(field, [2, 80])).toBe(true);
+    const [x, y] = descent.points[3];
+    expect(reaches(field, [x, y])).toBe(true);
+  });
+
+  it("does not reach under the low end of a climb, and counts nothing on a deck", () => {
+    const [x, y] = climb.points[1];
+    expect(reaches(field, [x, y])).toBe(false);
+    const raised = summitMachine.bumpers.findIndex(({ base }) => base);
+    expect(raised).toBeGreaterThan(-1);
+    expect(field.parts.some(({ kind, index }) => kind === "bumper" && index === raised)).toBe(
+      false,
+    );
   });
 });

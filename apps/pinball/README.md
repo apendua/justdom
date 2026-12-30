@@ -1,8 +1,8 @@
 # Pinball
 
 A pinball machine in WebXR, and the first step towards designing your own: the machine is a drawing
-in data, and the physics and the scene are both built from it. There are three drawings so far, the
-Crown, Delta and Cascade tables, and four themes, any of which goes on any table.
+in data, and the physics and the scene are both built from it. There are four drawings so far, the
+Crown, Delta, Cascade and Summit tables, and four themes, any of which goes on any table.
 
 It is built on `justdom-signal` for reactivity, `justdom-three` for the reactive three.js renderer
 and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
@@ -34,7 +34,8 @@ and let go. No two full pulls are quite as strong, so the ball does not always c
 A short pull does not get the ball to the top of the lane, and it rolls back down for another go.
 The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
 grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
-100, and the posts and the slingshots 10 each.
+100, the posts and the slingshots 10 each, and the climb to the Summit table's deck and the loop
+over it 500 each.
 
 | Input               | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
@@ -98,16 +99,19 @@ the playfield with 0 in the middle and `y` up it from the drain at 0, with the b
 numbers beside it. Everything that stands on the playfield is a shape in that drawing and the
 numbers the physics and the scoring need:
 
-| Part         | What it is                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `walls`      | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them.       |
-| `bumpers`    | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
-| `posts`      | Round rubber. Bouncy, and score a little.                                                          |
-| `slingshots` | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
-| `rails`      | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
-| `gates`      | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
-| `flippers`   | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
-| `plunger`    | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
+| Part            | What it is                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| `walls`         | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them.       |
+| `bumpers`       | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
+| `posts`         | Round rubber. Bouncy, and score a little.                                                          |
+| `slingshots`    | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
+| `rails`         | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
+| `gates`         | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
+| `tracks`        | A raised rail: rods that carry the ball along points with a height, and score at the far end.      |
+| `decks`         | A second level: a flat plate over the playfield, by its corners and its height.                    |
+| `flippers`      | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
+| `upperFlippers` | The flippers on a deck, each with the `side` whose button moves it.                                |
+| `plunger`       | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
 `components/TableView.ts` builds the meshes from it, and both take their measurements from
@@ -115,6 +119,10 @@ Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapi
 ball meets is what is drawn. A theme dresses the same machine with printed art, lamps and colours
 (_The themes_ below). A designer that lets the player draw a table writes a `Machine` and hands it
 to the same three; that is the step this prototype is built to take next.
+
+A bumper, a rail, a flap or a flipper can stand on a deck, and its `base` says how high that is; one
+without stands on the playfield. `partHeight` is how tall the parts stand and `glassHeight` how high
+the glass is, the same on a table of one level.
 
 Every part is its own entry with the points a designer would drag: a bumper or a post by its centre,
 a wall or a flap by its two ends, a slingshot by its three corners and a rail by its points, which a
@@ -149,16 +157,27 @@ A table adds its upper half to the frame:
   the table. Its top is a shallow ramp off the divider, so a ball running down the divider is
   steered onto the face. A square top, tried first, met that ball with a corner and threw it back up
   the table.
+- `machine/summit.ts` is **Summit**, on two levels. A raised rail, the climb, goes up to a clear
+  deck 7 cm over the top of the playfield. Its mouth stands where most of the left flipper's shots
+  go, between rails that spread to bring in the ones that are off, and a shot too weak for it rolls
+  back out. The deck has three bumpers, a loop over its top that scores ridden either way, and two
+  small flippers that move with the playfield's. A flap shuts behind a ball that has rolled clear of
+  the climb, so the way off the deck is between those flippers, where a second raised rail takes the
+  ball down to the left inlane and back to the flipper that shoots at the climb. A rail runs along
+  both sides of the climb on the playfield up to a rubber post, since a ball could otherwise roll
+  into the wedge under it and stay there, and the posts under the deck are its legs.
 
 `machine.test.ts` checks every table as a drawing: everything on the playfield, the drain between
 the flipper tips wider than the ball, the lane wider than the ball with a floor under the plunger,
 each slingshot facing across the table with room for a ball between it and the guide under it, each
 guide ending over its flipper's pivot and clear of the blade's whole swing, and the top lanes and
-the orbits wider than the ball. `table.test.ts` checks each under Rapier: full pulls of nine
-strengths across the plunger's spread all leave the lane, never come back into it and, left alone,
-drain; they take at least four paths between them; and a ball put down anywhere it can get to
-drains, so nowhere holds it. Move a part and run it again, since a ball can come to rest in places a
-drawing does not show, such as on the bare end of two walls.
+the orbits wider than the ball. On a table with a deck it also checks that the ball fits under the
+deck and under every track that is not closed off, that no rod or hoop reaches into the ball's way
+along a track, and that a track has no dip for the ball to rest in. `table.test.ts` checks each
+under Rapier: full pulls of nine strengths across the plunger's spread all leave the lane, never
+come back into it and, left alone, drain; they take at least four paths between them; and a ball put
+down anywhere it can get to drains, so nowhere holds it. Move a part and run it again, since a ball
+can come to rest in places a drawing does not show, such as on the bare end of two walls.
 
 `src/test/demo.ts` is the tests' own table, which the menu does not list. It is the frame with a
 plain upper half and no flaps, for the tests of one part or one rule.
@@ -186,6 +205,22 @@ rod's radius, which `machine.test.ts` holds every table to. The pins a rail stan
 thinner than the rod and under it, where a ball never reaches, so the physics leaves them out. The
 step is 1/240 s: a flipper tip crosses about a centimetre in one of those at full swing, well under
 the ball, where 120 Hz left it jumping two.
+
+A raised rail (`tracks`) is the one part whose contacts are not Rapier's. A track as a chain of
+capsules, tried first, stopped a full shot halfway up. Rapier takes the end of the next rod along
+for something in the way, and the faster the ball the harder that end knocks it about. So a ball
+that crosses a track's end inwards, between the rods, is taken out of the contacts and rolled along
+the track's curve by the table: gravity pulls it along the curve as it pulls a rolling ball, five
+sevenths of what it would a sliding one, and past either end it goes back to Rapier with the speed
+it has. The rods are drawn round that curve so that the ball touches the two under it. Out at the
+last point after going in at the first is a hit of kind `track`, which scores and rings, and so is
+the other way through a track that is `bothWays`.
+
+The glass over a deck is as high over it as a one-level table's is over the playfield, which is high
+enough for a ball that hops off a flipper to clear a wall or a rail down on the playfield. So a
+table with a deck has a second glass at the height of the playfield's parts, the cover. It is there
+to a ball that has come down under it, and lets go of the ball when it goes into a track. The header
+of `physics/table.ts` has the rules for both.
 
 How much of its speed the ball keeps off a surface is the surface's to say. The ball has no
 restitution of its own, and every surface takes the higher of the two, so a bumper gives back 0.35,
@@ -290,6 +325,10 @@ word, the machine's numbers and the unlit lamps. An SVG drawn as an image cannot
 Coral, Ember and Tulip carry the outlines of their five letters, taken from Lilita One, Bungee and
 Chango, which are all under the SIL Open Font License. Comet uses fonts the system has.
 
+The lamps and the print are the playfield's. What stands on a deck has no halo, and a ball on a deck
+or in a track lights nothing under it (`raised` in `style/lights.ts`), though its glow and its tail
+go up with it. A deck is drawn clear, in the theme's cyan, so what is under it shows.
+
 The lamps are in the same places in every theme. `style/lamps.ts` places each by rule from where the
 parts stand, so a machine edited part by part is dressed again by calling `dress` again, and its
 header lists the rules. A halo goes round every bumper and post. An arrow goes in every channel
@@ -360,19 +399,20 @@ drops its hold, and the last one dropped ends the charge without a shot.
 that says what each event sounds and feels like. The keys, the deck and the controllers therefore
 all hear the same machine.
 
-| Event                    | Heard                                   | Felt                                         |
-| ------------------------ | --------------------------------------- | -------------------------------------------- |
-| A flipper goes up        | The coil's clack at its pivot           | A click in the hand on that side             |
-| A flipper goes down      | The same clack, softer                  | Nothing                                      |
-| A flipper meets the ball | The ball's knock, as loud as the impact | A strike in that side's hand, just as strong |
-| A pop bumper             | The bumper's pop at the bumper          | A light thump in both hands                  |
-| A slingshot kicks        | Its coil's snap at the face's middle    | A short, sharp thump in both hands           |
-| A post                   | A rubber thud, as loud as the impact    | Nothing                                      |
-| A slingshot's rubber     | The post's rubber thud, as loud         | Nothing                                      |
-| A wall                   | The ball's knock, as loud as the impact | Nothing                                      |
-| A rail or a flap         | A steel ring, as loud as the impact     | Nothing                                      |
-| The plunger's shot       | The spring's thump, by the shot         | A thump in both hands, by the shot           |
-| The drain                | A long note falling away                | A long low rumble in both hands              |
+| Event                    | Heard                                    | Felt                                         |
+| ------------------------ | ---------------------------------------- | -------------------------------------------- |
+| A flipper goes up        | A clack at the playfield flipper's pivot | A click in the hand on that side             |
+| A flipper goes down      | The same clack, softer                   | Nothing                                      |
+| A flipper meets the ball | The ball's knock, as loud as the impact  | A strike in that side's hand, just as strong |
+| A pop bumper             | The bumper's pop at the bumper           | A light thump in both hands                  |
+| A slingshot kicks        | Its coil's snap at the face's middle     | A short, sharp thump in both hands           |
+| A post                   | A rubber thud, as loud as the impact     | Nothing                                      |
+| A slingshot's rubber     | The post's rubber thud, as loud          | Nothing                                      |
+| A wall                   | The ball's knock, as loud as the impact  | Nothing                                      |
+| A raised rail's far end  | The ring of a rail                       | Nothing                                      |
+| A rail or a flap         | A steel ring, as loud as the impact      | Nothing                                      |
+| The plunger's shot       | The spring's thump, by the shot          | A thump in both hands, by the shot           |
+| The drain                | A long note falling away                 | A long low rumble in both hands              |
 
 A post, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such
 as the ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT`

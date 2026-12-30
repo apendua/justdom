@@ -3,9 +3,9 @@ import { TABLES } from "../machine/tables.ts";
 import { crownMachine } from "../machine/crown.ts";
 import { swingTop } from "../machine/geometry.ts";
 import type { Point } from "../machine/types.ts";
-import { createField, nearestPart, reaches } from "../style/field.ts";
+import { cellMiddle, createField, nearestPart, reaches } from "../style/field.ts";
 import { seeded } from "../style/print.ts";
-import { BALL_ROOM, KINDS, LEAVING, Pickups, TAKEN } from "./Pickups.ts";
+import { BALL_ROOM, KINDS, LEAVING, OVER_FLIPPERS, Pickups, TAKEN } from "./Pickups.ts";
 import type { Phase } from "./Game.ts";
 
 /** The rules in the header of `Pickups.ts`, run on their own. */
@@ -22,9 +22,10 @@ function setUp(field = crownField, seed = 1) {
     turn = 1,
     ball = LANE,
     each?: () => void,
+    dt = FRAME,
   ) => {
     for (let i = 0; i < Math.round(seconds / FRAME); i++) {
-      pickups.frame(FRAME, phase, turn, ball);
+      pickups.frame(dt, phase, turn, ball);
       each?.();
     }
   };
@@ -87,22 +88,34 @@ describe("coins and drones", () => {
     });
   }
 
-  it("never appear beside the ball", () => {
+  it("have no place within reach of the flippers on any table", () => {
+    for (const machine of Object.values(TABLES)) {
+      const field = createField(machine);
+      const { places } = new Pickups(field);
+      for (const cells of Object.values(places)) {
+        const lowest = Math.min(...cells.map((cell) => cellMiddle(field, cell)[1]));
+        expect(lowest).toBeGreaterThanOrEqual(swingTop(machine) + OVER_FLIPPERS);
+      }
+    }
+  });
+
+  it("never appear beside the ball, nor with a line that comes beside it", () => {
     const ball: Point = [0, 52];
-    const { run, pickups } = setUp();
-    const before = pickups.slots.map(({ state }) => state);
-    let appeared = 0;
-    run(120, "live", 1, ball, () => {
-      pickups.slots.forEach(({ state, target }, i) => {
-        if (state === "out" && before[i] !== "out") {
-          appeared++;
-          const { at } = target;
-          expect(Math.hypot(at[0] - ball[0], at[1] - ball[1])).toBeGreaterThanOrEqual(BALL_ROOM);
+    const appeared = { coin: 0, drone: 0 };
+    for (let seed = 1; seed <= 6; seed++) {
+      const { run, out } = setUp(crownField, seed);
+      run(120, "live", 1, ball, () => {
+        for (const { target, home, reach } of out()) {
+          appeared[target.kind]++;
+          const away = Math.hypot(home[0] - ball[0], home[1] - ball[1]);
+          expect(away - reach).toBeGreaterThanOrEqual(BALL_ROOM);
+          // Taken at once, so that another comes.
+          target.live = false;
         }
-        before[i] = state;
       });
-    });
-    expect(appeared).toBeGreaterThan(15);
+    }
+    expect(appeared.coin).toBeGreaterThan(100);
+    expect(appeared.drone).toBeGreaterThan(40);
   });
 
   it("fly to and fro if they are drones, and stand still if they are coins", () => {
@@ -169,9 +182,24 @@ describe("coins and drones", () => {
     const { run, pickups } = setUp();
     run(14);
     const before = JSON.stringify(pickups.slots);
-    for (let i = 0; i < 500; i++) {
-      pickups.frame(0, "live", 1, LANE);
-    }
+    run(500 * FRAME, "live", 1, LANE, undefined, 0);
     expect(JSON.stringify(pickups.slots)).toBe(before);
+  });
+
+  it("do not appear while no time passes, though a place was still being looked for", () => {
+    // Draws that all land beside the ball, until the game is paused.
+    let draw = 0;
+    const pickups = new Pickups(crownField, () => draw);
+    const { places } = pickups;
+    const beside = cellMiddle(crownField, places.coin[0]);
+    for (let i = 0; i < 60 * 13; i++) {
+      pickups.frame(FRAME, "live", 1, beside);
+    }
+    expect(pickups.slots.every(({ state }) => state === "empty")).toBe(true);
+    draw = 0.5;
+    pickups.frame(0, "live", 1, beside);
+    expect(pickups.slots.every(({ state }) => state === "empty")).toBe(true);
+    pickups.frame(FRAME, "live", 1, beside);
+    expect(pickups.slots.some(({ state }) => state === "out")).toBe(true);
   });
 });

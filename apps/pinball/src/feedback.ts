@@ -15,9 +15,9 @@ import type { Sounds } from "./sounds.ts";
  * The rule for the hands: a flipper is felt in the hand on its side, which is
  * the hand whose trigger works it, when its coil fires and when its blade
  * strikes the ball; what shakes the whole cabinet, a bumper, a slingshot, the
- * plunger's shot and the drain, is felt in both, and so are a coin and a drone. A hand with no motors, a
- * tracked hand or the page's mouse, feels nothing, and neither does anything
- * outside a session.
+ * plunger's shot and the drain, is felt in both, and so are a coin and a
+ * drone. A hand with no motors, a tracked hand or the page's mouse, feels
+ * nothing, and neither does anything outside a session.
  *
  * How hard a post, a wall, a rail, a flap, a flipper or a slingshot's side met
  * the ball decides how loud its noise is and how hard the hand is struck; such

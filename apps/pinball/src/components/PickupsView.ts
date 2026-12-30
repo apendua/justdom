@@ -16,7 +16,9 @@ import { overlay } from "./LampsView.ts";
  * spins on its edge, and one picked up jumps and shrinks away. A drone hovers
  * and bobs, and one that is hit flashes and flies apart in `SHARDS` pieces.
  * Either has a shadow under it, grows as it appears, shrinks as it leaves, and
- * blinks for the last `WARNING` seconds of its stay.
+ * blinks for the last `WARNING` seconds of its stay. The blink goes by the
+ * slot's time like the rest, so one whose stay stands still between two balls
+ * goes on blinking until the next one.
  */
 
 /** How long one takes to grow to its size, in seconds. */
@@ -120,7 +122,7 @@ export function sizeOf({ state, time, left }: Pickup): number {
     case "empty":
       return 0;
     case "out":
-      if (left < WARNING && (left * BLINK_RATE) % 1 < 0.35) {
+      if (left < WARNING && (time * BLINK_RATE) % 1 < 0.35) {
         return 0;
       }
       return Math.min(1, time / GROW);

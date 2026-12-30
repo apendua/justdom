@@ -28,8 +28,8 @@ import type { Phase } from "./Game.ts";
  * - **It appears** at a random place the ball can get to (`field.ts`), with
  *   room for all of it, above the flippers' swing, out of the plunger lane and
  *   the arc over it, clear of everything else that is out, and not within
- *   `BALL_ROOM` of the ball. When `TRIES` draws find no such place, it draws
- *   again on the next frame.
+ *   `BALL_ROOM` of the ball, wherever on its line it is. When `TRIES` draws
+ *   find no such place, it draws again on the next frame.
  * - **A stay** counts down in `live` alone, so what is out as a ball drains is
  *   there for the next one.
  * - **The ball meeting one** is the table's to say (`Target`): it scores and
@@ -41,8 +41,8 @@ import type { Phase } from "./Game.ts";
  * - **Paused**, a frame has no length, so nothing here moves.
  *
  * The time is the page's, as the lamps' is, whatever the Ball speed setting.
- * They are the playfield's: none appears on a deck. Nothing is allocated per
- * frame.
+ * They are the playfield's: none appears on a deck. A frame allocates nothing,
+ * but for one that looks for a place.
  */
 
 /** How long a taken one plays its end, and one that leaves shrinks. */
@@ -56,7 +56,7 @@ export const BALL_ROOM = 9;
 const GAP = 0.4;
 
 /** How far over the flippers' swing the lowest place is, in centimetres. */
-const OVER_FLIPPERS = 4;
+export const OVER_FLIPPERS = 4;
 
 /** The furthest a drone flies from its middle, and its top speed there. */
 const PATROL = 6;
@@ -100,7 +100,7 @@ export class Pickups {
   /** What the table is given to meet the ball with, in the slots' order. */
   readonly targets: readonly Target[];
   /** Per kind, the field's cells one can appear in. */
-  private readonly places: Record<PickupKind, readonly number[]>;
+  readonly places: Record<PickupKind, readonly number[]>;
   private readonly wait: Record<PickupKind, number> = { coin: 0, drone: 0 };
   /** The lowest a target's middle may be, up the table. */
   private readonly lowest: number;
@@ -141,7 +141,7 @@ export class Pickups {
     }
     if (none) {
       this.drawWaits();
-    } else if (live) {
+    } else if (live && dt > 0) {
       for (const kind of KIND_NAMES) {
         const slot = this.emptySlot(kind);
         if (!slot) {

@@ -15,8 +15,9 @@ import type { Decor } from "./style/types.ts";
 
 /**
  * Everything built from one machine and theme but its meshes: the table under
- * Rapier, the game and its controls, the playfield's lights and tail, and the
- * noises' and rumble's feedback, and the coins and drones that turn up. `TableView` draws it.
+ * Rapier, the game and its controls, the coins and drones that turn up, the
+ * playfield's lights and tail, and the noises' and rumble's feedback.
+ * `TableView` draws it.
  */
 export interface Cabinet {
   machine: Machine;
@@ -78,11 +79,11 @@ export function createCabinet(
  * charges the plunger by the time passed, steps the table by the same, and
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
- * takes the same, for the noises and the controllers' rumble. The
- * coins and drones (`game/Pickups.ts`) go on after it, by the game's phase. The
- * `Lights` take it with where the ball is, and its `Trail` where the ball is;
- * a frame whose ball the table put somewhere by hand (`Table.placements`), at
- * the drain or for a new game, resets both.
+ * takes the same, for the noises and the controllers' rumble. The coins and
+ * drones (`game/Pickups.ts`) go on after it, by the game's phase. The `Lights`
+ * take it with where the ball is, and its `Trail` where the ball is; a frame
+ * whose ball the table put somewhere by hand (`Table.placements`), at the
+ * drain or for a new game, resets both.
  *
  * While `paused` says so no time passes, by the pause's rule in
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.

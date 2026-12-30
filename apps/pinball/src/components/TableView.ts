@@ -25,11 +25,22 @@ import {
 } from "../machine/geometry.ts";
 import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
-import type { Decor } from "../style/types.ts";
+import type { Settings } from "../settings.ts";
+import {
+  ballOcclusion,
+  ballSpread,
+  bladeOcclusion,
+  levelUnder,
+  type Occlusion,
+  type OcclusionBake,
+  occlusionOf,
+} from "../style/occlusion.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import type { Decor } from "../style/types.ts";
 import Glass from "./Glass.ts";
+import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
 import PickupsView from "./PickupsView.ts";
-import LampsView, { DECK_ORDER } from "./LampsView.ts";
+import { drawShade, MovingShade, SHADE_LIFT, shadeFoot } from "./shade.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 import TurningView from "./TurningView.ts";
 
@@ -46,6 +57,11 @@ import TurningView from "./TurningView.ts";
  * top is the theme's printed art (`decor.art`), drawn once
  * into a texture. `LampsView` lights the lamps over it and draws the ball's
  * tail, and `TurningView` draws what the theme has turning on it.
+ *
+ * The parts shade the playfield round them (`style/occlusion.ts`). What stands
+ * still is worked out over the first frames and painted into the art's
+ * texture, so it costs nothing to draw after that. A flipper and the ball each
+ * carry a soft shade of their own over it.
  *
  * The group is the physics' frame, tilted by the machine's slope and scaled
  * from centimetres to metres, so a position read off a Rapier body goes
@@ -138,323 +154,439 @@ function lambert(color: string): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color });
 }
 
+/** The same for a part darkened at its foot (`shadeFoot`). */
+function shadedLambert(color: string): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({ color, vertexColors: true });
+}
+
 /** How wide the printed art is drawn, in pixels. */
 const ART_WIDTH = 1024;
 
 /**
- * The printed art as a texture over the slab, `aspect` times as tall as it
- * is wide. The SVG is drawn once, when the browser has read it; until then
- * the texture is the theme's shade.
+ * How long a frame spends on the playfield's shade until it is done, in ms. It
+ * stops at the end of the row it is on.
  */
-function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = ART_WIDTH;
-  canvas.height = Math.round(ART_WIDTH * aspect);
-  const context = canvas.getContext("2d");
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  if (!context) {
-    return texture;
+const BAKE_TIME = 2;
+
+/**
+ * The printed art as a texture over the machine's slab, with the parts' shade
+ * laid over it. The browser reads the SVG and the shade is worked out over
+ * some frames (`frame`), whichever is done first; until the art is read the
+ * texture is the theme's shade colour. The art is kept without the shade, so
+ * that the shade can be drawn again darker or lighter (`occlusion`).
+ */
+class PrintedArt {
+  readonly texture: THREE.CanvasTexture;
+  private readonly context: CanvasRenderingContext2D | null;
+  private readonly art: HTMLCanvasElement;
+  private readonly bake: OcclusionBake;
+  /** How dark the shade is to be drawn, as `Theme.occlusion` has it. */
+  private occlusion = 0;
+  /** Whether the texture is behind the art, the shade or how dark that is. */
+  private stale = true;
+
+  constructor(machine: Machine, { art, theme }: Decor) {
+    const { min, max } = slab(machine);
+    const canvas = document.createElement("canvas");
+    canvas.width = ART_WIDTH;
+    canvas.height = Math.round((ART_WIDTH * (max[1] - min[1])) / (max[0] - min[0]));
+    this.art = document.createElement("canvas");
+    this.art.width = canvas.width;
+    this.art.height = canvas.height;
+    this.bake = occlusionOf(machine);
+    this.context = canvas.getContext("2d");
+    this.texture = new THREE.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 4;
+    const plain = this.art.getContext("2d");
+    if (plain) {
+      plain.fillStyle = theme.shade.color;
+      plain.fillRect(0, 0, canvas.width, canvas.height);
+    }
+    const url = URL.createObjectURL(new Blob([art], { type: "image/svg+xml" }));
+    const image = new Image();
+    image.onload = () => {
+      plain?.drawImage(image, 0, 0, canvas.width, canvas.height);
+      this.stale = true;
+      URL.revokeObjectURL(url);
+    };
+    image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
   }
-  context.fillStyle = theme.shade.color;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const url = URL.createObjectURL(new Blob([art], { type: "image/svg+xml" }));
-  const image = new Image();
-  image.onload = () => {
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    texture.needsUpdate = true;
-    URL.revokeObjectURL(url);
-  };
-  image.onerror = () => URL.revokeObjectURL(url);
-  image.src = url;
-  return texture;
-}
 
-/** What the table has from the app rather than from its cabinet. */
-interface Surroundings {
+  /** Say how dark the shade is, which the next frame draws. */
+  shade(occlusion: number): void {
+    this.occlusion = occlusion;
+    this.stale = true;
+  }
+
   /**
-   * The object holding the machine's voices, which goes in the group so that
-   * a position read off the table is where a sound is heard.
+   * Once a frame: work on the shade for `BAKE_TIME` until it is done, and paint
+   * the texture if anything in it has changed, however many times it did.
    */
-  sounds: THREE.Object3D;
-  /** Whether the game is paused, and what the theme has turning with it. */
-  paused: () => boolean;
-  /** The setting for how much the glass reflects. */
-  glass: () => number;
+  frame(): void {
+    if (!this.bake.done) {
+      const end = performance.now() + BAKE_TIME;
+      while (!this.bake.done && performance.now() < end) {
+        this.bake.step();
+      }
+      this.stale ||= this.bake.done;
+    }
+    if (this.stale) {
+      this.stale = false;
+      this.paint();
+    }
+  }
+
+  private paint(): void {
+    const { context, art, bake, occlusion } = this;
+    if (!context) {
+      return;
+    }
+    context.drawImage(art, 0, 0);
+    if (bake.done) {
+      drawShade(context, bake.map, occlusion);
+    }
+    this.texture.needsUpdate = true;
+  }
 }
 
-/** Draws the cabinet standing now, and draws the next one afresh. */
-const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, around: Surroundings) => {
-  const { sounds, paused, glass } = around;
-  const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
-  const { parts, glow, shade } = decor.theme;
-  const box = slab(machine);
-  const spanX = box.max[0] - box.min[0];
-  const spanY = box.max[1] - box.min[1];
-  const centreX = (box.min[0] + box.max[0]) / 2;
-  const centreZ = -(box.min[1] + box.max[1]) / 2;
+/**
+ * Draws the cabinet standing now, and draws the next one afresh. `sounds` is
+ * the object holding the machine's voices, which goes in the group so that a
+ * position read off the table is where a sound is heard. The Shading and Glass
+ * settings change what is drawn already, with nothing built afresh. `paused`
+ * is whether the game is paused, and what the theme has turning with it.
+ */
+const TableView = component(
+  (
+    ctx: WeakKey,
+    cabinet: Derived<Cabinet>,
+    sounds: THREE.Object3D,
+    settings: Readonly<Pick<Settings, "shading" | "glass">>,
+    paused: () => boolean,
+  ) => {
+    const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
+    const { parts, glow, shade } = decor.theme;
+    const box = slab(machine);
+    const spanX = box.max[0] - box.min[0];
+    const spanY = box.max[1] - box.min[1];
+    const centreX = (box.min[0] + box.max[0]) / 2;
+    const centreZ = -(box.min[1] + box.max[1]) / 2;
 
-  const print = artTexture(decor, spanY / spanX);
-  onCleanup(() => print.dispose());
-  const materials = {
-    print: new THREE.MeshLambertMaterial({ map: print }),
-    slabSide: lambert(shade.color),
-    cabinet: lambert(parts.cabinet),
-    wall: lambert(parts.wall),
-    post: lambert(parts.post),
-    flipper: lambert(parts.flipper),
-    skirt: lambert(parts.skirt),
-    gate: lambert(parts.gate),
-    // Clear, and tinted in the theme's cyan, so that the playfield and the
-    // ball show through it.
-    deck: new THREE.MeshLambertMaterial({
-      color: decor.theme.lit.cyan,
-      transparent: true,
-      opacity: DECK_OPACITY,
-      depthWrite: false,
-    }),
-    rail: new THREE.MeshStandardMaterial({
-      color: parts.rail,
-      metalness: 1,
-      roughness: 0.3,
-    }),
-    ball: new THREE.MeshStandardMaterial({
-      color: palette.ball,
-      metalness: 1,
-      roughness: 0.12,
-    }),
-  };
-  // One per bumper, since each cap lights on its own.
-  const caps = machine.bumpers.map(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: parts.cap,
-        emissive: glow,
-        emissiveIntensity: 0,
-        roughness: 0.4,
+    const print = new PrintedArt(machine, decor);
+    onCleanup(() => print.texture.dispose());
+    const materials = {
+      print: new THREE.MeshLambertMaterial({ map: print.texture }),
+      slabSide: lambert(shade.color),
+      cabinet: lambert(parts.cabinet),
+      wall: shadedLambert(parts.wall),
+      post: shadedLambert(parts.post),
+      flipper: shadedLambert(parts.flipper),
+      skirt: shadedLambert(parts.skirt),
+      gate: lambert(parts.gate),
+      // Clear, and tinted in the theme's cyan, so that the playfield and the
+      // ball show through it.
+      deck: new THREE.MeshLambertMaterial({
+        color: decor.theme.lit.cyan,
+        transparent: true,
+        opacity: DECK_OPACITY,
+        depthWrite: false,
       }),
-  );
-  // One per slingshot, lit by its own kicks.
-  const slings = machine.slingshots.map(
-    () =>
-      new THREE.MeshStandardMaterial({
-        color: parts.slingshot,
-        emissive: glow,
-        emissiveIntensity: 0,
-        roughness: 0.5,
+      rail: new THREE.MeshStandardMaterial({
+        color: parts.rail,
+        metalness: 1,
+        roughness: 0.3,
       }),
-  );
-  const geometries: THREE.BufferGeometry[] = [];
-  const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
-    geometries.push(geometry);
-    return geometry;
-  };
-  onCleanup(() => {
-    for (const material of [...Object.values(materials), ...caps, ...slings]) {
-      material.dispose();
-    }
-    for (const geometry of geometries) {
-      geometry.dispose();
-    }
-  });
-
-  const ballMesh = new THREE.Mesh(
-    keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
-    materials.ball,
-  );
-  const flipperMeshes = allFlippers(machine).map((flipper) => {
-    const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
-    mesh.position.set(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1]);
-    mesh.rotation.y = flipper.rest * DEGREES;
-    return mesh;
-  });
-  const capMeshes = machine.bumpers.map((bumper, index) => {
-    const { capRadius, capHeight, capCentre } = bumperShape(machine, bumper);
-    const mesh = new THREE.Mesh(
-      keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32)),
-      caps[index],
-    );
-    mesh.position.set(bumper.at[0], (bumper.base ?? 0) + capCentre, -bumper.at[1]);
-    return mesh;
-  });
-
-  // Each hangs from a group along its top edge, which is what swings.
-  const gateHinges = machine.gates.map((gate) => {
-    const { centre, length, angle } = wallPose(gate);
-    const mesh = new THREE.Mesh(
-      keep(new THREE.BoxGeometry(length, GATE_DROP, GATE_THICKNESS)),
-      materials.gate,
-    );
-    mesh.position.y = -GATE_DROP / 2;
-    const hinge = new THREE.Group();
-    hinge.add(mesh);
-    hinge.position.set(centre[0], (gate.base ?? 0) + GATE_TOP, -centre[1]);
-    // Turned about the hinge last, in the flap's own frame, so the swing is
-    // `rotation.x` whichever way the flap runs.
-    hinge.rotation.order = "YXZ";
-    hinge.rotation.y = angle;
-    return hinge;
-  });
-  // The way through each flap, as the sign of its swing.
-  const gateSwings = machine.gates.map((gate) => gateSwing(gate) * GATE_SWING);
-  let last: number | undefined;
-
-  const pose = { x: 0, y: 0, z: 0 };
-  const rotation = { x: 0, y: 0, z: 0, w: 1 };
-  useFrame(ctx, (time) => {
-    table.readBall(pose);
-    ballMesh.position.set(pose.x, pose.y, pose.z);
-    table.readBallRotation(rotation);
-    ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
-    for (let i = 0; i < flipperMeshes.length; i++) {
-      flipperMeshes[i].rotation.y = table.flipperAngle(i) * DEGREES;
-    }
-    const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
-    last = time;
-    for (let i = 0; i < gateHinges.length; i++) {
-      const { rotation: swung } = gateHinges[i];
-      // Up at once, since the ball would otherwise go through it.
-      swung.x = table.gateLifted(i) ? gateSwings[i] : swung.x * (1 - closed);
-    }
-    for (let i = 0; i < caps.length; i++) {
-      caps[i].emissiveIntensity = lamps.bumper.lit(i) ? 1.4 : 0;
-    }
-    for (let i = 0; i < slings.length; i++) {
-      slings[i].emissiveIntensity = lamps.slingshot.lit(i) ? 1.2 : 0;
-    }
-  });
-
-  const wallGeometry = keep(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
-  const rodHeight = railHeight(machine);
-  const standoffGeometry = keep(
-    new THREE.CylinderGeometry(
-      RAIL_RADIUS * STANDOFF_SHARE,
-      RAIL_RADIUS * STANDOFF_SHARE,
-      rodHeight,
-      8,
-    ),
-  );
-
-  return $(new THREE.Group(), [
-    effects((o) => {
-      o.rotation.x = machine.tilt * DEGREES;
-      o.scale.setScalar(0.01);
-    }),
-    children(
-      // The playfield, as the slab the physics has under the ball with the
-      // art printed on its top face, the third of a box's six, and the
-      // cabinet it sits in: a deeper box of the same footprint.
-      $(
-        new THREE.Mesh(keep(new THREE.BoxGeometry(spanX, FLOOR_THICKNESS, spanY)), [
-          materials.slabSide,
-          materials.slabSide,
-          materials.print,
-          materials.slabSide,
-          materials.slabSide,
-          materials.slabSide,
-        ]),
-        [
-          effects((o) => {
-            o.position.set(centreX, -FLOOR_THICKNESS / 2, centreZ);
-          }),
-        ],
-      ),
-      $(new THREE.Mesh(keep(new THREE.BoxGeometry(spanX + 6, 14, spanY + 6)), materials.cabinet), [
-        effects((o) => {
-          o.position.set(centreX, -FLOOR_THICKNESS - 7, centreZ);
+      ball: new THREE.MeshStandardMaterial({
+        color: palette.ball,
+        metalness: 1,
+        roughness: 0.12,
+      }),
+    };
+    // One per bumper, since each cap lights on its own.
+    const caps = machine.bumpers.map(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: parts.cap,
+          emissive: glow,
+          emissiveIntensity: 0,
+          roughness: 0.4,
         }),
-      ]),
-      ...machine.walls.map((wall) => {
-        const { centre, length, angle } = wallPose(wall);
-        return $(new THREE.Mesh(wallGeometry, materials.wall), [
-          effects((o) => {
-            o.position.set(centre[0], machine.partHeight / 2, -centre[1]);
-            o.rotation.y = angle;
-            o.scale.x = length;
-          }),
-        ]);
-      }),
-      ...machine.bumpers.map((bumper) => {
-        const { skirtHeight } = bumperShape(machine, bumper);
-        return $(
-          new THREE.Mesh(
-            keep(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
-            materials.skirt,
-          ),
-          [
-            effects((o) => {
-              o.position.set(bumper.at[0], (bumper.base ?? 0) + skirtHeight / 2, -bumper.at[1]);
-            }),
-          ],
-        );
-      }),
-      ...capMeshes.map((mesh) => $(mesh)),
-      ...machine.posts.map((post) => {
-        const height = postHeight(machine, post);
-        return $(
-          new THREE.Mesh(
-            keep(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),
-            materials.post,
-          ),
-          [
-            effects((o) => {
-              o.position.set(post.at[0], height / 2, -post.at[1]);
-            }),
-          ],
-        );
-      }),
-      // A slingshot too thin to have a face is left out, as the physics
-      // leaves it out: both go by `slingshotFace`.
-      ...machine.slingshots.flatMap((slingshot, index) =>
-        slingshotFace(slingshot)
-          ? [$(new THREE.Mesh(keep(hull(slingshotPoints(machine, slingshot))), slings[index]))]
-          : [],
+    );
+    // One per slingshot, lit by its own kicks.
+    const slings = machine.slingshots.map(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: parts.slingshot,
+          vertexColors: true,
+          emissive: glow,
+          emissiveIntensity: 0,
+          roughness: 0.5,
+        }),
+    );
+    const geometries: THREE.BufferGeometry[] = [];
+    const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
+      geometries.push(geometry);
+      return geometry;
+    };
+    // The parts that stand on their level, darker at the foot, and the shades
+    // the moving ones carry. The group's own effect below shades them all.
+    const feet: THREE.BufferGeometry[] = [];
+    const standing = <T extends THREE.BufferGeometry>(geometry: T): T => {
+      feet.push(geometry);
+      return keep(geometry);
+    };
+    const shades: MovingShade[] = [];
+    const carried = (map: Occlusion): MovingShade["mesh"] => {
+      const moving = new MovingShade(map);
+      shades.push(moving);
+      onCleanup(() => moving.dispose());
+      return moving.mesh;
+    };
+    onCleanup(() => {
+      for (const material of [...Object.values(materials), ...caps, ...slings]) {
+        material.dispose();
+      }
+      for (const geometry of geometries) {
+        geometry.dispose();
+      }
+    });
+
+    const ballMesh = new THREE.Mesh(
+      keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
+      materials.ball,
+    );
+    const ballShadow = carried(ballOcclusion());
+    ballShadow.renderOrder = SHADE_ORDER;
+    const flipperMeshes = allFlippers(machine).map((flipper) => {
+      const mesh = new THREE.Mesh(standing(hull(flipperBladePoints(flipper))), materials.flipper);
+      mesh.position.set(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1]);
+      mesh.rotation.y = flipper.rest * DEGREES;
+      const shadow = carried(bladeOcclusion(flipper));
+      shadow.position.y = SHADE_LIFT;
+      // One on the playfield is under a deck's tint, and one on a deck over it.
+      shadow.renderOrder = flipper.base ? SHADE_ORDER : 0;
+      mesh.add(shadow);
+      return mesh;
+    });
+    const capMeshes = machine.bumpers.map((bumper, index) => {
+      const { capRadius, capHeight, capCentre } = bumperShape(machine, bumper);
+      const mesh = new THREE.Mesh(
+        keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32)),
+        caps[index],
+      );
+      mesh.position.set(bumper.at[0], (bumper.base ?? 0) + capCentre, -bumper.at[1]);
+      return mesh;
+    });
+
+    // Each hangs from a group along its top edge, which is what swings.
+    const gateHinges = machine.gates.map((gate) => {
+      const { centre, length, angle } = wallPose(gate);
+      const mesh = new THREE.Mesh(
+        keep(new THREE.BoxGeometry(length, GATE_DROP, GATE_THICKNESS)),
+        materials.gate,
+      );
+      mesh.position.y = -GATE_DROP / 2;
+      const hinge = new THREE.Group();
+      hinge.add(mesh);
+      hinge.position.set(centre[0], (gate.base ?? 0) + GATE_TOP, -centre[1]);
+      // Turned about the hinge last, in the flap's own frame, so the swing is
+      // `rotation.x` whichever way the flap runs.
+      hinge.rotation.order = "YXZ";
+      hinge.rotation.y = angle;
+      return hinge;
+    });
+    // The way through each flap, as the sign of its swing.
+    const gateSwings = machine.gates.map((gate) => gateSwing(gate) * GATE_SWING);
+    let last: number | undefined;
+
+    const pose = { x: 0, y: 0, z: 0 };
+    const rotation = { x: 0, y: 0, z: 0, w: 1 };
+    const ballAt: [number, number] = [0, 0];
+    useFrame(ctx, (time) => {
+      print.frame();
+      table.readBall(pose);
+      ballAt[0] = pose.x;
+      ballAt[1] = -pose.z;
+      const level = levelUnder(machine, ballAt, pose.y - machine.ballRadius);
+      const spread = ballSpread(pose.y - level, machine.ballRadius);
+      ballShadow.position.set(pose.x, level + SHADE_LIFT, pose.z);
+      ballShadow.scale.setScalar(machine.ballRadius * spread);
+      ballShadow.material.opacity = 1 / (spread * spread);
+      ballMesh.position.set(pose.x, pose.y, pose.z);
+      table.readBallRotation(rotation);
+      ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
+      for (let i = 0; i < flipperMeshes.length; i++) {
+        flipperMeshes[i].rotation.y = table.flipperAngle(i) * DEGREES;
+      }
+      const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
+      last = time;
+      for (let i = 0; i < gateHinges.length; i++) {
+        const { rotation: swung } = gateHinges[i];
+        // Up at once, since the ball would otherwise go through it.
+        swung.x = table.gateLifted(i) ? gateSwings[i] : swung.x * (1 - closed);
+      }
+      for (let i = 0; i < caps.length; i++) {
+        caps[i].emissiveIntensity = lamps.bumper.lit(i) ? 1.4 : 0;
+      }
+      for (let i = 0; i < slings.length; i++) {
+        slings[i].emissiveIntensity = lamps.slingshot.lit(i) ? 1.2 : 0;
+      }
+    });
+
+    const wallGeometry = standing(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
+    const rodHeight = railHeight(machine);
+    const standoffGeometry = keep(
+      new THREE.CylinderGeometry(
+        RAIL_RADIUS * STANDOFF_SHARE,
+        RAIL_RADIUS * STANDOFF_SHARE,
+        rodHeight,
+        8,
       ),
-      ...machine.rails.flatMap((rail) => [
-        ...railRuns(rail).map(({ centre, length, angle }) =>
-          $(
+    );
+
+    return $(new THREE.Group(), [
+      effects((o) => {
+        o.rotation.x = machine.tilt * DEGREES;
+        o.scale.setScalar(0.01);
+      }),
+      effects(() => {
+        const occlusion = decor.theme.occlusion * settings.shading;
+        print.shade(occlusion);
+        for (const geometry of feet) {
+          shadeFoot(geometry, occlusion);
+        }
+        for (const moving of shades) {
+          moving.draw(occlusion);
+        }
+      }),
+      children(
+        // The playfield, as the slab the physics has under the ball with the
+        // art printed on its top face, the third of a box's six, and the
+        // cabinet it sits in: a deeper box of the same footprint.
+        $(
+          new THREE.Mesh(keep(new THREE.BoxGeometry(spanX, FLOOR_THICKNESS, spanY)), [
+            materials.slabSide,
+            materials.slabSide,
+            materials.print,
+            materials.slabSide,
+            materials.slabSide,
+            materials.slabSide,
+          ]),
+          [
+            effects((o) => {
+              o.position.set(centreX, -FLOOR_THICKNESS / 2, centreZ);
+            }),
+          ],
+        ),
+        $(
+          new THREE.Mesh(keep(new THREE.BoxGeometry(spanX + 6, 14, spanY + 6)), materials.cabinet),
+          [
+            effects((o) => {
+              o.position.set(centreX, -FLOOR_THICKNESS - 7, centreZ);
+            }),
+          ],
+        ),
+        ...machine.walls.map((wall) => {
+          const { centre, length, angle } = wallPose(wall);
+          return $(new THREE.Mesh(wallGeometry, materials.wall), [
+            effects((o) => {
+              o.position.set(centre[0], machine.partHeight / 2, -centre[1]);
+              o.rotation.y = angle;
+              o.scale.x = length;
+            }),
+          ]);
+        }),
+        ...machine.bumpers.map((bumper) => {
+          const { skirtHeight } = bumperShape(machine, bumper);
+          return $(
             new THREE.Mesh(
-              keep(new THREE.CapsuleGeometry(RAIL_RADIUS, length, 4, 12)),
-              materials.rail,
+              standing(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
+              materials.skirt,
             ),
             [
               effects((o) => {
-                o.position.set(centre[0], (rail.base ?? 0) + rodHeight, -centre[1]);
-                const q = layAlong(angle);
-                o.quaternion.set(q.x, q.y, q.z, q.w);
+                o.position.set(bumper.at[0], (bumper.base ?? 0) + skirtHeight / 2, -bumper.at[1]);
               }),
             ],
-          ),
+          );
+        }),
+        ...capMeshes.map((mesh) => $(mesh)),
+        ...machine.posts.map((post) => {
+          const height = postHeight(machine, post);
+          return $(
+            new THREE.Mesh(
+              standing(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),
+              materials.post,
+            ),
+            [
+              effects((o) => {
+                o.position.set(post.at[0], height / 2, -post.at[1]);
+              }),
+            ],
+          );
+        }),
+        // A slingshot too thin to have a face is left out, as the physics
+        // leaves it out: both go by `slingshotFace`.
+        ...machine.slingshots.flatMap((slingshot, index) =>
+          slingshotFace(slingshot)
+            ? [
+                $(
+                  new THREE.Mesh(
+                    standing(hull(slingshotPoints(machine, slingshot))),
+                    slings[index],
+                  ),
+                ),
+              ]
+            : [],
         ),
-        ...rail.points.map((point) =>
-          $(new THREE.Mesh(standoffGeometry, materials.rail), [
+        ...machine.rails.flatMap((rail) => [
+          ...railRuns(rail).map(({ centre, length, angle }) =>
+            $(
+              new THREE.Mesh(
+                keep(new THREE.CapsuleGeometry(RAIL_RADIUS, length, 4, 12)),
+                materials.rail,
+              ),
+              [
+                effects((o) => {
+                  o.position.set(centre[0], (rail.base ?? 0) + rodHeight, -centre[1]);
+                  const q = layAlong(angle);
+                  o.quaternion.set(q.x, q.y, q.z, q.w);
+                }),
+              ],
+            ),
+          ),
+          ...rail.points.map((point) =>
+            $(new THREE.Mesh(standoffGeometry, materials.rail), [
+              effects((o) => {
+                o.position.set(point[0], (rail.base ?? 0) + rodHeight / 2, -point[1]);
+              }),
+            ]),
+          ),
+        ]),
+        ...machine.decks.map((deck) =>
+          $(new THREE.Mesh(keep(hull(deckPoints(deck))), materials.deck), [
             effects((o) => {
-              o.position.set(point[0], (rail.base ?? 0) + rodHeight / 2, -point[1]);
+              o.renderOrder = DECK_ORDER;
             }),
           ]),
         ),
-      ]),
-      ...machine.decks.map((deck) =>
-        $(new THREE.Mesh(keep(hull(deckPoints(deck))), materials.deck), [
-          effects((o) => {
-            o.renderOrder = DECK_ORDER;
-          }),
-        ]),
+        ...machine.tracks.map((track) =>
+          $(new THREE.Mesh(keep(trackGeometry(machine, track)), materials.rail)),
+        ),
+        ...gateHinges.map((hinge) => $(hinge)),
+        ...(decor.turning ? [TurningView(ctx, machine, decor, decor.turning, paused)] : []),
+        LampsView(ctx, decor, lights, trail, table),
+        PickupsView(ctx, pickups),
+        ...flipperMeshes.map((mesh) => $(mesh)),
+        $(ballShadow),
+        $(ballMesh),
+        Glass(ctx, machine, materials.rail, () => settings.glass),
+        $(sounds),
       ),
-      ...machine.tracks.map((track) =>
-        $(new THREE.Mesh(keep(trackGeometry(machine, track)), materials.rail)),
-      ),
-      ...gateHinges.map((hinge) => $(hinge)),
-      ...(decor.turning ? [TurningView(ctx, machine, decor, decor.turning, paused)] : []),
-      LampsView(ctx, decor, lights, trail, table),
-      PickupsView(ctx, pickups),
-      ...flipperMeshes.map((mesh) => $(mesh)),
-      $(ballMesh),
-      Glass(ctx, machine, materials.rail, glass),
-      $(sounds),
-    ),
-  ]);
-});
+    ]);
+  },
+);
 
 export default TableView;

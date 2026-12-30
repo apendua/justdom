@@ -32,6 +32,7 @@ export const comet: Theme = {
   swatch: [c.ring, c.coral, c.amber],
   room: "#0c0a12",
   light: 1,
+  occlusion: 2.5,
   parts: {
     cabinet: "#1a1420",
     wall: "#3a2d4a",

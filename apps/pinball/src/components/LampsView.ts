@@ -25,7 +25,7 @@ import type { Decor, Lamp, LampShape } from "../style/types.ts";
  */
 
 /** How far over the playfield the lit lamps lie, in centimetres. */
-export const LIFT = 0.05;
+const LIFT = 0.05;
 
 /** How far a lamp's glow reaches, as a share of the lamp's size. */
 const GLOW_REACH = 2.4;
@@ -44,10 +44,13 @@ const TAIL_LIFT = 0.1;
 
 /**
  * The order the see-through parts are drawn in: the lamps, then a deck over
- * them, then what the ball carries, which can be on the deck.
+ * them, then the light the ball carries, which can be on the deck, and then
+ * the shade under the ball and the deck's flippers, which that light would
+ * otherwise wash out.
  */
 export const DECK_ORDER = 1;
 const OVER_DECK = 2;
+export const SHADE_ORDER = 3;
 
 /**
  * The glass goes over all of those, over what a theme has turning

@@ -7,7 +7,8 @@ import { DEGREES, slab } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
 import { shadeRuns } from "../style/print.ts";
 import type { Decor, Turning } from "../style/types.ts";
-import { lampGeometry, LIFT } from "./LampsView.ts";
+import { lampGeometry } from "./LampsView.ts";
+import { SHADE_LIFT } from "./shade.ts";
 import { turning as turningClass } from "./styles.ts";
 
 /**
@@ -23,6 +24,8 @@ import { turning as turningClass } from "./styles.ts";
  * the panels too and writes no depth, so what turns shows over it, higher up
  * or not: a lamp's glow, the ball's tail, a deck's tint and a drone's rotors.
  * The glass is drawn after them (`GLASS_ORDER`), and reflects over what turns.
+ * The parts' shade does not darken what turns either: it is in the print under
+ * it, and the ball's own is one more see-through thing drawn before it.
  */
 
 /** The panel's px to a centimetre. */
@@ -32,10 +35,13 @@ const RESOLUTION = 10;
 const PANEL_PX = 100;
 
 /** How far over the playfield it turns, in centimetres. */
-const TURNING_LIFT = 0.02;
+const TURNING_LIFT = 0.01;
 
-/** How far over the playfield the mask lies: over it, and under the lamps. */
-const MASK_LIFT = (TURNING_LIFT + LIFT) / 2;
+/**
+ * How far over the playfield the mask lies: over what turns, and under the
+ * shade that the ball and the flippers carry, which it would hide.
+ */
+const MASK_LIFT = (TURNING_LIFT + SHADE_LIFT) / 2;
 
 /**
  * Every lamp's print and the shade, as one mesh's shape on the playfield.

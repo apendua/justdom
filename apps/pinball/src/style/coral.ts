@@ -76,6 +76,7 @@ export const coral: Theme = {
   swatch: ["#2c9d9e", c.red, c.yellow],
   room: "#062433",
   light: 0.5,
+  occlusion: 1.6,
   parts: {
     cabinet: "#d9c39a",
     wall: "#f3e6c6",

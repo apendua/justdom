@@ -53,6 +53,7 @@ export const tulip: Theme = {
   swatch: [c.paper, "#d8344a", c.delft],
   room: "#dfe9ee",
   light: 0.5,
+  occlusion: 1.2,
   parts: {
     cabinet: c.delft,
     wall: c.white,

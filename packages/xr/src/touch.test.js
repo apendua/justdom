@@ -732,6 +732,7 @@ describe("installTouch", () => {
       assert.ok(!rightParked());
       near(rightRay().y, 0);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.equal(glass()?.state, "hold");
       finger("pointerup", 200, 400, 1, haptic());
       frames(2 * STEP_FRAMES);
@@ -852,12 +853,15 @@ describe("installTouch", () => {
       finger("pointerdown", 200, 400);
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.equal(glass(), null, "not for a look");
       finger("pointerup", 200 + 2 * SLOP_PX, 400);
       finger("pointerdown", 210, 300);
       mock.timers.tick(HOLD_MS - 1);
       assert.equal(glass(), null);
       mock.timers.tick(1);
+      assert.equal(glass(), null, "out of sight until its first copy");
+      frames(1);
       assert.deepEqual(glass(), showing("hold", 210, 300));
       assert.equal(rim(), LOUPE_RIM.hold);
       jitter(210, 300);
@@ -867,6 +871,7 @@ describe("installTouch", () => {
     it("shows the finger and follows it once the hold drags", () => {
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
       assert.equal(rim(), LOUPE_RIM.drag, "its rim turns as the trigger goes down");
@@ -879,16 +884,19 @@ describe("installTouch", () => {
     it("takes the glass away as a long press lifts, as the browser cancels it, and at the end", () => {
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       finger("pointerup", 200, 400);
       assert.equal(glass(), null, "lifted");
       frames(3 * STEP_FRAMES);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       finger("pointercancel", 200, 400);
       assert.equal(glass(), null, "cancelled");
       frames(3 * STEP_FRAMES);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.ok(glass());
       session?.dispatchEvent(new Event("end"));
       assert.equal(glass(), null, "session over");
@@ -900,9 +908,11 @@ describe("installTouch", () => {
       frames(1);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       frames(3 * STEP_FRAMES);
       assert.equal(glass(), null);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.equal(glass()?.state, "hold");
     });
 
@@ -938,12 +948,14 @@ describe("installTouch", () => {
       Object.assign(element, { animate });
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.equal(animate.mock.callCount(), 1);
       finger("pointerup", 200, 400);
       frames(3 * STEP_FRAMES);
       configureLoupe({ grow: false });
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.ok(glass());
       assert.equal(animate.mock.callCount(), 1);
     });
@@ -953,8 +965,12 @@ describe("installTouch", () => {
       focusLoupe({ x: 1, y: 2 });
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
+      frames(1);
       assert.equal(glass(), null, "a point before the hold is not kept");
       focusLoupe({ x: 1, y: 2 });
+      mock.timers.tick(0);
+      assert.equal(glass(), null, "out of sight until its first copy");
+      frames(1);
       assert.deepEqual(glass(), showing("hold", 200, 400), "beside the finger, not the point");
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
@@ -963,10 +979,14 @@ describe("installTouch", () => {
       assert.equal(glass(), null, "gone once the app lets go");
       finger("pointermove", 100, 300);
       focusLoupe({ x: 1, y: 2 });
+      mock.timers.tick(0);
+      frames(1);
       assert.deepEqual(glass(), showing("drag", 100, 300), "back, where the finger is now");
       finger("pointerup", 100, 300);
       assert.equal(glass(), null);
       focusLoupe({ x: 1, y: 2 });
+      mock.timers.tick(0);
+      frames(1);
       assert.equal(glass(), null, "not without a finger");
     });
 

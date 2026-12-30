@@ -121,8 +121,11 @@ pinch:
   beside the finger, the crosshair marks the app's point, and the next hold, `focusLoupe(null)`, or
   a world point behind the camera shows the ray again. A point given before the finger holds is
   dropped. It has `data-xr-loupe`, with `data-state` set to `hold` or `drag` while the finger holds,
-  for a test or a script that looks for it. The layer cancels the browser's own long press, so a
-  hold selects none of the page and opens no menu. What the finger does next decides the press:
+  for a test or a script that looks for it. That is whether the finger holds, not whether the glass
+  is in sight: it stays out of sight until its first copy, a frame after it is due, and with
+  `auto: false` (below) until the app gives a point, so its `display` tells whether it shows. The
+  layer cancels the browser's own long press, so a hold selects none of the page and opens no menu.
+  What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets

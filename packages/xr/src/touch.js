@@ -1179,7 +1179,7 @@ function crosshairArms(context, size) {
  * none while it is hidden. It takes no touches, so the finger's own events
  * still land on the layer. The `data-state` attribute is `hold` or `drag`
  * while the finger holds, shown or not, for a test or a script that looks
- * for it.
+ * for it; its `display` says whether it is in sight.
  *
  * @param {() => HTMLCanvasElement | undefined} scene The canvas the
  *   session draws on.
@@ -1249,6 +1249,9 @@ function holdLoupe(scene) {
       painting = owner;
       owner.requestAnimationFrame(paint);
       copy(context);
+      if (element.style.display === "none") {
+        reveal();
+      }
     };
     painting = owner;
     setTimeout(() => {
@@ -1325,6 +1328,8 @@ function holdLoupe(scene) {
    * shows, and an app's first point shows it, growing in if the look says.
    * Only a change of state or of look writes the rim and the shadow, so the
    * call an app makes in every frame writes nothing while the glass stays.
+   * A glass that is to show stays out of sight until its first copy, which
+   * comes a frame later (`paintIn`), so it never shows an empty ring.
    *
    * @param {boolean} restyle Whether the state or the look changed.
    */
@@ -1339,13 +1344,19 @@ function holdLoupe(scene) {
       return;
     }
     shown = showing;
-    element.style.display = shown ? "block" : "none";
     if (!shown) {
+      element.style.display = "none";
       return;
     }
     if (session && painting !== session) {
       paintIn(session);
     }
+  };
+  loupeHook.changed = update;
+
+  /** Put the glass in sight, as its first copy lands, growing if it should. */
+  const reveal = () => {
+    element.style.display = "block";
     if (loupeLook.grow) {
       // Absent in jsdom, and on a browser too old for it the glass shows
       // without growing.
@@ -1358,7 +1369,6 @@ function holdLoupe(scene) {
       );
     }
   };
-  loupeHook.changed = update;
 
   return {
     element,

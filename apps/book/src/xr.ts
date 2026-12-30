@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { effects, effectsOnly, Signal, useEffects } from "justdom-signal";
 import { book } from "justdom-book";
 import { $, children, createXRButton, cursors, getScene, render } from "justdom-three";
+import { svgElements } from "justdom-three/svg";
 import { Backdrop, inputModels, sessionCanvas, whilePresenting } from "justdom-xr/scene";
 
 export const opening = Signal.of(0);
@@ -37,7 +38,11 @@ const Scene = (atlas: HTMLElement) =>
   });
 
 export function start(atlas: HTMLElement): void {
-  render(Scene(atlas), { ...inputModels(), presentingOnly: true }).subscribe({
+  render(Scene(atlas), {
+    ...inputModels(),
+    presentingOnly: true,
+    portalPlugins: [svgElements()],
+  }).subscribe({
     next: (renderer) => {
       sessionCanvas(renderer);
       createXRButton(renderer).then((button) => document.body.appendChild(button));

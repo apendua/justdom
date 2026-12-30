@@ -14,3 +14,8 @@ to 40 are written only when the book asks for them. `&sides=single` prints one s
 
 `node tests/shoot.mjs` runs the checks in the emulator and takes screenshots into `SHOTS`
 (`/tmp/shots`). `ONLY` picks from `pin`, `look`, `act`, `cost` and `film`.
+
+`story.html` is the same app with a real book in it, _The Bell of Carrow_:
+http://localhost:5173/demos/book/story.html?emulator. Its pictures are inline SVGs moved by CSS
+animations, and stand in for artwork to come.
+`PAGE=story.html ONLY=pin PINS=0,1,2.5 node tests/shoot.mjs` photographs it at the openings listed.

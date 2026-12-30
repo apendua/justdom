@@ -39,7 +39,10 @@ page.on(
 );
 await observeThree(page);
 await page.goto(
-  server.resolvedUrls.local[0] + "?emulator=bare&sides=" + (process.env.SIDES ?? "double"),
+  server.resolvedUrls.local[0] +
+    (process.env.PAGE ?? "") +
+    "?emulator=bare&sides=" +
+    (process.env.SIDES ?? "double"),
   { waitUntil: "load" },
 );
 await page.waitForSelector("#ARButton, #VRButton", { timeout: 60000 });
@@ -105,7 +108,11 @@ const pinned = async (n, t) => {
 };
 const only = process.env.ONLY ?? "pin,look,act,cost";
 if (only.includes("pin"))
-  for (const [i, t] of [0, 0.5, 1.02, 1.25, 1.5, 1.75, 1.98, 2, 3.4, 7.5, 21.5, 22].entries())
+  for (const [i, t] of (
+    process.env.PINS?.split(",").map(Number) ?? [
+      0, 0.5, 1.02, 1.25, 1.5, 1.75, 1.98, 2, 3.4, 7.5, 21.5, 22,
+    ]
+  ).entries())
     await pinned("a" + String(i).padStart(2, "0") + "-t" + t, t);
 if (only.includes("film")) {
   const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);

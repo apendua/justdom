@@ -6,6 +6,7 @@ export default defineConfig({
     sourcemap: true,
     chunkSizeWarningLimit: 1024,
     rollupOptions: {
+      input: ["index.html", "story.html"],
       // The emulator's icons open with "use client", which Rollup drops with
       // a warning, and a warning fails the build here.
       onwarn(warning, warn) {
@@ -15,5 +16,7 @@ export default defineConfig({
       },
     },
   },
+  // The fonts are served from the shared node_modules, outside this folder.
+  server: { fs: { allow: ["../.."] } },
   base: "/demos/book/",
 });

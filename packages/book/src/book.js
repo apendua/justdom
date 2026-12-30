@@ -24,6 +24,11 @@ const PANEL_SCALE = 0.01;
 const GAP = 0.0003;
 /** How far the paper blocks keep from the spine, so that they never meet. */
 const INSET = 0.0006;
+/**
+ * Past every world panel's slot, and short of the strips of a draggable one,
+ * which draw at 1e8.
+ */
+const SHADE_ORDER = 9e7;
 /** How many columns the paper of a turning leaf is bent in. */
 const COLUMNS = 64;
 /** The share of a page's width, at its outer edge, that turns it. */
@@ -63,6 +68,54 @@ function createSheet(width, height, colour) {
           const at = column + row * (COLUMNS + 1);
           position.setXYZ(at, x, row ? -height / 2 : height / 2, z);
           shade.setXYZ(at, light, light, light);
+        }
+      }
+      position.needsUpdate = true;
+      shade.needsUpdate = true;
+    },
+  };
+}
+
+/**
+ * The shadow on one side of a turning leaf, laid over the page there, since a
+ * page may have a background of its own.
+ *
+ * @param {number} width
+ * @param {number} height
+ * @param {number} lift How far above the leaf's middle it lies, below it when
+ *   negative.
+ */
+function createShade(width, height, lift) {
+  const geometry = new THREE.PlaneGeometry(1, 1, COLUMNS, 1);
+  const position = geometry.getAttribute("position");
+  const shade = new THREE.BufferAttribute(new Float32Array(position.count * 4), 4);
+  geometry.setAttribute("color", shade);
+  const mesh = new THREE.Mesh(
+    geometry,
+    new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      transparent: true,
+      depthWrite: false,
+      side: lift > 0 ? THREE.FrontSide : THREE.BackSide,
+    }),
+  );
+  mesh.frustumCulled = false;
+  mesh.renderOrder = SHADE_ORDER;
+  return {
+    mesh,
+    /** @param {{ spine: number, edge: number }} angles */
+    pose(angles) {
+      for (let column = 0; column <= COLUMNS; column += 1) {
+        const { x, z, angle } = leafPoint((column / COLUMNS) * width, width, angles);
+        for (const row of [0, 1]) {
+          const at = column + row * (COLUMNS + 1);
+          position.setXYZ(
+            at,
+            x - lift * Math.sin(angle),
+            row ? -height / 2 : height / 2,
+            z + lift * Math.cos(angle),
+          );
+          shade.setXYZW(at, 0.08, 0.05, 0.02, 0.32 * Math.sin(angle));
         }
       }
       position.needsUpdate = true;
@@ -129,6 +182,9 @@ export function book(ctx, source, placement = [], options = {}) {
 
   const group = new THREE.Group();
   const sheet = createSheet(width, height, preset.paper);
+  const shades = [1, -1].map((side) =>
+    createShade(width, height, side * (preset.paperThickness / 2 + 3 * GAP)),
+  );
   const boardWidth = width + preset.overhang;
   const boards = [0, 1].map(() => {
     const geometry = new THREE.BoxGeometry(
@@ -219,6 +275,13 @@ export function book(ctx, source, placement = [], options = {}) {
     if (sheet.mesh.visible) {
       sheet.mesh.position.z = heightOf(turning);
       sheet.pose(anglesOf(turning));
+    }
+    for (const { mesh, pose } of shades) {
+      mesh.visible = sheet.mesh.visible;
+      if (mesh.visible) {
+        mesh.position.z = heightOf(turning);
+        pose(anglesOf(turning));
+      }
     }
     for (const face of faces) {
       const { leaf, side } = face;
@@ -376,6 +439,7 @@ export function book(ctx, source, placement = [], options = {}) {
     }),
     children(
       $(sheet.mesh),
+      ...shades.map(({ mesh }) => $(mesh)),
       $(spine),
       ...boards.map((board) => $(board)),
       ...blocks.map((block) => $(block)),

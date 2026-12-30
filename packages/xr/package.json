@@ -31,6 +31,10 @@
       "types": "./lib-types/theming.d.ts",
       "import": "./src/theming.js"
     },
+    "./loupe": {
+      "types": "./lib-types/loupe.d.ts",
+      "import": "./src/loupe.js"
+    },
     "./touch": {
       "types": "./lib-types/touch.d.ts",
       "import": "./src/touch.js"

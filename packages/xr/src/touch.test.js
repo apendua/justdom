@@ -6,7 +6,9 @@ import { keyHands, PAGE_HUD_SCALE, pageHud, showPointing } from "justdom-three/p
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
-  HOLD_RING_PX,
+  LOUPE_PX,
+  LOUPE_RIM,
+  LOUPE_ZOOM,
   Look,
   MIN_FOVY,
   PITCH_LIMIT,
@@ -15,8 +17,10 @@ import {
   STEP_FRAMES,
   deviceQuaternion,
   installTouch,
+  loupePlace,
   tapDirection,
 } from "./touch.js";
+import { focusLoupe } from "./loupe.js";
 
 /**
  * @param {number} actual
@@ -374,19 +378,37 @@ describe("installTouch", () => {
   /** Whether the right controller is parked: under the head, pointing down. */
   const rightParked = () => rightRay().y < -0.99 && headset.controllers.right.position.y < 1.6;
 
-  /** The hold's ring, if it shows: its state and where its centre is. */
-  const ring = () => {
-    const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-hold-ring]"));
+  /**
+   * The hold's magnifying glass, if it shows: its state and the corner it
+   * stands at.
+   */
+  const glass = () => {
+    const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]"));
     if (element.style.display === "none") {
       return null;
     }
-    const half = HOLD_RING_PX / 2;
     return {
       state: element.dataset.state,
-      x: parseFloat(element.style.left) + half,
-      y: parseFloat(element.style.top) + half,
+      x: parseFloat(element.style.left),
+      y: parseFloat(element.style.top),
     };
   };
+
+  /** The colour of the glass's rim. */
+  const rim = () =>
+    /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]")).style.borderColor;
+
+  /**
+   * The glass as it shows the point (`x`, `y`) in `state`.
+   *
+   * @param {string} state
+   * @param {number} x
+   * @param {number} y
+   */
+  const showing = (state, x, y) => ({
+    state,
+    ...loupePlace(x, y, viewport.width, viewport.height),
+  });
 
   beforeEach(async () => {
     setupJsdom();
@@ -394,6 +416,8 @@ describe("installTouch", () => {
       KeyboardEvent: window.KeyboardEvent,
       innerWidth: viewport.width,
       innerHeight: viewport.height,
+      devicePixelRatio: 1,
+      getComputedStyle: window.getComputedStyle.bind(window),
       screen: { orientation: { angle: 0 } },
       requestAnimationFrame: (/** @type {FrameRequestCallback} */ callback) =>
         frameQueue.push(callback),
@@ -413,6 +437,8 @@ describe("installTouch", () => {
         requestSession: async (/** @type {XRSessionMode} */ mode) => {
           const opened = Object.assign(new window.EventTarget(), {
             mode,
+            requestAnimationFrame: (/** @type {FrameRequestCallback} */ callback) =>
+              frameQueue.push(callback),
             end: async () => {
               opened.dispatchEvent(new window.Event("end"));
             },
@@ -694,16 +720,17 @@ describe("installTouch", () => {
     const haptic = () =>
       /** @type {HTMLInputElement} */ (layer.querySelector("[data-haptic-switch] input[switch]"));
 
-    it("lays a switch over the scene, under the buttons and the ring", async () => {
+    it("lays a switch over the scene, under the buttons and the glass", async () => {
       install();
       await startSession();
       assert.ok(haptic(), "the switch is there");
       const order = [...layer.children];
       const surface = order.findIndex((child) => child.contains(haptic()));
-      const ringAt = order.findIndex((child) => child.matches("[data-xr-hold-ring]"));
+      const glassAt = order.findIndex((child) => child.matches("[data-xr-loupe]"));
       const exit = [...layer.querySelectorAll("button")].find((b) => b.textContent === "Exit");
       const exitAt = order.findIndex((child) => exit && child.contains(exit));
-      assert.ok(surface < ringAt && surface < exitAt, "drawn first, so the rest sit over it");
+      assert.ok(surface < glassAt && surface < exitAt, "drawn first, so the rest sit over it");
+      assert.equal(glassAt, order.length - 1, "the glass over everything, the top row too");
     });
 
     it("takes a finger that lands on the switch as one on the scene", async () => {
@@ -713,7 +740,7 @@ describe("installTouch", () => {
       assert.ok(!rightParked());
       near(rightRay().y, 0);
       mock.timers.tick(HOLD_MS);
-      assert.equal(ring()?.state, "hold");
+      assert.equal(glass()?.state, "hold");
       finger("pointerup", 200, 400, 1, haptic());
       frames(2 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, ["squeeze 1", "squeeze 0"]);
@@ -825,69 +852,250 @@ describe("installTouch", () => {
       delete (/** @type {any} */ (navigator).vibrate);
     });
 
-    it("puts a ring where it landed as it becomes a hold, and not for a tap or a look", () => {
+    it("puts up a glass beside where it landed as it becomes a hold, and not for a tap or a look", () => {
       finger("pointerdown", 200, 400);
-      assert.equal(ring(), null);
+      assert.equal(glass(), null);
       finger("pointerup", 200, 400);
       frames(3 * STEP_FRAMES);
       finger("pointerdown", 200, 400);
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       mock.timers.tick(HOLD_MS);
-      assert.equal(ring(), null, "not for a look");
+      assert.equal(glass(), null, "not for a look");
       finger("pointerup", 200 + 2 * SLOP_PX, 400);
       finger("pointerdown", 210, 300);
       mock.timers.tick(HOLD_MS - 1);
-      assert.equal(ring(), null);
+      assert.equal(glass(), null);
       mock.timers.tick(1);
-      assert.deepEqual(ring(), { state: "hold", x: 210, y: 300 });
+      assert.deepEqual(glass(), showing("hold", 210, 300));
+      assert.equal(rim(), LOUPE_RIM.hold);
       jitter(210, 300);
-      assert.deepEqual(ring(), { state: "hold", x: 210, y: 300 }, "stays put within the slop");
+      assert.deepEqual(glass(), showing("hold", 210, 300), "stays put within the slop");
     });
 
-    it("fills the ring and moves it with the finger once the hold drags", () => {
+    it("shows the finger and follows it once the hold drags", () => {
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
-      assert.deepEqual(ring(), { state: "drag", x: 200 + 2 * SLOP_PX, y: 400 });
-      finger("pointermove", 100, 500);
-      assert.deepEqual(ring(), { state: "drag", x: 100, y: 500 });
+      assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
+      assert.equal(rim(), LOUPE_RIM.drag, "its rim turns as the trigger goes down");
+      finger("pointermove", 100, 50);
+      assert.deepEqual(glass(), showing("drag", 100, 50), "beside it, near the top");
       finger("pointerup", 100, 500);
-      assert.equal(ring(), null);
+      assert.equal(glass(), null);
     });
 
-    it("takes the ring away as a long press lifts, as the browser cancels it, and at the end", () => {
+    it("takes the glass away as a long press lifts, as the browser cancels it, and at the end", () => {
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
       finger("pointerup", 200, 400);
-      assert.equal(ring(), null, "lifted");
+      assert.equal(glass(), null, "lifted");
       frames(3 * STEP_FRAMES);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
       finger("pointercancel", 200, 400);
-      assert.equal(ring(), null, "cancelled");
+      assert.equal(glass(), null, "cancelled");
       frames(3 * STEP_FRAMES);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
-      assert.ok(ring());
+      assert.ok(glass());
       session?.dispatchEvent(new Event("end"));
-      assert.equal(ring(), null, "session over");
+      assert.equal(glass(), null, "session over");
     });
 
-    it("puts up the ring for a hold that waited only once it has the controller", () => {
+    it("puts up the glass for a hold that waited only once it has the controller", () => {
       finger("pointerdown", 200, 400);
       finger("pointerup", 200, 400);
       frames(1);
       finger("pointerdown", 200, 400);
       mock.timers.tick(HOLD_MS);
       frames(3 * STEP_FRAMES);
-      assert.equal(ring(), null);
+      assert.equal(glass(), null);
       mock.timers.tick(HOLD_MS);
-      assert.equal(ring()?.state, "hold");
+      assert.equal(glass()?.state, "hold");
     });
 
-    it("lets the touch under the ring reach the layer", () => {
-      const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-hold-ring]"));
+    it("lets the touch under the glass reach the layer", () => {
+      const element = /** @type {HTMLElement} */ (layer.querySelector("[data-xr-loupe]"));
       assert.equal(element.style.pointerEvents, "none");
+    });
+
+    describe("its glass's picture", () => {
+      /** @type {HTMLCanvasElement} */
+      let scene;
+      /** The colour the app draws its scene in this frame. */
+      let colour = "#00ff00";
+      let appFrames = 0;
+
+      /** @param {FrameRequestCallback} callback */
+      const request = (callback) => /** @type {any} */ (session).requestAnimationFrame(callback);
+
+      /** The app: a scene red left of x = 200 and `colour` right of it. */
+      const app = () => {
+        appFrames += 1;
+        const context = /** @type {CanvasRenderingContext2D} */ (scene.getContext("2d"));
+        context.fillStyle = "#ff0000";
+        context.fillRect(0, 0, 200, viewport.height);
+        context.fillStyle = colour;
+        context.fillRect(200, 0, viewport.width - 200, viewport.height);
+        request(app);
+      };
+
+      /**
+       * The colour of the glass's picture at a fraction across a row above
+       * its crosshair.
+       *
+       * @param {number} across
+       */
+      const pixel = (across) => {
+        const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
+        const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
+        const [r, g, b] = context.getImageData(
+          Math.floor(element.width * across),
+          Math.floor(element.height * 0.3),
+          1,
+          1,
+        ).data;
+        return [r, g, b];
+      };
+
+      beforeEach(() => {
+        scene = document.createElement("canvas");
+        scene.width = viewport.width;
+        scene.height = viewport.height;
+        /** @type {any} */ (headset).appCanvas = scene;
+        colour = "#00ff00";
+        appFrames = 0;
+        request(app);
+      });
+
+      it("copies the scene around the ray, larger, after the app draws each frame", () => {
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        // 1 px inside the glass's left edge is about 33 px of the scene left
+        // of 195, and the edge at 200 is 5 px of the scene, 7.5 of the
+        // glass, right of its middle, so 15 px right of it is past the edge.
+        const half = LOUPE_PX / LOUPE_ZOOM / 2;
+        assert.deepEqual(pixel(0.5 - (half - 1) / LOUPE_PX), [255, 0, 0]);
+        assert.deepEqual(pixel(0.5 + 15 / LOUPE_PX), [0, 255, 0]);
+        colour = "#0000ff";
+        frames(1);
+        assert.deepEqual(pixel(0.5 + 15 / LOUPE_PX), [0, 0, 255], "this frame's, not the last");
+      });
+
+      it("copies again in the next session after one that ended while it showed", async () => {
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        session?.dispatchEvent(new Event("end"));
+        // An ended session runs no more frames, the glass's last one
+        // among them.
+        frameQueue = [];
+        await startSession();
+        request(app);
+        colour = "#0000ff";
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.deepEqual(pixel(0.5 + 15 / LOUPE_PX), [0, 0, 255]);
+      });
+
+      it("marks where the ray rests with a crosshair, and leaves its middle clear", () => {
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
+        const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
+        const middle = element.width / 2;
+        /** @param {number} x @param {number} y */
+        const at = (x, y) => [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
+        assert.deepEqual(at(middle, middle), [255, 0, 0], "the scene in the middle");
+        const arm = Math.round(element.width * 0.07);
+        for (const [x, y] of [
+          [middle - arm, middle],
+          [middle, middle - arm],
+          [middle, middle + arm],
+        ]) {
+          assert.deepEqual(at(x, y), [255, 255, 255], `an arm at ${x}, ${y}`);
+        }
+      });
+
+      it("shows the point an app points it at, until it hides", () => {
+        focusLoupe({ x: 250, y: 400 });
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        const left = 0.5 - 30 / LOUPE_PX;
+        assert.deepEqual(pixel(left), [255, 0, 0], "a point before the glass shows is not kept");
+        finger("pointermove", 195 + 2 * SLOP_PX, 400);
+        focusLoupe({ x: 250, y: 400 });
+        frames(1);
+        assert.deepEqual(pixel(left), [0, 255, 0], "the app's point, right of the edge");
+        assert.deepEqual(glass(), showing("drag", 195 + 2 * SLOP_PX, 400), "still by the finger");
+        focusLoupe(null);
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "back to the ray");
+        focusLoupe({ x: 250, y: 400 });
+        finger("pointerup", 195 + 2 * SLOP_PX, 400);
+        frames(3 * STEP_FRAMES);
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "the next hold shows the ray");
+      });
+
+      it("takes a page point alone and a world point only with a camera", () => {
+        const camera = new THREE.PerspectiveCamera();
+        // @ts-expect-error A world point needs the camera to project it.
+        focusLoupe({ x: 1, y: 2, z: 3 });
+        // @ts-expect-error A camera projects a world point, with its z.
+        focusLoupe({ x: 1, y: 2 }, camera);
+        focusLoupe({ x: 1, y: 2 });
+        focusLoupe({ x: 1, y: 2, z: 3 }, camera);
+        focusLoupe(null);
+      });
+
+      it("shows a world point an app points it at through its camera", () => {
+        const camera = new THREE.PerspectiveCamera(60, viewport.width / viewport.height, 0.1, 100);
+        camera.updateMatrixWorld();
+        // The world point the camera draws at x = 250, y = 400 of the page.
+        const point = new THREE.Vector3(250 / 200 - 1, 0, 0.5).unproject(camera);
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        focusLoupe(point, camera);
+        frames(1);
+        const left = 0.5 - 30 / LOUPE_PX;
+        assert.deepEqual(pixel(left), [0, 255, 0], "the world point, right of the edge");
+        // Moved by as much as is between x = 250 and x = 150 at the point's
+        // depth, the camera draws the point at x = 150.
+        const at150 = new THREE.Vector3(150 / 200 - 1, 0, 0.5).unproject(camera);
+        camera.position.x = point.x - at150.x;
+        camera.updateMatrixWorld();
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "projected again as the camera moves");
+        assert.deepEqual(
+          pixel(0.5 + 75 / LOUPE_PX - 0.01),
+          [255, 0, 0],
+          "all of it left of the edge",
+        );
+        camera.position.x = 0;
+        camera.rotation.y = Math.PI;
+        camera.updateMatrixWorld();
+        frames(1);
+        assert.deepEqual(pixel(left), [255, 0, 0], "the ray's while the point is behind it");
+      });
+
+      it("copies nothing while it is hidden", () => {
+        frames(2);
+        const queued = frameQueue.length;
+        finger("pointerdown", 195, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        finger("pointerup", 195, 400);
+        frames(3 * STEP_FRAMES);
+        assert.equal(frameQueue.length, queued, "only the app's frame is asked for");
+        assert.ok(appFrames > 0);
+      });
     });
 
     it("aims where it lands, and presses nothing while it stays still", () => {
@@ -1177,7 +1385,7 @@ describe("installTouch", () => {
       frames(4 * STEP_FRAMES);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"], "held, not a grip");
       assert.deepEqual(buzzes, [], "and no long press's buzz");
-      assert.equal(ring(), null, "nor its ring");
+      assert.equal(glass(), null, "nor its glass");
       finger("pointerup", 200, 400);
       assert.deepEqual(headset.controllers.right.buttons, ["trigger 1", "trigger 0"]);
       frames(STEP_FRAMES);

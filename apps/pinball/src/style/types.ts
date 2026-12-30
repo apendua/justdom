@@ -105,6 +105,12 @@ export interface Theme {
    * by. Under all of it a pale one is too bright for its colours to show.
    */
   light: number;
+  /**
+   * How dark the parts shade the playfield and each other (`occlusion.ts`):
+   * 1 takes off the light they hide, and more is darker. A dark field needs
+   * more than a pale one for its shade to show.
+   */
+  occlusion: number;
   parts: PartColors;
   /** What a bumper's cap, a slingshot and the ball's glow light in. */
   glow: string;

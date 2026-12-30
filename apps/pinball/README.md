@@ -338,7 +338,8 @@ plunger lane gets arrows, and the letters, a star and arrows go down the middle 
 
 A pale theme needs less light than a dark one for its colours to show, so a theme says how brightly
 its room is lit (`light`), and whether the ball's tail is light added to the field or ink laid over
-it (`Tail.blend`), since a pale field cannot be lit much further.
+it (`Tail.blend`), since a pale field cannot be lit much further. It also says how dark the parts'
+shade is drawn (`occlusion`).
 
 The rules stand on `style/field.ts`, a grid over the slab half a centimetre apart that records how
 far each cell is from the nearest part, up to 8 cm, and floods out from the plunger to find where
@@ -356,6 +357,16 @@ ribbon over its last 16 frames that tapers to nothing and grows stronger with th
 `style/trail.ts` writes the ribbon, and `cabinet.ts` starts it again when the table reports the ball
 put somewhere by hand rather than rolled there. Each frame only those colours, the glow's place and
 the ribbon's points change.
+
+The parts shade the playfield round them. `style/occlusion.ts` works out how much of the open space
+over the playfield each place on it is hidden from, by the walls, bumpers, posts, slingshots and
+rails beside it and by a deck or a track over it, with a formula for each kind of part. `TableView`
+does this a few parts a frame, 2 ms at a time, when a table is first shown, and lays the result over
+the art in the same texture, so it adds nothing to a frame after that. A table's map is kept, and
+serves every theme. The standing parts are darker at the foot by a colour at each vertex
+(`components/shade.ts`). The flippers and the ball move, so each carries a small shade of its own: a
+flipper's turns with it, and the ball's spreads and fades as the ball rises, onto the deck when it
+is over one. A flap has none.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
@@ -454,10 +465,12 @@ the gamepad's actuator interfaces.
 | `style/print.ts`            | The printed playfield: a theme's field art under the shade, the lettering and the unlit lamps.                         |
 | `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                                  |
 | `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                                    |
+| `style/occlusion.ts`        | How much the parts shade the playfield, and the shades the flippers and the ball carry.                                |
 | `style/preview.ts`          | A table's picture for the menu, from its machine and its art.                                                          |
 | `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                                    |
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
+| `components/shade.ts`       | The shade as three draws it: over the art, under a moving part, and at a standing part's foot.                         |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |

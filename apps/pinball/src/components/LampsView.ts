@@ -44,10 +44,13 @@ const TAIL_LIFT = 0.1;
 
 /**
  * The order the see-through parts are drawn in: the lamps, then a deck over
- * them, then what the ball carries, which can be on the deck.
+ * them, then the light the ball carries, which can be on the deck, and then
+ * the shade under the ball and the deck's flippers, which that light would
+ * otherwise wash out.
  */
 export const DECK_ORDER = 1;
 const OVER_DECK = 2;
+export const SHADE_ORDER = 3;
 
 /** A disc of light fading from the middle to nothing at the edge. */
 function glowTexture(): THREE.Texture {
@@ -75,7 +78,7 @@ function glowTexture(): THREE.Texture {
 }
 
 /** What lies over the playfield: drawn after it, and never hiding a part. */
-function overlay(options: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+export function overlay(options: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
     ...options,
     transparent: true,

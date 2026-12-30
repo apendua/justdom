@@ -25,9 +25,18 @@ import {
 } from "../machine/geometry.ts";
 import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
-import type { Decor } from "../style/types.ts";
+import {
+  ballOcclusion,
+  ballSpread,
+  bladeOcclusion,
+  levelUnder,
+  type OcclusionBake,
+  occlusionOf,
+} from "../style/occlusion.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
-import LampsView, { DECK_ORDER } from "./LampsView.ts";
+import type { Decor, Theme } from "../style/types.ts";
+import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
+import { disposeShade, drawShade, SHADE_LIFT, shadeFoot, shadeMesh } from "./shade.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 
 /**
@@ -43,6 +52,11 @@ import { trackGeometry } from "./trackGeometry.ts";
  * top is the theme's printed art (`decor.art`), drawn once
  * into a texture, and `LampsView` lights the lamps over it and draws
  * the ball's tail.
+ *
+ * The parts shade the playfield round them (`style/occlusion.ts`). What stands
+ * still is worked out over the first frames and painted into the art's
+ * texture, so it costs nothing to draw after that. A flipper and the ball each
+ * carry a soft shade of their own over it.
  *
  * The group is the physics' frame, tilted by the machine's slope and scaled
  * from centimetres to metres, so a position read off a Rapier body goes
@@ -135,37 +149,83 @@ function lambert(color: string): THREE.MeshLambertMaterial {
   return new THREE.MeshLambertMaterial({ color });
 }
 
+/** The same for a part darkened at its foot (`shadeFoot`). */
+function shadedLambert(color: string): THREE.MeshLambertMaterial {
+  return new THREE.MeshLambertMaterial({ color, vertexColors: true });
+}
+
 /** How wide the printed art is drawn, in pixels. */
 const ART_WIDTH = 1024;
 
+/** How long a frame spends on the playfield's shade until it is done, in ms. */
+const BAKE_TIME = 2;
+
 /**
- * The printed art as a texture over the slab, `aspect` times as tall as it
- * is wide. The SVG is drawn once, when the browser has read it; until then
- * the texture is the theme's shade.
+ * The printed art as a texture over the machine's slab, with the parts' shade
+ * laid over it. The browser reads the SVG and the shade is worked out over
+ * some frames (`bake`), whichever is done first; until the art is read the
+ * texture is the theme's shade colour.
  */
-function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture {
-  const canvas = document.createElement("canvas");
-  canvas.width = ART_WIDTH;
-  canvas.height = Math.round(ART_WIDTH * aspect);
-  const context = canvas.getContext("2d");
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.colorSpace = THREE.SRGBColorSpace;
-  texture.anisotropy = 4;
-  if (!context) {
-    return texture;
+class PrintedArt {
+  readonly texture: THREE.CanvasTexture;
+  private readonly context: CanvasRenderingContext2D | null;
+  private readonly occlusion: OcclusionBake;
+  private readonly theme: Theme;
+  private image: HTMLImageElement | null = null;
+
+  constructor(machine: Machine, { art, theme }: Decor) {
+    const { min, max } = slab(machine);
+    const canvas = document.createElement("canvas");
+    canvas.width = ART_WIDTH;
+    canvas.height = Math.round((ART_WIDTH * (max[1] - min[1])) / (max[0] - min[0]));
+    this.theme = theme;
+    this.occlusion = occlusionOf(machine);
+    this.context = canvas.getContext("2d");
+    this.texture = new THREE.CanvasTexture(canvas);
+    this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.anisotropy = 4;
+    this.paint();
+    const url = URL.createObjectURL(new Blob([art], { type: "image/svg+xml" }));
+    const image = new Image();
+    image.onload = () => {
+      this.image = image;
+      this.paint();
+      URL.revokeObjectURL(url);
+    };
+    image.onerror = () => URL.revokeObjectURL(url);
+    image.src = url;
   }
-  context.fillStyle = theme.shade.color;
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  const url = URL.createObjectURL(new Blob([art], { type: "image/svg+xml" }));
-  const image = new Image();
-  image.onload = () => {
-    context.drawImage(image, 0, 0, canvas.width, canvas.height);
-    texture.needsUpdate = true;
-    URL.revokeObjectURL(url);
-  };
-  image.onerror = () => URL.revokeObjectURL(url);
-  image.src = url;
-  return texture;
+
+  /** Work on the shade for `BAKE_TIME`, and paint it once it is done. */
+  bake(): void {
+    if (this.occlusion.done) {
+      return;
+    }
+    const end = performance.now() + BAKE_TIME;
+    while (!this.occlusion.done && performance.now() < end) {
+      this.occlusion.step();
+    }
+    if (this.occlusion.done) {
+      this.paint();
+    }
+  }
+
+  private paint(): void {
+    const { context, image, occlusion, theme } = this;
+    if (!context) {
+      return;
+    }
+    const { width, height } = context.canvas;
+    context.fillStyle = theme.shade.color;
+    context.fillRect(0, 0, width, height);
+    if (image) {
+      context.drawImage(image, 0, 0, width, height);
+    }
+    if (occlusion.done) {
+      drawShade(context, occlusion.map, theme.occlusion);
+    }
+    this.texture.needsUpdate = true;
+  }
 }
 
 /**
@@ -175,23 +235,23 @@ function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture 
  */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
   const { machine, decor, table, lights, trail, lamps } = cabinet.get();
-  const { parts, glow, shade } = decor.theme;
+  const { parts, glow, shade, occlusion } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
   const spanY = box.max[1] - box.min[1];
   const centreX = (box.min[0] + box.max[0]) / 2;
   const centreZ = -(box.min[1] + box.max[1]) / 2;
 
-  const print = artTexture(decor, spanY / spanX);
-  onCleanup(() => print.dispose());
+  const print = new PrintedArt(machine, decor);
+  onCleanup(() => print.texture.dispose());
   const materials = {
-    print: new THREE.MeshLambertMaterial({ map: print }),
+    print: new THREE.MeshLambertMaterial({ map: print.texture }),
     slabSide: lambert(shade.color),
     cabinet: lambert(parts.cabinet),
-    wall: lambert(parts.wall),
-    post: lambert(parts.post),
-    flipper: lambert(parts.flipper),
-    skirt: lambert(parts.skirt),
+    wall: shadedLambert(parts.wall),
+    post: shadedLambert(parts.post),
+    flipper: shadedLambert(parts.flipper),
+    skirt: shadedLambert(parts.skirt),
     gate: lambert(parts.gate),
     // Clear, and tinted in the theme's cyan, so that the playfield and the
     // ball show through it.
@@ -227,6 +287,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     () =>
       new THREE.MeshStandardMaterial({
         color: parts.slingshot,
+        vertexColors: true,
         emissive: glow,
         emissiveIntensity: 0,
         roughness: 0.5,
@@ -237,6 +298,9 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     geometries.push(geometry);
     return geometry;
   };
+  // A part that stands on its level, darker at its foot.
+  const standing = <T extends THREE.BufferGeometry>(geometry: T): T =>
+    keep(shadeFoot(geometry, occlusion));
   onCleanup(() => {
     for (const material of [...Object.values(materials), ...caps, ...slings]) {
       material.dispose();
@@ -250,10 +314,19 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
     materials.ball,
   );
+  const ballShadow = shadeMesh(ballOcclusion(), occlusion);
+  ballShadow.renderOrder = SHADE_ORDER;
+  onCleanup(() => disposeShade(ballShadow));
   const flipperMeshes = allFlippers(machine).map((flipper) => {
-    const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
+    const mesh = new THREE.Mesh(standing(hull(flipperBladePoints(flipper))), materials.flipper);
     mesh.position.set(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1]);
     mesh.rotation.y = flipper.rest * DEGREES;
+    const shadow = shadeMesh(bladeOcclusion(flipper), occlusion);
+    shadow.position.y = SHADE_LIFT;
+    // One on the playfield is under a deck's tint, and one on a deck over it.
+    shadow.renderOrder = flipper.base ? SHADE_ORDER : 0;
+    mesh.add(shadow);
+    onCleanup(() => disposeShade(shadow));
     return mesh;
   });
   const capMeshes = machine.bumpers.map((bumper, index) => {
@@ -289,8 +362,17 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
 
   const pose = { x: 0, y: 0, z: 0 };
   const rotation = { x: 0, y: 0, z: 0, w: 1 };
+  const ballAt: [number, number] = [0, 0];
   useFrame(ctx, (time) => {
+    print.bake();
     table.readBall(pose);
+    ballAt[0] = pose.x;
+    ballAt[1] = -pose.z;
+    const level = levelUnder(machine, ballAt, pose.y - machine.ballRadius);
+    const spread = ballSpread(pose.y - level, machine.ballRadius);
+    ballShadow.position.set(pose.x, level + SHADE_LIFT, pose.z);
+    ballShadow.scale.setScalar(machine.ballRadius * spread);
+    ballShadow.material.opacity = 1 / (spread * spread);
     ballMesh.position.set(pose.x, pose.y, pose.z);
     table.readBallRotation(rotation);
     ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
@@ -312,7 +394,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     }
   });
 
-  const wallGeometry = keep(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
+  const wallGeometry = standing(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
   const rodHeight = railHeight(machine);
   const standoffGeometry = keep(
     new THREE.CylinderGeometry(
@@ -366,7 +448,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         const { skirtHeight } = bumperShape(machine, bumper);
         return $(
           new THREE.Mesh(
-            keep(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
+            standing(new THREE.CylinderGeometry(bumper.radius, bumper.radius, skirtHeight, 32)),
             materials.skirt,
           ),
           [
@@ -381,7 +463,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
         const height = postHeight(machine, post);
         return $(
           new THREE.Mesh(
-            keep(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),
+            standing(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),
             materials.post,
           ),
           [
@@ -395,7 +477,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       // leaves it out: both go by `slingshotFace`.
       ...machine.slingshots.flatMap((slingshot, index) =>
         slingshotFace(slingshot)
-          ? [$(new THREE.Mesh(keep(hull(slingshotPoints(machine, slingshot))), slings[index]))]
+          ? [$(new THREE.Mesh(standing(hull(slingshotPoints(machine, slingshot))), slings[index]))]
           : [],
       ),
       ...machine.rails.flatMap((rail) => [
@@ -435,6 +517,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       ...gateHinges.map((hinge) => $(hinge)),
       LampsView(ctx, decor, lights, trail, table),
       ...flipperMeshes.map((mesh) => $(mesh)),
+      $(ballShadow),
       $(ballMesh),
       $(sounds),
     ),

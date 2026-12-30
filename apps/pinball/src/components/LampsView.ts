@@ -44,10 +44,12 @@ const TAIL_LIFT = 0.1;
 
 /**
  * The order the see-through parts are drawn in: the lamps, then a deck over
- * them, then what the ball carries, which can be on the deck.
+ * them, then what the ball carries, which can be on the deck, and the glass
+ * over it all.
  */
 export const DECK_ORDER = 1;
 const OVER_DECK = 2;
+export const GLASS_ORDER = 3;
 
 /** A disc of light fading from the middle to nothing at the edge. */
 function glowTexture(): THREE.Texture {

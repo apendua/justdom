@@ -357,6 +357,13 @@ ribbon over its last 16 frames that tapers to nothing and grows stronger with th
 put somewhere by hand rather than rolled there. Each frame only those colours, the glow's place and
 the ribbon's points change.
 
+The glass is drawn too, over all of it, for what it reflects (`components/Glass.ts`). The scene has
+no room to mirror and in passthrough cannot see the real one, so the glass's shader makes up a
+ceiling with two rows of lamps and follows each pixel's line of sight off the pane to it. The lamps
+therefore lie deep behind the glass and slide over the table as the head moves. Their reflections
+run up the two sides of the table and leave the middle clear. The pane is one quad with no texture
+and no second render of the scene.
+
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
 a hit on its part, a lane latches, and a letter counts bumper hits. The ball put back by hand clears
@@ -458,6 +465,7 @@ the gamepad's actuator interfaces.
 | `style/trail.ts`            | The ball's tail: its last places as a tapering ribbon, brighter the faster it goes.                                    |
 | `components/TableView.ts`   | The machine drawn, its art on the playfield, and the ball, the flippers and the flaps posed from the table each frame. |
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
+| `components/Glass.ts`       | The glass over the table and what it reflects.                                                                         |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |

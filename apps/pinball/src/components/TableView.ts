@@ -27,6 +27,7 @@ import type { Gate, Machine } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Decor } from "../style/types.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import Glass from "./Glass.ts";
 import LampsView, { DECK_ORDER } from "./LampsView.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 
@@ -436,6 +437,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       LampsView(ctx, decor, lights, trail, table),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballMesh),
+      Glass(ctx, machine, materials.rail),
       $(sounds),
     ),
   ]);

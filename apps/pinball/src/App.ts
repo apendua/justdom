@@ -213,7 +213,7 @@ const App = effectsOnly((ctx: WeakKey) => {
         effects((o) => {
           o.position.set(...TABLE_AT);
         }),
-        children(TableView(ctx, cabinet, sounds.object, () => settings.glass)),
+        children(TableView(ctx, cabinet, sounds.object, settings)),
       ]),
       $(new THREE.Group(), [
         effects((o) => {

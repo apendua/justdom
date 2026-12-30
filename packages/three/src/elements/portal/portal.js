@@ -22,7 +22,7 @@ import {
 } from "justdom-mirror";
 import { createLayerReads } from "../paint/paintLayers.js";
 import { createBlocker, createDepthQuad } from "../blocker.js";
-import { Curve, CurveContext } from "../curve.js";
+import { Curve, CurveContext, FLAT_RADIUS } from "../curve.js";
 import { LayerOrder, LayerOrderContext } from "../paint/layerOrder.js";
 import { pressInit, registerPanel } from "../input/dragAndDrop.js";
 import { BoxBatchContext } from "../paint/boxBatch.js";
@@ -92,7 +92,7 @@ import {
  * @import {PortalState} from './portalState.js';
  * @import {MutationBatch} from 'justdom-mirror';
  * @import {PanelLayer} from '../../drawOrder.js';
- * @import {CurveOptions} from '../curve.js';
+ * @import {CurveOptions, LeafOptions} from '../curve.js';
  */
 
 /**
@@ -296,7 +296,7 @@ import {
  *   among the scene's `PanelOptions`, since each panel says for itself
  *   that it can be moved. The keyboard a field brings up has the same
  *   strips, always.
- * @property {CurveOptions} [curve] Bends the panel onto the inside of a
+ * @property {CurveOptions | LeafOptions} [curve] Bends the panel onto the inside of a
  *   vertical cylinder, so that a wide one faces the player across all of its
  *   width. Flat when left out. `{ shape: "cylinder", radius: 1.6 }` is the
  *   whole of it, with the radius in the units of the panel's parent, best
@@ -391,10 +391,14 @@ function buildPortal(ctx, ownOptions = {}) {
     ? new Curve(
         state.containerObject,
         () => {
+          if (curveOptions.shape === "leaf") {
+            return FLAT_RADIUS;
+          }
           const { radius } = curveOptions;
           return (typeof radius === "function" ? radius() : radius) / PANEL_SCALE;
         },
         () => getBorderBoxSize(state.containerElement).width,
+        curveOptions.shape === "leaf" ? curveOptions : null,
       )
     : null;
   state.ctx = CurveContext.set(state.ctx, state.curve);

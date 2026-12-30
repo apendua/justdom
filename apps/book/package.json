@@ -1,0 +1,33 @@
+{
+  "name": "book",
+  "version": "0.1.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apendua/justdom.git",
+    "directory": "apps/book"
+  },
+  "scripts": {
+    "build": "npm run --loglevel=warn test && npm run --loglevel=warn compile && vite build",
+    "build:watch": "",
+    "compile": "tsc",
+    "dev": "vite",
+    "preview": "vite preview",
+    "test": "if find src -type f \\( -name '*.test.ts' -o -name '*.test.tsx' -o -name '*.test.js' -o -name '*.test.jsx' \\) | grep -q .; then vitest run --environment jsdom; else echo 'No tests found, skipping'; fi",
+    "test:watch": "vitest --environment jsdom"
+  },
+  "dependencies": {
+    "@types/node": "^24.7.0",
+    "@types/three": "~0.185.0",
+    "eslint": "^9.37.0",
+    "justdom-book": "workspace:*",
+    "justdom-signal": "workspace:*",
+    "justdom-three": "workspace:*",
+    "justdom-vite-hmr": "workspace:*",
+    "justdom-xr": "workspace:*",
+    "three": "~0.185.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.1.9",
+    "vitest": "^3.2.4"
+  }
+}

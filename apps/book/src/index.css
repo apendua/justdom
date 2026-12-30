@@ -1,0 +1,15 @@
+body { margin: 0; background: #2b2f38; font-family: Georgia, serif; }
+#atlas { display: flex; flex-wrap: wrap; gap: 16px; padding: 16px; }
+#atlas > section { box-sizing: border-box; width: 480px; height: 680px; padding: 48px; background: #f6f0e2; color: #2a2521; font-size: 22px; line-height: 1.5; overflow: clip; }
+#atlas > .cover { padding: 0; background: #6b2f2a; color: #f3dfae; }
+.cover > div { box-sizing: border-box; width: 480px; height: 680px; padding: 90px 48px; text-align: center; border: 3px solid #d9b65f; background: linear-gradient(#7d3a33, #54221e); }
+h1 { font-size: 52px; line-height: 1.15; margin: 0 0 40px; }
+h2 { font-size: 36px; margin: 0 0 20px; }
+a { color: #1c5d8c; cursor: pointer; }
+.picture { height: 260px; border-radius: 6px; }
+.blue { background: linear-gradient(#9fd0ee, #235c86); }
+.sand { background: linear-gradient(#ffd98a, #b5622c); }
+.green { background: linear-gradient(#bfe3a1, #2f6b46); }
+td { padding: 10px 24px 10px 0; border-bottom: 1px solid #b9a98c; }
+button { font: inherit; padding: 12px 24px; border: 0; border-radius: 8px; background: #1c5d8c; color: white; cursor: pointer; }
+button:hover { background: #2c7db8; }

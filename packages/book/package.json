@@ -1,0 +1,66 @@
+{
+  "name": "justdom-book",
+  "version": "0.0.0",
+  "description": "A book in a Three.js or WebXR scene whose pages are ordinary HTML, drawn by justdom-three",
+  "keywords": [
+    "book",
+    "page flip",
+    "webxr",
+    "three",
+    "signals"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/apendua/justdom.git",
+    "directory": "packages/book"
+  },
+  "license": "MIT",
+  "author": "apendua",
+  "sideEffects": false,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./lib-types/index.d.ts",
+      "import": "./src/index.js"
+    },
+    "./presets": {
+      "types": "./lib-types/presets.d.ts",
+      "import": "./src/presets.js"
+    }
+  },
+  "main": "./src/index.js",
+  "module": "./src/index.js",
+  "files": [
+    "src",
+    "lib-types"
+  ],
+  "scripts": {
+    "build": "npm run --loglevel=warn test && npm run --loglevel=warn build:types",
+    "build:types": "tsc --project tsconfig.types.json",
+    "test": "npm run --loglevel=warn test:syntax && npm run --loglevel=warn test:typecheck && node --import ./src/test/setup-jsdom.js --test \"src/**/*.test.js\"",
+    "test:coverage": "npm run --loglevel=warn test:typecheck && node --import ./src/test/setup-jsdom.js --test --experimental-test-coverage \"src/**/*.test.js\"",
+    "test:syntax": "node --experimental-vm-modules --no-warnings ../../common/scripts/check-native-syntax.mjs src",
+    "test:typecheck": "tsc --project tsconfig.json --noEmit",
+    "test:watch": "node --import ./src/test/setup-jsdom.js --test --watch \"src/**/*.test.js\""
+  },
+  "devDependencies": {
+    "@apendua/jsdom-env": "workspace:*",
+    "@types/node": "^24.7.0",
+    "@types/three": "~0.185.0",
+    "esbuild": "^0.27.4",
+    "eslint": "^9.37.0",
+    "justdom-signal": "workspace:*",
+    "justdom-three": "workspace:*",
+    "justdom-vite-hmr": "workspace:*",
+    "three": "~0.185.0",
+    "typescript": "^7.0.2"
+  },
+  "peerDependencies": {
+    "justdom-signal": "workspace:^",
+    "justdom-three": "workspace:^",
+    "three": ">=0.185.0 <0.188.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

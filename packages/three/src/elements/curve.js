@@ -53,6 +53,24 @@ const HIGHEST_LIFT = 0.9;
  *   read signals, and the panel is bent again when they change.
  */
 
+/**
+ * A page of a book: hinged at one edge and turned about it, towards the
+ * viewer, with a bend that runs evenly from the hinge to the free edge. The
+ * angles are read before each draw, so a turn costs no reactive work.
+ *
+ * @typedef {object} LeafOptions
+ * @property {"leaf"} shape
+ * @property {"left" | "right"} hinge The edge at the spine.
+ * @property {() => number} angle How far the panel has turned at the hinge,
+ *   in radians: 0 is where the panel lies flat.
+ * @property {() => number} edgeAngle And at its free edge.
+ * @property {number} [lift] How far the panel is drawn above the surface that
+ *   turns, in px: half a sheet of paper and a little more.
+ */
+
+/** The radius a leaf's rays are taken at while it lies flat, in px. */
+export const FLAT_RADIUS = 1e6;
+
 /** The curves by the container they bend. @type {WeakMap<Object3D, Curve>} */
 const containers = new WeakMap();
 
@@ -81,6 +99,8 @@ export class Curve {
   #container;
   /** The radius asked for, in px. @type {() => number} */
   #asked;
+  /** The turn, for a leaf. @type {LeafOptions | null} */
+  #leaf;
   /** The container's world matrix as last inverted. */
   #inverted = new THREE.Matrix4();
 
@@ -92,6 +112,9 @@ export class Curve {
    */
   uniforms = {
     uCurve: { value: new THREE.Vector2(0, 1) },
+    // A leaf's hinge side (1 left, -1 right, 0 for a cylinder), its angle at
+    // the hinge, how much it turns per px from there, and its lift.
+    uLeaf: { value: new THREE.Vector4(0, 0, 0, 0) },
     uCurveToWorld: { value: new THREE.Matrix4() },
     uCurveFromWorld: { value: new THREE.Matrix4() },
   };
@@ -115,9 +138,11 @@ export class Curve {
    * @param {Object3D} container
    * @param {number | (() => number)} radius In px.
    * @param {() => number} [panelWidth]
+   * @param {LeafOptions | null} [leaf]
    */
-  constructor(container, radius, panelWidth = () => 0) {
+  constructor(container, radius, panelWidth = () => 0, leaf = null) {
     this.#container = container;
+    this.#leaf = leaf;
     this.#asked = typeof radius === "function" ? radius : () => radius;
     this.panelWidth = panelWidth;
     containers.set(container, this);
@@ -135,6 +160,12 @@ export class Curve {
     this.uniforms.uCurve.value.set(width / 2, Math.max(this.#asked(), width / Math.PI));
   }
 
+  /** Whether this is a leaf off its rest, which no ray meets. */
+  get turning() {
+    const leaf = this.#leaf;
+    return leaf !== null && (leaf.angle() !== 0 || leaf.edgeAngle() !== 0);
+  }
+
   /**
    * Bring the matrices up to the container's. Called before each draw of a
    * bent mesh, so that a carry, or anything above the panel that moves, is
@@ -144,6 +175,17 @@ export class Curve {
    * @returns {void}
    */
   follow() {
+    if (this.#leaf) {
+      const { hinge, angle, edgeAngle, lift = 0 } = this.#leaf;
+      const from = angle();
+      const width = 2 * this.uniforms.uCurve.value.x;
+      this.uniforms.uLeaf.value.set(
+        hinge === "left" ? 1 : -1,
+        from,
+        width > 0 ? (edgeAngle() - from) / width : 0,
+        lift,
+      );
+    }
     const { matrixWorld } = this.#container;
     if (this.#inverted.equals(matrixWorld)) {
       return;
@@ -649,6 +691,7 @@ export const CurveContext = createProperty(
  */
 export const CURVE_VERTEX_GLSL = /* glsl */ `
 uniform vec2 uCurve;
+uniform vec4 uLeaf;
 uniform mat4 uCurveToWorld;
 uniform mat4 uCurveFromWorld;
 varying vec4 vCurveSides;
@@ -656,6 +699,20 @@ vec4 curveBend(vec4 point) {
   if (uCurve.y == 0.0) {
     vCurveSides = vec4(1.0);
     return point;
+  }
+  if (uLeaf.x != 0.0) {
+    // The chord of the arc from the hinge to the point, at the arc's middle
+    // angle, then out along the normal there by how far the point is raised.
+    float along = uLeaf.x * (point.x - uCurve.x) + uCurve.x;
+    float half_ = 0.5 * uLeaf.z * along;
+    float chord = along * (abs(half_) < 1e-3 ? 1.0 - half_ * half_ / 6.0 : sin(half_) / half_);
+    float middle = uLeaf.y + half_;
+    float at = middle + half_;
+    vec2 back = vec2(uLeaf.x * sin(at), cos(at));
+    vec2 hinge = vec2(uCurve.x * (1.0 - uLeaf.x), 0.0);
+    vec2 bentXz = hinge + chord * vec2(uLeaf.x * cos(middle), -sin(middle)) + (point.z - uLeaf.w) * back;
+    vCurveSides = vec4((uCurveFromWorld * vec4(cameraPosition, 1.0)).xz - bentXz, -back);
+    return vec4(bentXz.x, point.y, bentXz.y, 1.0);
   }
   float angle = (point.x - uCurve.x) / uCurve.y;
   float reach = uCurve.y + max(point.z, -${HIGHEST_LIFT} * uCurve.y);
@@ -670,6 +727,10 @@ vec4 curveView(vec4 world) {
 mat2 curveTurn(float x) {
   if (uCurve.y == 0.0) {
     return mat2(1.0);
+  }
+  if (uLeaf.x != 0.0) {
+    float at = uLeaf.x * (uLeaf.y + uLeaf.z * (uLeaf.x * (x - uCurve.x) + uCurve.x));
+    return mat2(cos(at), -sin(at), sin(at), cos(at));
   }
   float angle = (x - uCurve.x) / uCurve.y;
   return mat2(cos(angle), -sin(angle), sin(angle), cos(angle));

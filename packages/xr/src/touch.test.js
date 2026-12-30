@@ -964,9 +964,9 @@ describe("installTouch", () => {
         finger("pointerdown", 195, 400);
         mock.timers.tick(HOLD_MS);
         frames(1);
-        // 2 px left of the middle at 2x is 1 px of the scene left of 195,
-        // and the edge at 200 is 5 px of the scene, 10 of the glass, right
-        // of it.
+        // 1 px inside the glass's left edge is about 33 px of the scene left
+        // of 195, and the edge at 200 is 5 px of the scene, 7.5 of the
+        // glass, right of its middle, so 15 px right of it is past the edge.
         const half = LOUPE_PX / LOUPE_ZOOM / 2;
         assert.deepEqual(pixel(0.5 - (half - 1) / LOUPE_PX), [255, 0, 0]);
         assert.deepEqual(pixel(0.5 + 15 / LOUPE_PX), [0, 255, 0]);

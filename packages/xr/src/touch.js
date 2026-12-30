@@ -1140,29 +1140,36 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
  * @param {number} size The picture's width and height, in its own pixels.
  */
 function crosshair(context, size) {
-  const middle = size / 2;
-  const gap = size * 0.03;
-  const arm = size * 0.08;
   const line = size / 150;
   context.lineCap = "round";
-  for (const [colour, width] of /** @type {const} */ ([
-    ["rgba(0,0,0,0.6)", 4 * line],
-    ["#fff", 2 * line],
-  ])) {
-    context.strokeStyle = colour;
-    context.lineWidth = width;
-    context.beginPath();
-    for (const [dx, dy] of /** @type {const} */ ([
-      [1, 0],
-      [-1, 0],
-      [0, 1],
-      [0, -1],
-    ])) {
-      context.moveTo(middle + dx * gap, middle + dy * gap);
-      context.lineTo(middle + dx * (gap + arm), middle + dy * (gap + arm));
-    }
-    context.stroke();
-  }
+  context.strokeStyle = "rgba(0,0,0,0.6)";
+  context.lineWidth = 4 * line;
+  crosshairArms(context, size);
+  context.strokeStyle = "#fff";
+  context.lineWidth = 2 * line;
+  crosshairArms(context, size);
+}
+
+/**
+ * Stroke the crosshair's four arms in the context's current style.
+ *
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} size
+ */
+function crosshairArms(context, size) {
+  const middle = size / 2;
+  const near = size * 0.03;
+  const far = size * 0.11;
+  context.beginPath();
+  context.moveTo(middle + near, middle);
+  context.lineTo(middle + far, middle);
+  context.moveTo(middle - near, middle);
+  context.lineTo(middle - far, middle);
+  context.moveTo(middle, middle + near);
+  context.lineTo(middle, middle + far);
+  context.moveTo(middle, middle - near);
+  context.lineTo(middle, middle - far);
+  context.stroke();
 }
 
 /**

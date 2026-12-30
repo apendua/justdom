@@ -21,6 +21,7 @@ import type { Lamp } from "./types.ts";
  *   letter, and the next letter to light blinks. When the last lights, the
  *   show plays for `SHOW` seconds and the letters clear as it ends. Bumper
  *   hits during the show light nothing.
+ * - **target**: as bright as its stand-up target (`game/Banks.ts`).
  *
  * A ball over the playfield, on a deck or in a track, lights no pass lamp and
  * latches no lane under it.
@@ -69,6 +70,8 @@ export interface LightsInput {
   hits: readonly Pick<Hit, "kind" | "index">[];
   /** Whether the ball was put somewhere by hand since the last frame. */
   placed: boolean;
+  /** How bright each stand-up target is, in the drawing's order. */
+  targets: ArrayLike<number>;
   /** Which way each flipper set off since the last frame. */
   flippers: readonly FlipperMove[];
 }
@@ -110,7 +113,7 @@ export class Lights {
     return this.letters;
   }
 
-  frame({ dt, ball, raised, live, hits, placed, flippers }: LightsInput): void {
+  frame({ dt, ball, raised, live, hits, placed, targets, flippers }: LightsInput): void {
     this.time += dt;
     if (this.show > 0) {
       this.show -= dt;
@@ -189,6 +192,8 @@ export class Lights {
       let level = fade[i];
       if (lamp.kind === "lane") {
         level = this.laneFlash > 0 ? ((t * 8) % 2 < 1 ? 1 : 0.15) : this.latched[lamp.index];
+      } else if (lamp.kind === "target") {
+        level = targets[lamp.index];
       } else if (lamp.kind === "letter") {
         if (lamp.index < this.letters) {
           level = 1;

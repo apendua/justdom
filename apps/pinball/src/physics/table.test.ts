@@ -10,8 +10,10 @@ import {
 } from "../machine/crown.ts";
 import { guides, LANE_INNER } from "../machine/frame.ts";
 import { climb, climbSides, DECK_HEIGHT, descent, loop, summitMachine } from "../machine/summit.ts";
+import { NOVA_DECK_HEIGHT, novaDeck, novaMachine, novaWire } from "../machine/nova.ts";
 import { TABLES } from "../machine/tables.ts";
 import {
+  distanceToRun,
   MIN_SLINGSHOT_THICKNESS,
   RAIL_RADIUS,
   slingshotFace,
@@ -1843,6 +1845,150 @@ describe("the Summit table's two levels", () => {
       expect(raised, `${off} off the middle`).toBe(taken);
       table.dispose();
     }
+  });
+});
+
+describe("the Nova table", () => {
+  /** Put the ball on a flipper at rest, `along` its blade, and flip it. */
+  function shoot(table: Table, side: 0 | 1, along: number): void {
+    const { pivot, rest } = novaMachine.flippers[side];
+    const angle = rest * DEGREES;
+    const off = 0.9 + novaMachine.ballRadius;
+    const up = side === 0 ? 1 : -1;
+    table.setFlipper(side, false);
+    run(table, 0.3);
+    table.dropBall([
+      pivot[0] + along * Math.cos(angle) - up * off * Math.sin(angle),
+      pivot[1] + along * Math.sin(angle) + up * off * Math.cos(angle),
+    ]);
+    table.setFlipper(side, true);
+  }
+
+  it("reports a ball thrown at a target once, with its score, and sends it back", () => {
+    const table = new Table(novaMachine);
+    novaMachine.standUps.forEach(({ from, to, score }, index) => {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const out: Point = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+      const at = (away: number): Point => [
+        (from[0] + to[0]) / 2 + out[0] * away,
+        (from[1] + to[1]) / 2 + out[1] * away,
+      ];
+      table.dropBall(at(2.6), [-out[0] * 150, -out[1] * 150]);
+      const hits: Hit[] = [];
+      const targets = () => hits.filter((hit) => hit.kind === "standUp");
+      run(table, 0.1, (result) => {
+        hits.push(...result.hits.map((hit) => ({ ...hit })));
+        return targets().length > 0;
+      });
+      const met = targets();
+      expect(met.map((hit) => [hit.index, hit.score])).toEqual([[index, score]]);
+      expect(met[0].impact, `off ${index}`).toBeGreaterThan(100);
+      const [vx, vy] = velocity(table);
+      expect(vx * out[0] + vy * out[1], `off ${index}`).toBeGreaterThan(20);
+    });
+    table.dispose();
+  });
+
+  it("takes some of the right flipper's shots up the climb, over the deck and back down", () => {
+    const table = new Table(novaMachine);
+    let up = 0;
+    for (let along = 2; along <= 7; along += 0.1) {
+      shoot(table, 1, along);
+      const tracks: number[] = [];
+      run(table, 9, (result) => {
+        tracks.push(...result.hits.filter((hit) => hit.kind === "track").map((hit) => hit.index));
+        return result.drained || tracks.length === 2;
+      });
+      if (tracks[0] === 0) {
+        up++;
+        // Down the wire track, unless it turned back on the deck.
+        if (tracks.length === 2) {
+          expect(tracks).toEqual([0, 1]);
+        }
+      }
+    }
+    expect(up).toBeGreaterThanOrEqual(4);
+    table.dispose();
+  });
+
+  it("brings a ball off the wire track to the right flipper, clear of the drain", () => {
+    const table = new Table(novaMachine);
+    const end = novaWire.points[0];
+    let landed: number | null = null;
+    table.world.forEachRigidBody((body) => {
+      if (body.isDynamic()) {
+        body.setTranslation(
+          { x: end[0] + 0.3, y: end[2] + novaMachine.ballRadius, z: -end[1] - 0.2 },
+          true,
+        );
+        body.setLinvel({ x: -60, y: 0, z: 40 }, true);
+      }
+    });
+    run(table, 8, (result) => {
+      const [x, y] = where(table);
+      if (landed === null && y < 14) {
+        landed = x;
+      }
+      return result.drained || landed !== null;
+    });
+    expect(landed).toBeGreaterThan(3.8);
+    expect(landed).toBeLessThan(11);
+    table.dispose();
+  });
+
+  it("drains a ball put down anywhere on its deck", () => {
+    const table = new Table(novaMachine);
+    const stuck: string[] = [];
+    for (let x = -10.9; x <= -6.5; x += 0.75) {
+      for (let y = 98; y <= 106.5; y += 0.85) {
+        const clear = novaMachine.rails
+          .filter(({ base }) => base)
+          .every(({ points }) =>
+            points
+              .slice(1)
+              .every(
+                (to, i) =>
+                  distanceToRun([x, y], points[i], to) > RAIL_RADIUS + novaMachine.ballRadius,
+              ),
+          );
+        if (!clear || !withinDeck(novaDeck, [x, y])) {
+          continue;
+        }
+        table.dropBall([x, y]);
+        table.world.forEachRigidBody((body) => {
+          if (body.isDynamic()) {
+            body.setTranslation(
+              { x, y: NOVA_DECK_HEIGHT + novaMachine.ballRadius + 0.05, z: -y },
+              true,
+            );
+          }
+        });
+        let drained = false;
+        run(table, 45, (result) => {
+          drained = result.drained;
+          return drained;
+        });
+        if (!drained) {
+          stuck.push(`${x}, ${y} at ${where(table)}`);
+        }
+      }
+    }
+    expect(stuck).toEqual([]);
+    table.dispose();
+  }, 20_000);
+
+  it("sends a shot up the left orbit over to the right, and one up the right into the lanes", () => {
+    const table = new Table(novaMachine);
+    table.dropBall([-23.6, 88], [0, 320]);
+    run(table, 3, () => where(table)[0] > 22);
+    expect(where(table)[0]).toBeGreaterThan(22);
+    table.dropBall([24, 88], [40, 320]);
+    run(table, 3, () => where(table)[1] < 101 && where(table)[0] < 15);
+    const [x, y] = where(table);
+    expect(y).toBeLessThan(101);
+    expect(x).toBeGreaterThan(0);
+    expect(x).toBeLessThan(15);
+    table.dispose();
   });
 });
 

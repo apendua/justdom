@@ -23,6 +23,7 @@ import {
   slingshotFace,
   type SlingshotFace,
   slingshotPoints,
+  STAND_UP_THICKNESS,
   type TrackLine,
   trackLine,
   WALL_THICKNESS,
@@ -168,6 +169,9 @@ const RUBBER_RESTITUTION = 0.9;
  */
 const FACE_MARGIN = 0.5;
 
+/** A stand-up target: a plastic plate on a leaf spring. */
+const STAND_UP_RESTITUTION = 0.45;
+
 /** Steel: a rail gives back little and lets the ball slide along it. */
 const RAIL_RESTITUTION = 0.2;
 const RAIL_FRICTION = 0.1;
@@ -230,7 +234,7 @@ export interface Target {
  * its steps so far, and whether a step has pushed.
  */
 interface Contact {
-  kind: "post" | "flipper" | "wall" | "rail" | "gate" | "slingshotSide";
+  kind: "post" | "standUp" | "flipper" | "wall" | "rail" | "gate" | "slingshotSide";
   index: number;
   score: number;
   collider: RAPIER.Collider;
@@ -243,9 +247,9 @@ interface Contact {
  *
  * Rapier starts a contact when the ball comes within reach of a part, a few
  * millimetres before it touches, and the contact pushes nothing until the ball
- * arrives, which for a slow ball can be several steps later. So a post, a wall,
- * a rail, a flap, a flipper or a slingshot contact waits before it is reported,
- * by these rules:
+ * arrives, which for a slow ball can be several steps later. So a post, a
+ * stand-up target, a wall, a rail, a flap, a flipper or a slingshot contact
+ * waits before it is reported, by these rules:
  *
  * - **It starts** waiting when Rapier starts the pair.
  * - **Each step** measures it. The step after the first one that pushed
@@ -294,6 +298,7 @@ export interface Hit {
     | "gate"
     | "slingshot"
     | "slingshotSide"
+    | "standUp"
     | "track"
     | Target["kind"];
   /**
@@ -417,6 +422,7 @@ export class Table {
   private speed = 1;
   private readonly bumpers = new Map<number, number>();
   private readonly posts = new Map<number, number>();
+  private readonly standUps = new Map<number, number>();
   private readonly wallIndex = new Map<number, number>();
   /** Each rail's runs, by collider, to the rail's index. */
   private readonly railIndex = new Map<number, number>();
@@ -540,6 +546,19 @@ export class Table {
       );
       const collider = this.world.createCollider(bouncy(desc, RUBBER_RESTITUTION), fixed);
       this.posts.set(collider.handle, index);
+    }
+    for (const [index, standUp] of machine.standUps.entries()) {
+      const { centre, length, angle } = wallPose(standUp);
+      const desc = RAPIER.ColliderDesc.cuboid(
+        length / 2,
+        machine.partHeight / 2,
+        STAND_UP_THICKNESS / 2,
+      )
+        .setTranslation(centre[0], machine.partHeight / 2, -centre[1])
+        .setRotation(turnAbout(angle / DEGREES, rotation()))
+        .setFriction(0.2);
+      const collider = this.world.createCollider(bouncy(desc, STAND_UP_RESTITUTION), fixed);
+      this.standUps.set(collider.handle, index);
     }
     this.faces = machine.slingshots.map(slingshotFace);
     this.inContact = machine.slingshots.map(() => false);
@@ -1204,6 +1223,7 @@ export class Table {
     }
     const bumper = this.bumpers.get(other);
     const post = this.posts.get(other);
+    const standUp = this.standUps.get(other);
     const flipper = this.flipperIndex.get(other);
     const wall = this.wallIndex.get(other);
     const rail = this.railIndex.get(other);
@@ -1213,6 +1233,9 @@ export class Table {
     } else if (post !== undefined) {
       const { score } = this.machine.posts[post];
       this.openContact("post", post, score, this.world.getCollider(other));
+    } else if (standUp !== undefined) {
+      const { score } = this.machine.standUps[standUp];
+      this.openContact("standUp", standUp, score, this.world.getCollider(other));
     } else if (flipper !== undefined) {
       if (this.rising[flipper]) {
         this.struck[flipper] = true;

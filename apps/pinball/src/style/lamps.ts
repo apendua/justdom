@@ -1,5 +1,5 @@
 import { onPlayfield, RAIL_RADIUS, swingTop } from "../machine/geometry.ts";
-import type { Machine, Point, Rail } from "../machine/types.ts";
+import type { Insert, Machine, Point, Rail } from "../machine/types.ts";
 import { type Field, nearestPart, type Part, reaches } from "./field.ts";
 import type { Lamp } from "./types.ts";
 
@@ -26,6 +26,9 @@ import type { Lamp } from "./types.ts";
  *    lowest bumper; under them a star; and under that, three arrows pointing
  *    up, spread between the star and the flippers' swing. A machine without
  *    room for one of these goes without it.
+ *
+ * A machine that places lamps of its own (`Machine.inserts`) has those in place
+ * of the posts' halos, rules 2 and 3, and the star and the arrows of rule 4.
  */
 
 /** How far a bumper's halo stands outside its skirt, in centimetres. */
@@ -144,6 +147,11 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
       });
     }
   });
+  if (machine.inserts.length > 0) {
+    lamps.push(...machine.inserts.map(placed));
+    placeLetters(machine, field, lamps, word);
+    return lamps;
+  }
   machine.posts.forEach((post, index) =>
     lamps.push({
       kind: "hit",
@@ -235,38 +243,9 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   }
 
   // 4. The middle line.
-  const [left, right] = machine.flippers;
-  const middleX = (left.pivot[0] + right.pivot[0]) / 2;
+  const middleX = middleLine(machine);
   const flippersTop = swingTop(machine);
-  const lowestBumper = Math.min(
-    ...machine.bumpers
-      .filter(onPlayfield)
-      .map((bumper) => bumper.at[1] - bumper.radius - BUMPER_HALO),
-  );
-  const top = Number.isFinite(lowestBumper) ? lowestBumper : machine.length * 0.6;
-
-  let below = top;
-  const row = (y: number): Point[] =>
-    [...word].map((_, i) => [middleX + (i - (word.length - 1) / 2) * LETTER_PITCH, y]);
-  for (let y = top - LETTER_SIZE - LAMP_GAP; y > flippersTop + 10; y -= SEARCH_STEP) {
-    const spots = row(y);
-    if (spots.every((at) => fits(field, lamps, at, LETTER_SIZE))) {
-      spots.forEach((at, index) =>
-        lamps.push({
-          kind: "letter",
-          index,
-          glyph: word[index],
-          shape: "letter",
-          at,
-          size: LETTER_SIZE,
-          angle: 0,
-          color: "amber",
-        }),
-      );
-      below = y - LETTER_SIZE;
-      break;
-    }
-  }
+  let below = placeLetters(machine, field, lamps, word);
   for (let y = below - STAR_SIZE - LAMP_GAP; y > flippersTop + 6; y -= SEARCH_STEP) {
     const at: Point = [middleX, y];
     if (fits(field, lamps, at, STAR_SIZE)) {
@@ -293,6 +272,52 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
     }
   }
   return lamps;
+}
+
+/** Where the table's middle line is: halfway between the flipper pivots. */
+function middleLine({ flippers: [left, right] }: Machine): number {
+  return (left.pivot[0] + right.pivot[0]) / 2;
+}
+
+/**
+ * Put the word's letters in a row, if there is room for one, and say how low
+ * down the middle line is taken.
+ */
+function placeLetters(machine: Machine, field: Field, lamps: Lamp[], word: string): number {
+  const middleX = middleLine(machine);
+  const lowestBumper = Math.min(
+    ...machine.bumpers
+      .filter(onPlayfield)
+      .map((bumper) => bumper.at[1] - bumper.radius - BUMPER_HALO),
+  );
+  const top = Number.isFinite(lowestBumper) ? lowestBumper : machine.length * 0.6;
+  for (let y = top - LETTER_SIZE - LAMP_GAP; y > swingTop(machine) + 10; y -= SEARCH_STEP) {
+    const spots = [...word].map((_, i): Point => [
+      middleX + (i - (word.length - 1) / 2) * LETTER_PITCH,
+      y,
+    ]);
+    if (spots.every((at) => fits(field, lamps, at, LETTER_SIZE))) {
+      spots.forEach((at, index) =>
+        lamps.push({
+          kind: "letter",
+          index,
+          glyph: word[index],
+          shape: "letter",
+          at,
+          size: LETTER_SIZE,
+          angle: 0,
+          color: "amber",
+        }),
+      );
+      return y - LETTER_SIZE;
+    }
+  }
+  return top;
+}
+
+/** A lamp the machine places, as the decor has it. */
+function placed({ lights, ...look }: Insert): Lamp {
+  return { ...look, ...lights };
 }
 
 function near(a: Point, b: Point): boolean {

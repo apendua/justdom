@@ -61,6 +61,7 @@ function input(over: Partial<LightsInput> = {}): LightsInput {
     live: true,
     hits: [],
     placed: false,
+    targets: [],
     flippers: [null, null],
     ...over,
   };

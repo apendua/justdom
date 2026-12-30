@@ -5,6 +5,7 @@ import {
   RAIL_RADIUS,
   slab,
   slingshotFace,
+  STAND_UP_THICKNESS,
   TRACK_DEPTH,
   trackHalfWidth,
   trackLine,
@@ -46,7 +47,8 @@ export const FIELD_STEP = 0.5;
  */
 export const CLEARANCE_CAP = 8;
 
-export type PartKind = "wall" | "rail" | "track" | "bumper" | "post" | "slingshot" | "flipper";
+export type PartKind =
+  "wall" | "rail" | "track" | "bumper" | "post" | "slingshot" | "standUp" | "flipper";
 
 /** A part of the drawing, as the field measures it. */
 export interface Part {
@@ -154,6 +156,9 @@ export function partsOf(machine: Machine): Part[] {
   const parts: Part[] = [];
   machine.walls.forEach((wall, i) =>
     parts.push(runPart("wall", i, wall.from, wall.to, WALL_THICKNESS / 2)),
+  );
+  machine.standUps.forEach(({ from, to }, i) =>
+    parts.push(runPart("standUp", i, from, to, STAND_UP_THICKNESS / 2)),
   );
   machine.rails.forEach((rail, i) => {
     if (!onPlayfield(rail)) {

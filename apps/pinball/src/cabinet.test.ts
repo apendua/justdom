@@ -2,17 +2,20 @@ import { Derived } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import { Menu } from "./game/menu.ts";
+import { BANK_BONUS } from "./game/Banks.ts";
 import { crownMachine } from "./machine/crown.ts";
+import { novaMachine } from "./machine/nova.ts";
+import type { Machine } from "./machine/types.ts";
 import { createSettings } from "./settings.ts";
 import { silentSounds } from "./test/fakes.ts";
 
 const FRAME_MS = 1000 / 90;
 
-/** The Crown table's own cabinet and loop, with the menu that pauses it. */
-function setUp() {
+/** A table's own cabinet and loop, with the menu that pauses it. */
+function setUp(machine: Machine = crownMachine) {
   const settings = createSettings();
   const cabinet = new Derived(() =>
-    createCabinet(crownMachine, "comet", silentSounds(), settings),
+    createCabinet(machine, "comet", silentSounds(), settings),
   ).get();
   const menu = new Menu(
     () => cabinet,
@@ -32,6 +35,49 @@ function setUp() {
   };
   return { cabinet, menu, frames, settings };
 }
+
+describe("a bank of targets", () => {
+  it("lights each target that is hit in a game, pays the bonus, and goes out on the drain", () => {
+    const { cabinet, menu, frames } = setUp(novaMachine);
+    const { table, banks, game } = cabinet;
+    const bank = novaMachine.standUps.flatMap(({ bank }, i) => (bank === 3 ? [i] : []));
+    const strike = (index: number) => {
+      const { from, to } = novaMachine.standUps[index];
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const out = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+      table.dropBall(
+        [(from[0] + to[0]) / 2 + out[0] * 5, (from[1] + to[1]) / 2 + out[1] * 5],
+        [-out[0] * 200, -out[1] * 200],
+      );
+      // The frame the ball is put down on puts the targets out.
+      frames(5);
+    };
+    strike(bank[0]);
+    expect(banks.levels[bank[0]], "with no game on").toBe(0);
+    menu.newGame();
+    game.state.phase = "live";
+    strike(bank[0]);
+    expect(banks.levels[bank[0]]).toBe(1);
+    expect(game.state.score).toBe(50);
+    banks.hit(bank[1]);
+    // Thrown rather than put down, so that the lit ones stay lit.
+    const { from, to } = novaMachine.standUps[bank[2]];
+    table.world.forEachRigidBody((body) => {
+      if (body.isDynamic()) {
+        body.setTranslation(
+          { x: (from[0] + to[0]) / 2 + 2.4, y: 1.35, z: -(from[1] + to[1]) / 2 + 0.9 },
+          true,
+        );
+        body.setLinvel({ x: -200, y: 0, z: -75 }, true);
+      }
+    });
+    frames(5);
+    expect(game.state.score).toBe(100 + BANK_BONUS);
+    game.drained();
+    frames(1);
+    expect(bank.map((i) => banks.levels[i])).toEqual([0, 0, 0]);
+  });
+});
 
 describe("a paused game", () => {
   it("keeps a hit's lamp lit and the ball's tail as it was, and then goes on", () => {

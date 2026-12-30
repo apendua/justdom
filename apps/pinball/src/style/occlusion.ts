@@ -9,13 +9,14 @@ import {
   railHeight,
   slab,
   slingshotFace,
+  STAND_UP_THICKNESS,
   trackHalfWidth,
   trackLine,
   WALL_THICKNESS,
   wallPose,
   withinDeck,
 } from "../machine/geometry.ts";
-import type { Deck, Flipper, Machine, Point, RaisedPoint } from "../machine/types.ts";
+import type { Deck, Flipper, Machine, Point, RaisedPoint, Wall } from "../machine/types.ts";
 import { DECK_OPACITY } from "./preview.ts";
 
 /**
@@ -28,7 +29,7 @@ import { DECK_OPACITY } from "./preview.ts";
  * down, as it does on a matt surface. Each kind of part has a formula for the
  * share it hides, so there are no rays to cast and no noise to smooth:
  *
- * - A wall, a slingshot, a post and a bumper stand on the playfield. Each side
+ * - A wall, a slingshot, a target, a post and a bumper stand on the playfield. Each side
  *   that faces the place hides an upright rectangle's worth (`hiddenByFace`).
  * - A rail and a track hang over it as strips, and a track lets some light
  *   through between its rods.
@@ -218,26 +219,31 @@ function plate(deck: Deck): Occluder {
   };
 }
 
+/** The corners, seen from above, of a wall or a target `thickness` through. */
+function uprightCorners(run: Wall, thickness: number): Point[] {
+  const { angle } = wallPose(run);
+  const x = (-Math.sin(angle) * thickness) / 2;
+  const y = (Math.cos(angle) * thickness) / 2;
+  const { from: a, to: b } = run;
+  return [
+    [a[0] - x, a[1] - y],
+    [b[0] - x, b[1] - y],
+    [b[0] + x, b[1] + y],
+    [a[0] + x, a[1] + y],
+  ];
+}
+
 /** Everything on a machine that shades its playfield and does not move. */
 function occluders(machine: Machine): Occluder[] {
   const { partHeight } = machine;
   return [
-    ...machine.walls.map((wall) => {
-      const { angle } = wallPose(wall);
-      const x = (-Math.sin(angle) * WALL_THICKNESS) / 2;
-      const y = (Math.cos(angle) * WALL_THICKNESS) / 2;
-      const [a, b] = [wall.from, wall.to];
-      const corners: Point[] = [
-        [a[0] - x, a[1] - y],
-        [b[0] - x, b[1] - y],
-        [b[0] + x, b[1] + y],
-        [a[0] + x, a[1] + y],
-      ];
-      return block(corners, partHeight);
-    }),
+    ...machine.walls.map((wall) => block(uprightCorners(wall, WALL_THICKNESS), partHeight)),
     ...machine.slingshots
       .filter((slingshot) => slingshotFace(slingshot))
       .map(({ from, to, back }) => block([from, to, back], partHeight)),
+    ...machine.standUps.map((standUp) =>
+      block(uprightCorners(standUp, STAND_UP_THICKNESS), partHeight),
+    ),
     ...machine.bumpers.filter(onPlayfield).map(({ at, radius }) => column(at, radius, partHeight)),
     ...machine.posts.map((post) => column(post.at, post.radius, postHeight(machine, post))),
     ...machine.rails.filter(onPlayfield).map(({ points }) =>

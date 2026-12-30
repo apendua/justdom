@@ -179,7 +179,7 @@ A table adds its upper half to the frame:
   falls through three top lanes onto four bumpers. There is an orbit up each side, and between the
   left one and the bumpers a climb to a small deck, where the ball turns round the end of a rail
   into a wire track that carries it back over the climb and down in the middle, turned towards the
-  right flipper. Fourteen stand-up targets stand in five banks round the table, and beside each
+  right flipper. Seventeen stand-up targets stand in five banks round the table, and beside each
   inlane is an outlane that drains. The lamps are where the concept has them. The header of the file
   says what was changed from the concept for the ball's sake.
 

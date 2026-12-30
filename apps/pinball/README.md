@@ -407,15 +407,15 @@ passed, steps the table by the same, and hands the game what the table reports, 
 the same for the noises and the rumble. `App.ts` derives the cabinet from the table and the theme
 settings, so choosing another of either disposes one and builds the next. The settings, the sounds,
 the menu, the panels, the keys and the controllers stay, and the panels read whichever cabinet
-stands now. Every input, the keys, the controllers and the deck's buttons, speaks to one `Actions`
-interface (`input/actions.ts`). The menu answers it, and hands the flippers and the plunger on to
-the cabinet's `game/controls.ts` while it is closed. Every input names itself on a hold, and the
-header there states the one rule for all of them: a flipper is up while anyone holds it, and the
-plunger is held by the inputs holding the pull the game is charging, the first being the one whose
-pull the game took, so two grips shoot on the last to open, a key let go while a grip is closed
-shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost
-rather than let go, a key as the window loses focus, a controller that goes, a session that ends,
-drops its hold, and the last one dropped ends the charge without a shot.
+stands now. Every input, the keys, the controllers, the deck's buttons and Menu, speaks to one
+`Actions` interface (`input/actions.ts`). The menu answers it, and hands the flippers and the
+plunger on to the cabinet's `game/controls.ts` while it is closed. Every input names itself on a
+hold, and the header there states the one rule for all of them: a flipper is up while anyone holds
+it, and the plunger is held by the inputs holding the pull the game is charging, the first being the
+one whose pull the game took, so two grips shoot on the last to open, a key let go while a grip is
+closed shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold
+lost rather than let go, a key as the window loses focus, a controller that goes, a session that
+ends, drops its hold, and the last one dropped ends the charge without a shot.
 
 ## Sound and rumble
 

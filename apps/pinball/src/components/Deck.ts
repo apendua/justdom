@@ -22,10 +22,10 @@ interface DeckEvents {
  * The buttons on the cabinet's near edge, in one row: the flippers and the
  * plunger, to hold, and an arrow for each way to nudge the table. A tracked
  * hand has no grip to pull and a phone has no keys, so with these the whole
- * game can be played by a ray, a mouse or a finger. Each finger and each ray holds a button of its own, so
- * both flippers can be up at once. The plunger's button also shows how far it
- * is pulled, whoever is pulling it. An arrow nudges once for each
- * press, as the finger lands.
+ * game can be played by a ray, a mouse or a finger. Each finger and each ray
+ * holds a button of its own, so both flippers can be up at once. The plunger's
+ * button also shows how far it is pulled, whoever is pulling it. An arrow
+ * nudges once for each press, as the finger lands.
  */
 const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
   const props = store<DeckProps, DeckEvents>({ pull: 0 }, operators);

@@ -8,9 +8,10 @@ import type { Actions } from "./actions.ts";
  * trigger held across a hundred frames is one press and one release.
  *
  * The trigger is also what a ray presses a button with. A trigger pulled with
- * its hand's ray on one of the deck's buttons (`onButton`) is that button's
- * press and moves no flipper, until it is let go and pulled again: otherwise
- * the right hand pressing Left, or Plunger, would flip the right flipper too.
+ * its hand's ray on one of the deck's buttons or the menu's (`onButton`) is
+ * that button's press and moves no flipper, until it is let go and pulled
+ * again: otherwise the right hand pressing Left, or Plunger, would flip the
+ * right flipper too.
  * Where the ray goes while the trigger is held changes nothing.
  *
  * Either thumbstick nudges the table, by a flick: pushed further than

@@ -64,7 +64,8 @@ const MENU_BUTTON_X = (BACKGLASS_WIDTH / 2 + 16 + MENU_BUTTON_WIDTH / 2) / 1000;
 /**
  * The scene: the chosen machine on its cabinet in front of the player, the
  * backglass standing past its far end with the menu's button beside it, the
- * deck of buttons on its near edge, and the menu in front of it all while no ball is being played.
+ * deck of buttons on its near edge, and the menu in front of it all while no
+ * ball is being played.
  *
  * The cabinet (`cabinet.ts`) is everything built from a machine and a theme,
  * and it is derived from the settings for the two: choosing another of either
@@ -73,10 +74,11 @@ const MENU_BUTTON_X = (BACKGLASS_WIDTH / 2 + 16 + MENU_BUTTON_WIDTH / 2) / 1000;
  * settings, the sounds, the menu, the panels, the keys and the controllers.
  * The panels read the cabinet standing now.
  *
- * The panels stay mounted for the app's life. The menu takes turns with the deck
- * and the menu's button by their groups' `visible`, which takes a panel out of
- * the draw and out of the rays' way. A panel is built over several frames, so one
- * mounted as it is asked for would come up late over a game just paused.
+ * The panels stay mounted for the app's life. The menu takes turns with the
+ * deck and the menu's button by their groups' `visible`, which takes a panel
+ * out of the draw and out of the rays' way. A panel is built over several
+ * frames, so one mounted as it is asked for would come up late over a game just
+ * paused.
  */
 const App = effectsOnly((ctx: WeakKey) => {
   // Off until the player asks for it in the settings, since it hangs over the

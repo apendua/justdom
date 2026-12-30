@@ -157,7 +157,10 @@ function shadedLambert(color: string): THREE.MeshLambertMaterial {
 /** How wide the printed art is drawn, in pixels. */
 const ART_WIDTH = 1024;
 
-/** How long a frame spends on the playfield's shade until it is done, in ms. */
+/**
+ * How long a frame spends on the playfield's shade until it is done, in ms. It
+ * stops at the end of the row it is on.
+ */
 const BAKE_TIME = 2;
 
 /**

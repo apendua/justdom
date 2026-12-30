@@ -361,9 +361,9 @@ the ribbon's points change.
 The parts shade the playfield round them. `style/occlusion.ts` works out how much of the open space
 over the playfield each place on it is hidden from, by the walls, bumpers, posts, slingshots and
 rails beside it and by a deck or a track over it, with a formula for each kind of part. `TableView`
-does this a few parts a frame, 2 ms at a time, when a table is first shown, and lays the result over
-the art in the same texture, so it adds nothing to a frame after that. A table's map is kept, and
-serves every theme. The standing parts are darker at the foot by a colour at each vertex
+does this over a table's first frames, about 2 ms in each, when a table is first shown, and lays the
+result over the art in the same texture, so it adds nothing to a frame after that. A table's map is
+kept, and serves every theme. The standing parts are darker at the foot by a colour at each vertex
 (`components/shade.ts`). The flippers and the ball move, so each carries a small shade of its own: a
 flipper's turns with it, and the ball's spreads and fades as the ball rises, onto the deck when it
 is over one. A flap has none.

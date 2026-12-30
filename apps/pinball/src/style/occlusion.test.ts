@@ -1,8 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { BLADE_HEIGHT, DECK_THICKNESS, WALL_THICKNESS } from "../machine/geometry.ts";
+import {
+  BLADE_HEIGHT,
+  bladeOutline,
+  DECK_THICKNESS,
+  flipperBladePoints,
+  RAIL_RADIUS,
+  railHeight,
+  trackHalfWidth,
+  WALL_THICKNESS,
+} from "../machine/geometry.ts";
 import { DECK_HEIGHT, deck, summitMachine } from "../machine/summit.ts";
 import { TABLES } from "../machine/tables.ts";
-import type { Machine, Point } from "../machine/types.ts";
+import type { Machine, Point, Track } from "../machine/types.ts";
 import { demoMachine } from "../test/demo.ts";
 import {
   ballOcclusion,
@@ -118,6 +127,77 @@ describe("what a part hides from the playfield", () => {
     }
   });
 
+  it("is what lines cast at a post find", () => {
+    const post = { at: [0, 45] as const, radius: 2, score: 0 };
+    const machine: Machine = { ...bare, posts: [post] };
+    const map = occlusionOf(machine).finish();
+    for (const at of [
+      [2.3, 45],
+      [0, 48],
+    ] as Point[]) {
+      const [x, y] = middleAt(map, at);
+      const found = lookedFor((dx, dy) => {
+        // Where the line first meets the round from above, as a height.
+        const a = dx * dx + dy * dy;
+        const b = x * dx + (y - 45) * dy;
+        const c = x * x + (y - 45) ** 2 - post.radius ** 2;
+        const root = b * b - a * c;
+        return root > 0 && b < 0 && (-b - Math.sqrt(root)) / a < machine.partHeight;
+      });
+      expect(found).toBeGreaterThan(0.1);
+      expect(Math.abs(hiddenAt(map, at) - found)).toBeLessThan(0.015);
+    }
+  });
+
+  it("is what lines cast at a rail find, under it and beside it", () => {
+    const machine: Machine = {
+      ...bare,
+      rails: [
+        {
+          points: [
+            [0, 10],
+            [0, 80],
+          ],
+        },
+      ],
+    };
+    const map = occlusionOf(machine).finish();
+    for (const at of [
+      [0.1, 45],
+      [1, 45],
+    ] as Point[]) {
+      const [x] = middleAt(map, at);
+      const found = lookedFor((dx) => Math.abs(x + dx * railHeight(machine)) < RAIL_RADIUS);
+      expect(found).toBeGreaterThan(0.05);
+      expect(Math.abs(hiddenAt(map, at) - found)).toBeLessThan(0.01);
+    }
+  });
+
+  it("is half of what a solid strip hides under a track, by the track's height", () => {
+    for (const height of [3, 7]) {
+      const track: Track = {
+        points: [
+          [0, 10, height],
+          [0, 80, height],
+        ],
+        score: 0,
+      };
+      const map = occlusionOf({ ...bare, tracks: [track] }).finish();
+      const [x] = middleAt(map, [0.1, 45]);
+      const half = trackHalfWidth(bare.ballRadius);
+      const solid = lookedFor((dx) => Math.abs(x + dx * height) < half);
+      expect(Math.abs(hiddenAt(map, [0.1, 45]) - solid / 2)).toBeLessThan(0.01);
+    }
+  });
+
+  it("fades to nothing at the reach, with no edge to see", () => {
+    const map = occlusionOf({ ...bare, walls: [{ from: [0, 10], to: [0, 80] }] }).finish();
+    expect(hiddenAt(map, [7, 45])).toBeGreaterThan(0.01);
+    expect(hiddenAt(map, [9.8, 45])).toBeGreaterThan(0);
+    expect(hiddenAt(map, [9.8, 45])).toBeLessThan(0.005);
+    expect(hiddenAt(map, [11, 45])).toBe(0);
+  });
+
   it("goes round a slingshot whichever way its corners run", () => {
     const [slingshot] = demoMachine.slingshots;
     const { from, to } = slingshot;
@@ -171,7 +251,25 @@ describe("a table's shade", () => {
     }
   });
 
-  it("is worked out once for a machine, a part a step", () => {
+  it("is worked out a row a step, so that a frame can stop after any", () => {
+    const machine: Machine = { ...bare, rails: demoMachine.rails, posts: demoMachine.posts };
+    const bake = occlusionOf(machine);
+    const { columns } = bake.map;
+    let before = bake.map.hidden.slice();
+    while (!bake.done) {
+      bake.step();
+      const now = bake.map.hidden;
+      const first = now.findIndex((share, i) => share !== before[i]);
+      if (first >= 0) {
+        const last = now.findLastIndex((share, i) => share !== before[i]);
+        expect(Math.floor(last / columns)).toBe(Math.floor(first / columns));
+        before = now.slice();
+      }
+    }
+    expect(before.some((share) => share > 0.2)).toBe(true);
+  });
+
+  it("is worked out once for a machine", () => {
     const machine = { ...demoMachine };
     const bake = occlusionOf(machine);
     bake.step();
@@ -200,6 +298,26 @@ describe("the shade a moving part carries", () => {
     expect(hiddenAt(map, [flipper.length / 2, 0])).toBeCloseTo(0.5);
     expect(hiddenAt(map, [flipper.length / 2, BLADE_HEIGHT / 2 + 0.5])).toBeGreaterThan(0.1);
     expect(rim(map)).toBe(0);
+  });
+
+  it("has the outline of the blade the physics and the mesh have", () => {
+    const [flipper] = demoMachine.flippers;
+    const outline = bladeOutline(flipper);
+    const blade = flipperBladePoints(flipper);
+    const points = Array.from({ length: blade.length / 3 }, (_, i): Point => [
+      blade[3 * i],
+      -blade[3 * i + 2],
+    ]);
+    for (const [x, y] of outline) {
+      expect(points.some(([px, py]) => Math.hypot(px - x, py - y) < 1e-5)).toBe(true);
+    }
+    // None of the blade is outside it. The outline runs anticlockwise.
+    for (const [x, y] of points) {
+      outline.forEach(([ax, ay], i) => {
+        const [bx, by] = outline[(i + 1) % outline.length];
+        expect((bx - ax) * (y - ay) - (by - ay) * (x - ax)).toBeGreaterThan(-1e-5);
+      });
+    }
   });
 
   it("is darkest right under the ball and gone at the map's edge", () => {

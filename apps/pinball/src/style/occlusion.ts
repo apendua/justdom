@@ -1,5 +1,6 @@
 import {
   BLADE_HEIGHT,
+  bladeOutline,
   DECK_THICKNESS,
   distanceToRun,
   onPlayfield,
@@ -36,7 +37,7 @@ import { DECK_OPACITY } from "./preview.ts";
  * What several parts leave open is multiplied together. A part behind another
  * then counts a little though it is out of sight, which is too little to see.
  *
- * `occlusionOf` holds these for a machine, worked out once, a part at a time
+ * `occlusionOf` holds these for a machine, worked out once, a row at a time
  * so that a scene can spread them over its frames. The flippers and the ball
  * move, so they are not in it: a flipper carries a small map of its own
  * (`bladeOcclusion`) and so does the ball (`ballOcclusion`). A flap swings and
@@ -59,9 +60,6 @@ const BALL_REACH = 4;
 /** How many cells across the flipper's and the ball's own maps are. */
 const BLADE_COLUMNS = 48;
 const BALL_COLUMNS = 48;
-
-/** How many points round each end of a flipper's outline. */
-const BLADE_SIDES = 8;
 
 /**
  * A map of what is hidden over a box of the drawing, from 0 to 1, one value
@@ -170,10 +168,13 @@ function column(at: Point, radius: number, height: number): Occluder {
  */
 function strip(points: readonly RaisedPoint[], half: number, density: number): Occluder {
   const line = points.map(([x, y]): Point => [x, y]);
+  // One point, written for each place, so nothing is allocated for them.
+  const p: [number, number] = [0, 0];
   return {
     ...boxOf(points, half),
     hides(x, y) {
-      const p: Point = [x, y];
+      p[0] = x;
+      p[1] = y;
       let nearest = Infinity;
       let height = 0;
       for (let i = 1; i < line.length; i++) {
@@ -253,10 +254,13 @@ function occluders(machine: Machine): Occluder[] {
   ];
 }
 
-/** A map being worked out, one part of the machine to a step. */
+/** A map being worked out, one row of one part of the machine to a step. */
 export class OcclusionBake {
   readonly map: Occlusion;
+  /** The parts not in the map yet, the last of them the one being worked on. */
   private readonly parts: Occluder[];
+  /** The row that part has come to. */
+  private row = 0;
 
   constructor(
     { min, max }: { min: Point; max: Point },
@@ -273,31 +277,36 @@ export class OcclusionBake {
     return this.parts.length === 0;
   }
 
-  /** Put the next part in the map, if there is one left. */
+  /**
+   * Put the next row of the part being worked on in the map, if anything is
+   * left. A row is little enough work that a frame can stop after any of them.
+   */
   step(): void {
-    const part = this.parts.pop();
-    if (!part) {
+    if (this.done) {
       return;
     }
+    const part = this.parts[this.parts.length - 1];
     const { min, max, columns, rows, hidden } = this.map;
+    const row = this.row++;
+    if (this.row === rows) {
+      this.parts.pop();
+      this.row = 0;
+    }
+    const y = min[1] + ((row + 0.5) * (max[1] - min[1])) / rows;
+    const offY = Math.max(0, part.min[1] - y, y - part.max[1]);
+    if (offY >= REACH) {
+      return;
+    }
     const dx = (max[0] - min[0]) / columns;
-    const dy = (max[1] - min[1]) / rows;
-    for (let row = 0; row < rows; row++) {
-      const y = min[1] + (row + 0.5) * dy;
-      const offY = Math.max(0, part.min[1] - y, y - part.max[1]);
-      if (offY >= REACH) {
-        continue;
-      }
-      for (let column = 0; column < columns; column++) {
-        const x = min[0] + (column + 0.5) * dx;
-        const offX = Math.max(0, part.min[0] - x, x - part.max[0]);
-        const far = (offX * offX + offY * offY) / (REACH * REACH);
-        if (far < 1) {
-          // Eased out to nothing at the reach, which would show as a line.
-          const share = part.hides(x, y) * (1 - far);
-          const cell = row * columns + column;
-          hidden[cell] += (1 - hidden[cell]) * share;
-        }
+    for (let column = 0; column < columns; column++) {
+      const x = min[0] + (column + 0.5) * dx;
+      const offX = Math.max(0, part.min[0] - x, x - part.max[0]);
+      const far = (offX * offX + offY * offY) / (REACH * REACH);
+      if (far < 1) {
+        // Eased out to nothing at the reach, which would show as a line.
+        const share = part.hides(x, y) * (1 - far);
+        const cell = row * columns + column;
+        hidden[cell] += (1 - hidden[cell]) * share;
       }
     }
   }
@@ -338,13 +347,7 @@ export function occlusionOf(machine: Machine): OcclusionBake {
  * pivot at the origin and the blade along +x, as `flipperBladePoints` has it.
  */
 export function bladeOcclusion(flipper: Flipper): Occlusion {
-  const { length, baseRadius, tipRadius } = flipper;
-  const end = (x: number, r: number, from: number) =>
-    Array.from({ length: BLADE_SIDES + 1 }, (_, i): Point => {
-      const angle = from + (i / BLADE_SIDES) * Math.PI;
-      return [x + r * Math.cos(angle), r * Math.sin(angle)];
-    });
-  const outline = [...end(length, tipRadius, -Math.PI / 2), ...end(0, baseRadius, Math.PI / 2)];
+  const outline = bladeOutline(flipper);
   const box = boxOf(outline, BLADE_MARGIN);
   const aspect = (box.max[1] - box.min[1]) / (box.max[0] - box.min[0]);
   return faded(

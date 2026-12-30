@@ -8,6 +8,7 @@
 import * as THREE from "three";
 import { batch, withChannel } from "justdom-signal";
 import { div } from "../controls/div.js";
+import { rootBox } from "../controls/rootBox.js";
 import { getContentGroup } from "../contentGroup.js";
 import { text } from "../controls/text.js";
 import { checkbox } from "../controls/checkbox.js";
@@ -344,6 +345,64 @@ export function getOrCreateObjectForNode(state, node) {
 }
 
 /**
+ * The box of a panel's root, for a panel that draws it (`rootBox`).
+ *
+ * @typedef {object} OwnBox
+ * @property {THREE.Object3D} mesh
+ * @property {() => void} dispose
+ */
+
+/**
+ * Build the box of the root itself. With frames it waits for the commit, as
+ * the content does, so that a panel still mounting shows no empty card.
+ *
+ * @param {PortalState} state
+ * @returns {void}
+ */
+export function buildOwnBox(state) {
+  /** @type {THREE.Object3D | undefined} */
+  let mesh;
+  const subscription = rootBox(state.ctx, state.containerElement).subscribe({
+    next: (value) => {
+      mesh = value;
+    },
+  });
+  if (!mesh) {
+    throw new Error("Failed to create the box of a panel's root");
+  }
+  state.ownBox = { mesh, dispose: () => subscription.unsubscribe() };
+  if (!state.pump) {
+    placeOwnBox(state);
+  }
+}
+
+/**
+ * Whether the root's box is built and not in the scene yet. Only the mount's
+ * commit finds one: once placed, it stays for the panel's life. For a root
+ * with nothing in it, it is all that asks for that commit.
+ *
+ * @param {PortalState} state
+ * @returns {boolean}
+ */
+function ownBoxWaits(state) {
+  return state.ownBox !== null && state.ownBox.mesh.parent === null;
+}
+
+/**
+ * Put the root's box in the scene, if it waits for that.
+ *
+ * @param {PortalState} state
+ * @returns {void}
+ */
+function placeOwnBox(state) {
+  if (state.ownBox && ownBoxWaits(state)) {
+    state.containerObject.add(state.ownBox.mesh);
+    markMoved(state.ownBox.mesh);
+    state.paintBatch.invalidate();
+  }
+}
+
+/**
  * Whether anything is held for the commit. The one spelling of it: the
  * pump asks when deciding whether a frame is worth asking for, and the
  * commit asks whether it changed the walk the batches draw from.
@@ -352,7 +411,7 @@ export function getOrCreateObjectForNode(state, node) {
  * @returns {boolean}
  */
 export function hasPendingCommit(state) {
-  return state.pendingAttachments.size > 0 || state.pendingRemovals.size > 0;
+  return state.pendingAttachments.size > 0 || state.pendingRemovals.size > 0 || ownBoxWaits(state);
 }
 
 /**
@@ -508,6 +567,7 @@ export function commit(state) {
   }
   projectChanges(state, () => {
     const changed = hasPendingCommit(state);
+    placeOwnBox(state);
     for (const node of state.pendingAttachments) {
       if (state.containerElement.contains(node)) {
         place(state, node);

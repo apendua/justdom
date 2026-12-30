@@ -26,6 +26,7 @@ The options, each with the section that says what it does:
 | Option             | Default                            | What it does                                                                                                                                                              |
 | ------------------ | ---------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `root`             | none                               | An element of the page to mirror where it stands. [Mirroring DOM the page already has](#mirroring-dom-the-page-already-has).                                              |
+| `ownBox`           | `false`                            | Whether `root` is drawn too, and not only what is inside it. [The root's own box](#the-root-s-own-box).                                                                   |
 | `opaqueToRays`     | `true`                             | Whether the panel's background stops rays. [The panel's background](#the-panel-s-background).                                                                             |
 | `layer`            | `"world"`                          | `"overlay"` draws over the world and takes the ray first; `"hud"` draws over the overlays too. [Layers](#layers).                                                         |
 | `keyboard`         | the scene's                        | The keyboard its fields are typed with, or `false`. [Text fields and the keyboard](#text-fields-and-the-keyboard).                                                        |
@@ -338,7 +339,8 @@ as it was. The portal marks the element `data-xr-portal` while it watches.
 - **The element is the panel's frame, and what is drawn is what is inside it.** Its border box is
   the panel's size — a panel centred on its origin, a centimetre a px — and it is what
   `getPortalRoot` finds and what the background click lands on, but its own background and border
-  are not mirrored. A card wants to be the element's child, not the element:
+  are not drawn. A card wants to be the element's child, not the element, or the panel wants
+  [`ownBox`](#the-root-s-own-box):
 
   ```html
   <div id="hud">
@@ -371,6 +373,29 @@ as it was. The portal marks the element `data-xr-portal` while it watches.
   depth, so it is neither refused nor warned about.
 - The CSS `zoom` property is not read: a root under a `zoom` is measured at its zoomed size, with no
   warning.
+
+### The root's own box
+
+A panel given `ownBox: true` draws the element it mirrors as well as what is inside it, so a card
+can be the panel itself:
+
+```js
+import { dom } from "justdom-three";
+
+const page = document.getElementById("page");
+
+dom(ctx, page, [], { ownBox: true });
+```
+
+- The element's background, a gradient or a picture included, its border, corners, outline and
+  shadow are drawn under everything inside it, and follow its style as any other element's do.
+- An element with nothing in it is a panel too: it is drawn, and it loads. Without the option, a
+  panel over an empty element draws nothing and goes on loading until its first content arrives.
+- A press on the box is a press on [the panel's background](#the-panel-s-background), as it is
+  without the option, and `opaqueToRays: false` lets rays through it.
+- The element's transform is left out, as it always is for a panel's root, and so are its `::before`
+  and `::after`.
+- It does nothing for a panel mounted from a tree, whose root is the portal's own container.
 
 ### What a panel follows
 

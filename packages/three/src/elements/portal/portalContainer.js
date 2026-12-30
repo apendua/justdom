@@ -183,6 +183,7 @@ function takeDownContainer(state, unlinked) {
     unlink(state, node, unlinked);
   }
   state.pendingRemovals.clear();
+  state.ownBox?.dispose();
   if (state.blocker) {
     // Removing is safe whether `markLoaded` ever added it.
     state.interactionManager.remove(state.blocker);

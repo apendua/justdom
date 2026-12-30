@@ -38,7 +38,11 @@ import type { Phase } from "./Game.ts";
  * - **Everything leaves**, and the waits are drawn again, while there is no
  *   game (`off` and `over`) and before a game's first shot (`ready` on ball
  *   1), which a new game started mid-ball goes through.
- * - **Paused**, a frame has no length, so nothing here moves.
+ * - **A kind the player has turned off** in the settings is treated the same
+ *   way in every phase: what is out of it leaves, and none appears. Turned on
+ *   again, its first waits as long as any other.
+ * - **Paused**, a frame has no length, so nothing here moves. One told to leave
+ *   then can no longer be met, and shrinks away once the game goes on.
  *
  * The time is the page's, as the lamps' is, whatever the Ball speed setting.
  * They are the playfield's: none appears on a deck. A frame allocates nothing,
@@ -109,6 +113,8 @@ export class Pickups {
 
   constructor(
     private readonly field: Field,
+    /** Whether the player wants a kind, asked every frame. */
+    private readonly wanted: (kind: PickupKind) => boolean,
     private readonly random: () => number = Math.random,
   ) {
     this.slots = KIND_NAMES.flatMap((kind) => {
@@ -126,7 +132,9 @@ export class Pickups {
     this.lowest = swingTop(field.machine) + OVER_FLIPPERS;
     this.targets = this.slots.map(({ target }) => target);
     this.places = { coin: this.placesFor("coin"), drone: this.placesFor("drone") };
-    this.drawWaits();
+    for (const kind of KIND_NAMES) {
+      this.wait[kind] = this.drawWait(kind);
+    }
   }
 
   /**
@@ -137,12 +145,12 @@ export class Pickups {
     const live = phase === "live";
     const none = phase === "off" || phase === "over" || (phase === "ready" && turn === 1);
     for (const slot of this.slots) {
-      this.advance(slot, dt, live, none);
+      this.advance(slot, dt, live, none || !this.wanted(slot.target.kind));
     }
-    if (none) {
-      this.drawWaits();
-    } else if (live && dt > 0) {
-      for (const kind of KIND_NAMES) {
+    for (const kind of KIND_NAMES) {
+      if (none || !this.wanted(kind)) {
+        this.wait[kind] = this.drawWait(kind);
+      } else if (live && dt > 0) {
         const slot = this.emptySlot(kind);
         if (!slot) {
           continue;
@@ -155,7 +163,7 @@ export class Pickups {
     }
   }
 
-  private advance(slot: Pickup, dt: number, live: boolean, none: boolean): void {
+  private advance(slot: Pickup, dt: number, live: boolean, gone: boolean): void {
     if (slot.state === "empty") {
       return;
     }
@@ -166,7 +174,7 @@ export class Pickups {
       }
       if (!slot.target.live) {
         this.turn(slot, "taken");
-      } else if (none || slot.left <= 0) {
+      } else if (gone || slot.left <= 0) {
         this.turn(slot, "leaving");
       } else {
         this.fly(slot);
@@ -268,12 +276,6 @@ export class Pickups {
     }
     const [x, y] = cellMiddle(this.field, cell);
     return y >= this.lowest && x + radius < machine.plunger.rest[0] - 2 * machine.ballRadius;
-  }
-
-  private drawWaits(): void {
-    for (const kind of KIND_NAMES) {
-      this.wait[kind] = this.drawWait(kind);
-    }
   }
 
   private drawWait(kind: PickupKind): number {

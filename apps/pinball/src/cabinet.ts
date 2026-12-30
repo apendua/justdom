@@ -58,7 +58,9 @@ export function createCabinet(
   onCleanup(() => table.dispose());
   const game = new Game(table, machine.balls);
   const decor = decorOf(machine, theme);
-  const pickups = new Pickups(decor.field);
+  const pickups = new Pickups(decor.field, (kind) =>
+    kind === "coin" ? settings.coins : settings.drones,
+  );
   table.setTargets(pickups.targets);
   return {
     machine,

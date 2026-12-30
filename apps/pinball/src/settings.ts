@@ -8,9 +8,10 @@ import { FIRST_THEME, type ThemeId } from "./style/themes.ts";
  * What the menu sets: which table stands in front of the player and the theme
  * it is dressed in, which `App.ts` builds afresh whenever either changes; how
  * the table plays, the speed its clock runs at and how much the walls give
- * back, which `App.ts` hands to the table whenever they change; and how loud
- * the machine is and how hard the controllers rumble, which the sounds and
- * `feedback.ts` read as each one plays. They last the session and are not
+ * back, which `App.ts` hands to the table whenever they change; how loud the
+ * machine is and how hard the controllers rumble, which the sounds and
+ * `feedback.ts` read as each one plays; and whether coins and drones turn up,
+ * which `game/Pickups.ts` asks every frame. They last the session and are not
  * saved.
  */
 export interface Settings {
@@ -24,6 +25,9 @@ export interface Settings {
   volume: number;
   /** The Rumble slider: every pulse's magnitudes are multiplied by it. */
   rumble: number;
+  /** The Coins and Drones switches: whether each turns up in a game. */
+  coins: boolean;
+  drones: boolean;
 }
 
 /** From half speed to half as fast again, in tenths. */
@@ -49,5 +53,7 @@ export function createSettings(): Settings {
     wallBounce: DEFAULT_WALL_BOUNCE,
     volume: 1,
     rumble: 1,
+    coins: true,
+    drones: true,
   });
 }

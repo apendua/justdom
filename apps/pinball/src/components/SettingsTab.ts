@@ -7,8 +7,14 @@ import { Slider } from "./Slider.ts";
 import type { SliderRange } from "./sliderDrag.ts";
 import { button, heading, lamp, page, switchButton, switches } from "./styles.ts";
 
-/** The settings a slider sets. */
-type Level = Exclude<keyof Settings, "table" | "theme">;
+/** The settings whose value is a `Value`. */
+type KeysOf<Value> = {
+  [Key in keyof Settings]: Settings[Key] extends Value ? Key : never;
+}[keyof Settings];
+
+/** The settings a slider sets, and the ones a switch does. */
+type Level = KeysOf<number>;
+type Choice = KeysOf<boolean>;
 
 /** A setting from 0 to 1, as a whole percentage. */
 const percent = (value: number) => `${Math.round(value * 100)}%`;
@@ -37,8 +43,8 @@ const Switch = (label: string, props: Readonly<SwitchProps>, toggle: () => void)
   ]);
 
 /**
- * How the table plays, how loud it is and how hard it rumbles, each taking
- * effect as it is moved. In a session there are two more, for what only a
+ * How the table plays, how loud it is, how hard it rumbles and whether coins
+ * and drones turn up on it, each taking effect as it is changed. In a session there are two more, for what only a
  * session has: the room behind the table, and the frame rate readout.
  */
 const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsControls) => {
@@ -55,6 +61,19 @@ const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsContr
     range: SliderRange,
     format: (value: number) => string,
   ) => Slider(name, range, format, bound(key));
+  const choice = (name: string, key: Choice) =>
+    Switch(
+      name,
+      {
+        get on() {
+          return settings[key];
+        },
+        disabled: false,
+      },
+      () => {
+        settings[key] = !settings[key];
+      },
+    );
 
   return $("div", [
     set("className", page),
@@ -70,6 +89,10 @@ const SettingsTab = component((settings: Settings, diagnostics: DiagnosticsContr
       ),
       slider("Volume", "volume", LEVEL_RANGE, percent),
       slider("Rumble", "rumble", LEVEL_RANGE, percent),
+      $("div", [
+        set("className", switches),
+        children(choice("Coins", "coins"), choice("Drones", "drones")),
+      ]),
       when(
         () => xrSession.get() !== null,
         () =>

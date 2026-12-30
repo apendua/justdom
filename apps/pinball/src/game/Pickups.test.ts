@@ -5,7 +5,15 @@ import { swingTop } from "../machine/geometry.ts";
 import type { Point } from "../machine/types.ts";
 import { cellMiddle, createField, nearestPart, reaches } from "../style/field.ts";
 import { seeded } from "../style/print.ts";
-import { BALL_ROOM, KINDS, LEAVING, OVER_FLIPPERS, Pickups, TAKEN } from "./Pickups.ts";
+import {
+  BALL_ROOM,
+  KINDS,
+  LEAVING,
+  OVER_FLIPPERS,
+  type PickupKind,
+  Pickups,
+  TAKEN,
+} from "./Pickups.ts";
 import type { Phase } from "./Game.ts";
 
 /** The rules in the header of `Pickups.ts`, run on their own. */
@@ -15,7 +23,8 @@ const LANE: Point = crownMachine.plunger.rest;
 const crownField = createField(crownMachine);
 
 function setUp(field = crownField, seed = 1) {
-  const pickups = new Pickups(field, seeded(seed));
+  const wanted: Record<PickupKind, boolean> = { coin: true, drone: true };
+  const pickups = new Pickups(field, (kind) => wanted[kind], seeded(seed));
   const run = (
     seconds: number,
     phase: Phase = "live",
@@ -31,7 +40,7 @@ function setUp(field = crownField, seed = 1) {
   };
   const out = (kind?: string) =>
     pickups.slots.filter(({ state, target }) => state === "out" && (!kind || target.kind === kind));
-  return { pickups, run, out };
+  return { pickups, run, out, wanted };
 }
 
 describe("coins and drones", () => {
@@ -91,7 +100,7 @@ describe("coins and drones", () => {
   it("have no place within reach of the flippers on any table", () => {
     for (const machine of Object.values(TABLES)) {
       const field = createField(machine);
-      const { places } = new Pickups(field);
+      const { places } = new Pickups(field, () => true);
       for (const cells of Object.values(places)) {
         const lowest = Math.min(...cells.map((cell) => cellMiddle(field, cell)[1]));
         expect(lowest).toBeGreaterThanOrEqual(swingTop(machine) + OVER_FLIPPERS);
@@ -178,6 +187,30 @@ describe("coins and drones", () => {
     }
   });
 
+  it("leave and stay away while the player has their kind turned off, and no other", () => {
+    for (const [kind, other] of [
+      ["coin", "drone"],
+      ["drone", "coin"],
+    ] as const) {
+      const { run, out, wanted } = setUp();
+      run(14);
+      expect(out(kind).length).toBeGreaterThan(0);
+      expect(out(other).length).toBeGreaterThan(0);
+      wanted[kind] = false;
+      // At once, on a paused frame too.
+      run(FRAME, "live", 1, LANE, undefined, 0);
+      expect(out(kind)).toEqual([]);
+      expect(out(other).length).toBeGreaterThan(0);
+      run(40, "live", 1, LANE, () => expect(out(kind)).toEqual([]));
+      expect(out(other).length).toBeGreaterThan(0);
+      wanted[kind] = true;
+      run(KINDS[kind].wait[0] - FRAME);
+      expect(out(kind)).toEqual([]);
+      run(KINDS[kind].wait[1]);
+      expect(out(kind).length).toBeGreaterThan(0);
+    }
+  });
+
   it("stand still while no time passes", () => {
     const { run, pickups } = setUp();
     run(14);
@@ -189,7 +222,11 @@ describe("coins and drones", () => {
   it("do not appear while no time passes, though a place was still being looked for", () => {
     // Draws that all land beside the ball, until the game is paused.
     let draw = 0;
-    const pickups = new Pickups(crownField, () => draw);
+    const pickups = new Pickups(
+      crownField,
+      () => true,
+      () => draw,
+    );
     const { places } = pickups;
     const beside = cellMiddle(crownField, places.coin[0]);
     for (let i = 0; i < 60 * 13; i++) {

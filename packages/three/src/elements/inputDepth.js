@@ -47,7 +47,10 @@ import * as THREE from "three";
  * renderer's `compile` never reaches it. So with either on, the first
  * frame with an overlay up after a scene turned its fog on or off, or the
  * renderer took another tone mapping, linked a program for it inside the
- * frame: tens of milliseconds on a standalone headset.
+ * frame: tens of milliseconds on a standalone headset. The scene's fog
+ * still goes into three's key for a program it does make, so a switch
+ * between a controller's rigid parts and a tracked hand's skinned mesh
+ * after a fog change can still link once.
  */
 const depthOnly = new THREE.MeshBasicMaterial({
   colorWrite: false,

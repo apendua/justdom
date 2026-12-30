@@ -30,8 +30,8 @@ import { batch, store } from "justdom-signal";
  *   hold is lost rather than let go, ends the charge and shoots nothing, in
  *   every phase. Which input's hold counts is `controls.ts`'s rule, not the
  *   game's.
- * - **A hit** on a bumper, a post or a slingshot's face scores in `live` and
- *   nowhere else.
+ * - **A hit** on a bumper, a post, a slingshot's face, a coin or a drone scores
+ *   in `live` and nowhere else.
  * - **The drain** in `live` spends a ball: `ready` for the next one if any are
  *   left, `over` if none. In every other phase it only puts the ball back in
  *   the lane.

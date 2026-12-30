@@ -33,6 +33,7 @@ import {
   type StepResult,
   swing,
   Table,
+  type Target,
 } from "./table.ts";
 
 /**
@@ -1869,6 +1870,85 @@ describe("the Cascade table's kicker", () => {
     // back up the table off a corner.
     expect(across).toBeLessThan(-kicker.kick / 2);
     expect(highest).toBeLessThanOrEqual(start + 0.1);
+    table.dispose();
+  });
+});
+
+describe("the coins and drones the table is given", () => {
+  const target = (kind: Target["kind"], at: [number, number], kick = 0): Target => ({
+    kind,
+    at,
+    radius: 1.5,
+    score: 200,
+    kick,
+    live: true,
+  });
+  /** Throw the ball up the middle past `targets`, and keep the hits on them. */
+  const shoot = (table: Table, targets: Target[], from: Point, up: number) => {
+    table.setTargets(targets);
+    table.dropBall(from, [0, up]);
+    const hits: { kind: Hit["kind"]; index: number; score: number }[] = [];
+    run(table, 0.5, (result) => {
+      for (const { kind, index, score } of result.hits) {
+        if (kind === "coin" || kind === "drone") {
+          hits.push({ kind, index, score });
+        }
+      }
+      return false;
+    });
+    return hits;
+  };
+
+  it("lets the ball through a coin, reports it once with its score, and puts it out", () => {
+    // Fast enough to cross the coin within one frame.
+    for (const up of [80, 400]) {
+      const table = new Table(demoMachine);
+      const far = target("coin", [12, 40]);
+      const coin = target("coin", [0, 35]);
+      expect(shoot(table, [far, coin], [0, 30], up)).toEqual([
+        { kind: "coin", index: 1, score: 200 },
+      ]);
+      expect([far.live, coin.live]).toEqual([true, false]);
+      table.dispose();
+    }
+  });
+
+  it("does not slow the ball for a coin, and throws it back off a drone", () => {
+    const table = new Table(demoMachine);
+    table.setTargets([target("coin", [0, 35])]);
+    table.dropBall([0, 30], [0, 200]);
+    run(table, 0.05);
+    expect(velocity(table)[1]).toBeGreaterThan(180);
+    table.setTargets([target("drone", [0, 35], 120)]);
+    table.dropBall([0, 30], [0, 200]);
+    run(table, 0.05);
+    expect(velocity(table)[1]).toBeLessThan(-110);
+    table.dispose();
+  });
+
+  it("meets none that is not live", () => {
+    const table = new Table(demoMachine);
+    const gone = { ...target("drone", [0, 35], 120), live: false };
+    expect(shoot(table, [gone], [0, 30], 200)).toEqual([]);
+    table.dispose();
+  });
+
+  it("meets none under a ball on a deck or in a track", () => {
+    const table = new Table(summitMachine);
+    // All along the climb, and under the deck's middle where it comes out.
+    const under = climb.points.slice(1).map(([x, y]) => target("coin", [x, y]));
+    table.setTargets(under);
+    const [[x, y]] = climb.points;
+    table.dropBall([x - 0.8, y - 3], [90, 260]);
+    let up = false;
+    const met: number[] = [];
+    run(table, 3, (result) => {
+      met.push(...result.hits.filter(({ kind }) => kind === "coin").map(({ index }) => index));
+      up ||= result.hits.some(({ kind }) => kind === "track");
+      return up;
+    });
+    expect(up).toBe(true);
+    expect(met).toEqual([]);
     table.dispose();
   });
 });

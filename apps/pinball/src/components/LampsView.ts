@@ -75,7 +75,7 @@ function glowTexture(): THREE.Texture {
 }
 
 /** What lies over the playfield: drawn after it, and never hiding a part. */
-function overlay(options: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
+export function overlay(options: THREE.MeshBasicMaterialParameters): THREE.MeshBasicMaterial {
   return new THREE.MeshBasicMaterial({
     ...options,
     transparent: true,

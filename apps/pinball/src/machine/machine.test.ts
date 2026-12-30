@@ -211,10 +211,14 @@ describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machi
     expect(machine.glassHeight - Math.max(0, ...decks)).toBeLessThan(overRail);
   });
 
-  it("hangs every flap from a wall, or across the lane", () => {
-    for (const { from, to } of machine.gates) {
+  it("hangs every flap from a wall, or on a deck from a rail there", () => {
+    for (const { from, to, base } of machine.gates) {
+      const rails = machine.rails.filter((rail) => rail.base === base);
+      const runs = base
+        ? rails.flatMap(({ points }) => points.slice(1).map((to, i) => ({ from: points[i], to })))
+        : machine.walls;
       const off = ([x, y]: Point) =>
-        Math.min(...machine.walls.map((wall) => distanceToRun([x, y], wall.from, wall.to)));
+        Math.min(...runs.map((run) => distanceToRun([x, y], run.from, run.to)));
       expect(Math.min(off(from), off(to))).toBeLessThan(WALL_THICKNESS);
     }
   });
@@ -251,7 +255,18 @@ describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
       const under = machine.decks.filter((deck) => deck.height === base && withinDeck(deck, at));
       expect(under).toHaveLength(base ? 1 : 0);
     }
-    for (const { base, points } of machine.rails) {
+    const lines = [
+      ...machine.rails,
+      ...machine.gates.map(({ base, from, to }) => ({ base, points: [from, to] })),
+      ...machine.upperFlippers.map((flipper) => ({
+        base: flipper.base,
+        points: [
+          flipper.pivot,
+          ...[flipper.rest, flipper.raised].map((a) => flipperTip(flipper, a)),
+        ],
+      })),
+    ];
+    for (const { base, points } of lines) {
       for (const point of base ? points : []) {
         expect(
           machine.decks.some((deck) => deck.height === base && withinDeck(deck, point)),
@@ -259,6 +274,19 @@ describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
         ).toBe(true);
       }
     }
+  });
+
+  it("leaves a gap between a deck's flipper tips that the ball fits through once", () => {
+    const [left, right] = [0, 1].map((side) =>
+      machine.upperFlippers.find((flipper) => flipper.side === side)!,
+    );
+    const gap =
+      flipperTip(right, right.rest)[0] -
+      flipperTip(left, left.rest)[0] -
+      left.tipRadius -
+      right.tipRadius;
+    expect(gap).toBeGreaterThan(2 * r);
+    expect(gap).toBeLessThan(4 * r);
   });
 
   it("holds the ball in its tracks without a rod or a hoop reaching into it", () => {

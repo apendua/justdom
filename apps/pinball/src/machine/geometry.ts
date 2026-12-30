@@ -163,6 +163,14 @@ export function flipperBladePoints(flipper: Flipper): Float32Array {
   return new Float32Array(points);
 }
 
+/**
+ * Every flipper of a machine, in the order the physics numbers them: the
+ * playfield's left and right, and then the decks'.
+ */
+export function allFlippers(machine: Machine): (Flipper & OnLevel)[] {
+  return [...machine.flippers, ...machine.upperFlippers];
+}
+
 /** Where a flipper's tip is at `angle` degrees. */
 export function flipperTip(flipper: Flipper, angle: number): Point {
   return [

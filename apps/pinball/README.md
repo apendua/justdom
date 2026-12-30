@@ -34,7 +34,8 @@ and let go. No two full pulls are quite as strong, so the ball does not always c
 A short pull does not get the ball to the top of the lane, and it rolls back down for another go.
 The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
 grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
-100, the posts and the slingshots 10 each, and the climb to the Summit table's deck 500.
+100, the posts and the slingshots 10 each, and the climb to the Summit table's deck and the loop
+over it 500 each.
 
 | Input               | What it does                                                           |
 | ------------------- | ---------------------------------------------------------------------- |
@@ -98,18 +99,19 @@ the playfield with 0 in the middle and `y` up it from the drain at 0, with the b
 numbers beside it. Everything that stands on the playfield is a shape in that drawing and the
 numbers the physics and the scoring need:
 
-| Part         | What it is                                                                                         |
-| ------------ | -------------------------------------------------------------------------------------------------- |
-| `walls`      | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them.       |
-| `bumpers`    | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
-| `posts`      | Round rubber. Bouncy, and score a little.                                                          |
-| `slingshots` | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
-| `rails`      | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
-| `gates`      | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
-| `tracks`     | A raised rail: rods that carry the ball along points with a height, and score at the far end.      |
-| `decks`      | A second level: a flat plate over the playfield, by its corners and its height.                    |
-| `flippers`   | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
-| `plunger`    | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
+| Part            | What it is                                                                                         |
+| --------------- | -------------------------------------------------------------------------------------------------- |
+| `walls`         | Straight runs between two points. `arc()` in `geometry.ts` draws a curve as a chain of them.       |
+| `bumpers`       | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
+| `posts`         | Round rubber. Bouncy, and score a little.                                                          |
+| `slingshots`    | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
+| `rails`         | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
+| `gates`         | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
+| `tracks`        | A raised rail: rods that carry the ball along points with a height, and score at the far end.      |
+| `decks`         | A second level: a flat plate over the playfield, by its corners and its height.                    |
+| `flippers`      | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
+| `upperFlippers` | The flippers on a deck, each with the `side` whose button moves it.                                |
+| `plunger`       | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
 `components/TableView.ts` builds the meshes from it, and both take their measurements from
@@ -118,9 +120,9 @@ ball meets is what is drawn. A theme dresses the same machine with printed art, 
 (_The themes_ below). A designer that lets the player draw a table writes a `Machine` and hands it
 to the same three; that is the step this prototype is built to take next.
 
-A bumper or a rail can stand on a deck, and its `base` says how high that is; one without stands on
-the playfield. `partHeight` is how tall the parts stand and `glassHeight` how high the glass is, the
-same on a table of one level.
+A bumper, a rail, a flap or a flipper can stand on a deck, and its `base` says how high that is; one
+without stands on the playfield. `partHeight` is how tall the parts stand and `glassHeight` how high
+the glass is, the same on a table of one level.
 
 Every part is its own entry with the points a designer would drag: a bumper or a post by its centre,
 a wall or a flap by its two ends, a slingshot by its three corners and a rail by its points, which a
@@ -155,10 +157,13 @@ A table adds its upper half to the frame:
   the table. Its top is a shallow ramp off the divider, so a ball running down the divider is
   steered onto the face. A square top, tried first, met that ball with a corner and threw it back up
   the table.
-- `machine/summit.ts` is **Summit**, on two levels. A strong shot from the left flipper into the
-  mouth of the climb goes up a raised rail to a clear deck, 7 cm over the top of the playfield, with
-  two bumpers of its own. The ball rolls down the deck to its left end, and a second raised rail
-  drops it into the left inlane. A shot too weak for the climb rolls back out. A rail runs along
+- `machine/summit.ts` is **Summit**, on two levels. A raised rail, the climb, goes up to a clear
+  deck 7 cm over the top of the playfield. Its mouth stands where most of the left flipper's shots
+  go, between rails that spread to bring in the ones that are off, and a shot too weak for it rolls
+  back out. The deck has three bumpers, a loop over its top that scores ridden either way, and two
+  small flippers that move with the playfield's. A flap shuts behind a ball that has rolled clear of
+  the climb, so the way off the deck is between those flippers, where a second raised rail takes the
+  ball down to the left inlane and back to the flipper that shoots at the climb. A rail runs along
   both sides of the climb on the playfield up to a rubber post, since a ball could otherwise roll
   into the wedge under it and stay there, and the posts under the deck are its legs.
 
@@ -208,7 +213,8 @@ that crosses a track's end inwards, between the rods, is taken out of the contac
 the track's curve by the table: gravity pulls it along the curve as it pulls a rolling ball, five
 sevenths of what it would a sliding one, and past either end it goes back to Rapier with the speed
 it has. The rods are drawn round that curve so that the ball touches the two under it. Out at the
-last point after going in at the first is a hit of kind `track`, which scores and rings.
+last point after going in at the first is a hit of kind `track`, which scores and rings, and so is
+the other way through a track that is `bothWays`.
 
 The glass over a deck is as high over it as a one-level table's is over the playfield, which is high
 enough for a ball that hops off a flipper to clear a wall or a rail down on the playfield. So a

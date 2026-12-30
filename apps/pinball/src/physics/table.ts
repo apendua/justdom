@@ -2,8 +2,9 @@
 // but no "main", which the browser build resolves and a plain node resolution,
 // such as the one under the tests, does not.
 import RAPIER from "@dimforge/rapier3d/rapier.js";
-import type { Flipper, Machine, Point } from "../machine/types.ts";
+import type { Flipper, Machine, OnLevel, Point } from "../machine/types.ts";
 import {
+  allFlippers,
   alongLine,
   deckPoints,
   DEGREES,
@@ -92,7 +93,8 @@ import {
  *   that runs out of speed on the way up rolls back.
  * - **It comes out** past either end with the speed it has, in the air if
  *   there is no level there. Out at the last point after going in at the
- *   first is a hit of kind `track`; no other way through is one.
+ *   first is a hit of kind `track`, and so is the other way through one that is
+ *   `bothWays`. Out at the end it came in at is none.
  * - **Put down by hand**, it is in no track.
  *
  * On a table with a deck the glass is as high over the deck as it is over the
@@ -103,7 +105,7 @@ import {
  * down from either.
  *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
- * open, and on the playfield rather than over it. That is for the drawing, and
+ * open, and on the flap's level rather than over it or under it. That is for the drawing, and
  * the physics does not read it.
  */
 
@@ -273,7 +275,10 @@ export interface Hit {
     | "slingshot"
     | "slingshotSide"
     | "track";
-  /** The part's index in its list of the drawing; a flipper's is its side. */
+  /**
+   * The part's index in its list of the drawing; a flipper's is its side,
+   * whichever level it stands on.
+   */
   index: number;
   /**
    * What it scores. Nothing for a flipper, a wall, a rail, a flap or a
@@ -303,8 +308,8 @@ export interface StepResult {
   /** The ball crossed the drain line during these steps. */
   drained: boolean;
   /**
-   * One per flipper: "up" when it was raised since the last frame and "down"
-   * when it was let go, which is when its coil clacks. A flipper raised and
+   * One per side: "up" when its flippers were raised since the last frame and
+   * "down" when they were let go, which is when the coil clacks. One raised and
    * let go again within one frame moved neither way as far as the table
    * says, since it never left its rest.
    */
@@ -343,6 +348,10 @@ export class Table {
   readonly machine: Machine;
   readonly world: RAPIER.World;
   private readonly ball: RAPIER.RigidBody;
+  /** Every flipper (`allFlippers`); what is kept per flipper is in this order. */
+  private readonly blades: readonly (Flipper & OnLevel)[];
+  /** The side each flipper is on, which is the button it answers to. */
+  private readonly sides: readonly Side[];
   private readonly flipperBodies: RAPIER.RigidBody[];
   private readonly angles: number[];
   /**
@@ -350,13 +359,14 @@ export class Table {
    * allocates nothing.
    */
   private readonly rotations: RAPIER.Rotation[];
+  /** Per side, whether its flippers are raised. */
   private readonly raised: boolean[] = [false, false];
-  /** What the last frame's result said each flipper was, raised or not. */
+  /** What the last frame's result said each side was, raised or not. */
   private readonly reported: boolean[] = [false, false];
   /** Whether each flipper moved up during the step being run. */
-  private readonly rising: boolean[] = [false, false];
+  private readonly rising: boolean[];
   /** Whether each flipper's current swing up has struck the ball already. */
-  private readonly struck: boolean[] = [false, false];
+  private readonly struck: boolean[];
   /**
    * What `noteImpulse` found on the pair it was asked about: whether the two
    * touch, and the normal impulse between them.
@@ -388,7 +398,7 @@ export class Table {
   private readonly wallIndex = new Map<number, number>();
   /** Each rail's runs, by collider, to the rail's index. */
   private readonly railIndex = new Map<number, number>();
-  private readonly flipperIndex = new Map<number, Side>();
+  private readonly flipperIndex = new Map<number, number>();
   private readonly gateIndex = new Map<number, number>();
   private readonly gateLines: GateLine[];
   private readonly gateColliders: RAPIER.Collider[] = [];
@@ -553,7 +563,7 @@ export class Table {
         machine.partHeight / 2,
         GATE_THICKNESS / 2,
       )
-        .setTranslation(centre[0], machine.partHeight / 2, -centre[1])
+        .setTranslation(centre[0], (gate.base ?? 0) + machine.partHeight / 2, -centre[1])
         .setRotation(turnAbout(angle / DEGREES, rotation()))
         .setFriction(RAIL_FRICTION)
         .setEnabled(false);
@@ -562,13 +572,17 @@ export class Table {
       this.gateColliders.push(collider);
     }
 
-    this.angles = machine.flippers.map((flipper) => flipper.rest);
-    this.rotations = machine.flippers.map(() => rotation());
+    this.blades = allFlippers(machine);
+    this.sides = [0, 1, ...machine.upperFlippers.map(({ side }) => side)];
+    this.rising = this.blades.map(() => false);
+    this.struck = this.blades.map(() => false);
+    this.angles = this.blades.map((flipper) => flipper.rest);
+    this.rotations = this.blades.map(() => rotation());
     this.flipperColliders = [];
-    this.flipperBodies = machine.flippers.map((flipper, index) => {
+    this.flipperBodies = this.blades.map((flipper, index) => {
       const body = this.world.createRigidBody(
         RAPIER.RigidBodyDesc.kinematicPositionBased()
-          .setTranslation(flipper.pivot[0], 0, -flipper.pivot[1])
+          .setTranslation(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1])
           .setRotation(turnAbout(this.angles[index], this.rotations[index])),
       );
       const hull = RAPIER.ColliderDesc.convexHull(flipperBladePoints(flipper));
@@ -579,7 +593,7 @@ export class Table {
         bouncy(hull, FLIPPER_RESTITUTION).setFriction(0.3),
         body,
       );
-      this.flipperIndex.set(collider.handle, index as Side);
+      this.flipperIndex.set(collider.handle, index);
       this.flipperColliders.push(collider);
       return body;
     });
@@ -706,13 +720,17 @@ export class Table {
     }
   }
 
+  /** Raise every flipper on `side`, on the playfield and on a deck. */
   setFlipper(side: Side, raised: boolean): void {
     this.raised[side] = raised;
   }
 
-  /** The flipper's angle, in the drawing's degrees. */
-  flipperAngle(side: Side): number {
-    return this.angles[side];
+  /**
+   * A flipper's angle, in the drawing's degrees: the playfield's by their
+   * sides, and the decks' after them, in the drawing's order.
+   */
+  flipperAngle(index: number): number {
+    return this.angles[index];
   }
 
   /** Read the ball's position into `out`, in this world's frame. */
@@ -762,11 +780,12 @@ export class Table {
     // `translation()` builds a vector each call, and a contact pair it is
     // asked about builds a manifold, which happens on each step a contact
     // waits to push and on the steps of a swing up until it strikes.
-    const { flippers } = this.machine;
-    for (let i = 0; i < flippers.length; i++) {
+    const { blades, sides } = this;
+    for (let i = 0; i < blades.length; i++) {
+      const raised = this.raised[sides[i]];
       const from = this.angles[i];
-      this.angles[i] = swing(from, flippers[i], this.raised[i]);
-      const rising = this.raised[i] && this.angles[i] !== from;
+      this.angles[i] = swing(from, blades[i], raised);
+      const rising = raised && this.angles[i] !== from;
       if (rising && !this.rising[i]) {
         // A swing up begins, from rest or from partway down, and has struck
         // nothing yet.
@@ -798,14 +817,14 @@ export class Table {
     const first = this.result.hits.length;
     this.events.drainCollisionEvents(this.noteCollision);
     this.settleContacts();
-    for (let i = 0; i < flippers.length; i++) {
+    for (let i = 0; i < blades.length; i++) {
       // A ball resting on a flipper as it swings up was met before the swing
       // and raises no event of its own, so the swing asks.
       if (this.rising[i] && !this.struck[i]) {
         this.measure(this.flipperColliders[i]);
         if (this.touching) {
           this.struck[i] = true;
-          this.addHit("flipper", i, 0).impact = this.impulse / this.ball.mass();
+          this.addHit("flipper", sides[i], 0).impact = this.impulse / this.ball.mass();
           this.dropContacts("flipper", i);
         }
       }
@@ -973,7 +992,7 @@ export class Table {
     const track = this.riding;
     this.riding = -1;
     this.renewBall(true);
-    if (last && this.rodeUp) {
+    if (last === this.rodeUp && (last || tracks[track].bothWays)) {
       const t = this.ball.translation();
       this.ballAt.x = t.x;
       this.ballAt.y = t.y;
@@ -984,10 +1003,11 @@ export class Table {
 
   /** Whether flap `i` is held up by the ball, on its way through it. */
   gateLifted(i: number): boolean {
-    const { ballRadius } = this.machine;
+    const { ballRadius, gates } = this.machine;
+    const { base } = gates[i];
     return (
       !this.shut[i] &&
-      !this.ballRaised() &&
+      (base ? this.ballAt.y > base : !this.ballRaised()) &&
       this.through(i) > -ballRadius - GATE_THICKNESS &&
       this.pastEnd(i) < ballRadius
     );
@@ -1005,11 +1025,10 @@ export class Table {
       this.measure(contact.collider);
       const impact = this.impulse / this.ball.mass();
       if (contact.pushed) {
-        this.addHit(contact.kind, contact.index, contact.score).impact = Math.max(
-          contact.impact,
-          impact,
-        );
-        if (contact.kind === "flipper" && this.rising[contact.index]) {
+        const flipper = contact.kind === "flipper";
+        const index = flipper ? this.sides[contact.index] : contact.index;
+        this.addHit(contact.kind, index, contact.score).impact = Math.max(contact.impact, impact);
+        if (flipper && this.rising[contact.index]) {
           // The swing's strike, which its own check must not report again.
           this.struck[contact.index] = true;
         }

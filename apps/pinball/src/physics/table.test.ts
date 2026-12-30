@@ -9,7 +9,7 @@ import {
   orbits,
 } from "../machine/crown.ts";
 import { guides, LANE_INNER } from "../machine/frame.ts";
-import { climb, climbSides, DECK_HEIGHT, descent, summitMachine } from "../machine/summit.ts";
+import { climb, climbSides, DECK_HEIGHT, descent, loop, summitMachine } from "../machine/summit.ts";
 import { TABLES } from "../machine/tables.ts";
 import {
   MIN_SLINGSHOT_THICKNESS,
@@ -17,6 +17,7 @@ import {
   slingshotFace,
   trackLine,
   withinDeck,
+  DEGREES,
 } from "../machine/geometry.ts";
 import { faceOf } from "../test/faces.ts";
 import type { Machine, Point } from "../machine/types.ts";
@@ -1423,7 +1424,7 @@ describe("the Summit table's two levels", () => {
   it("brings a ball down the other side into the left inlane", () => {
     const table = new Table(summitMachine);
     const start = descent.points[0];
-    lift(table, [start[0] + 3, start[1] + 1.8], DECK_HEIGHT);
+    lift(table, [start[0], start[1] + 2], DECK_HEIGHT);
     let landed: Point | null = null;
     run(table, 6, () => {
       if (height(table) < 0.5) {
@@ -1442,8 +1443,8 @@ describe("the Summit table's two levels", () => {
   it("drains a ball put down anywhere on the deck, with the flippers down", () => {
     const table = new Table(summitMachine);
     const stuck: string[] = [];
-    for (let y = 68; y < 84; y += 3) {
-      for (let x = -9.7; x < 10; x += 3.1) {
+    for (let y = 66; y < 89; y += 3) {
+      for (let x = -12.8; x < 13; x += 3.1) {
         const at: Point = [x, y];
         const clear = summitMachine.bumpers.every(
           (bumper) =>
@@ -1508,7 +1509,7 @@ describe("the Summit table's two levels", () => {
   it("does so again once a ball has been up and come down", () => {
     const table = new Table(summitMachine);
     const start = descent.points[0];
-    lift(table, [start[0] + 3, start[1] + 1.8], DECK_HEIGHT);
+    lift(table, [start[0], start[1] + 2], DECK_HEIGHT);
     run(table, 6, () => height(table) < 0.3);
     throwUp(table, 300);
     let highest = 0;
@@ -1610,6 +1611,191 @@ describe("the Summit table's two levels", () => {
     expect(where(table)[0]).toBeLessThan(x - 0.5);
     expect(height(table)).toBeCloseTo(DECK_HEIGHT, 0);
     expect(kinds).not.toContain("track");
+    table.dispose();
+  });
+
+  it("takes up most of the left flipper's good shots", () => {
+    const table = new Table(summitMachine);
+    const [flipper] = summitMachine.flippers;
+    const slope = flipper.rest * DEGREES;
+    let made = 0;
+    const shares = [0.6, 0.65, 0.7, 0.75, 0.8, 0.85];
+    for (const share of shares) {
+      // Down the inlane, and flipped as it gets that far along the blade.
+      table.setFlipper(0, false);
+      run(table, 0.2);
+      table.dropBall([-22, 26], [0, -30]);
+      const along = () => {
+        const [x, y] = where(table);
+        const [px, py] = flipper.pivot;
+        return ((x - px) * Math.cos(slope) + (y - py) * Math.sin(slope)) / flipper.length;
+      };
+      for (let i = 0; i < 4 / STEP && !(along() > share && where(table)[1] < 14); i++) {
+        table.step(STEP);
+      }
+      table.setFlipper(0, true);
+      run(table, 1.5, ({ hits }) => {
+        const over = hits.some(({ kind, index }) => kind === "track" && index === 0);
+        made += over ? 1 : 0;
+        return over;
+      });
+    }
+
+    expect(made).toBeGreaterThanOrEqual(5);
+    table.dispose();
+  });
+
+  it("shuts the flap behind a ball that has come up, and keeps it on the deck", () => {
+    const table = new Table(summitMachine);
+    const flap = summitMachine.gates.findIndex(({ base }) => base);
+    shoot(table, 250);
+    let lifted = false;
+    run(table, 1.2, ({ hits }) => {
+      lifted ||= table.gateLifted(flap);
+      return hits.some(({ kind }) => kind === "track");
+    });
+    expect(lifted).toBe(true);
+    // Then thrown back at the way it came.
+    const [x, y] = climb.points[climb.points.length - 1];
+    run(table, 1, () => where(table)[0] < x - 3);
+    table.world.forEachRigidBody((body) => {
+      if (body.isDynamic()) {
+        body.setTranslation({ x: x - 3, y: DECK_HEIGHT + ballRadius, z: -y }, true);
+        body.setLinvel({ x: 150, y: 0, z: 0 }, true);
+      }
+    });
+    let furthest = -Infinity;
+    run(table, 0.3, () => {
+      furthest = Math.max(furthest, where(table)[0]);
+      return false;
+    });
+    expect(furthest).toBeGreaterThan(x - 2);
+    expect(furthest).toBeLessThan(x);
+    expect(height(table)).toBeCloseTo(DECK_HEIGHT, 0);
+    table.dispose();
+  });
+
+  it("lifts no flap on the deck for a ball that is under it", () => {
+    const table = new Table(summitMachine);
+    const flap = summitMachine.gates.findIndex(({ base }) => base);
+    const { from, to } = summitMachine.gates[flap];
+    const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+    lift(table, middle, DECK_HEIGHT);
+    table.step(STEP);
+    expect(table.gateLifted(flap)).toBe(true);
+    table.dropBall(middle);
+    table.step(STEP);
+    expect(table.gateLifted(flap)).toBe(false);
+    table.dispose();
+  });
+
+  it("throws a ball up the deck with the flipper on the button's side", () => {
+    for (const side of [0, 1] as const) {
+      const table = new Table(summitMachine);
+      const index = summitMachine.upperFlippers.findIndex((flipper) => flipper.side === side);
+      const { pivot, rest, raised, length } = summitMachine.upperFlippers[index];
+      const tip = Math.sign(pivot[0]) * -length;
+      const at: Point = [pivot[0] + tip * 0.6, pivot[1] + 1.5];
+      lift(table, at, DECK_HEIGHT);
+      // The other button moves neither it nor the ball.
+      table.setFlipper(side === 0 ? 1 : 0, true);
+      run(table, 0.1);
+      expect(table.flipperAngle(2 + index)).toBe(rest);
+      expect(where(table)[1]).toBeLessThan(at[1] + 0.5);
+      table.setFlipper(side, true);
+      const struck: number[] = [];
+      let highest = 0;
+      run(table, 0.4, ({ hits }) => {
+        struck.push(...hits.filter(({ kind }) => kind === "flipper").map((hit) => hit.index));
+        highest = Math.max(highest, where(table)[1]);
+        return false;
+      });
+      expect(table.flipperAngle(2 + index)).toBe(raised);
+      expect(highest).toBeGreaterThan(pivot[1] + 8);
+      expect(struck).toContain(side);
+      expect(struck).not.toContain(side === 0 ? 1 : 0);
+      table.dispose();
+    }
+  });
+
+  it("scores the loop either way round, and not for a ball that turns back", () => {
+    const index = summitMachine.tracks.indexOf(loop);
+    const last = loop.points.length - 1;
+    for (const [end, speed, scores] of [
+      [0, 200, [loop.score]],
+      [last, 200, [loop.score]],
+      [0, 60, []],
+      [last, 60, []],
+    ] as const) {
+      const table = new Table(summitMachine);
+      const [x, y] = loop.points[end];
+      lift(table, [x, y - 1], DECK_HEIGHT);
+      throwBall(table, [0, speed]);
+      const scored: number[] = [];
+      let entered = false;
+      run(table, 1.5, ({ hits }) => {
+        scored.push(
+          ...hits.filter((hit) => hit.kind === "track" && hit.index === index).map((h) => h.score),
+        );
+        const [, up] = where(table);
+        entered ||= up > y + 0.5;
+        return entered && up < y - 0.5;
+      });
+      expect(entered).toBe(true);
+      expect(scored, `from end ${end} at ${speed}`).toEqual(scores);
+      expect(height(table)).toBeCloseTo(DECK_HEIGHT, 0);
+      table.dispose();
+    }
+  });
+
+  it("drops no ball off the deck beside the loop's ends", () => {
+    // Shots from the deck's flippers, at each end's opening and the rails that
+    // lead to it.
+    const table = new Table(summitMachine);
+    for (const side of [0, 1] as const) {
+      const from: Point = [side === 0 ? -0.8 : 0.8, 70.3];
+      for (let aim = 5; aim <= 9; aim += 0.1) {
+        const way: Point = [(side === 0 ? aim : -aim) - from[0], 88 - from[1]];
+        const scale = 313 / Math.hypot(way[0], way[1]);
+        lift(table, from, DECK_HEIGHT);
+        throwBall(table, [way[0] * scale, way[1] * scale]);
+        run(table, 0.5, () => {
+          if (where(table)[1] > 80) {
+            expect(height(table), `aimed at ${aim} from ${from}`).toBeGreaterThan(DECK_HEIGHT - 1);
+          }
+          return false;
+        });
+      }
+    }
+    table.dispose();
+  });
+
+  it("scores nothing for a ball that goes down the climb", () => {
+    const table = new Table(summitMachine);
+    const [x, y] = climb.points[climb.points.length - 1];
+    lift(table, [x - 0.6, y], DECK_HEIGHT);
+    throwBall(table, [120, 0]);
+    const kinds: string[] = [];
+    run(table, 3, ({ hits }) => {
+      kinds.push(...hits.map(({ kind }) => kind));
+      return where(table)[1] < mouth[1] - 1;
+    });
+    expect(where(table)[1]).toBeLessThan(mouth[1]);
+    expect(kinds).not.toContain("track");
+    table.dispose();
+  });
+
+  it("reports a ball that lands on a deck's flipper by the flipper's side", () => {
+    const table = new Table(summitMachine);
+    const right = summitMachine.upperFlippers.find(({ side }) => side === 1)!;
+    lift(table, [right.pivot[0] - right.length * 0.5, right.pivot[1] + 5], DECK_HEIGHT);
+    throwBall(table, [0, -100]);
+    const met: number[] = [];
+    run(table, 1, ({ hits }) => {
+      met.push(...hits.filter(({ kind }) => kind === "flipper").map(({ index }) => index));
+      return met.length > 0;
+    });
+    expect(met).toEqual([1]);
     table.dispose();
   });
 

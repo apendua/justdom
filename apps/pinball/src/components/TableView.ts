@@ -4,6 +4,7 @@ import { $, children, useFrame } from "justdom-three";
 import { component, type Derived, effects, onCleanup } from "justdom-signal";
 import type { Cabinet } from "../cabinet.ts";
 import {
+  allFlippers,
   bumperShape,
   deckPoints,
   DEGREES,
@@ -60,7 +61,7 @@ const STANDOFF_SHARE = 0.6;
 
 /**
  * A flap as it is drawn: a plate hung by its top edge this high over the
- * playfield, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball, which
+ * level it is on, `GATE_DROP` deep. It swings up by `GATE_SWING` for the ball, which
  * puts its lower edge over the ball, and closes most of the way in `GATE_TIME`
  * seconds. The physics opens and shuts it at once
  * (`physics/table.ts`), and the swing is only drawn.
@@ -249,9 +250,9 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     keep(new THREE.SphereGeometry(machine.ballRadius, 32, 24)),
     materials.ball,
   );
-  const flipperMeshes = machine.flippers.map((flipper) => {
+  const flipperMeshes = allFlippers(machine).map((flipper) => {
     const mesh = new THREE.Mesh(keep(hull(flipperBladePoints(flipper))), materials.flipper);
-    mesh.position.set(flipper.pivot[0], 0, -flipper.pivot[1]);
+    mesh.position.set(flipper.pivot[0], flipper.base ?? 0, -flipper.pivot[1]);
     mesh.rotation.y = flipper.rest * DEGREES;
     return mesh;
   });
@@ -275,7 +276,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     mesh.position.y = -GATE_DROP / 2;
     const hinge = new THREE.Group();
     hinge.add(mesh);
-    hinge.position.set(centre[0], GATE_TOP, -centre[1]);
+    hinge.position.set(centre[0], (gate.base ?? 0) + GATE_TOP, -centre[1]);
     // Turned about the hinge last, in the flap's own frame, so the swing is
     // `rotation.x` whichever way the flap runs.
     hinge.rotation.order = "YXZ";
@@ -294,7 +295,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     table.readBallRotation(rotation);
     ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
     for (let i = 0; i < flipperMeshes.length; i++) {
-      flipperMeshes[i].rotation.y = table.flipperAngle(i as 0 | 1) * DEGREES;
+      flipperMeshes[i].rotation.y = table.flipperAngle(i) * DEGREES;
     }
     const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
     last = time;

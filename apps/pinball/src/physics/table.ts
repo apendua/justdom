@@ -309,13 +309,13 @@ export interface Hit {
   score: number;
   /**
    * How hard this part met the ball, in centimetres a second, or 0 for a
-   * bumper, a slingshot's kick, a track, a coin or a drone: the normal
-   * impulse the part's contact gave the ball, over the ball's mass, which is
-   * the change it made to the ball's speed square to the part, the speed it
-   * came in with and the speed it went out with together. Every hit is measured on its own pair, so a contact in the
-   * same step as a harder one elsewhere does not take on its loudness. A ball
-   * glancing off a wall changes little; one flipped from rest changes by its
-   * whole new speed.
+   * bumper, a slingshot's kick, a track, a coin or a drone: the normal impulse
+   * the part's contact gave the ball, over the ball's mass, which is the
+   * change it made to the ball's speed square to the part, the speed it came
+   * in with and the speed it went out with together. Every hit is measured on
+   * its own pair, so a contact in the same step as a harder one elsewhere does
+   * not take on its loudness. A ball glancing off a wall changes little; one
+   * flipped from rest changes by its whole new speed.
    */
   impact: number;
   /** Where the ball was at the end of the step the hit was reported on. */

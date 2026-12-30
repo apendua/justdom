@@ -269,17 +269,17 @@ export const tableName = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 4px 0;
-    font-size: 18px;
+    gap: 6px;
+    padding: 10px 0 0;
+    font-size: 16px;
     font-weight: 700;
   }
 `;
 
 export const tableNote = stylesheet`
   .${CLASS_NAME} {
-    padding: 2px 4px 4px;
-    font-size: 15px;
+    padding: 2px 0 4px;
+    font-size: 14px;
     color: ${palette.panelLabel};
   }
 `;

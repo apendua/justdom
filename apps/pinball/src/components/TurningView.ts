@@ -20,8 +20,9 @@ import { turning as turningClass } from "./styles.ts";
  * of the art, and have to show over it. So a mesh a little higher, in the
  * shape of all of them, writes depth and no colour. It is opaque to three and
  * so drawn before any panel, and what turns is hidden wherever it passes
- * under it. What `LampsView` lights is drawn before the panels too, so what
- * turns crosses a lamp's glow and the ball's tail.
+ * under it. What `LampsView` lights and a deck's tint are drawn before the
+ * panels too, so what turns crosses a lamp's glow and the ball's tail, and
+ * shows untinted through a deck.
  */
 
 /** The panel's px to a centimetre. */

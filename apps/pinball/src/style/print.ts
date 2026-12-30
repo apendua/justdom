@@ -1,4 +1,4 @@
-import { DEGREES, flipperTip, slab } from "../machine/geometry.ts";
+import { DEGREES, flipperTip, onPlayfield, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
@@ -84,7 +84,7 @@ function lettering(theme: Theme, word: string, [x, y]: Point, size: number, fill
 
 /** What a theme goes by to paint this machine. */
 export function paintingOf(machine: Machine, field: Field, lamps: readonly Lamp[]): Painting {
-  const { bumpers } = machine;
+  const bumpers = machine.bumpers.filter(onPlayfield);
   const centre: Point =
     bumpers.length > 0
       ? [

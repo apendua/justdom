@@ -14,9 +14,21 @@
 /** A point in the drawing, in centimetres. */
 export type Point = readonly [x: number, y: number];
 
+/** A point of the drawing and how high over the playfield it is. */
+export type RaisedPoint = readonly [x: number, y: number, height: number];
+
+/**
+ * The level a part stands on: `base` is how high over the playfield that is,
+ * in centimetres, and a part without one stands on the playfield. A raised
+ * part stands on a `Deck` whose top is that high.
+ */
+export interface OnLevel {
+  base?: number;
+}
+
 /**
  * A straight run of wall between two points. The ball bounces off its side;
- * the wall is as tall as the gap under the glass, so nothing gets over it.
+ * the wall is `Machine.partHeight` tall.
  */
 export interface Wall {
   from: Point;
@@ -27,7 +39,7 @@ export interface Wall {
  * A pop bumper: a round target that kicks the ball away the moment it is
  * touched, at `kick` centimetres a second, and scores `score`.
  */
-export interface Bumper {
+export interface Bumper extends OnLevel {
   at: Point;
   radius: number;
   kick: number;
@@ -36,7 +48,8 @@ export interface Bumper {
 
 /**
  * A rubber post: round, bouncy and worth a little. It kicks nothing; the
- * ball leaves with what the rubber gives back.
+ * ball leaves with what the rubber gives back. A post on the playfield under a
+ * deck reaches up to it and holds it.
  */
 export interface Post {
   at: Point;
@@ -72,8 +85,41 @@ export interface Slingshot {
  * scores nothing; a lane is a rail beside a wall or another rail. A designer
  * bends one by moving its points, adding them or taking them away.
  */
-export interface Rail {
+export interface Rail extends OnLevel {
   points: readonly Point[];
+}
+
+/**
+ * A raised rail: a track of steel rods that carries the ball off one level
+ * and onto another. The ball rolls on two rods between two more at its sides,
+ * and leaves only at the ends. `points` is the line the bottom of the ball
+ * follows, and the track is a smooth curve through them
+ * (`machine/geometry.ts`, `trackLine`). A ball too slow to climb it rolls
+ * back out.
+ *
+ * An end as high as a level is one the ball rolls in or out at, and rails on
+ * that level have to steer the ball to its middle. An end over a level drops
+ * the ball there. The physics' header has the rules.
+ *
+ * It scores `score` each time the ball goes in at its first point and out at
+ * its last, and the other way through as well if it is `bothWays`.
+ */
+export interface Track {
+  points: readonly RaisedPoint[];
+  score: number;
+  bothWays?: boolean;
+}
+
+/**
+ * A second level: a flat plate over the playfield, its top `height` over it,
+ * with straight sides between its `corners`, which run round a convex shape.
+ * The ball rolls on top of it and passes under it. It has no sides of its
+ * own, so the rails and the bumpers that stand on it (`OnLevel`) keep the ball
+ * on, and tracks bring it up and take it down.
+ */
+export interface Deck {
+  corners: readonly Point[];
+  height: number;
 }
 
 /**
@@ -81,9 +127,10 @@ export interface Rail {
  * travelling the way `pass` points lifts it and goes through, and one coming
  * the other way meets it as a wall. `pass` says only which side is through, so
  * it need not be square to the flap or of any length. The physics' header has
- * the rule for a ball partway through. A designer moves one by its two ends.
+ * the rule for a ball partway through. One on a deck keeps a ball from going
+ * back into the track it came up. A designer moves one by its two ends.
  */
-export interface Gate {
+export interface Gate extends OnLevel {
   from: Point;
   to: Point;
   pass: Point;
@@ -107,6 +154,16 @@ export interface Flipper {
 }
 
 /**
+ * A flipper on a deck, on top of the pair the playfield has: `base` is the
+ * deck's height, and it moves with the button on its `side`, 0 for the left and
+ * 1 for the right, as the playfield's flipper on that side does.
+ */
+export interface UpperFlipper extends Flipper {
+  side: 0 | 1;
+  base: number;
+}
+
+/**
  * The plunger lane. A ball waits at `rest` and is shot straight up the table
  * at up to `maxSpeed` centimetres a second; a half-hearted pull shoots it at
  * a fraction of that, and a ball that does not make the top rolls back to
@@ -127,8 +184,14 @@ export interface Machine {
   length: number;
   /** How far the playfield slopes down towards the player, in degrees. */
   tilt: number;
-  /** How far the glass is above the playfield; what the ball lives under. */
+  /**
+   * How far the glass is above the playfield; what the ball lives under. On a
+   * table with one level it is `partHeight`, and on one with a deck it is that
+   * much over the deck.
+   */
   glassHeight: number;
+  /** How tall a wall, a bumper, a post, a slingshot and a flap stand. */
+  partHeight: number;
   ballRadius: number;
   /** A ball below this `y` is lost. */
   drain: number;
@@ -138,8 +201,11 @@ export interface Machine {
   slingshots: Slingshot[];
   rails: Rail[];
   gates: Gate[];
+  tracks: Track[];
+  decks: Deck[];
   /** Left and right, in that order. */
   flippers: readonly [Flipper, Flipper];
+  upperFlippers: UpperFlipper[];
   plunger: Plunger;
   /** How many balls a game gives. */
   balls: number;

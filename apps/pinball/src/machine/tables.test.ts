@@ -3,7 +3,7 @@ import { FIRST_TABLE, TABLE_IDS, TABLES } from "./tables.ts";
 
 describe("the tables", () => {
   it("lists the Crown table first and opens on it", () => {
-    expect(TABLE_IDS).toEqual(["crown", "delta", "cascade"]);
+    expect(TABLE_IDS).toEqual(["crown", "delta", "cascade", "summit"]);
     expect(FIRST_TABLE).toBe("crown");
   });
 

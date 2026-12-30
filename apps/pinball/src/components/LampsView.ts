@@ -17,10 +17,11 @@ import type { Decor, Lamp, LampShape } from "../style/types.ts";
  * a soft glow round every lamp is one more. Each instance's colour is the
  * lamp's lit colour times its level from `Lights`, added to what is under
  * it, so a lamp at level 0 adds nothing. Once a frame only those colours and
- * the ball's glow move, and the tail, one ribbon whose points and shades
- * `trail` rewrites each frame; nothing is allocated. The tail is one colour,
- * let through by its shade, and its theme says whether it is added to what
- * is under it, as the lamps are, or laid over it (`Tail.blend`).
+ * the ball's glow move, with the ball onto a deck too, and the tail, one ribbon
+ * whose points and shades `trail` rewrites each frame; nothing is allocated.
+ * The tail is one colour, let through by its shade, and its theme says whether
+ * it is added to what is under it, as the lamps are, or laid over it
+ * (`Tail.blend`).
  */
 
 /** How far over the playfield the lit lamps lie, in centimetres. */
@@ -40,6 +41,13 @@ const BALL_GLOW = 0.35;
 
 /** How far over the playfield the tail lies: over the lamps, under the ball. */
 const TAIL_LIFT = 0.1;
+
+/**
+ * The order the see-through parts are drawn in: the lamps, then a deck over
+ * them, then what the ball carries, which can be on the deck.
+ */
+export const DECK_ORDER = 1;
+const OVER_DECK = 2;
 
 /** A disc of light fading from the middle to nothing at the edge. */
 function glowTexture(): THREE.Texture {
@@ -129,6 +137,7 @@ function ribbonGeometry(places: number): THREE.BufferGeometry {
 const LampsView = component(
   (ctx: WeakKey, decor: Decor, lights: Lights, trail: Trail, table: Table) => {
     const { lamps, theme } = decor;
+    const { ballRadius } = table.machine;
     const glowMap = glowTexture();
     const lampMaterial = addedLight(null);
     const glowMaterial = addedLight(glowMap);
@@ -177,6 +186,9 @@ const LampsView = component(
     });
     const ribbon = ribbonGeometry(theme.tail.length);
     const tailMesh = new THREE.Mesh(ribbon, tailMaterial);
+    // Over a deck's tint, which is drawn after the lamps under it.
+    ballGlow.renderOrder = OVER_DECK;
+    tailMesh.renderOrder = OVER_DECK;
     // Its points move every frame, so the box three would cull it by does not
     // hold; the ribbon is always on the table.
     tailMesh.frustumCulled = false;
@@ -212,12 +224,12 @@ const LampsView = component(
         glows.instanceColor.needsUpdate = true;
       }
       table.readBall(ball);
-      ballGlow.position.set(ball.x, LIFT, ball.z);
+      ballGlow.position.set(ball.x, Math.max(0, ball.y - ballRadius) + LIFT, ball.z);
       const position = ribbon.getAttribute("position") as THREE.BufferAttribute;
       const colours = ribbon.getAttribute("color") as THREE.BufferAttribute;
       const points = trail.ribbon;
       for (let p = 0; p < trail.shade.length; p++) {
-        position.setXYZ(p, points[p * 2], TAIL_LIFT, -points[p * 2 + 1]);
+        position.setXYZ(p, points[p * 2], trail.heights[p >> 1] + TAIL_LIFT, -points[p * 2 + 1]);
         colours.setW(p, trail.shade[p]);
       }
       position.needsUpdate = true;

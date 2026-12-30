@@ -5,7 +5,7 @@ import { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 import { createSceneHost } from "./sceneServices.js";
 import { castFrames } from "./frameTiming.js";
 import { fitRayToHit } from "./pointers.js";
-import { createRay } from "./ray.js";
+import { createRay, hideBeamsUnlessPointing } from "./ray.js";
 import { reportCrash } from "./crash.js";
 import { holdThroughLoss } from "./lostContext.js";
 import { mouse, renderPointer } from "./mouse.js";
@@ -296,6 +296,7 @@ export function render(fn, options = {}) {
 
     // The beam each controller points with, cloned per hand (`ray.js`).
     const beam = createRay();
+    subscriber.add(hideBeamsUnlessPointing(beam).subscribe());
 
     // Each slot is three spaces on one input: the target ray it points with,
     // the grip a held thing sits in, and the hand space whose joints three

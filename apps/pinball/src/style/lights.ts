@@ -22,6 +22,9 @@ import type { Lamp } from "./types.ts";
  *   show plays for `SHOW` seconds and the letters clear as it ends. Bumper
  *   hits during the show light nothing.
  *
+ * A ball over the playfield, on a deck or in a track, lights no pass lamp and
+ * latches no lane under it.
+ *
  * Across all of them:
  *
  * - **Lit bumpers** keep their halos at `LIT_BUMPER` or brighter, pulsing.
@@ -56,6 +59,11 @@ export interface LightsInput {
   dt: number;
   /** Where the ball's middle is, in the drawing. */
   ball: Point;
+  /**
+   * Whether the ball is over the playfield rather than on it
+   * (`Table.ballRaised`). It lights no pass lamp and latches no lane.
+   */
+  raised: boolean;
   /** Whether the game is live: a ball in play that scores. */
   live: boolean;
   hits: readonly Pick<Hit, "kind" | "index">[];
@@ -102,7 +110,7 @@ export class Lights {
     return this.letters;
   }
 
-  frame({ dt, ball, live, hits, placed, flippers }: LightsInput): void {
+  frame({ dt, ball, raised, live, hits, placed, flippers }: LightsInput): void {
     this.time += dt;
     if (this.show > 0) {
       this.show -= dt;
@@ -135,14 +143,16 @@ export class Lights {
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];
       if (lamp.kind === "pass") {
-        fade[i] = this.within(lamp, ball, this.ballRadius / 2)
-          ? 1
-          : Math.max(0, fade[i] - dt / PASS_FADE);
+        fade[i] =
+          !raised && this.within(lamp, ball, this.ballRadius / 2)
+            ? 1
+            : Math.max(0, fade[i] - dt / PASS_FADE);
       } else if (lamp.kind === "hit") {
         fade[i] = Math.max(0, fade[i] - dt / HIT_FADE);
       } else if (
         lamp.kind === "lane" &&
         live &&
+        !raised &&
         this.laneFlash <= 0 &&
         !this.latched[lamp.index] &&
         this.within(lamp, ball, this.ballRadius)

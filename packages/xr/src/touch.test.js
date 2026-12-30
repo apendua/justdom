@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { keyHands, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
+import { keyHands, PAGE_HUD_SCALE, pageHud, showPointing } from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -410,11 +410,18 @@ describe("installTouch", () => {
 
   afterEach(() => {
     mock.timers.reset();
+    showPointing.set(true);
   });
 
   it("draws one eye, at the head", () => {
     install();
     assert.equal(headset.ipd, 0);
+  });
+
+  it("has the scene draw no beam and no cursor, the finger being the pointer", () => {
+    assert.equal(showPointing.get(), true);
+    install();
+    assert.equal(showPointing.get(), false);
   });
 
   it("turns the head to the pitch it is given, and parks both controllers", () => {

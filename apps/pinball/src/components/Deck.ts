@@ -2,10 +2,10 @@ import { component, effects, emit, on, type Op, set, store } from "justdom-signa
 import { $, attr, children, renderText, style, text } from "justdom-core";
 import { dom, KEY_ATTRIBUTE } from "justdom-three";
 import type { Holder, PlungerAction } from "../input/actions.ts";
-import type { Side } from "../physics/table.ts";
+import type { Nudge, Side } from "../physics/table.ts";
 import { PANEL_SCALE } from "../placement.ts";
 import { pointerHold } from "./pointerHold.ts";
-import { button, deck, gauge, holdButton, panel, trackFill } from "./styles.ts";
+import { button, deck, deckRow, gauge, holdButton, panel, trackFill } from "./styles.ts";
 
 interface DeckProps {
   /** How far the plunger is pulled, from 0 to 1. */
@@ -15,6 +15,7 @@ interface DeckProps {
 interface DeckEvents {
   flipper: { side: Side; held: boolean; by: Holder };
   plunger: { action: PlungerAction; by: Holder };
+  nudge: Nudge;
   menu: void;
 }
 
@@ -24,7 +25,8 @@ interface DeckEvents {
  * phone has no keys, so with these the whole game can be played by a ray, a
  * mouse or a finger. Each finger and each ray holds a button of its own, so
  * both flippers can be up at once. The plunger's button also shows how far it
- * is pulled, whoever is pulling it.
+ * is pulled, whoever is pulling it. The row under them nudges the table, once
+ * for each press, as the finger lands.
  */
 const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
   const props = store<DeckProps, DeckEvents>({ pull: 0 }, operators);
@@ -64,35 +66,52 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
       (by) => emit(props, "flipper", { side, held: false, by }),
     );
 
+  const nudge = (label: string, way: Nudge) =>
+    hold(
+      label,
+      () => emit(props, "nudge", way),
+      () => {},
+    );
+
   return dom(
     ctx,
     $("div", [
       set("className", renderText`${panel} ${deck}`),
       children(
-        flipper("Left", 0),
-        hold(
-          "Plunger",
-          (by) => emit(props, "plunger", { action: "pull", by }),
-          (by, lost) => emit(props, "plunger", { action: lost ? "drop" : "shoot", by }),
-          $("div", [
-            set("className", gauge),
-            children(
+        $("div", [
+          set("className", deckRow),
+          children(
+            flipper("Left", 0),
+            hold(
+              "Plunger",
+              (by) => emit(props, "plunger", { action: "pull", by }),
+              (by, lost) => emit(props, "plunger", { action: lost ? "drop" : "shoot", by }),
               $("div", [
-                set("className", trackFill),
-                // A transform, since the plunger moves it every frame.
-                style("transform", () => `scaleX(${props.pull})`),
+                set("className", gauge),
+                children(
+                  $("div", [
+                    set("className", trackFill),
+                    // A transform, since the plunger moves it every frame.
+                    style("transform", () => `scaleX(${props.pull})`),
+                  ]),
+                ),
               ]),
             ),
-          ]),
-        ),
-        flipper("Right", 1),
-        $("button", [
-          set("className", button),
-          // A key too, though it acts on the release, since only a key hears
-          // a finger while another holds a flipper.
-          attr({ type: "button", [KEY_ATTRIBUTE]: "" }),
-          on("click", () => emit(props, "menu", undefined)),
-          children(text`Menu`),
+            flipper("Right", 1),
+            $("button", [
+              set("className", button),
+              // A key too, though it acts on the release, since only a key hears
+              // a finger while another holds a flipper.
+              attr({ type: "button", [KEY_ATTRIBUTE]: "" }),
+              on("click", () => emit(props, "menu", undefined)),
+              children(text`Menu`),
+            ]),
+          ),
+        ]),
+        $("div", [
+          set("className", deckRow),
+          attr({ "data-low": "" }),
+          children(nudge("◀ Nudge", "left"), nudge("▲ Nudge", "up"), nudge("Nudge ▶", "right")),
         ]),
       ),
     ]),

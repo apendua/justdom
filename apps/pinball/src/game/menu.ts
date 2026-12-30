@@ -21,7 +21,7 @@ import type { Phase } from "./Game.ts";
  *
  * The inputs, for the menu open and closed:
  *
- * - **A flipper or the plunger** reaches the cabinet while the menu is closed
+ * - **A flipper, the plunger or a nudge** reaches the cabinet while the menu is closed
  *   and is nothing while it is open. A button held across the pause has to be
  *   let go and pressed again.
  * - **New game** starts one, from the first ball, and closes the menu. While a
@@ -74,6 +74,12 @@ export class Menu implements Actions {
   plunger: Actions["plunger"] = (action, by) => {
     if (!this.state.open) {
       this.target().controls.plunger(action, by);
+    }
+  };
+
+  nudge: Actions["nudge"] = (way) => {
+    if (!this.state.open) {
+      this.target().controls.nudge(way);
     }
   };
 

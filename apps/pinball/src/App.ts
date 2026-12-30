@@ -237,6 +237,12 @@ const App = effectsOnly((ctx: WeakKey) => {
               get ball() {
                 return game().ball;
               },
+              get warned() {
+                return game().warned;
+              },
+              get tilted() {
+                return game().tilted;
+              },
             }),
           ]),
         ),
@@ -252,6 +258,7 @@ const App = effectsOnly((ctx: WeakKey) => {
             set("pull", () => game().pull),
             on("flipper", ({ side, held, by }) => menu.flipper(side, held, by)),
             on("plunger", ({ action, by }) => menu.plunger(action, by)),
+            on("nudge", (way) => menu.nudge(way)),
             on("menu", () => menu.menu()),
           ]),
         ),

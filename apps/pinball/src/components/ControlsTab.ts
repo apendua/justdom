@@ -8,6 +8,11 @@ const CONTROLS = [
   { does: "Left flipper", keys: KEYS.left, controller: "Left trigger" },
   { does: "Right flipper", keys: KEYS.right, controller: "Right trigger" },
   { does: "Pull the plunger", keys: KEYS.plunger, controller: "Hold a grip" },
+  {
+    does: "Nudge ◀ ▲ ▶",
+    keys: [...KEYS.nudgeLeft, ...KEYS.nudgeUp, ...KEYS.nudgeRight],
+    controller: "Flick a stick",
+  },
   { does: "New game", keys: KEYS.newGame, controller: "A or X" },
   { does: "Menu and pause", keys: KEYS.menu, controller: "B or Y" },
 ] as const;
@@ -40,7 +45,7 @@ const ControlsTab = component(() =>
       $("div", [
         set("className", guideNote),
         children(
-          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Bumper hits light the letters on the playfield.`,
+          text`Hold the plunger for a harder shot, then let go. Bumpers score 100, and posts and slingshots 10. Bumper hits light the letters on the playfield. Nudge too often and the table tilts, which costs you the ball.`,
         ),
       ]),
     ),

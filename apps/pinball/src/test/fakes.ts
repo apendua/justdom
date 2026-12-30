@@ -33,6 +33,9 @@ export function fakeTable(): FakeTable {
     setInLane: (value) => {
       inLane = value;
     },
+    nudge: (way) => {
+      calls.push(`nudge ${way}`);
+    },
     setFlipper: (side, raised) => {
       calls.push(`flipper ${side} ${raised}`);
     },
@@ -45,6 +48,7 @@ export function recorder(): Actions & { calls: string[] } {
     calls,
     flipper: (side, held, by) => calls.push(`flipper ${side} ${held} by ${String(by)}`),
     plunger: (action, by) => calls.push(`plunger ${action} by ${String(by)}`),
+    nudge: (way) => calls.push(`nudge ${way}`),
     newGame: () => calls.push("new game"),
     menu: () => calls.push("menu"),
   };
@@ -62,5 +66,7 @@ export function silentSounds(): Sounds {
     rail: play,
     plunger: play,
     drain: play,
+    nudge: play,
+    tilt: play,
   };
 }

@@ -4,14 +4,15 @@ import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import { Menu } from "./game/menu.ts";
 import { crownMachine } from "./machine/crown.ts";
 import { createSettings } from "./settings.ts";
+import type { Sounds } from "./sounds.ts";
 import { silentSounds } from "./test/fakes.ts";
 
 const FRAME_MS = 1000 / 90;
 
 /** The Crown table's own cabinet and loop, with the menu that pauses it. */
-function setUp() {
+function setUp(sounds: Sounds = silentSounds()) {
   const cabinet = new Derived(() =>
-    createCabinet(crownMachine, "comet", silentSounds(), createSettings()),
+    createCabinet(crownMachine, "comet", sounds, createSettings()),
   ).get();
   const menu = new Menu(
     () => cabinet,
@@ -73,5 +74,45 @@ describe("a paused game", () => {
     menu.menu();
     frames(1);
     expect(cabinet.game.state).toMatchObject({ phase: "ready", pulling: false, pull: 0 });
+  });
+});
+
+describe("a nudged table", () => {
+  it("moves the way it is shoved and comes back to its place", () => {
+    const { cabinet, menu, frames } = setUp();
+    menu.newGame();
+    frames(1);
+    menu.nudge("left");
+    frames(4);
+    expect(cabinet.shake.x).toBeLessThan(-0.2);
+    expect(cabinet.shake.y).toBe(0);
+    frames(90);
+    expect(cabinet.shake.x).toBeCloseTo(0, 5);
+  });
+
+  it("is not nudged from behind the menu", () => {
+    const { cabinet, menu, frames } = setUp();
+    menu.newGame();
+    frames(1);
+    menu.menu();
+    menu.nudge("left");
+    menu.menu();
+    frames(4);
+    expect(cabinet.shake.x).toBe(0);
+  });
+
+  it("buzzes once for a tilt", () => {
+    let buzzes = 0;
+    const { cabinet, menu, frames } = setUp({ ...silentSounds(), tilt: () => buzzes++ });
+    menu.newGame();
+    frames(1);
+    menu.plunger("pull", "Space");
+    menu.plunger("shoot", "Space");
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    frames(20);
+    expect(cabinet.game.state.tilted).toBe(true);
+    expect(buzzes).toBe(1);
   });
 });

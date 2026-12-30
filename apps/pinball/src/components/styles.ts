@@ -594,10 +594,23 @@ export const ballLamp = stylesheet`
 export const deck = stylesheet`
   .${CLASS_NAME} {
     display: flex;
-    align-items: stretch;
+    flex-direction: column;
     gap: 10px;
     width: ${DECK_WIDTH}px;
     padding: 10px;
+  }
+`;
+
+/** One row of the deck's buttons; `data-low` is one less tall. */
+export const deckRow = stylesheet`
+  .${CLASS_NAME} {
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .${CLASS_NAME}.${CLASS_NAME}[data-low] > button {
+    min-height: ${TARGET};
   }
 `;
 

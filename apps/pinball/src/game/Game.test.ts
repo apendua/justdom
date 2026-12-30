@@ -1,7 +1,15 @@
 import { Effect } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { fakeTable } from "../test/fakes.ts";
-import { FULL_PULL, Game, MIN_LAUNCH, SHOT_SPREAD } from "./Game.ts";
+import {
+  FULL_PULL,
+  Game,
+  MIN_LAUNCH,
+  NUDGE_SWAY,
+  SHOT_SPREAD,
+  SWAY_SETTLE,
+  SWAY_WARNING,
+} from "./Game.ts";
 
 describe("a game", () => {
   it("opens off, with a ball in the lane and nothing to score", () => {
@@ -188,4 +196,96 @@ describe("a game", () => {
     effect.dispose();
     expect(seen).toEqual(["live 1 2", "ready 2 1"]);
   });
+
+  /** A game with its first ball in play. */
+  const live = (balls = 3) => {
+    const table = fakeTable();
+    const game = new Game(table, balls, () => 0);
+    game.start();
+    game.pull();
+    game.release();
+    table.calls.length = 0;
+    return { table, game };
+  };
+
+  it("lets one nudge go by, warns on a second soon after, and tilts on a third", () => {
+    const { table, game } = live();
+    game.nudge("left");
+    expect(game.state).toMatchObject({ warned: false, tilted: false });
+    game.nudge("up");
+    expect(game.state).toMatchObject({ warned: true, tilted: false });
+    game.nudge("right");
+    expect(game.state).toMatchObject({ warned: false, tilted: true });
+    // The tilted table is not nudged any more.
+    game.nudge("right");
+    expect(table.calls).toEqual(["nudge left", "nudge up", "nudge right"]);
+  });
+
+  it("takes back the warning as the sway dies down, and forgives nudges far apart", () => {
+    const { game } = live();
+    game.nudge("left");
+    game.nudge("left");
+    game.tick((2 * NUDGE_SWAY - SWAY_WARNING) / SWAY_SETTLE + 0.01);
+    expect(game.state.warned).toBe(false);
+    for (let i = 0; i < 10; i++) {
+      game.tick(NUDGE_SWAY / SWAY_SETTLE);
+      game.nudge("left");
+      expect(game.state.tilted).toBe(false);
+    }
+  });
+
+  it("scores nothing on a tilted table, spends the ball on the drain, and steadies", () => {
+    const { game } = live();
+    game.hit(100);
+    for (let i = 0; i < 3; i++) {
+      game.nudge("up");
+    }
+    game.hit(100);
+    expect(game.state.score).toBe(100);
+    game.drained();
+    expect(game.state).toMatchObject({ phase: "ready", ball: 2, score: 100, tilted: false });
+    game.pull();
+    game.release();
+    game.nudge("up");
+    expect(game.state).toMatchObject({ warned: false, tilted: false });
+    game.hit(100);
+    expect(game.state.score).toBe(200);
+  });
+
+  it("still shoots a tilted ball that rolled back into the lane", () => {
+    const { table, game } = live();
+    for (let i = 0; i < 3; i++) {
+      game.nudge("up");
+    }
+    table.setInLane(true);
+    game.pull();
+    game.release();
+    expect(table.calls.at(-1)).toMatch(/^launch/);
+    expect(game.state.tilted).toBe(true);
+  });
+
+  it("does not tilt while the ball waits for the plunger", () => {
+    const table = fakeTable();
+    const game = new Game(table, 3, () => 0);
+    game.start();
+    for (let i = 0; i < 5; i++) {
+      game.nudge("up");
+    }
+    expect(table.calls).toHaveLength(6);
+    expect(game.state).toMatchObject({ warned: false, tilted: false });
+  });
+
+  for (const [how, again] of [
+    ["a new game", (game: Game) => game.start()],
+    ["the game given up", (game: Game) => game.end()],
+  ] as const) {
+    it(`steadies a tilted table on ${how}`, () => {
+      const { game } = live();
+      for (let i = 0; i < 3; i++) {
+        game.nudge("up");
+      }
+      again(game);
+      expect(game.state.tilted).toBe(false);
+    });
+  }
 });

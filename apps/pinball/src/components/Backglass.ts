@@ -24,6 +24,9 @@ interface BackglassProps {
   /** Which ball is in play or waiting, from 1, and how many a game has. */
   ball: number;
   balls: number;
+  /** The table is close to tilting, or has tilted (`game/Game.ts`). */
+  warned: boolean;
+  tilted: boolean;
 }
 
 /** How many digits the score is shown in, the leading ones unlit. */
@@ -36,10 +39,16 @@ const DIGITS = 7;
  */
 const Backglass = component((ctx: WeakKey, operators: Op<BackglassProps>) => {
   const props = store<BackglassProps>(
-    { table: "", phase: "off", score: 0, ball: 0, balls: 0 },
+    { table: "", phase: "off", score: 0, ball: 0, balls: 0, warned: false, tilted: false },
     operators,
   );
   const line = () => {
+    if (props.tilted) {
+      return "Tilt! No flippers until the ball drains";
+    }
+    if (props.warned) {
+      return "Careful, the table is about to tilt";
+    }
     switch (props.phase) {
       case "off":
         return "Press Play";

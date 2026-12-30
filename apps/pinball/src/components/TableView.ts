@@ -174,7 +174,7 @@ function artTexture({ art, theme }: Decor, aspect: number): THREE.CanvasTexture 
  * position read off the table is where a sound is heard.
  */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
-  const { machine, decor, table, lights, trail, lamps } = cabinet.get();
+  const { machine, decor, table, lights, trail, lamps, shake } = cabinet.get();
   const { parts, glow, shade } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
@@ -287,9 +287,15 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
   const gateSwings = machine.gates.map((gate) => gateSwing(gate) * GATE_SWING);
   let last: number | undefined;
 
+  // The whole table, which a nudge moves along its own slope.
+  const whole = new THREE.Group();
+  const slopeUp = Math.sin(machine.tilt * DEGREES);
+  const slopeAlong = Math.cos(machine.tilt * DEGREES);
+
   const pose = { x: 0, y: 0, z: 0 };
   const rotation = { x: 0, y: 0, z: 0, w: 1 };
   useFrame(ctx, (time) => {
+    whole.position.set(shake.x / 100, (shake.y * slopeUp) / 100, (-shake.y * slopeAlong) / 100);
     table.readBall(pose);
     ballMesh.position.set(pose.x, pose.y, pose.z);
     table.readBallRotation(rotation);
@@ -323,7 +329,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
     ),
   );
 
-  return $(new THREE.Group(), [
+  return $(whole, [
     effects((o) => {
       o.rotation.x = machine.tilt * DEGREES;
       o.scale.setScalar(0.01);

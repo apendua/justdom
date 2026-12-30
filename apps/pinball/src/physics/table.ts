@@ -203,6 +203,22 @@ function bouncy(desc: RAPIER.ColliderDesc, restitution: number): RAPIER.Collider
 
 export type Side = 0 | 1;
 
+/** Which way a player shoves the cabinet: to a side, or up the table. */
+export type Nudge = "left" | "right" | "up";
+
+/**
+ * What each nudge adds to the ball's velocity across the drawing, in
+ * centimetres a second (`Table.nudge`). Against the slope's pull of about a
+ * metre a second every second, a nudge to a side carries a ball coming down
+ * the middle onto a flipper, if it is given in time, and one up the table
+ * holds the ball back for a moment. Neither is a shot.
+ */
+export const NUDGES: Readonly<Record<Nudge, Point>> = {
+  left: [-40, 0],
+  right: [40, 0],
+  up: [0, 50],
+};
+
 /**
  * A contact begun and not yet reported (see `Hit`), of any part but a
  * bumper or a slingshot's face:
@@ -319,6 +335,8 @@ export interface StepResult {
    * or null for none.
    */
   launched: number | null;
+  /** The way of the last `nudge` since the last frame, or null for none. */
+  nudged: Nudge | null;
 }
 
 export interface BallPose {
@@ -426,6 +444,7 @@ export class Table {
   private readonly lineAt: [number, number, number] = [0, 0, 0];
   private readonly lineWay: [number, number, number] = [0, 0, 0];
   private launchedStrength: number | null = null;
+  private nudgedWay: Nudge | null = null;
   private readonly events = new RAPIER.EventQueue(true);
   private accumulator = 0;
   private wasDrained = false;
@@ -434,6 +453,7 @@ export class Table {
     drained: false,
     flippers: [null, null],
     launched: null,
+    nudged: null,
   };
   private readonly slingshots = new Map<number, number>();
   /** One per slingshot, `null` for one left out for being too thin. */
@@ -686,6 +706,23 @@ export class Table {
   }
 
   /**
+   * Shove the cabinet: the ball's velocity changes by `NUDGES[way]`, all at
+   * once, so it goes the way the shove does, as a ball does that a shoved wall
+   * or flipper pushes along. A real cabinet leaves a ball that touches nothing
+   * behind; here that ball is moved too, or most nudges would do nothing. One
+   * in a track is held between its rods, and rolls on as it was.
+   */
+  nudge(way: Nudge): void {
+    this.nudgedWay = way;
+    if (this.riding >= 0) {
+      return;
+    }
+    const [x, y] = NUDGES[way];
+    const v = this.ball.linvel();
+    this.ball.setLinvel({ x: v.x + x, y: v.y, z: v.z - y }, true);
+  }
+
+  /**
    * Whether the ball is in the plunger lane, which is what the plunger can
    * reach: a ball's width either side of the plunger's rest and below the
    * lane's top, where it opens onto the playfield. Both come off the plunger
@@ -761,6 +798,8 @@ export class Table {
     this.result.drained = false;
     this.result.launched = this.launchedStrength;
     this.launchedStrength = null;
+    this.result.nudged = this.nudgedWay;
+    this.nudgedWay = null;
     for (let i = 0; i < this.raised.length; i++) {
       const raised = this.raised[i];
       this.result.flippers[i] = raised === this.reported[i] ? null : raised ? "up" : "down";

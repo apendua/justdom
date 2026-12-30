@@ -6,6 +6,7 @@ import { Game } from "./game/Game.ts";
 import type { Machine } from "./machine/types.ts";
 import { type BallPose, MAX_FRAME, Table } from "./physics/table.ts";
 import type { Settings } from "./settings.ts";
+import { Shake } from "./shake.ts";
 import type { Sounds } from "./sounds.ts";
 import { Lights, type LightsInput } from "./style/lights.ts";
 import { dress, type ThemeId, THEMES } from "./style/themes.ts";
@@ -27,6 +28,8 @@ export interface Cabinet {
   lights: Lights;
   trail: Trail;
   feedback: Feedback;
+  /** The cabinet's own movement under a nudge, which `TableView` draws. */
+  shake: Shake;
 }
 
 /** Each machine's decor in each theme, built the first time it is asked for. */
@@ -65,6 +68,7 @@ export function createCabinet(
     lights: new Lights(decor.lamps, machine.ballRadius),
     trail: new Trail(decor.theme.tail, machine.ballRadius),
     feedback: createFeedback(machine, sounds, settings),
+    shake: new Shake(),
   };
 }
 
@@ -73,7 +77,8 @@ export function createCabinet(
  * charges the plunger by the time passed, steps the table by the same, and
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
- * takes the same, for the noises and the controllers' rumble. The
+ * takes the same, for the noises and the controllers' rumble, and is told of a
+ * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`. The
  * `Lights` take it with where the ball is, and its `Trail` where the ball is;
  * a frame whose ball the table put somewhere by hand (`Table.placements`), at
  * the drain or for a new game, resets both.
@@ -82,7 +87,7 @@ export function createCabinet(
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
-  { machine, table, game, lamps, lights, trail, feedback }: Cabinet,
+  { machine, table, game, lamps, lights, trail, feedback, shake }: Cabinet,
   paused: () => boolean,
   presenting: () => XRSession | null,
 ): (time: number) => void {
@@ -101,6 +106,7 @@ export function cabinetLoop(
     flippers: [null, null],
   };
   let placements = table.placements;
+  let tilted = game.state.tilted;
   return (time) => {
     // The first frame has no length, and a frame after a long pause, the tab
     // hidden say, counts for no more than the table will step.
@@ -120,6 +126,16 @@ export function cabinetLoop(
       game.drained();
     }
     feedback.frame(result, presenting());
+    if (game.state.tilted !== tilted) {
+      tilted = !tilted;
+      if (tilted) {
+        feedback.tilt(presenting());
+      }
+    }
+    if (result.nudged) {
+      shake.push(result.nudged);
+    }
+    shake.tick(dt);
     table.readBall(ball);
     ballAt[0] = ball.x;
     ballAt[1] = -ball.z;
@@ -129,7 +145,7 @@ export function cabinetLoop(
     placements = table.placements;
     toLights.dt = dt;
     toLights.raised = table.ballRaised();
-    toLights.live = game.state.phase === "live";
+    toLights.live = game.state.phase === "live" && !game.state.tilted;
     toLights.hits = result.hits;
     toLights.placed = placed;
     toLights.flippers = result.flippers;

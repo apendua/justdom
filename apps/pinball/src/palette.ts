@@ -1,5 +1,6 @@
 /**
- * The colours every table shares: the panels', the ball's and the pointer's.
+ * The colours every table shares: the panels', the ball's, the coins', the
+ * drones' and the pointer's.
  * What a table's playfield and parts are coloured in is its theme's
  * (`style/themes.ts`).
  *
@@ -9,6 +10,13 @@
  */
 export const palette = {
   ball: "#f0f2f5",
+  coin: "#ffc53d",
+  /** Dark in the middle and light round the rotors, to show on any theme. */
+  drone: "#262a38",
+  droneGuard: "#f0f2f8",
+  droneRotor: "#7d8bb0",
+  droneEye: "#ff2d3f",
+  droneSpark: "#ff8a2b",
   pointer: "#4bd3ff",
 
   panel: "#0f1233",

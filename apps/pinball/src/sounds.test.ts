@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   createBumperWaveform,
+  createCoinWaveform,
   createDrainWaveform,
+  createDroneWaveform,
   createFlipperWaveform,
   createPlungerWaveform,
   createPostWaveform,
@@ -20,6 +22,8 @@ const waveforms = {
   slingshot: [createSlingshotWaveform, 0.12],
   rail: [createRailWaveform, 0.15],
   post: [createPostWaveform, 0.09],
+  coin: [createCoinWaveform, 0.3],
+  drone: [createDroneWaveform, 0.45],
   plunger: [createPlungerWaveform, 0.3],
   drain: [createDrainWaveform, 0.8],
 } as const;

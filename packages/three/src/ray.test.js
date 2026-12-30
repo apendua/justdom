@@ -1,10 +1,12 @@
-import { describe, test } from "node:test";
+import { afterEach, describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
 import { HUD_PANEL_ORDER } from "./drawOrder.js";
 import { OVERLAY_HANDLE_RENDER_ORDER } from "./elements/panelHandles.js";
+import { showPointing } from "./pointing.js";
 import {
   createRay,
+  hideBeamsUnlessPointing,
   RAY_FADE_IN,
   RAY_OPACITY,
   RAY_REACH,
@@ -77,5 +79,27 @@ describe("createRay", () => {
   test("takes its colour", () => {
     const ray = createRay("#ff0000");
     assert.equal(ray.material.uniforms.color.value.getHexString(), "ff0000");
+  });
+});
+
+describe("hideBeamsUnlessPointing", () => {
+  afterEach(() => {
+    showPointing.set(true);
+  });
+
+  test("leaves every clone out of the draw while showPointing is false", () => {
+    const beam = createRay();
+    const hand = beam.clone();
+    const subscription = hideBeamsUnlessPointing(beam).subscribe();
+    assert.equal(hand.material.visible, true);
+
+    showPointing.set(false);
+    assert.equal(hand.material.visible, false);
+    // The beam's own flag is the app's, and untouched.
+    assert.equal(hand.visible, true);
+
+    showPointing.set(true);
+    assert.equal(hand.material.visible, true);
+    subscription.unsubscribe();
   });
 });

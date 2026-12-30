@@ -173,11 +173,12 @@ each slingshot facing across the table with room for a ball between it and the g
 guide ending over its flipper's pivot and clear of the blade's whole swing, and the top lanes and
 the orbits wider than the ball. On a table with a deck it also checks that the ball fits under the
 deck and under every track that is not closed off, that no rod or hoop reaches into the ball's way
-along a track, and that a track has no dip for the ball to rest in. `table.test.ts` checks each
-under Rapier: full pulls of nine strengths across the plunger's spread all leave the lane, never
-come back into it and, left alone, drain; they take at least four paths between them; and a ball put
-down anywhere it can get to drains, so nowhere holds it. Move a part and run it again, since a ball
-can come to rest in places a drawing does not show, such as on the bare end of two walls.
+along a track, that a track has no dip for the ball to rest in, and that its rods and hoops stay
+under the glass. `table.test.ts` checks each under Rapier: full pulls of nine strengths across the
+plunger's spread all leave the lane, never come back into it and, left alone, drain; they take at
+least four paths between them; and a ball put down anywhere it can get to drains, so nowhere holds
+it. Move a part and run it again, since a ball can come to rest in places a drawing does not show,
+such as on the bare end of two walls.
 
 `src/test/demo.ts` is the tests' own table, which the menu does not list. It is the frame with a
 plain upper half and no flaps, for the tests of one part or one rule.
@@ -357,12 +358,12 @@ ribbon over its last 16 frames that tapers to nothing and grows stronger with th
 put somewhere by hand rather than rolled there. Each frame only those colours, the glow's place and
 the ribbon's points change.
 
-The glass is drawn too, over all of it, for what it reflects (`components/Glass.ts`). The scene has
-no room to mirror and in passthrough cannot see the real one, so the glass's shader makes up a
-ceiling with two rows of lamps and follows each pixel's line of sight off the pane to it. The lamps
-therefore lie deep behind the glass and slide over the table as the head moves. Their reflections
-run up the two sides of the table and leave the middle clear. The pane is one quad with no texture
-and no second render of the scene.
+The glass is drawn too, over all of it, for what it reflects (`components/Glass.ts`). The room the
+ball reflects is a blurred picture taken from one point, which off a flat pane is a haze with no
+depth. So the glass's shader has a ceiling of its own, with two rows of lamps, and follows each
+pixel's line of sight off the pane to it. The lamps therefore lie deep behind the glass and slide
+over the table as the head moves. Their reflections run up the two sides of the table and leave the
+middle clear. The pane is one quad with no texture and no second render of the scene.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on

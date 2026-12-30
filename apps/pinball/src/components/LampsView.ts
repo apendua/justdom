@@ -44,12 +44,19 @@ const TAIL_LIFT = 0.1;
 
 /**
  * The order the see-through parts are drawn in: the lamps, then a deck over
- * them, then what the ball carries, which can be on the deck, and the glass
- * over it all.
+ * them, then what the ball carries, which can be on the deck.
  */
 export const DECK_ORDER = 1;
 const OVER_DECK = 2;
-export const GLASS_ORDER = 3;
+
+/**
+ * The glass goes over all of those and over the panels, since a high pane
+ * stands in front of the buttons on the cabinet's near edge. Each panel in the
+ * scene draws in a slot of about a million orders, and leaves its depth behind
+ * it, so one in front of the glass still hides it. This is past any slot the
+ * few panels here can have, and short of a panel's handles, at 1e8.
+ */
+export const GLASS_ORDER = 5e7;
 
 /** A disc of light fading from the middle to nothing at the edge. */
 function glowTexture(): THREE.Texture {

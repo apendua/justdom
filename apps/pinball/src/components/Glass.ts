@@ -9,13 +9,14 @@ import { GLASS_ORDER } from "./LampsView.ts";
  * The glass over the table, in `TableView`'s frame: a pane over the slab at
  * the height the physics has its own (`Machine.glassHeight`).
  *
- * The pane is drawn for what it reflects. The scene has no room to mirror, and
- * in passthrough it cannot see the real one, so the shader makes one up: a
- * ceiling with two rows of lamps running away from the player. Each pixel
- * follows its line of sight off the pane to that ceiling, so the lamps lie
- * deep behind the glass, slide over the table as the head moves, and sit
- * apart in the two eyes as a reflection does. It takes no texture and no
- * second render of the scene.
+ * The pane is drawn for what it reflects. The room the ball reflects
+ * (`scene.environment`) will not do for it. That is a picture of a room taken
+ * from one point and blurred, so off a flat pane it is a haze with no depth.
+ * The shader has a room of its own instead: a ceiling with two rows of lamps
+ * running away from the player. Each pixel follows its line of sight off the
+ * pane to that ceiling, so the lamps lie deep behind the glass, slide over the
+ * table as the head moves, and sit apart in the two eyes as a reflection does.
+ * It takes no texture and no second render of the scene.
  *
  * The rows pass to either side of the head, so to a player standing at the
  * table their reflections run up its two sides and leave the middle clear.
@@ -48,7 +49,7 @@ const vertexShader = /* glsl */ `
 
 // Lengths are metres in the room, but for the pane's own, which are in
 // centimetres. Colours are written as the screen takes them, with no tone
-// mapping, as the lamps' light under the glass is.
+// mapping and no conversion to its colour space.
 const fragmentShader = /* glsl */ `
   varying vec3 vWorld;
   varying vec2 vPane;
@@ -92,7 +93,7 @@ const fragmentShader = /* glsl */ `
     float tube = lamp * (1.0 - smoothstep(0.015, 0.06, abs(across - TUBE)));
     // The ceiling is lit round each row.
     float spill = exp(-3.5 * max(off.x, 0.0));
-    // Far along the ceiling the lamps run together, and then fade.
+    // The lamps fade with distance along the ceiling.
     float near = exp(-0.22 * length(at - vWorld.xz));
 
     float shine = near * (0.9 * lamp + 2.0 * tube + 0.4 * spill);

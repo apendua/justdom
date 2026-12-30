@@ -4,17 +4,16 @@
 // touch layer, which `offerHeadset` loads as a chunk of its own for
 // `?touch`, into its main chunk.
 
-/**
- * The rim of the magnifying glass by default, while the finger holds, and
- * once the hold is a drag, whose trigger is down.
- */
-export const LOUPE_RIM = { hold: "rgba(255, 255, 255, 0.9)", drag: "rgb(59, 130, 246)" };
+import {
+  LOUPE_RIM,
+  LOUPE_SHADOW,
+  LOUPE_ZOOM,
+  loupeFocus,
+  loupeHook,
+  loupeLook,
+} from "./loupeState.js";
 
-/** How much larger the magnifying glass shows things, by default. */
-export const LOUPE_ZOOM = 1.5;
-
-/** The magnifying glass's shadow by default: a dark edge, and depth below. */
-export const LOUPE_SHADOW = "0 0 0 1px rgba(0,0,0,0.35),0 4px 16px rgba(0,0,0,0.4)";
+export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
 
 /**
  * How an app wants the magnifying glass to look and when it shows, for
@@ -42,39 +41,6 @@ export const LOUPE_SHADOW = "0 0 0 1px rgba(0,0,0,0.35),0 4px 16px rgba(0,0,0,0.
  */
 
 /**
- * The look `configureLoupe` last set. For `touch.js`, not for apps.
- */
-export const loupeLook = {
-  zoom: LOUPE_ZOOM,
-  rimHold: LOUPE_RIM.hold,
-  rimDrag: LOUPE_RIM.drag,
-  /** @type {string | null} */
-  background: null,
-  crosshair: true,
-  shadow: LOUPE_SHADOW,
-  grow: true,
-  auto: true,
-};
-
-/**
- * What the touch layer's glass does when an app calls `focusLoupe` or
- * `configureLoupe`, so that it shows, hides or restyles at once. For
- * `touch.js`, not for apps.
- */
-export const loupeHook = { changed: () => {} };
-
-/**
- * The point the magnifying glass shows in place of the ray's, while `set`:
- * `focusLoupe` writes it, and the touch layer's glass clears it as it shows
- * and as it hides. With a `camera` it is a point of the world, which the
- * glass projects through that camera at every copy; without one, `x` and `y`
- * are a point of the page. For `touch.js`, not for apps.
- *
- * @type {{ x: number, y: number, z: number, camera: import("three").Camera | null, set: boolean }}
- */
-export const loupeFocus = { x: 0, y: 0, z: 0, camera: null, set: false };
-
-/**
  * Point the magnifying glass of a `?touch` hold at another point than where
  * the ray rests, for an app whose finger moves something that is not under
  * it, such as a thing carried above the finger. The point is one of the page
@@ -88,9 +54,9 @@ export const loupeFocus = { x: 0, y: 0, z: 0, camera: null, set: false };
  * point behind the camera, while it is there. A point given before the
  * finger holds is dropped as the hold starts. With `auto: false`
  * (`configureLoupe`), the point is what shows the glass, and `null` hides
- * it. Call it as the thing moves, in a
- * frame of the session before the glass copies that frame's picture, which
- * is after the app's own frame callback. It allocates nothing.
+ * it. Call it as the thing moves, from the app's own frame callback: the
+ * glass copies each frame's picture after that callback, so it shows where
+ * the thing is in that frame. It allocates nothing.
  *
  * @overload
  * @param {{ x: number, y: number } | null} point A point of the page.
@@ -117,7 +83,7 @@ export function focusLoupe(point, camera) {
     loupeFocus.camera = null;
     loupeFocus.set = false;
   }
-  loupeHook.changed();
+  loupeHook.changed(false);
 }
 
 /**
@@ -140,5 +106,5 @@ export function configureLoupe(options = {}) {
   loupeLook.shadow = options.shadow ?? LOUPE_SHADOW;
   loupeLook.grow = options.grow ?? true;
   loupeLook.auto = options.auto ?? true;
-  loupeHook.changed();
+  loupeHook.changed(true);
 }

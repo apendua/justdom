@@ -2,7 +2,8 @@ import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
 import { isHandOnKey, PAGE_HUD_BUTTON, PAGE_HUD_SCALE, pageHud } from "justdom-three/page";
 import { hapticSwitch } from "./hapticSwitch.js";
-import { focusLoupe, loupeFocus, loupeHook, loupeLook } from "./loupe.js";
+import { focusLoupe } from "./loupe.js";
+import { loupeFocus, loupeHook, loupeLook } from "./loupeState.js";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -1220,12 +1221,19 @@ function holdLoupe(scene) {
   /**
    * Copy the piece of the scene around `at` in each frame of `owner` while
    * the glass shows. It runs as one of the session's frame callbacks, after
-   * the app's: the app asked for its next frame before the glass showed, and
-   * in every frame it asks for the next before the glass's callback does. A
-   * WebGL canvas keeps its picture only until the task that drew it ends,
-   * and is blank to `drawImage` after that. The frame a session that ended
-   * never ran leaves `painting` on it, so the next session's glass asks for
-   * frames of its own.
+   * the app's. A WebGL canvas keeps its picture only until the task that
+   * drew it ends, and is blank to `drawImage` after that, and before the
+   * app draws it is blank too. So the glass's first request must land
+   * behind the app's, and then every later one does: in each frame the app
+   * asks for its next before the glass's callback runs to ask for its own.
+   * What shows the glass decides where its call runs: the `HOLD_MS` timer
+   * runs between frames, behind the app's request, but `focusLoupe` and
+   * `configureLoupe` are called from the app's frame callback, before the
+   * app asks for its next frame. So the first request waits for a zero
+   * timeout, which runs after the frame's callbacks are over, whatever
+   * showed the glass. The frame a session that ended never ran leaves
+   * `painting` on it, so the next session's glass asks for frames of its
+   * own.
    *
    * @param {XRSession} owner
    */
@@ -1243,7 +1251,11 @@ function holdLoupe(scene) {
       copy(context);
     };
     painting = owner;
-    owner.requestAnimationFrame(paint);
+    setTimeout(() => {
+      if (painting === owner) {
+        owner.requestAnimationFrame(paint);
+      }
+    }, 0);
   };
 
   /** Where an app's world point lands on the page, for `focused`. */
@@ -1311,12 +1323,18 @@ function holdLoupe(scene) {
    * point. It runs at every change of any of them, `focusLoupe` and
    * `configureLoupe` included, so a theme that flips restyles a glass that
    * shows, and an app's first point shows it, growing in if the look says.
+   * Only a change of state or of look writes the rim and the shadow, so the
+   * call an app makes in every frame writes nothing while the glass stays.
+   *
+   * @param {boolean} restyle Whether the state or the look changed.
    */
-  const update = () => {
+  const update = (restyle) => {
     const state = element.dataset.state;
     const showing = !!state && (loupeLook.auto || loupeFocus.set);
-    element.style.borderColor = state === "drag" ? loupeLook.rimDrag : loupeLook.rimHold;
-    element.style.boxShadow = loupeLook.shadow;
+    if (restyle) {
+      element.style.borderColor = state === "drag" ? loupeLook.rimDrag : loupeLook.rimHold;
+      element.style.boxShadow = loupeLook.shadow;
+    }
     if (showing === shown) {
       return;
     }
@@ -1381,6 +1399,7 @@ function holdLoupe(scene) {
       place(x, y);
       element.dataset.state = "hold";
       focusLoupe(null);
+      update(true);
     },
     /**
      * Show (`x`, `y`), for a hold that has become a drag, whose ray follows
@@ -1392,7 +1411,7 @@ function holdLoupe(scene) {
     drag(x, y) {
       place(x, y);
       element.dataset.state = "drag";
-      update();
+      update(true);
     },
     hide() {
       delete element.dataset.state;

@@ -981,6 +981,14 @@ describe("installTouch", () => {
       /** The colour the app draws its scene in this frame. */
       let colour = "#00ff00";
       let appFrames = 0;
+      /**
+       * What the app gives `focusLoupe` in its frame, before it draws and
+       * asks for its next, as an app that carries something does; nothing
+       * while undefined.
+       *
+       * @type {{ x: number, y: number } | null | undefined}
+       */
+      let carried;
 
       /** @param {FrameRequestCallback} callback */
       const request = (callback) => /** @type {any} */ (session).requestAnimationFrame(callback);
@@ -988,6 +996,9 @@ describe("installTouch", () => {
       /** The app: a scene red left of x = 200 and `colour` right of it. */
       const app = () => {
         appFrames += 1;
+        if (carried !== undefined) {
+          focusLoupe(carried);
+        }
         const context = /** @type {CanvasRenderingContext2D} */ (scene.getContext("2d"));
         context.fillStyle = "#ff0000";
         context.fillRect(0, 0, 200, viewport.height);
@@ -1021,6 +1032,7 @@ describe("installTouch", () => {
         /** @type {any} */ (headset).appCanvas = scene;
         colour = "#00ff00";
         appFrames = 0;
+        carried = undefined;
         request(app);
       });
 
@@ -1172,9 +1184,14 @@ describe("installTouch", () => {
         const element = /** @type {HTMLCanvasElement} */ (layer.querySelector("[data-xr-loupe]"));
         const context = /** @type {CanvasRenderingContext2D} */ (element.getContext("2d"));
         assert.equal(context.getImageData(0, 0, 1, 1).data[3], 0, "hidden, it copies nothing");
-        focusLoupe({ x: 250, y: 400 });
+        carried = { x: 250, y: 400 };
         frames(1);
-        assert.deepEqual(pixel(0.5), [0, 255, 0], "the app's point");
+        mock.timers.tick(0);
+        frames(1);
+        assert.deepEqual(pixel(0.5), [0, 255, 0], "the app's point, drawn this frame");
+        colour = "#0000ff";
+        frames(1);
+        assert.deepEqual(pixel(0.5), [0, 0, 255], "and in every frame after");
       });
 
       it("copies nothing while it is hidden", () => {

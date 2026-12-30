@@ -117,7 +117,7 @@ numbers the physics and the scoring need:
 | `decks`         | A second level: a flat plate over the playfield, by its corners and its height.                    |
 | `flippers`      | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
 | `upperFlippers` | The flippers on a deck, each with the `side` whose button moves it.                                |
-| `inserts`       | Lamps the drawing places itself, in place of the ones placed by rule.                              |
+| `inserts`       | Lamps the drawing places itself. Only the bumpers' halos and the letters are then placed by rule.  |
 | `plunger`       | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
@@ -352,10 +352,12 @@ go up with it. A deck is drawn clear, in the theme's cyan, so what is under it s
 
 The lamps are in the same places in every theme. `style/lamps.ts` places each by rule from where the
 parts stand, so a machine edited part by part is dressed again by calling `dress` again, and its
-header lists the rules. A halo goes round every bumper and post. An arrow goes in every channel
-beside a rail that is not much wider than the ball, pointing down the slope, which puts arrows down
-an orbit and the inlanes. A round rollover goes between two short rails, which is a top lane. The
-plunger lane gets arrows, and the letters, a star and arrows go down the middle line where they fit.
+header lists the rules. A machine with `inserts` has those instead, and only the bumpers' halos and
+the letters by rule. Otherwise a halo goes round every bumper and post. An arrow goes in every
+channel beside a rail that is not much wider than the ball, pointing down the slope, which puts
+arrows down an orbit and the inlanes. A round rollover goes between two short rails, which is a top
+lane. The plunger lane gets arrows, and the letters, a star and arrows go down the middle line where
+they fit.
 
 A pale theme needs less light than a dark one for its colours to show, so a theme says how brightly
 its room is lit (`light`), and whether the ball's tail is light added to the field or ink laid over
@@ -521,7 +523,7 @@ the gamepad's actuator interfaces.
 | `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.                          |
 | `style/themes.ts`           | The themes the menu offers, by id, and `dress`, which puts one on a machine.                                           |
 | `style/comet.ts`            | The Comet theme, and beside it `coral.ts`, `ember.ts` and `tulip.ts`: colours, lettering and field art.                |
-| `style/lamps.ts`            | Where a table's lamps go, by rule.                                                                                     |
+| `style/lamps.ts`            | Where a table's lamps go.                                                                                              |
 | `style/print.ts`            | The printed playfield: a theme's field art under the shade, the lettering and the unlit lamps.                         |
 | `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                                  |
 | `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                                    |

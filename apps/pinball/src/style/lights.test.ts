@@ -220,6 +220,19 @@ describe("the lights", () => {
     expect(level(lights, pass)).toBe(1);
   });
 
+  it("lights a target's lamp as brightly as the bank has the target", () => {
+    const lamp = (index: number): Lamp => ({
+      ...base,
+      kind: "target",
+      index,
+      shape: "circle",
+      at: [index, 70],
+    });
+    const lights = new Lights([lamp(1), lamp(0)], BALL);
+    lights.frame(input({ targets: [0.15, 1] }));
+    expect([...lights.levels]).toEqual([1, expect.closeTo(0.15)]);
+  });
+
   it("carries nothing into a new game started mid-ball", () => {
     const lights = new Lights(lamps, BALL);
     const bump = { kind: "bumper" as const, index: 0 };

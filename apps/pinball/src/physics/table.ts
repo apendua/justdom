@@ -23,6 +23,7 @@ import {
   slingshotFace,
   type SlingshotFace,
   slingshotPoints,
+  STAND_UP_HEIGHT,
   STAND_UP_THICKNESS,
   type TrackLine,
   trackLine,
@@ -551,10 +552,10 @@ export class Table {
       const { centre, length, angle } = wallPose(standUp);
       const desc = RAPIER.ColliderDesc.cuboid(
         length / 2,
-        machine.partHeight / 2,
+        STAND_UP_HEIGHT / 2,
         STAND_UP_THICKNESS / 2,
       )
-        .setTranslation(centre[0], machine.partHeight / 2, -centre[1])
+        .setTranslation(centre[0], STAND_UP_HEIGHT / 2, -centre[1])
         .setRotation(turnAbout(angle / DEGREES, rotation()))
         .setFriction(0.2);
       const collider = this.world.createCollider(bouncy(desc, STAND_UP_RESTITUTION), fixed);

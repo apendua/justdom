@@ -9,6 +9,7 @@ import {
   railHeight,
   slab,
   slingshotFace,
+  STAND_UP_HEIGHT,
   STAND_UP_THICKNESS,
   trackHalfWidth,
   trackLine,
@@ -29,8 +30,9 @@ import { DECK_OPACITY } from "./preview.ts";
  * down, as it does on a matt surface. Each kind of part has a formula for the
  * share it hides, so there are no rays to cast and no noise to smooth:
  *
- * - A wall, a slingshot, a target, a post and a bumper stand on the playfield. Each side
- *   that faces the place hides an upright rectangle's worth (`hiddenByFace`).
+ * - A wall, a slingshot, a target, a post and a bumper stand on the playfield.
+ *   Each side that faces the place hides an upright rectangle's worth
+ *   (`hiddenByFace`).
  * - A rail and a track hang over it as strips, and a track lets some light
  *   through between its rods.
  * - A deck hangs over it as a flat plate, and hides as little as its tint does.
@@ -242,7 +244,7 @@ function occluders(machine: Machine): Occluder[] {
       .filter((slingshot) => slingshotFace(slingshot))
       .map(({ from, to, back }) => block([from, to, back], partHeight)),
     ...machine.standUps.map((standUp) =>
-      block(uprightCorners(standUp, STAND_UP_THICKNESS), partHeight),
+      block(uprightCorners(standUp, STAND_UP_THICKNESS), STAND_UP_HEIGHT),
     ),
     ...machine.bumpers.filter(onPlayfield).map(({ at, radius }) => column(at, radius, partHeight)),
     ...machine.posts.map((post) => column(post.at, post.radius, postHeight(machine, post))),

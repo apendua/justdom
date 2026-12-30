@@ -20,6 +20,7 @@ import {
   slab,
   slingshotFace,
   slingshotPoints,
+  STAND_UP_HEIGHT,
   STAND_UP_THICKNESS,
   WALL_THICKNESS,
   wallPose,
@@ -89,9 +90,6 @@ const GATE_TOP = 3.1;
 const GATE_DROP = 2.6;
 const GATE_SWING = 85 * DEGREES;
 const GATE_TIME = 0.08;
-
-/** How tall a stand-up target is drawn: a little lower than the walls. */
-const TARGET_HEIGHT = 2.8;
 
 /** How brightly a lit stand-up target glows. */
 const TARGET_GLOW = 1.1;
@@ -454,7 +452,7 @@ const TableView = component(
     });
 
     const wallGeometry = standing(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
-    const targetGeometry = standing(new THREE.BoxGeometry(1, TARGET_HEIGHT, STAND_UP_THICKNESS));
+    const targetGeometry = standing(new THREE.BoxGeometry(1, STAND_UP_HEIGHT, STAND_UP_THICKNESS));
     const rodHeight = railHeight(machine);
     const standoffGeometry = keep(
       new THREE.CylinderGeometry(
@@ -521,7 +519,7 @@ const TableView = component(
           const { centre, length, angle } = wallPose(standUp);
           return $(new THREE.Mesh(targetGeometry, targetPlates[index]), [
             effects((o) => {
-              o.position.set(centre[0], TARGET_HEIGHT / 2, -centre[1]);
+              o.position.set(centre[0], STAND_UP_HEIGHT / 2, -centre[1]);
               o.rotation.y = angle;
               o.scale.x = length;
             }),

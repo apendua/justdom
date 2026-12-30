@@ -153,7 +153,8 @@ export interface Gate extends OnLevel {
 
 /**
  * A lamp the drawing puts on the playfield itself. A machine that lists any
- * has these in place of the ones that `style/lamps.ts` would place by rule. The
+ * has these in place of most of the ones that `style/lamps.ts` places by rule:
+ * only the bumpers' halos and the word's letters are left to the rules. The
  * angle is in degrees anticlockwise from +x, and `lights` says what lights it:
  * the ball passing over it, the top lane it is in (numbered from the left), or
  * a hit on a stand-up target, by its place in `standUps`.

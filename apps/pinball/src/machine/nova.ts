@@ -239,7 +239,7 @@ const deckLines: Point[][] = [
 const deckRails = deckLines.map((points): Rail => ({ base: NOVA_DECK_HEIGHT, points }));
 
 /** The way up to the deck, between the left orbit and the bumpers. */
-export const novaClimb: Track = {
+const novaClimb: Track = {
   points: [
     [-12.45, 78, 0],
     [-12.5, 82, 0.9],

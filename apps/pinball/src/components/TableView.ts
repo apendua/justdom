@@ -36,6 +36,7 @@ import {
 import { DECK_OPACITY } from "../style/preview.ts";
 import type { Decor, Theme } from "../style/types.ts";
 import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
+import PickupsView from "./PickupsView.ts";
 import { disposeShade, drawShade, SHADE_LIFT, shadeFoot, shadeMesh } from "./shade.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 
@@ -237,7 +238,7 @@ class PrintedArt {
  * position read off the table is where a sound is heard.
  */
 const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: THREE.Object3D) => {
-  const { machine, decor, table, lights, trail, lamps } = cabinet.get();
+  const { machine, decor, table, pickups, lights, trail, lamps } = cabinet.get();
   const { parts, glow, shade, occlusion } = decor.theme;
   const box = slab(machine);
   const spanX = box.max[0] - box.min[0];
@@ -519,6 +520,7 @@ const TableView = component((ctx: WeakKey, cabinet: Derived<Cabinet>, sounds: TH
       ),
       ...gateHinges.map((hinge) => $(hinge)),
       LampsView(ctx, decor, lights, trail, table),
+      PickupsView(ctx, pickups),
       ...flipperMeshes.map((mesh) => $(mesh)),
       $(ballShadow),
       $(ballMesh),

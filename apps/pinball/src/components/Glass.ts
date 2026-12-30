@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { $, children } from "justdom-three";
-import { component, onCleanup } from "justdom-signal";
+import { component, effects, onCleanup } from "justdom-signal";
 import { slab } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
 import { GLASS_ORDER } from "./LampsView.ts";
@@ -55,6 +55,7 @@ const fragmentShader = /* glsl */ `
   varying vec2 vPane;
   varying vec3 vUp;
   uniform vec2 halfSize;
+  uniform float shine;
 
   // The ceiling's height over the head, and on it the middle of each row of
   // lamps to either side, half a lamp's width and length, and how far apart
@@ -96,13 +97,13 @@ const fragmentShader = /* glsl */ `
     // The lamps fade with distance along the ceiling.
     float near = exp(-0.22 * length(at - vWorld.xz));
 
-    float shine = near * (0.9 * lamp + 2.0 * tube + 0.4 * spill);
-    float hidden = min(fresnel * (0.6 + shine), 0.6);
+    float light = near * (0.9 * lamp + 2.0 * tube + 0.4 * spill);
+    float hidden = min(shine * fresnel * (0.6 + light), 0.6);
     vec3 color = mix(CEILING_COLOR, LAMP_COLOR, lamp) * hidden;
 
     // The pane's cut edge, which catches the light all along it.
     vec2 inside = halfSize - abs(vPane);
-    float edge = 1.0 - smoothstep(0.15, 0.45, min(inside.x, inside.y));
+    float edge = min(shine, 1.0) * (1.0 - smoothstep(0.15, 0.45, min(inside.x, inside.y)));
     float alpha = mix(hidden, 0.4, edge);
     gl_FragColor = vec4(mix(color, EDGE_COLOR * 0.4, edge), alpha);
   }
@@ -111,41 +112,59 @@ const fragmentShader = /* glsl */ `
 /** The pins that hold the pane up, one at each of its corners. */
 const PIN_RADIUS = 0.35;
 
-/** `steel` is the table's own, which the pins are made of. */
-const Glass = component((_ctx: WeakKey, machine: Machine, steel: THREE.Material) => {
-  const { min, max } = slab(machine);
-  const spanX = max[0] - min[0];
-  const spanY = max[1] - min[1];
-  const geometry = new THREE.PlaneGeometry(spanX, spanY).rotateX(-Math.PI / 2);
-  const material = new THREE.ShaderMaterial({
-    vertexShader,
-    fragmentShader,
-    uniforms: {
-      halfSize: { value: new THREE.Vector2(spanX / 2, spanY / 2) },
-    },
-    transparent: true,
-    premultipliedAlpha: true,
-    depthWrite: false,
-  });
-  const height = machine.glassHeight + LIFT;
-  const pinGeometry = new THREE.CylinderGeometry(PIN_RADIUS, PIN_RADIUS, height, 12);
-  onCleanup(() => {
-    geometry.dispose();
-    pinGeometry.dispose();
-    material.dispose();
-  });
-  const pane = new THREE.Mesh(geometry, material);
-  pane.name = "glass";
-  pane.position.set((min[0] + max[0]) / 2, height, -(min[1] + max[1]) / 2);
-  pane.renderOrder = GLASS_ORDER;
-  const pins = [min[0] + PIN_RADIUS, max[0] - PIN_RADIUS].flatMap((x) =>
-    [min[1] + PIN_RADIUS, max[1] - PIN_RADIUS].map((y) => {
-      const pin = new THREE.Mesh(pinGeometry, steel);
-      pin.position.set(x, height / 2, -y);
-      return pin;
-    }),
-  );
-  return $(new THREE.Group(), [children(...pins.map((pin) => $(pin)), $(pane))]);
-});
+/**
+ * How much stronger than glass the reflection is with the setting at full. The
+ * setting starts halfway, which is what the glass itself reflects.
+ */
+const FULL_SHINE = 2;
+
+/**
+ * `steel` is the table's own, which the pins are made of. `level` is the Glass
+ * setting, from 0 to 1. At 0 neither the pane nor the pins are drawn.
+ */
+const Glass = component(
+  (_ctx: WeakKey, machine: Machine, steel: THREE.Material, level: () => number) => {
+    const { min, max } = slab(machine);
+    const spanX = max[0] - min[0];
+    const spanY = max[1] - min[1];
+    const geometry = new THREE.PlaneGeometry(spanX, spanY).rotateX(-Math.PI / 2);
+    const material = new THREE.ShaderMaterial({
+      vertexShader,
+      fragmentShader,
+      uniforms: {
+        halfSize: { value: new THREE.Vector2(spanX / 2, spanY / 2) },
+        shine: { value: FULL_SHINE },
+      },
+      transparent: true,
+      premultipliedAlpha: true,
+      depthWrite: false,
+    });
+    const height = machine.glassHeight + LIFT;
+    const pinGeometry = new THREE.CylinderGeometry(PIN_RADIUS, PIN_RADIUS, height, 12);
+    onCleanup(() => {
+      geometry.dispose();
+      pinGeometry.dispose();
+      material.dispose();
+    });
+    const pane = new THREE.Mesh(geometry, material);
+    pane.name = "glass";
+    pane.position.set((min[0] + max[0]) / 2, height, -(min[1] + max[1]) / 2);
+    pane.renderOrder = GLASS_ORDER;
+    const pins = [min[0] + PIN_RADIUS, max[0] - PIN_RADIUS].flatMap((x) =>
+      [min[1] + PIN_RADIUS, max[1] - PIN_RADIUS].map((y) => {
+        const pin = new THREE.Mesh(pinGeometry, steel);
+        pin.position.set(x, height / 2, -y);
+        return pin;
+      }),
+    );
+    return $(new THREE.Group(), [
+      effects((o) => {
+        o.visible = level() > 0;
+        material.uniforms.shine.value = FULL_SHINE * level();
+      }),
+      children(...pins.map((pin) => $(pin)), $(pane)),
+    ]);
+  },
+);
 
 export default Glass;

@@ -77,12 +77,13 @@ by its edges, and B or Y brings it back to its place. It has three tabs:
   score, **Play again** and **Choose a table**.
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
-  and **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full. Press
-  or drag along a track, or press the steps at its ends. Under them are two switches, **Coins** and
-  **Drones**, both on to start with. Each one turned off keeps its own kind off the table. A setting
-  takes effect as it moves, on a paused game too, and lasts the session. In a headset there are two
-  switches more: **Show my room**, for the passthrough behind the table, and **Frame rate**, for the
-  readout, which starts off.
+  **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full; and
+  **Glass**, how much the glass over the table reflects, which starts halfway and at nothing takes
+  the glass away. Press or drag along a track, or press the steps at its ends. Under them are two
+  switches, **Coins** and **Drones**, both on to start with. Each one turned off keeps its own kind
+  off the table. A setting takes effect as it moves, on a paused game too, and lasts the session. In
+  a headset there are two switches more: **Show my room**, for the passthrough behind the table, and
+  **Frame rate**, for the readout, which starts off.
 - **How to play** lists the controls.
 
 Opening the menu in a game pauses it. The ball, its tail, the flippers and the lamps stand still,
@@ -365,7 +366,8 @@ ball reflects is a blurred picture taken from one point, which off a flat pane i
 depth. So the glass's shader has a ceiling of its own, with two rows of lamps, and follows each
 pixel's line of sight off the pane to it. The lamps therefore lie deep behind the glass and slide
 over the table as the head moves. Their reflections run up the two sides of the table and leave the
-middle clear. The pane is one quad with no texture and no second render of the scene.
+middle clear. The pane is one quad with no texture and no second render of the scene. The Glass
+setting scales the reflection, and at its default the pane reflects what glass does.
 
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on

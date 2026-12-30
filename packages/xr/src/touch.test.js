@@ -1037,6 +1037,17 @@ describe("installTouch", () => {
         assert.deepEqual(pixel(left), [255, 0, 0], "the next hold shows the ray");
       });
 
+      it("takes a page point alone and a world point only with a camera", () => {
+        const camera = new THREE.PerspectiveCamera();
+        // @ts-expect-error A world point needs the camera to project it.
+        focusLoupe({ x: 1, y: 2, z: 3 });
+        // @ts-expect-error A camera projects a world point, with its z.
+        focusLoupe({ x: 1, y: 2 }, camera);
+        focusLoupe({ x: 1, y: 2 });
+        focusLoupe({ x: 1, y: 2, z: 3 }, camera);
+        focusLoupe(null);
+      });
+
       it("shows a world point an app points it at through its camera", () => {
         const camera = new THREE.PerspectiveCamera(60, viewport.width / viewport.height, 0.1, 100);
         camera.updateMatrixWorld();

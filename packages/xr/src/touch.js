@@ -1178,11 +1178,11 @@ function crosshairArms(context, size) {
  * The magnifying glass beside a held finger, `LOUPE_PX` across, hidden until
  * a finger becomes a hold. It shows what the finger covers, `LOUPE_ZOOM`
  * times larger, with a crosshair where the ray rests, or on the point an
- * app gave `focusLoupe`, and stands clear of the finger (`loupePlace`). Its rim (`LOUPE_RIM`) turns from white to
- * blue as the hold becomes a drag and the trigger goes down. A phone has a
- * glass of its own, but no page can ask for it, so this copies a piece of
- * the scene's canvas after every frame of the session while it shows, and
- * none while it is hidden. It takes no touches, so the finger's own events
+ * app gave `focusLoupe`, and stands clear of the finger (`loupePlace`). Its
+ * rim (`LOUPE_RIM`) turns from white to blue as the hold becomes a drag and
+ * the trigger goes down. A phone has a glass of its own, but no page can
+ * ask for it, so this copies a piece of the scene's canvas after every
+ * frame of the session while it shows, and none while it is hidden. It takes no touches, so the finger's own events
  * still land on the layer. The `data-state` attribute is `hold` or `drag`
  * while it shows, for a test or a script that looks for it.
  *

@@ -30,6 +30,17 @@ export const loupeFocus = { x: 0, y: 0, z: 0, camera: null, set: false };
  * frame of the session before the glass copies that frame's picture, which
  * is after the app's own frame callback. It allocates nothing.
  *
+ * @overload
+ * @param {{ x: number, y: number } | null} point A point of the page.
+ * @returns {void}
+ */
+/**
+ * @overload
+ * @param {{ x: number, y: number, z: number }} point A point of the world.
+ * @param {import("three").Camera} camera The camera the scene is drawn with.
+ * @returns {void}
+ */
+/**
  * @param {{ x: number, y: number, z?: number } | null} point
  * @param {import("three").Camera} [camera]
  */

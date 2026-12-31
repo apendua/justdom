@@ -8,6 +8,7 @@ justdom is a family of small packages. Pick the ones for what you render:
 | The DOM, on a page or on a server         | [`justdom-core`](/packages/core) and `justdom-signal`            |
 | A Three.js scene                          | [`justdom-three`](/packages/three), `justdom-signal` and `three` |
 | DOM panels in a scene, such as a keyboard | [`justdom-three-ui`](/packages/three-ui) and the above           |
+| A book of HTML pages in a scene           | [`justdom-book`](/packages/book) with `justdom-three`            |
 | A WebXR session                           | [`justdom-xr`](/packages/xr) with `justdom-three`                |
 
 For example, a page that renders the DOM:

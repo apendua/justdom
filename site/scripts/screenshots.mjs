@@ -484,6 +484,26 @@ const TODO_TURN = (20 * Math.PI) / 180;
  * }>}
  */
 const setups = {
+  // The story scrolled past on its page, and in the headset opened, turned
+  // to its second chapter by the contents page, and on by a leaf.
+  book: {
+    page: { act: (page) => leaf(page) },
+    headset: {
+      view: { pitch: -0.47, offset: [0, 0.1, -0.1], zoom: 0.66 },
+      act: async (page) => {
+        await page.waitForTimeout(1000);
+        await turnTo(page, 1, () => page.keyboard.press("ArrowRight"));
+        // The link may be below the window, where `tap` finds nothing.
+        await turnTo(page, 6, () =>
+          page
+            .locator('a[href="#two"]')
+            .evaluate((/** @type {HTMLElement} */ link) => link.click()),
+        );
+        await turnTo(page, 8, () => page.keyboard.press("ArrowRight"));
+        await turnTo(page, 10, () => page.keyboard.press("ArrowRight"));
+      },
+    },
+  },
   // A castle already built, put where the game keeps the castle between
   // visits, and then knocked about with the slingshot. The stones are really
   // fired, so the rubble lies differently every run. The game is a headset
@@ -702,6 +722,54 @@ const setups = {
     },
   },
 };
+
+/** How long the book rests on each pair of pages in its clip, in ms. */
+const BOOK_REST = 1500;
+
+/**
+ * Turns the book, waits until this page lies open, and rests on it. The page
+ * is marked once the leaves have come to rest. Its number is its place among
+ * the book's children, the front cover being 0.
+ *
+ * @param {Page} page
+ * @param {number} number
+ * @param {() => Promise<unknown>} turn
+ */
+async function turnTo(page, number, turn) {
+  await turn();
+  await page.waitForSelector(`#book > :nth-child(${number + 1})[data-open]`, {
+    state: "attached",
+    timeout: 30_000,
+  });
+  await page.waitForTimeout(BOOK_REST);
+}
+
+/** How long the book's page takes to scroll past, in ms. */
+const BOOK_SCROLL = 7000;
+
+/**
+ * Scrolls down the pages of the book as the browser lays them out.
+ *
+ * @param {Page} page
+ */
+async function leaf(page) {
+  await page.waitForTimeout(1000);
+  await page.evaluate(
+    (length) =>
+      new Promise((/** @type {(value?: unknown) => void} */ done) => {
+        const start = performance.now();
+        const end = 2 * document.querySelector("#book > *").getBoundingClientRect().height;
+        const step = () => {
+          const t = Math.min((performance.now() - start) / length, 1);
+          scrollTo(0, end * t * t * (3 - 2 * t));
+          if (t < 1) requestAnimationFrame(step);
+          else done();
+        };
+        step();
+      }),
+    BOOK_SCROLL,
+  );
+}
 
 /** The elements the periodic table's clips point at, in order, by name. */
 const PERIODIC_TOUR = ["Iron", "Gold", "Carbon", "Neon", "Uranium"];

@@ -1,0 +1,332 @@
+/**
+ * Turns the pages of two books in a session on the emulated headset (IWER
+ * standing in for a Quest 3), with the real browser stack: vite-served pages
+ * in headless Chromium, and the right controller's ray.
+ *
+ *   node tests/xr-check.mjs
+ *   SHOTS=out node tests/xr-check.mjs   # and photograph the sessions
+ *   CHROMIUM=<path> node tests/xr-check.mjs  # with a Chromium found elsewhere
+ *
+ * On the atlas (`atlas.html`), whose line of text says where it is open and
+ * how many turns started and ended:
+ *
+ * - a press on the outer edge turns a leaf;
+ * - a leaf that is pulled and let go near its start falls back;
+ * - a button on a page is pressed, and the book stays where it is;
+ * - a link turns the book to the page it names;
+ * - a button turns it to a page that did not exist, which arrives and is
+ *   shown.
+ *
+ * On the story (`index.html`), the demo itself:
+ *
+ * - its pictures move on the page, and not for a reader who asks for less
+ *   motion;
+ * - in a session only the open pages' pictures move, and none while a leaf
+ *   turns;
+ * - a link on the contents page and the arrow keys turn it.
+ *
+ * The script fails if any of them does not happen, or if a page throws or the
+ * console says something about a book. It is kept out of
+ * `npm test` because it needs a browser.
+ */
+import { join, resolve, dirname } from "node:path";
+import { mkdirSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { createServer } from "vite";
+import {
+  aimAt,
+  check,
+  closeAll,
+  finish,
+  frames,
+  headPosition,
+  hold,
+  launch,
+  observeThree,
+  press,
+} from "justdom-xr/driver";
+
+/** @import { Page } from "playwright-core" */
+
+const HERE = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+/** How long a slow runner may take to put pages up or to finish a turn. */
+const TIMEOUT = 120_000;
+/** The size of a panel's CSS px in its own frame, in metres. */
+const PX = 0.01;
+
+/** What a warning of justdom-book's, or a book that did not start, says. */
+const ABOUT_A_BOOK = /\b(a|the) book\b/i;
+
+const SHOTS = process.env.SHOTS;
+if (SHOTS) {
+  mkdirSync(SHOTS, { recursive: true });
+}
+
+/** @param {Page} page @param {string} name */
+async function shoot(page, name) {
+  if (SHOTS) {
+    await page.screenshot({ path: join(SHOTS, `${name}.png`) });
+  }
+}
+
+/** Waits until every page that is up has been drawn. @param {Page} page */
+async function loaded(page) {
+  await page.waitForFunction(
+    () =>
+      document.querySelector("[data-xr-portal]") && !document.querySelector("[data-xr-loading]"),
+    undefined,
+    { timeout: TIMEOUT, polling: 200 },
+  );
+  await frames(page, 10);
+}
+
+/** @param {Page} page */
+async function enter(page) {
+  await page.waitForSelector("#ARButton, #VRButton", { timeout: TIMEOUT });
+  await page.click("#ARButton, #VRButton");
+  await loaded(page);
+}
+
+/**
+ * Where an object of the scene is, by its name, or a point of it.
+ *
+ * @param {Page} page
+ * @param {string} name
+ * @param {[number, number]} [at] In the object's own frame.
+ * @returns {Promise<[number, number, number]>}
+ */
+function whereIs(page, name, at = [0, 0]) {
+  return page.evaluate(
+    ([name, x, y]) => {
+      const scenes = /** @type {any} */ (window).threeScenes;
+      const object = [...scenes].map((scene) => scene.getObjectByName(name)).find(Boolean);
+      if (!object) throw new Error(`no ${name} in the scene`);
+      object.updateWorldMatrix(true, false);
+      const { x: a, y: b, z: c } = object.localToWorld(object.position.clone().set(x, y, 0));
+      return [a, b, c];
+    },
+    /** @type {const} */ ([name, ...at]),
+  );
+}
+
+/**
+ * Where the middle of an element of a page is, in the scene.
+ *
+ * @param {Page} page
+ * @param {number} number The page's.
+ * @param {string} selector
+ */
+async function onPage(page, number, selector) {
+  const at = await page.$eval(selector, (element) => {
+    const sheet = element.closest("section");
+    if (!sheet) throw new Error("not on a page of the book");
+    const a = sheet.getBoundingClientRect();
+    const b = element.getBoundingClientRect();
+    return /** @type {[number, number]} */ ([
+      b.x + b.width / 2 - a.x - a.width / 2,
+      a.y + a.height / 2 - b.y - b.height / 2,
+    ]);
+  });
+  return whereIs(page, `book-page-${number}`, [at[0] * PX, at[1] * PX]);
+}
+
+/** @param {import("playwright-core").Browser} browser @param {string} url */
+async function open(browser, url) {
+  const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  /** @type {string[]} */
+  const complaints = [];
+  page.on("pageerror", (error) => complaints.push(error.stack ?? error.message));
+  // Not everything the console says: the controllers' models come from a CDN,
+  // and without a network they are missing and the check still runs.
+  page.on("console", (message) => {
+    if (["error", "warning"].includes(message.type()) && ABOUT_A_BOOK.test(message.text())) {
+      complaints.push(message.text());
+    }
+  });
+  await observeThree(page);
+  await page.goto(url, { waitUntil: "load" });
+  return { page, complaints };
+}
+
+/** @param {string[]} complaints */
+function checkComplaints(complaints) {
+  complaints.forEach((text) => console.log(`  [console] ${text.slice(0, 600)}`));
+  check(
+    complaints.length === 0,
+    `the page threw nothing, and the book warned of nothing (${complaints.length})`,
+  );
+}
+
+/** @param {import("playwright-core").Browser} browser @param {string} url */
+async function readAtlas(browser, url) {
+  const { page, complaints } = await open(browser, `${url}tests/atlas.html?emulator=bare`);
+  const line = () => page.textContent("#state");
+  /** @param {number} opening @param {number} turns @param {string} what */
+  const rests = async (opening, turns, what) => {
+    const wanted = `opening ${opening}, ${turns} started, ${turns} ended`;
+    await page
+      .waitForFunction((text) => document.querySelector("#state")?.textContent === text, wanted, {
+        timeout: TIMEOUT,
+        polling: 100,
+      })
+      .catch(() => {});
+    const now = await line();
+    check(now === wanted, `${what}: ${now}`);
+    await loaded(page);
+  };
+
+  await enter(page);
+  const head = await headPosition(page);
+
+  console.log("\n== the edge");
+  await aimAt(page, head, await whereIs(page, "book-right-strip"));
+  await press(page, "trigger");
+  await rests(1, 1, "a press on the edge turns the cover");
+  await shoot(page, "atlas-contents");
+
+  console.log("\n== a pull");
+  const right = await whereIs(page, "book-right-strip");
+  const left = await whereIs(page, "book-left-strip");
+  /** @param {number} share Of the way from the right edge to the left. */
+  const pullTo = async (share) => {
+    await aimAt(
+      page,
+      head,
+      /** @type {[number, number, number]} */ (right.map((v, i) => v + (left[i] - v) * share)),
+    );
+    await frames(page, 15);
+  };
+  await pullTo(0);
+  await hold(page, "trigger", 1);
+  await pullTo(0.2);
+  await pullTo(0.35);
+  check((await line()) === "opening 1, 2 started, 1 ended", `the leaf is held: ${await line()}`);
+  await shoot(page, "atlas-held");
+  await pullTo(0.15);
+  await hold(page, "trigger", 0);
+  await rests(1, 2, "let go near its start, it falls back");
+
+  console.log("\n== a link");
+  await aimAt(page, head, await onPage(page, 1, 'a[href="#nile"]'));
+  await press(page, "trigger");
+  await rests(3, 3, "a link to the Nile turns to page 4");
+  check((await page.evaluate(() => scrollY)) === 0, "and the page behind does not scroll");
+
+  console.log("\n== a button");
+  await aimAt(page, head, await onPage(page, 5, "#count"));
+  await press(page, "trigger");
+  await frames(page, 10);
+  const count = await page.textContent("#count");
+  check(count === "Pressed 1 times", `a button on a page takes a press: ${count}`);
+  await rests(3, 3, "and the book stays open there");
+
+  console.log("\n== a page that loads later");
+  await page.click("#previous");
+  await page.click("#previous");
+  await rests(1, 4, "the buttons on the page turn it back");
+  const RHINE = '[data-book-page="34"]';
+  check(!(await page.$(RHINE)), "the Rhine has no page yet");
+  await aimAt(page, head, await onPage(page, 1, "#to-rhine"));
+  await press(page, "trigger");
+  await rests(18, 5, "a button turns to it all the same");
+  await page
+    .waitForSelector(`${RHINE}[data-xr-portal]`, { state: "attached", timeout: TIMEOUT })
+    .catch(() => {});
+  await loaded(page);
+  check(!!(await page.$(`${RHINE}[data-xr-portal]`)), "its page has arrived and is up");
+  const pages = await page.$$eval("[data-book-page]", (all) => all.length);
+  check(pages < 34, `and most of the others were never asked for (${pages} of 34 written)`);
+  await shoot(page, "atlas-late-page");
+
+  checkComplaints(complaints);
+  await page.close();
+}
+
+/** @param {import("playwright-core").Browser} browser @param {string} url */
+async function readStory(browser, url) {
+  const { page, complaints } = await open(browser, `${url}?emulator=bare`);
+
+  /** The pages with a picture that moves, by their number. */
+  const moving = () =>
+    page.evaluate(() => {
+      const pages = [...(document.querySelector("#book")?.children ?? [])];
+      const numbers = document
+        .getAnimations()
+        .filter(({ playState }) => playState === "running")
+        .map(({ effect }) => {
+          const target = /** @type {KeyframeEffect} */ (effect).target;
+          return pages.findIndex((sheet) => sheet.contains(target));
+        });
+      return [...new Set(numbers)].sort((a, b) => a - b).join(" ");
+    });
+  /** @param {number} first The left page's number. */
+  const opensAt = async (first) => {
+    await page.waitForSelector(`#book > :nth-child(${first + 1})[data-open]`, {
+      state: "attached",
+      timeout: TIMEOUT,
+    });
+    await loaded(page);
+  };
+
+  console.log("\n== the story on the page");
+  await page.waitForSelector("#ARButton, #VRButton", { timeout: TIMEOUT });
+  const all = "2 5 6 9 10 14 16 17";
+  check((await moving()) === all, `every picture moves: on ${await moving()}`);
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  check((await moving()) === "", "and none does for a reader who asks for less motion");
+  await page.emulateMedia({ reducedMotion: null });
+  const tooLong = await page.$$eval(".page", (sheets) =>
+    sheets.flatMap((sheet, i) => (sheet.scrollHeight > sheet.clientHeight ? [i + 1] : [])),
+  );
+  check(tooLong.length === 0, `no page is cut off (${tooLong.join(" ")})`);
+
+  console.log("\n== the story in a session");
+  await enter(page);
+  const head = await headPosition(page);
+  check((await moving()) === "", `closed, nothing moves: ${await moving()}`);
+  await shoot(page, "story-cover");
+  await aimAt(page, head, await whereIs(page, "book-right-strip"));
+  await press(page, "trigger");
+  await opensAt(1);
+
+  await aimAt(page, head, await onPage(page, 1, 'a[href="#two"]'));
+  await press(page, "trigger");
+  await page.waitForSelector("#book:not(:has([data-open]))", { state: "attached" });
+  check((await moving()) === "", `nothing moves while leaves turn: ${await moving()}`);
+  await opensAt(6);
+  check((await moving()) === "6", `open at chapter two, only its picture moves: ${await moving()}`);
+  await shoot(page, "story-chapter-two");
+
+  await page.keyboard.press("ArrowLeft");
+  await opensAt(4);
+  check((await moving()) === "5", `an arrow key turns back, to the embers: ${await moving()}`);
+
+  checkComplaints(complaints);
+  await page.close();
+}
+
+async function main() {
+  const server = await createServer({
+    root: HERE,
+    configFile: join(HERE, "vite.config.mts"),
+    logLevel: "warn",
+    server: { port: 0, strictPort: false },
+  });
+  await server.listen();
+  const url = server.resolvedUrls?.local?.[0];
+  if (!url) throw new Error("no vite url");
+  const browser = await launch();
+  try {
+    await readAtlas(browser, url);
+    await readStory(browser, url);
+  } finally {
+    await closeAll(browser, server);
+  }
+}
+
+main()
+  .then(finish)
+  .catch((error) => {
+    console.error(error);
+    process.exit(1);
+  });

@@ -17,6 +17,8 @@
     "test:watch": "vitest --environment jsdom"
   },
   "dependencies": {
+    "@fontsource/eb-garamond": "^6.0.2",
+    "@fontsource/uncial-antiqua": "^6.0.0",
     "@types/node": "^24.7.0",
     "@types/three": "~0.185.0",
     "eslint": "^9.37.0",

@@ -3,78 +3,240 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Book</title>
+    <title>The Bell of Carrow</title>
+    <meta
+      name="description"
+      content="A story with moving pictures, as a book to read in a WebXR headset"
+    />
   </head>
   <body>
-    <div id="controls">
-      <button id="previous">Previous</button>
-      <button id="next">Next</button>
-      <output id="state"></output>
-    </div>
-    <div id="atlas">
+    <header class="about">
+      <h1>The Bell of Carrow</h1>
+      <p>
+        A story to read in a headset, as a book whose leaves you turn by hand. Below are its pages
+        as the browser lays them out: each one is an element of this page, and the book shows it
+        live.
+      </p>
+    </header>
+    <main id="book">
       <section data-book="cover" class="cover">
-        <div>
-          <h1>A Small Atlas of Rivers</h1>
-          <p>forty pages</p>
+        <div class="board">
+          <div class="picture" data-picture="cover"></div>
+          <h1>The Bell<br />of Carrow</h1>
         </div>
       </section>
       <section>
-        <h2>Contents</h2>
-        <ul>
-          <li><a href="#danube">Danube</a></li>
-          <li><a href="#nile">Nile</a></li>
-          <li><a href="#vistula">Vistula</a></li>
-        </ul>
-      </section>
-      <section id="danube">
-        <h2>Danube</h2>
-        <div class="picture blue"></div>
-        <p>
-          The Danube rises in the Black Forest and runs 2,850 km to the Black Sea, through ten
-          countries.
-        </p>
-        <p>It is the second longest river in Europe.</p>
+        <div class="page right">
+          <div class="title">
+            <p>The</p>
+            <h1>Bell of Carrow</h1>
+            <p class="sub">a story of one knight, one dragon<br />and one horse</p>
+            <ul class="contents">
+              <li><a href="#one">The quiet tower</a></li>
+              <li><a href="#two">Harrow Peak</a></li>
+              <li><a href="#three">Embers</a></li>
+            </ul>
+          </div>
+        </div>
       </section>
       <section>
-        <h2>Capitals on it</h2>
-        <table>
-          <tr>
-            <td>Vienna</td>
-            <td>Austria</td>
-          </tr>
-          <tr>
-            <td>Bratislava</td>
-            <td>Slovakia</td>
-          </tr>
-          <tr>
-            <td>Budapest</td>
-            <td>Hungary</td>
-          </tr>
-          <tr>
-            <td>Belgrade</td>
-            <td>Serbia</td>
-          </tr>
-        </table>
+        <div class="page left art"><div class="picture" data-picture="carrow"></div></div>
       </section>
-      <section id="nile">
-        <h2>Nile</h2>
-        <div class="picture sand"></div>
-        <p>The Nile flows north for about 6,650 km and ends in a delta on the Mediterranean.</p>
+      <section id="one">
+        <div class="page right">
+          <h2><small>Chapter one</small>The quiet tower</h2>
+          <p class="first">
+            <span class="cap">F</span>or two hundred winters the bell of Carrow rang whenever a
+            dragon crossed the mountains. It rang for the red one that burned the mill. It rang for
+            the two grey sisters, who only wanted the sheep. Then, on the first night of snow,
+            somebody stole the bell.
+          </p>
+          <p>
+            Nobody heard it go. In the morning there was a bare beam in the tower, four claw marks
+            in the stone, and a long groove in the snow that led up towards Harrow Peak.
+          </p>
+          <p>“It took our warning,” said the reeve. “Next it will take us.”</p>
+          <p>So the knights of Carrow drew straws.</p>
+          <footer>3</footer>
+        </div>
       </section>
       <section>
-        <h2>Press me</h2>
-        <p>A page is live HTML.</p>
-        <button id="count" data-xr-name="press-me">Pressed 0 times</button>
+        <div class="page left">
+          <p>
+            There were seven knights, and most of them were old. Sir Osric had a bad knee. Dame Hild
+            could no longer see the far end of her own lance. The short straw went to Wren Ashby,
+            who had been a knight for nine days.
+          </p>
+          <p>
+            She had a borrowed helmet that slid over her eyes, a shield with another family’s fox on
+            it, and a horse named Button who was afraid of geese.
+          </p>
+          <p>
+            “You need only find it,” said Dame Hild, pulling the strap tight under Wren’s chin.
+            “Finding is a knight’s work too.”
+          </p>
+          <p>
+            But she gave Wren her own sword all the same, and she did not look at her when she did.
+          </p>
+          <footer>4</footer>
+        </div>
       </section>
-      <section id="vistula">
-        <h2>Vistula</h2>
-        <div class="picture green"></div>
-        <p>The Vistula runs 1,047 km from the Beskids to the Baltic, past Kraków and Warsaw.</p>
+      <section>
+        <div class="page right">
+          <div class="picture half" data-picture="pot-of-embers"></div>
+          <p>
+            Wren left before light, so that nobody would have to wave. At the last house the smith
+            was already awake, raking his coals. He gave her an iron pot full of embers, packed in
+            ash.
+          </p>
+          <p>“It will stay warm for two days,” he said. “Longer, if you talk to it.”</p>
+          <footer>5</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left art"><div class="picture" data-picture="harrow-peak"></div></div>
+      </section>
+      <section id="two">
+        <div class="page right">
+          <h2><small>Chapter two</small>Harrow Peak</h2>
+          <p class="first">
+            <span class="cap">B</span>y noon the trees had stopped. By dusk Button had stopped too,
+            and no promise of oats would move him. Wren tied his blanket tight and went on alone,
+            with the sword on her back and the pot in her arms.
+          </p>
+          <p>
+            She had expected bones. The songs were clear about bones. What she found, where the
+            groove went in under the rock, was a swept floor, a heap of dry heather, and a sound
+            like a very slow pair of bellows.
+          </p>
+          <p>She drew the sword. It rang against the stone, and the bellows stopped.</p>
+          <p>“You are letting the cold in,” said the dark.</p>
+          <footer>7</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left">
+          <p>
+            The dragon had been green once. Now she was the colour of a pond in winter, and so thin
+            that her wings hung on her like washing. She lay curled around the bell of Carrow, which
+            stood upside down in the heather like a cup.
+          </p>
+          <p>“Give it back,” said Wren. Her helmet slid over her eyes. She pushed it up again.</p>
+          <p>“Look first,” said the dragon.</p>
+          <p>
+            Wren looked. Inside the bell, on a nest of sheep’s wool, lay an egg as grey as a river
+            stone.
+          </p>
+          <p>
+            “Bronze holds the heat,” said the dragon. “I breathed on that bell for six nights.” She
+            opened her mouth to show how, and there was only smoke.
+          </p>
+          <footer>8</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page right">
+          <div class="picture half" data-picture="egg"></div>
+          <p>“How long has your fire been out?”</p>
+          <p>“Since yesterday. I am very old, and it is a very large bell.”</p>
+          <p>
+            Wren thought of the red one, and the mill. Then she put down the sword, because she
+            needed both hands, and took the lid off the pot.
+          </p>
+          <footer>9</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left art"><div class="picture" data-picture="by-the-fire"></div></div>
+      </section>
+      <section id="three">
+        <div class="page right">
+          <h2><small>Chapter three</small>Embers</h2>
+          <p class="first">
+            <span class="cap">T</span>hey worked all night. Wren packed the embers around the bell,
+            and the dragon fed them heather, one sprig at a time, with claws that could have opened
+            a church door. When the coals sank, Wren broke up her shield. The fox did not seem to
+            mind.
+          </p>
+          <p>
+            Talk to it, the smith had said. So Wren told the embers about Button and the geese. She
+            told them about Dame Hild’s eyes. Towards morning she ran out of things to tell, and
+            sang the only song she knew all the way through, which was a rude one about a miller.
+          </p>
+          <p>Inside the bell, something knocked.</p>
+          <footer>11</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left">
+          <p>
+            The egg cracked from top to bottom. What climbed out was wet and cross and no bigger
+            than a cat. It looked at its mother. It looked at Wren. Then it sneezed, and the sneeze
+            was a small gold flame, and it set fire to Wren’s sleeve.
+          </p>
+          <p>
+            The old dragon leaned down and breathed in. The flame bent towards her like grass in the
+            wind. Somewhere deep in her chest, with a thump that shook snow from the roof, her own
+            fire caught.
+          </p>
+          <p>
+            “Ah,” said the dragon, and she turned the colour of new leaves, beginning at the nose.
+          </p>
+          <footer>12</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page right">
+          <p>
+            “You may have your bell,” she said. “I took it without asking. I would have asked, but
+            whenever I come near, you ring it.”
+          </p>
+          <p>Wren considered this. It was the most sensible complaint she had ever heard.</p>
+          <p>“Can you carry it home?” she said. “And me?”</p>
+          <p>
+            The dragon stretched one wing, and then the other. They filled the cave from wall to
+            wall.
+          </p>
+          <p>“And,” said Wren, because a knight looks after her own, “a horse?”</p>
+          <footer>13</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left art"><div class="picture" data-picture="flight"></div></div>
+      </section>
+      <section>
+        <div class="page right">
+          <p>
+            Carrow saw them come at sunrise. There was one dragon, one bell, one knight holding on
+            with both arms, and one horse with his eyes tightly shut.
+          </p>
+          <p>
+            The knights ran for their armour. Nobody rang a warning, because there was nothing to
+            ring. The dragon set the bell down in the square as gently as an egg.
+          </p>
+          <p>
+            It hangs in the tower again, and it still rings when a dragon crosses the mountains. But
+            now it rings twice, which means <em>put the kettle on</em>.
+          </p>
+          <footer>15</footer>
+        </div>
+      </section>
+      <section>
+        <div class="page left">
+          <div class="end">
+            <div class="picture half" data-picture="tower"></div>
+            <p>
+              And if you look up on a clear winter night, you may see a small gold flame going round
+              and round the tower, much too close to the rope.
+            </p>
+            <p class="fin">The end</p>
+          </div>
+        </div>
       </section>
       <section data-book="back-cover" class="cover">
-        <div><p>The end</p></div>
+        <div class="board"><div class="picture" data-picture="back-cover"></div></div>
       </section>
-    </div>
+    </main>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

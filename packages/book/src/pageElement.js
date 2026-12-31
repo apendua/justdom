@@ -28,7 +28,8 @@ export function holdSize(element, { width, height }) {
     ...["height", "min-height", "max-height"].map((name) => [name, `${height}px`]),
   ].map(([name, value]) => {
     const own = [name, style.getPropertyValue(name), style.getPropertyPriority(name)];
-    style.setProperty(name, value);
+    // As important as a stylesheet's rule can be, so that none beats it.
+    style.setProperty(name, value, "important");
     return own;
   });
   return () => {

@@ -298,10 +298,27 @@ describe("where the parts of a book lie", () => {
       assert.ok(Math.abs(position.getZ(last) - (z + lift * Math.cos(angle))) < 1e-7, name);
       if (lift) assert.ok(Math.abs(color.getW(last) - 0.32 * Math.sin(angle)) < 1e-7, name);
     }
-    const side = (/** @type {string} */ name) =>
-      /** @type {THREE.Material} */ (book.part(name).material).side;
-    assert.equal(side("book-front-shade"), THREE.FrontSide);
-    assert.equal(side("book-back-shade"), THREE.BackSide);
+  });
+
+  it("draws the paper from both sides, and each shadow over the page on its side", async () => {
+    const book = await drawn(4);
+    for (const [name, side] of /** @type {const} */ ([
+      ["book-paper", THREE.DoubleSide],
+      ["book-front-shade", THREE.FrontSide],
+      ["book-back-shade", THREE.BackSide],
+    ])) {
+      const mesh = book.part(name);
+      const material = /** @type {THREE.Material} */ (mesh.material);
+      assert.equal(material.side, side, name);
+      // Its geometry's bounds are those of a flat sheet.
+      assert.equal(mesh.frustumCulled, false, name);
+      if (name !== "book-paper") {
+        // Past the slots of the world's panels, and short of a draggable panel's strips.
+        assert.ok(mesh.renderOrder > 5e7 && mesh.renderOrder < 1e8, name);
+        assert.ok(material.transparent, name);
+        assert.equal(material.depthWrite, false, name);
+      }
+    }
   });
 });
 

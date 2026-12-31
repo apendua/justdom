@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, describe, it, mock } from "node:test";
 import * as THREE from "three";
-import { Signal } from "justdom-signal";
+import { effects, onCleanup, Signal } from "justdom-signal";
 import { book } from "./book.js";
 import { hardcover } from "./presets.js";
 import { markup, testScene } from "./test/scene.js";
@@ -99,6 +99,29 @@ describe("turning a book from code", () => {
   });
 });
 
+describe("the placement", () => {
+  it("is applied to the book's group, and undone with the book", async () => {
+    const { source } = markup(4);
+    cleanups.push(() => source.remove());
+    const scene = testScene();
+    /** @type {string[]} */
+    const undone = [];
+    const unmount = scene.mount(
+      book(scene.ctx, source, [
+        effects((group) => {
+          group.position.set(1, 2, 3);
+          onCleanup(() => undone.push(group.name));
+        }),
+      ]),
+    );
+    const { x, y, z } = /** @type {THREE.Object3D} */ (scene.root.getObjectByName("book")).position;
+    assert.deepEqual([x, y, z], [1, 2, 3]);
+    assert.deepEqual(undone, []);
+    unmount();
+    assert.deepEqual(undone, ["book"]);
+  });
+});
+
 describe("the mounted pages", () => {
   it("are the open spread, then its neighbours, and the goal's during a run", async () => {
     const { source, children } = markup(12);
@@ -124,12 +147,37 @@ describe("the mounted pages", () => {
     assert.deepEqual(faces(), [8, 9, 10, 11, 12]);
   });
 
+  it("show their paper and no loading frame until they are built", async () => {
+    const { source } = markup(4, () => `<button ${CONTROL}></button>`.repeat(4));
+    // With no budget a page takes several frames to build.
+    const scene = testScene({ budget: 0, loadingFrame: { delay: 0, minimumTime: 0 } });
+    const unmount = scene.mount(book(scene.ctx, source, [], { opening: Signal.of(1) }));
+    cleanups.push(() => {
+      unmount();
+      source.remove();
+    });
+    const added = mock.method(THREE.Object3D.prototype, "add");
+    await scene.settle();
+    const names = added.mock.calls.flatMap(({ arguments: objects }) =>
+      objects.map(({ name }) => name),
+    );
+    assert.ok(names.length > 0, "the pages were built meanwhile");
+    assert.ok(!names.includes("loading-frame"));
+  });
+
   it("have the preset's size, and their own styles back after", async () => {
     const { page, children, opening, run, settle, unmount } = await mounted(12, { at: 2 });
     const { width, height } = hardcover.page;
-    assert.equal(page(2).style.width, `${width}px`);
-    assert.equal(page(2).style.height, `${height}px`);
-    assert.equal(page(2).style.boxSizing, "border-box");
+    const { style } = page(2);
+    for (const [name, value] of [
+      ["box-sizing", "border-box"],
+      ...["width", "min-width", "max-width"].map((name) => [name, `${width}px`]),
+      ...["height", "min-height", "max-height"].map((name) => [name, `${height}px`]),
+    ]) {
+      assert.equal(style.getPropertyValue(name), value, name);
+      // Over an important rule of the author's stylesheet.
+      assert.equal(style.getPropertyPriority(name), "important", name);
+    }
 
     const styled = page(12);
     const own = "color: red; width: 50% !important;";

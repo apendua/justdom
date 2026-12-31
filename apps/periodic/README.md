@@ -6,7 +6,9 @@ Mendeleev left in 1869 and 1871 shown as the elements he predicted, under the na
 in 1871. Point at a tile and a popup comes up over it while the panel above the transition metals
 shows the element in full, with a Bohr model of its shells. In a headset it is the same DOM,
 mirrored into one panel bent round the viewer, without the popup or the Bohr model, and the atom of
-the element under the ray turns in three dimensions beside the table.
+the element under the ray turns in three dimensions beside the table. A session's header has a
+Passthrough switch, an **FPS** button and a ×. The frame rate is off until FPS is pressed, and no
+frames are counted while it is off.
 
 ## Running it
 
@@ -40,13 +42,14 @@ can present nothing, and fails if the headset scene is fetched. Then it plays a 
 emulated headset: it points the ray at iron's tile and checks that the inspector shows iron, that no
 popup comes up and that nothing on the table has a transition to run, pins it with the trigger,
 points at a tile at each edge of the curve, presses Discovery and the 1869 chip and checks that the
-table counts 63 known elements with gallium's tile a predicted gap, and leaves by the ×. Last it
-enters and leaves a second session and fails if the renderer then holds more geometries than after
-the first. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a stack
-for anything the page throws. It drives the browser and the controller through `justdom-xr/driver`;
-`CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull request that
-changes this app or a package it imports runs it, with the other apps' checks, from
-`.github/workflows/driven.yml`.
+table counts 63 known elements with gallium's tile a predicted gap, checks that no frame rate shows
+until the header's FPS button puts it up and that a second press takes it down, and leaves by the ×.
+Last it enters and leaves a second session and fails if the renderer then holds more geometries than
+after the first. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a
+stack for anything the page throws. It drives the browser and the controller through
+`justdom-xr/driver`; `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A
+pull request that changes this app or a package it imports runs it, with the other apps' checks,
+from `.github/workflows/driven.yml`.
 
 ## How it is put together
 

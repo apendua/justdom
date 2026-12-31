@@ -22,6 +22,8 @@
  * - the ray on a tile at each edge, where the curve has it, hovers it;
  * - Discovery, then the 1869 chip, turn the table back to Mendeleev's year,
  *   with gallium's tile a gap he foretold;
+ * - the session starts with no frame rate panel, the header's FPS button
+ *   puts it up and a second press takes it down;
  * - the × ends the session;
  * - a second session, entered and left, holds no more geometry on the GPU
  *   than the first left behind, so the atom is not built again each time.
@@ -276,6 +278,23 @@ async function main() {
     await frames(page, 30);
     if (SHOTS) {
       await page.screenshot({ path: join(SHOTS, "session-1869.png") });
+    }
+
+    console.log("\n== the frame rate");
+    {
+      /** How many objects hang off the camera: the frame rate panel, when up. */
+      const onCamera = () =>
+        page.evaluate(() =>
+          /** @type {any} */ (window).threeScenes[0]
+            .getObjectsByProperty("isCamera", true)
+            .reduce((n, /** @type {any} */ camera) => n + camera.children.length, 0),
+        );
+      const before = await onCamera();
+      check(before === 0, "the session shows no frame rate until it is asked for");
+      await pressButton("FPS");
+      check((await onCamera()) > before, "FPS puts up the frame rate panel");
+      await pressButton("FPS");
+      check((await onCamera()) === before, "and a second press takes it down");
     }
 
     console.log("\n== the ×");

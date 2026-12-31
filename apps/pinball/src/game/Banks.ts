@@ -3,8 +3,9 @@ import type { StandUp } from "../machine/types.ts";
 /**
  * The banks of stand-up targets, by these rules:
  *
- * - **A hit** on a target while the game is live and not tilted lights it. A hit on one that
- *   is lit already scores what the target scores and changes nothing.
+ * - **A hit** on a target while the game is live and not tilted lights it. A
+ *   hit on one that is lit already scores what the target scores and changes
+ *   nothing.
  * - **The last of a bank** to light scores `BANK_BONUS` on top. The whole bank
  *   flashes for `BANK_FLASH` seconds and goes out, and can be lit again. Hits
  *   on it while it flashes light nothing.

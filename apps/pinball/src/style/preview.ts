@@ -1,5 +1,6 @@
 import { onPlayfield, slab, trackSides } from "../machine/geometry.ts";
 import type { Machine, OnLevel, Point } from "../machine/types.ts";
+import { bumperFace } from "./print.ts";
 import type { Decor } from "./types.ts";
 
 /**
@@ -39,7 +40,15 @@ export function tablePreview(
     ...machine.gates.filter(on).map(({ from, to }) => line([from, to], colors.gate, 0.6)),
     ...machine.rails.filter(on).map(({ points }) => line(points, colors.rail, 0.8)),
     ...machine.bumpers.flatMap((bumper, i) =>
-      on(bumper) ? [disc(bumper.at, bumper.radius, faces?.caps[i % 4].lit ?? colors.cap)] : [],
+      on(bumper)
+        ? [
+            disc(
+              bumper.at,
+              bumper.radius,
+              faces ? faces.caps[bumperFace(faces, i)].lit : colors.cap,
+            ),
+          ]
+        : [],
     ),
   ]);
   const parts = [

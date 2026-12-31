@@ -107,7 +107,7 @@ export interface Picture {
  * Pictures on top of the bumpers' caps and the slingshots, all in one file of
  * six square cells, three across: a cap's face in each of the first two
  * columns' four, row by row, and in the last column, two cells tall, the left
- * slingshot's (`faceUv` in `components/faces.ts`).
+ * slingshot's (`components/faces.ts`).
  */
 export interface Faces {
   url: string;

@@ -38,6 +38,7 @@ import {
   occlusionOf,
 } from "../style/occlusion.ts";
 import { DECK_OPACITY } from "../style/preview.ts";
+import { bumperFace } from "../style/print.ts";
 import type { Decor, LampColors } from "../style/types.ts";
 import { layCapFace, slingshotTop } from "./faces.ts";
 import Glass from "./Glass.ts";
@@ -225,10 +226,10 @@ const BAKE_TIME = 2;
  * laid over it. A theme's picture goes under its SVG. The plastics are drawn
  * over the shade, from the picture or in the walls' colour, since they cover
  * what is under them and their own mesh takes this texture. The browser reads
- * the pictures and the shade is worked out over
- * some frames (`frame`), whichever is done first; until the art is read the
- * texture is the theme's shade colour. The art is kept without the shade, so
- * that the shade can be drawn again darker or lighter (`occlusion`).
+ * the pictures and the shade is worked out over some frames (`frame`),
+ * whichever is done first; until the art is read the texture is the theme's
+ * shade colour. The art is kept without the shade, so that the shade can be
+ * drawn again darker or lighter (`occlusion`).
  */
 class PrintedArt {
   readonly texture: THREE.CanvasTexture;
@@ -411,7 +412,7 @@ const TableView = component(
     };
     // One per bumper, since each cap lights on its own.
     const capColors = machine.bumpers.map(
-      (_, index): LampColors | undefined => faces?.caps[index % faces.caps.length],
+      (_, index): LampColors | undefined => faces?.caps[bumperFace(faces, index)],
     );
     const caps = capColors.map(
       (own) =>
@@ -521,7 +522,7 @@ const TableView = component(
       const { capRadius, capHeight, capCentre } = bumperShape(machine, bumper);
       const geometry = keep(new THREE.CylinderGeometry(capRadius, capRadius, capHeight, 32));
       if (faces) {
-        layCapFace(geometry, capRadius, index % faces.caps.length);
+        layCapFace(geometry, capRadius, bumperFace(faces, index));
       }
       // A cylinder's side, its top and its bottom each take a material.
       const mesh = new THREE.Mesh(

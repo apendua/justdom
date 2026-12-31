@@ -1,4 +1,4 @@
-import { store } from "justdom-signal";
+import { batch, store } from "justdom-signal";
 import type { SliderRange } from "./components/sliderDrag.ts";
 import { FIRST_TABLE, type TableId } from "./machine/tables.ts";
 import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
@@ -69,8 +69,13 @@ export function createSettings(): Settings {
   });
 }
 
-/** Choose a table, and with it the theme it was drawn with, if it has one. */
+/**
+ * Choose a table, and with it the theme it was drawn with, if it has one. Both
+ * at once, so that one cabinet is built for the two.
+ */
 export function chooseTable(settings: Settings, table: TableId): void {
-  settings.table = table;
-  settings.theme = TABLE_THEMES[table] ?? settings.theme;
+  batch(() => {
+    settings.table = table;
+    settings.theme = TABLE_THEMES[table] ?? settings.theme;
+  });
 }

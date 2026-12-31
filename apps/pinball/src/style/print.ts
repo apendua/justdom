@@ -2,7 +2,7 @@ import { DEGREES, flipperTip, onPlayfield, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
-import type { Lamp, LampColors, Painting, Theme } from "./types.ts";
+import type { Faces, Lamp, LampColors, Painting, Theme } from "./types.ts";
 
 /**
  * The printed playfield, as an SVG document over the machine's slab.
@@ -31,10 +31,15 @@ function lampPath(lamp: Lamp): string {
   return loop(lampOutline(lamp.shape)) + (hole ? loop(hole) : "");
 }
 
+/** Which of a theme's faces a bumper has, by its place in the machine. */
+export function bumperFace({ caps }: Faces, bumper: number): number {
+  return bumper % caps.length;
+}
+
 /** The colours a theme gives a lamp: its own, but for a bumper with a face. */
 export function lampColors({ lit, unlit, faces }: Theme, lamp: Lamp): LampColors {
   if (faces && lamp.kind === "hit" && lamp.part === "bumper") {
-    return faces.caps[lamp.index % faces.caps.length];
+    return faces.caps[bumperFace(faces, lamp.index)];
   }
   return { lit: lit[lamp.color], unlit: unlit[lamp.color] };
 }

@@ -16,7 +16,6 @@ const c = {
   coral: "#ff5f8f",
   cyan: "#5fd4ff",
   white: "#fff3d6",
-  brass: "#b98a4a",
   navy: "#141a30",
 };
 

@@ -29,6 +29,8 @@ import {
   DEFAULT_WALL_BOUNCE,
   FLIPPER_RISE,
   type Hit,
+  type Nudge,
+  NUDGES,
   STEP,
   type StepResult,
   swing,
@@ -1871,6 +1873,70 @@ describe("the Cascade table's kicker", () => {
     expect(across).toBeLessThan(-kicker.kick / 2);
     expect(highest).toBeLessThanOrEqual(start + 0.1);
     table.dispose();
+  });
+});
+
+describe("a nudge under Rapier", () => {
+  it("turns the ball the way it shoves, once, and says so", () => {
+    const table = new Table(demoMachine);
+    for (const [way, [x, y]] of Object.entries(NUDGES) as [Nudge, Point][]) {
+      table.dropBall([0, 40], [10, -20]);
+      table.nudge(way);
+      expect(velocity(table)[0]).toBeCloseTo(10 + x, 4);
+      expect(velocity(table)[1]).toBeCloseTo(-20 + y, 4);
+      expect(table.step(STEP).nudged).toBe(way);
+      expect(table.step(STEP).nudged).toBeNull();
+    }
+    table.dispose();
+  });
+
+  it("saves a ball falling between the flippers, given in time", () => {
+    /** Whether a ball down the middle, nudged at `at`, meets a flipper. */
+    const saved = (at: number | null) => {
+      const table = new Table(demoMachine);
+      table.dropBall([0, 45], [0, -60]);
+      let nudged = at === null;
+      let met = false;
+      run(table, 3, (result) => {
+        if (!nudged && where(table)[1] < (at ?? 0)) {
+          nudged = true;
+          table.nudge("left");
+        }
+        met ||= result.hits.some((hit) => hit.kind === "flipper");
+        return met || result.drained;
+      });
+      table.dispose();
+      return met;
+    };
+    expect(saved(null)).toBe(false);
+    expect(saved(30)).toBe(true);
+  });
+
+  it("leaves a ball in a track to roll on as it was", () => {
+    /** How many steps a ball takes up the climb, nudged on the way or not. */
+    const climbed = (nudge: boolean) => {
+      const table = new Table(summitMachine);
+      const [[x, y], [nextX, nextY]] = climb.points;
+      const reach = Math.hypot(nextX - x, nextY - y);
+      const way: Point = [(nextX - x) / reach, (nextY - y) / reach];
+      table.dropBall([x - way[0] * 2, y - way[1] * 2], [way[0] * 330, way[1] * 330]);
+      let out = false;
+      let nudged = !nudge;
+      let steps = 0;
+      // Step by step, since the nudge would change the time by a few only.
+      while (!out && steps < 3 / STEP) {
+        steps += 1;
+        out = table.step(STEP).hits.some((hit) => hit.kind === "track");
+        if (!nudged && table.ballRaised()) {
+          nudged = true;
+          table.nudge("up");
+        }
+      }
+      table.dispose();
+      expect(out && nudged).toBe(true);
+      return steps;
+    };
+    expect(climbed(true)).toBe(climbed(false));
   });
 });
 

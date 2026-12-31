@@ -2,7 +2,8 @@
  * The machine's noises: a flipper's coil, a pop bumper, a slingshot's kick,
  * a rubber post, the plunger's shot, the ball going down the drain, the
  * steel ball meeting a wall or a flipper's blade, the ball ringing on a
- * steel rail, a coin picked up and a drone destroyed.
+ * steel rail, a coin picked up, a drone destroyed, the cabinet shoved, and the
+ * buzz of a tilt.
  *
  * They follow `@apendua/sound`'s click: waveforms written out sample by
  * sample rather than shipped as files, so they cost no request and no
@@ -125,6 +126,30 @@ export function createPlungerWaveform(sampleRate: number): Float32Array<ArrayBuf
   });
 }
 
+/** The cabinet shoved: a dull thump of wood, lower than anything on it. */
+export function createNudgeWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 110,
+    to: 55,
+    duration: 0.16,
+    decay: 22,
+    edge: 0.3,
+    noise: 0.7,
+  });
+}
+
+/** The table tilted: a harsh, low buzz, held and then cut off. */
+export function createTiltWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 150,
+    to: 120,
+    duration: 0.6,
+    decay: 2,
+    edge: 0.9,
+    noise: 0.2,
+  });
+}
+
 /** The ball lost down the drain: one long note falling away. */
 export function createDrainWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
   return createSweepWaveform(sampleRate, {
@@ -161,6 +186,10 @@ export interface Sounds {
   drone: Voices["play"];
   plunger: Voices["play"];
   drain: Voices["play"];
+  /** The cabinet shoved. */
+  nudge: Voices["play"];
+  /** The table tilted, by a shove too many. */
+  tilt: Voices["play"];
 }
 
 /**
@@ -197,5 +226,7 @@ export function createSounds(listener: THREE.AudioListener, volume: () => number
     drone: pool(createDroneWaveform(rate), 0.6, 2),
     plunger: pool(createPlungerWaveform(rate), 0.6, 1),
     drain: pool(createDrainWaveform(rate), 0.45, 1),
+    nudge: pool(createNudgeWaveform(rate), 0.6, 2),
+    tilt: pool(createTiltWaveform(rate), 0.5, 1),
   };
 }

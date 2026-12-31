@@ -1,11 +1,12 @@
 import type { Holder, PlungerAction } from "../input/actions.ts";
-import type { Side } from "../physics/table.ts";
+import type { Nudge, Side } from "../physics/table.ts";
 import type { Game } from "./Game.ts";
 
 /** What the inputs do to one cabinet, once the menu has let them through. */
 export interface Controls {
   flipper(side: Side, held: boolean, by: Holder): void;
   plunger(action: PlungerAction, by: Holder): void;
+  nudge(way: Nudge): void;
   /** Lower the flippers, drop the plunger and forget who held them. */
   letGo(): void;
 }
@@ -33,6 +34,11 @@ export interface Controls {
  *   forgotten with it: the next `pull` from any input starts afresh, and a
  *   `shoot` from a former holder is nothing.
  *
+ * A nudge is not held. It goes to the game, and one that tilts the table
+ * empties both flippers' sets. While the table is tilted a hold on a flipper
+ * is nothing, so a button held as the next ball comes has to be let go and
+ * pressed again.
+ *
  * `letGo` empties every set at once, as if each holder's hold had been lost,
  * which is what the menu opening does. A release that comes later, from an
  * input that held something then, is from an input in no set.
@@ -48,10 +54,16 @@ export function createControls(
 ): Controls {
   const flippers: [Set<Holder>, Set<Holder>] = [new Set(), new Set()];
   const plunger = new Set<Holder>();
+  const lowerFlippers = () => {
+    flippers.forEach((holders, side) => {
+      holders.clear();
+      table.setFlipper(side as Side, false);
+    });
+  };
   return {
     flipper(side, held, by) {
       const holders = flippers[side];
-      if (held) {
+      if (held && !game.state.tilted) {
         holders.add(by);
       } else {
         holders.delete(by);
@@ -83,11 +95,14 @@ export function createControls(
           return;
       }
     },
+    nudge(way) {
+      game.nudge(way);
+      if (game.state.tilted) {
+        lowerFlippers();
+      }
+    },
     letGo() {
-      flippers.forEach((holders, side) => {
-        holders.clear();
-        table.setFlipper(side as Side, false);
-      });
+      lowerFlippers();
       plunger.clear();
       game.cancelPull();
     },

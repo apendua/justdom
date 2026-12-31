@@ -33,6 +33,7 @@ import type { Lamp } from "./types.ts";
  * - **The show** is a wave up the table that every lamp follows at least.
  * - **Attract**, while the game is not live, is a slower wave every lamp
  *   follows at least. Pass and hit lamps still answer the ball.
+ * - **A tilted table** is dark: every lamp is out until the ball is put back.
  * - **The ball put back by hand** clears the latched lanes, the letters,
  *   the lit bumpers and the show, and dims every lamp, which comes back over
  *   `DIM_FADE` seconds. The drain puts the ball back in the lane, and so does
@@ -66,6 +67,8 @@ export interface LightsInput {
   raised: boolean;
   /** Whether the game is live: a ball in play that scores. */
   live: boolean;
+  /** Whether the table is tilted, with the ball still on it. */
+  tilted: boolean;
   hits: readonly Pick<Hit, "kind" | "index">[];
   /** Whether the ball was put somewhere by hand since the last frame. */
   placed: boolean;
@@ -110,7 +113,7 @@ export class Lights {
     return this.letters;
   }
 
-  frame({ dt, ball, raised, live, hits, placed, flippers }: LightsInput): void {
+  frame({ dt, ball, raised, live, tilted, hits, placed, flippers }: LightsInput): void {
     this.time += dt;
     if (this.show > 0) {
       this.show -= dt;
@@ -182,7 +185,7 @@ export class Lights {
       }
     }
 
-    const shade = 1 - DIM_DEPTH * this.dim;
+    const shade = tilted ? 0 : 1 - DIM_DEPTH * this.dim;
     const t = this.time;
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];

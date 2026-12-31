@@ -8,6 +8,7 @@ import {
   pageHud,
   showPointing,
 } from "justdom-three/page";
+import { pageCurtain } from "./curtain.js";
 import { hapticSwitch } from "./hapticSwitch.js";
 import { focusLoupe } from "./loupe.js";
 import { loupeFocus, loupeHook, loupeLook } from "./loupeState.js";
@@ -1083,11 +1084,14 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   // under the fingertip (`showPointing`).
   showPointing.set(false);
 
+  const curtain = pageCurtain();
   const started = () => {
     applyLook();
+    curtain.show();
     layer.style.display = "block";
   };
   const ended = () => {
+    curtain.hide();
     layer.style.display = "none";
     loupe.hide();
     if (finger) {

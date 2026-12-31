@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "On an iPhone, the strips behind Safari's bars show the backdrop's colour during a phone session instead of the page",
+      "type": "patch",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

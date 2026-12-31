@@ -13,7 +13,7 @@ import { markup, testScene } from "./test/scene.js";
 /** Longer than any run takes. */
 const A_LONG_TURN = 3500;
 const WIDTH = hardcover.width;
-/** The middle of the right-hand strip. */
+/** A place on the right-hand strip. */
 const EDGE = 0.94 * WIDTH;
 /** The place where a leaf that has turned by `progress` is held. */
 const over = (/** @type {number} */ progress) => WIDTH * Math.cos(Math.PI * progress);
@@ -299,15 +299,15 @@ describe("the strip", () => {
   const { width, height } = hardcover.page;
   const content = `<button style="cursor: pointer; width: ${width}px; height: ${height}px"></button>`;
 
-  it("takes the outer 12% of the page, and what is beside it is the page's", async () => {
+  it("takes the outer 24% of the page, and what is beside it is the page's", async () => {
     for (const way of /** @type {const} */ ([1, -1])) {
       const { page, aim, press, opening } = await mounted({ content });
       let pressed = 0;
       page(way > 0 ? 5 : 4).addEventListener("click", () => (pressed += 1));
-      aim(way * 0.879 * WIDTH, 0);
+      aim(way * 0.759 * WIDTH, 0);
       press();
       assert.deepEqual([pressed, opening.get()], [1, 3], "just outside it");
-      aim(way * 0.881 * WIDTH, 0);
+      aim(way * 0.761 * WIDTH, 0);
       press();
       assert.deepEqual([pressed, opening.get()], [1, 3 + way], "just inside it");
     }

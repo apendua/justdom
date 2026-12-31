@@ -107,7 +107,7 @@ The types `BookTurnEvent` and `BookPageNeededEvent` are exported.
 - **A strip along the outer edge of each side turns its leaf.** A press there turns it, and presses
   in quick succession add up. A pull takes the leaf along with the hand, and once let go it goes on
   to the nearer side.
-- **Keep the strip clear.** It is 12% of the page's width in `hardcover`, 58px of its 480, and lies
+- **Keep the strip clear.** It is 24% of the page's width in `hardcover`, 116px of its 480, and lies
   over the page. A link, a button or a field under it cannot be pressed in the scene. A side with no
   leaf left to turn has no strip.
 - **A link to an id in the book turns to its page**, such as `<a href="#nile">`, and the browser
@@ -186,5 +186,5 @@ for `page`.
 | `overhang`       | 0.004                         | How far a cover reaches past the pages.                                             |
 | `board`          | `"#6b2f2a"`                   | The covers' colour, seen inside them and round their pages.                         |
 | `softness`       | 0.7                           | How far the free edge of a turning leaf leads its spine, from 0, stiff, to about 1. |
-| `edgeShare`      | 0.12                          | How much of a page's width is the strip that turns it, from 0 to 1.                 |
+| `edgeShare`      | 0.24                          | How much of a page's width is the strip that turns it, from 0 to 1.                 |
 | `turnTime`       | 0.9                           | How long one leaf takes to turn, in seconds.                                        |

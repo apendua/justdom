@@ -54,7 +54,7 @@ function playClips(book: HTMLElement): void {
   for (const video of book.querySelectorAll("video")) {
     if (!lessMotion.matches && (!inSession || video.closest("[data-open]"))) {
       // Refused in an iPhone's low power mode, and cut short by a pause.
-      // Either way the clip shows a still.
+      // Either way the clip shows a still, in a session once it has loaded.
       video.play().catch(() => {});
     } else {
       video.pause();

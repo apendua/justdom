@@ -23,7 +23,7 @@
  * - its pictures move on the page, and not for a reader who asks for less
  *   motion;
  * - in a session only the open pages' pictures move, and none while a leaf
- *   turns;
+ *   turns, and after it they all move again;
  * - a link on the contents page and the arrow keys turn it;
  * - the button on a page switches the text to Polish.
  *
@@ -361,6 +361,12 @@ async function readStory(browser, url) {
   await page.waitForTimeout(300);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 360, `on a phone the page stays as wide as the screen in a session: ${width}`);
+
+  await page.evaluate(() =>
+    /** @type {any} */ (window).threeRenderers.at(-1).xr.getSession().end(),
+  );
+  await page.waitForSelector("#book:not([data-in-session])", { timeout: TIMEOUT }).catch(() => {});
+  check((await moving()) === all, `after it every picture moves again: on ${await moving()}`);
 
   checkComplaints(complaints);
   await page.close();

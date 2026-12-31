@@ -154,11 +154,14 @@ atlas.addEventListener("bookpageneeded", async (event) => {
   const { page } = (event as BookPageNeededEvent).detail;
   if (loading.has(page)) return;
   loading.add(page);
-  const section = document.createElement("section");
-  section.dataset.bookPage = String(page);
-  section.innerHTML = await (await fetch(`/pages/${page}.html`)).text();
-  atlas.append(section);
-  loading.delete(page);
+  try {
+    const section = document.createElement("section");
+    section.dataset.bookPage = String(page);
+    section.innerHTML = await (await fetch(`/pages/${page}.html`)).text();
+    atlas.append(section);
+  } finally {
+    loading.delete(page);
+  }
 });
 ```
 

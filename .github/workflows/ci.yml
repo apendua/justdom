@@ -38,10 +38,11 @@ jobs:
           # `rush change --verify` compares the branch with develop.
           fetch-depth: 0
       - name: Check that media is in LFS
-        # A video or sound committed from a machine without Git LFS, or on a
-        # branch older than its rule in .gitattributes, goes into the history
-        # whole, and only a rewrite takes it out again.
-        run: git lfs fsck --pointers HEAD
+        # A video or sound committed from a machine without Git LFS goes into
+        # the history whole, and only a rewrite takes it out again. So this
+        # looks at every file the commits since the first parent add, those a
+        # later commit mended or removed included, by the rules at the tip.
+        run: common/scripts/check-lfs.sh HEAD^1 HEAD
       - name: Fetch the LFS files
         uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7

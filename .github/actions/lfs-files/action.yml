@@ -27,3 +27,6 @@ runs:
       run: |
         git lfs install --local
         git lfs pull
+        # Drop what the restored cache holds of older versions, so that the
+        # cache does not grow with every new take of a clip.
+        git lfs prune --recent

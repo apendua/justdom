@@ -43,11 +43,14 @@ node common/scripts/install-run-rush.js build
 
 Sound and video are kept in [Git LFS](https://git-lfs.com): every `.mp3`, `.wav`, `.mp4`, `.webm`
 and `.mov`, by the rules in [`.gitattributes`](.gitattributes). Install `git-lfs` and run
-`git lfs install` once on your machine, before cloning if you can. In a clone made without it, those
-files are small text pointers until `git lfs pull`, and a video committed there goes into the
-history whole. CI fails such a pull request (`git lfs fsck --pointers`). To mend it, run
-`git add --renormalize <file>` and amend the commit that added the file, so that the video itself
-never reaches `develop`.
+`git lfs install --skip-repo` once on your machine, before cloning if you can. `rush install` adds
+the hook that uploads the files on a push
+([`common/git-hooks/pre-push`](common/git-hooks/pre-push)).
+
+In a clone made without `git-lfs`, those files are small text pointers until `git lfs pull`, and a
+video committed there goes into the history whole. CI fails a pull request when any of its commits
+holds such a file, even one mended later, so rewrite the commit that added it:
+`git add --renormalize <file>` and amend.
 
 Images stay in plain Git, since most are small and change rarely. Add one over 500 kB to LFS by its
 path, before its first commit:

@@ -3,13 +3,15 @@ import type { StandUp } from "../machine/types.ts";
 /**
  * The banks of stand-up targets, by these rules:
  *
- * - **A hit** on a target while the game is live lights it. A hit on one that
+ * - **A hit** on a target while the game is live and not tilted lights it. A hit on one that
  *   is lit already scores what the target scores and changes nothing.
  * - **The last of a bank** to light scores `BANK_BONUS` on top. The whole bank
  *   flashes for `BANK_FLASH` seconds and goes out, and can be lit again. Hits
  *   on it while it flashes light nothing.
  * - **The ball put back by hand**, by the drain or a new game, puts every
  *   target out, as it does the lanes and the letters (`style/lights.ts`).
+ * - **A tilt** puts every target out too, and with them a bank's flash, since
+ *   a tilted table is dark.
  *
  * `levels` is how brightly each target is lit, from 0 to 1, for the scene and
  * for the lamps that go with them. Nothing is allocated per frame.

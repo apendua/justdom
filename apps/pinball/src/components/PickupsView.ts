@@ -18,9 +18,9 @@ import { overlay } from "./LampsView.ts";
  * and bobs, and one that is hit flashes and flies apart in `SHARDS` pieces.
  * Either has a shadow under it, grows as it appears, shrinks as it leaves, and
  * blinks for the last `WARNING` seconds of its stay. The blink goes by the
- * slot's time like the rest, so one whose stay stands still between two balls
- * goes on blinking until the next one. All of it stays under the glass, which
- * over a table of one level is `PART_HEIGHT` up.
+ * slot's time like the rest, so one whose stay stands still between two balls,
+ * or on a tilted table, goes on blinking until the next ball. All of it stays
+ * under the glass, which over a table of one level is `PART_HEIGHT` up.
  */
 
 /** How long one takes to grow to its size, in seconds. */

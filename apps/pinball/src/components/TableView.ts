@@ -373,7 +373,7 @@ const TableView = component(
     sounds: THREE.Object3D,
     settings: Readonly<Pick<Settings, "shading" | "glass">>,
   ) => {
-    const { machine, decor, table, pickups, banks, lights, trail, lamps } = cabinet.get();
+    const { machine, decor, table, pickups, banks, lights, trail, lamps, shake } = cabinet.get();
     const { parts, glow, shade, faces } = decor.theme;
     const box = slab(machine);
     const spanX = box.max[0] - box.min[0];
@@ -554,10 +554,16 @@ const TableView = component(
     const gateSwings = machine.gates.map((gate) => gateSwing(gate) * GATE_SWING);
     let last: number | undefined;
 
+    // The whole table, which a nudge moves along its own slope.
+    const whole = new THREE.Group();
+    const slopeUp = Math.sin(machine.tilt * DEGREES);
+    const slopeAlong = Math.cos(machine.tilt * DEGREES);
+
     const pose = { x: 0, y: 0, z: 0 };
     const rotation = { x: 0, y: 0, z: 0, w: 1 };
     const ballAt: [number, number] = [0, 0];
     useFrame(ctx, (time) => {
+      whole.position.set(shake.x / 100, (shake.y * slopeUp) / 100, (-shake.y * slopeAlong) / 100);
       print.frame();
       table.readBall(pose);
       ballAt[0] = pose.x;
@@ -609,7 +615,7 @@ const TableView = component(
       ),
     );
 
-    return $(new THREE.Group(), [
+    return $(whole, [
       effects((o) => {
         o.rotation.x = machine.tilt * DEGREES;
         o.scale.setScalar(0.01);

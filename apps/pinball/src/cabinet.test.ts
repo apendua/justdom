@@ -1,4 +1,4 @@
-import { Derived } from "justdom-signal";
+import { Derived, Effect } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import { Menu } from "./game/menu.ts";
@@ -7,16 +7,15 @@ import { crownMachine } from "./machine/crown.ts";
 import { novaMachine } from "./machine/nova.ts";
 import type { Machine } from "./machine/types.ts";
 import { createSettings } from "./settings.ts";
+import type { Sounds } from "./sounds.ts";
 import { silentSounds } from "./test/fakes.ts";
 
 const FRAME_MS = 1000 / 90;
 
 /** A table's own cabinet and loop, with the menu that pauses it. */
-function setUp(machine: Machine = crownMachine) {
+function setUp(machine: Machine = crownMachine, sounds: Sounds = silentSounds()) {
   const settings = createSettings();
-  const cabinet = new Derived(() =>
-    createCabinet(machine, "comet", silentSounds(), settings),
-  ).get();
+  const cabinet = new Derived(() => createCabinet(machine, "comet", sounds, settings)).get();
   const menu = new Menu(
     () => cabinet,
     () => {},
@@ -36,27 +35,30 @@ function setUp(machine: Machine = crownMachine) {
   return { cabinet, menu, frames, settings };
 }
 
+/** Throw the ball at a target of Nova's, from in front of it. */
+function strike({ cabinet, frames }: ReturnType<typeof setUp>, index: number): void {
+  const { from, to } = novaMachine.standUps[index];
+  const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+  const out = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+  cabinet.table.dropBall(
+    [(from[0] + to[0]) / 2 + out[0] * 5, (from[1] + to[1]) / 2 + out[1] * 5],
+    [-out[0] * 200, -out[1] * 200],
+  );
+  // The frame the ball is put down on puts the targets out.
+  frames(5);
+}
+
 describe("a bank of targets", () => {
   it("lights each target that is hit in a game, pays the bonus, and goes out on the drain", () => {
-    const { cabinet, menu, frames } = setUp(novaMachine);
+    const app = setUp(novaMachine);
+    const { cabinet, menu, frames } = app;
     const { table, banks, game } = cabinet;
     const bank = novaMachine.standUps.flatMap(({ bank }, i) => (bank === 3 ? [i] : []));
-    const strike = (index: number) => {
-      const { from, to } = novaMachine.standUps[index];
-      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
-      const out = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
-      table.dropBall(
-        [(from[0] + to[0]) / 2 + out[0] * 5, (from[1] + to[1]) / 2 + out[1] * 5],
-        [-out[0] * 200, -out[1] * 200],
-      );
-      // The frame the ball is put down on puts the targets out.
-      frames(5);
-    };
-    strike(bank[0]);
+    strike(app, bank[0]);
     expect(banks.levels[bank[0]], "with no game on").toBe(0);
     menu.newGame();
     game.state.phase = "live";
-    strike(bank[0]);
+    strike(app, bank[0]);
     expect(banks.levels[bank[0]]).toBe(1);
     expect(game.state.score).toBe(50);
     banks.hit(bank[1]);
@@ -76,6 +78,27 @@ describe("a bank of targets", () => {
     game.drained();
     frames(1);
     expect(bank.map((i) => banks.levels[i])).toEqual([0, 0, 0]);
+  });
+
+  it("goes out as the table tilts, and lights and pays nothing after that", () => {
+    const app = setUp(novaMachine);
+    const { cabinet, menu, frames } = app;
+    const { banks, game } = cabinet;
+    const bank = novaMachine.standUps.flatMap(({ bank }, i) => (bank === 3 ? [i] : []));
+    menu.newGame();
+    game.state.phase = "live";
+    strike(app, bank[0]);
+    expect(banks.levels[bank[0]]).toBe(1);
+    const { score } = game.state;
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    expect(game.state.tilted).toBe(true);
+    frames(1);
+    expect(banks.levels[bank[0]]).toBe(0);
+    strike(app, bank[1]);
+    expect(Math.max(...banks.levels)).toBe(0);
+    expect(game.state.score).toBe(score);
   });
 });
 
@@ -123,6 +146,74 @@ describe("a paused game", () => {
   });
 });
 
+describe("a nudged table", () => {
+  /** Start a game and shoot its first ball. */
+  const shoot = ({ menu, frames }: ReturnType<typeof setUp>) => {
+    menu.newGame();
+    frames(1);
+    menu.plunger("pull", "Space");
+    menu.plunger("shoot", "Space");
+  };
+
+  it("moves the way it is shoved and comes back to its place", () => {
+    const app = setUp();
+    const { cabinet, menu, frames } = app;
+    shoot(app);
+    menu.nudge("left");
+    frames(4);
+    expect(cabinet.shake.x).toBeLessThan(-0.2);
+    expect(cabinet.shake.y).toBe(0);
+    frames(90);
+    expect(cabinet.shake.x).toBeCloseTo(0, 5);
+  });
+
+  it("is not nudged from behind the menu", () => {
+    const app = setUp();
+    const { cabinet, menu, frames } = app;
+    shoot(app);
+    menu.menu();
+    menu.nudge("left");
+    menu.menu();
+    frames(4);
+    expect(cabinet.shake.x).toBe(0);
+  });
+
+  it("buzzes once for a tilt", () => {
+    let buzzes = 0;
+    const app = setUp(crownMachine, { ...silentSounds(), tilt: () => buzzes++ });
+    const { cabinet, menu, frames } = app;
+    shoot(app);
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    frames(20);
+    expect(cabinet.game.state.tilted).toBe(true);
+    expect(buzzes).toBe(1);
+    expect(Math.max(...cabinet.lights.levels)).toBe(0);
+  });
+
+  it("keeps the one loop through a tilt, where an effect builds it as the app does", () => {
+    const { cabinet, menu } = setUp();
+    let built = 0;
+    const effect = new Effect(() => {
+      built++;
+      cabinetLoop(
+        cabinet,
+        () => menu.paused,
+        () => null,
+      );
+    });
+    menu.newGame();
+    cabinet.game.state.phase = "live";
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    expect(cabinet.game.state.tilted).toBe(true);
+    expect(built).toBe(1);
+    effect.dispose();
+  });
+});
+
 describe("a coin on the table", () => {
   it("scores for the ball that rolls over it, and is put out", () => {
     const { cabinet, menu, frames } = setUp();
@@ -141,6 +232,44 @@ describe("a coin on the table", () => {
     if (!slot) {
       throw new Error("No coin appeared");
     }
+    const { score } = game.state;
+    table.dropBall(slot.target.at);
+    frames(4);
+    expect(slot.state).toBe("taken");
+    expect(game.state.score).toBe(score + slot.target.score);
+  });
+});
+
+describe("a coin on a tilted table", () => {
+  it("is not met, does not run out, and is there for the next ball", () => {
+    const { cabinet, menu, frames } = setUp();
+    const { game, pickups, table } = cabinet;
+    menu.newGame();
+    game.pull();
+    game.release();
+    const coins = () =>
+      pickups.slots.filter(({ state, target }) => state === "out" && target.kind === "coin");
+    for (let i = 0; i < 90 * 5 && coins().length === 0; i++) {
+      table.dropBall([0, 30]);
+      frames(1);
+    }
+    const [slot] = coins();
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    expect(game.state.tilted).toBe(true);
+    const { left } = slot;
+    for (let i = 0; i < 90 * 5; i++) {
+      table.dropBall(slot.target.at);
+      frames(1);
+    }
+    expect(slot.state).toBe("out");
+    expect(slot.left).toBe(left);
+    expect(coins()).toHaveLength(1);
+    // The next ball picks it up.
+    game.drained();
+    game.pull();
+    game.release();
     const { score } = game.state;
     table.dropBall(slot.target.at);
     frames(4);

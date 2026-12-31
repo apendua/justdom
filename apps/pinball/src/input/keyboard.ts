@@ -4,14 +4,18 @@ import type { Actions } from "./actions.ts";
  * The keys, for a page without a headset and for the emulator: the two shift
  * keys are the flippers, as they are on every desktop pinball since the
  * nineties, with Z and / for a keyboard where a shift is awkward, space is
- * the plunger, enter or N starts a game, and escape or P opens the menu. The
- * emulator's dev UI drives its controllers from WASD, the arrows and Q/E/R, so
- * none of those are taken.
+ * the plunger, X, B and the full stop nudge the table left, up and right, a
+ * thumb's or a finger's reach from the flippers, enter or N starts a game, and
+ * escape or P opens the menu. The emulator's dev UI drives its controllers from
+ * WASD, the arrows and Q/E/R, so none of those are taken.
  */
 export const KEYS = {
   left: ["ShiftLeft", "KeyZ"],
   right: ["ShiftRight", "Slash"],
   plunger: ["Space"],
+  nudgeLeft: ["KeyX"],
+  nudgeUp: ["KeyB"],
+  nudgeRight: ["Period"],
   newGame: ["Enter", "KeyN"],
   menu: ["Escape", "KeyP"],
 } as const;
@@ -25,6 +29,9 @@ const LABELS: Record<Code, string> = {
   ShiftRight: "Right Shift",
   Slash: "/",
   Space: "Space",
+  KeyX: "X",
+  KeyB: "B",
+  Period: "Period",
   Enter: "Enter",
   KeyN: "N",
   Escape: "Esc",
@@ -55,6 +62,18 @@ export function bindKeys(actions: Actions, target: EventTarget = window): () => 
       actions.flipper(1, down, code);
     } else if (KEYS.plunger.some((key) => key === code)) {
       actions.plunger(down ? "pull" : change === "up" ? "shoot" : "drop", code);
+    } else if (KEYS.nudgeLeft.some((key) => key === code)) {
+      if (down) {
+        actions.nudge("left");
+      }
+    } else if (KEYS.nudgeUp.some((key) => key === code)) {
+      if (down) {
+        actions.nudge("up");
+      }
+    } else if (KEYS.nudgeRight.some((key) => key === code)) {
+      if (down) {
+        actions.nudge("right");
+      }
     } else if (KEYS.newGame.some((key) => key === code)) {
       if (down) {
         actions.newGame();

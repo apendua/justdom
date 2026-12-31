@@ -104,6 +104,20 @@ describe("the hands in front of the overlays", () => {
     assert.ok(controller.modelViewMatrix.equals(expected));
   });
 
+  test("draws with a material whose program neither fog nor tone mapping changes", () => {
+    // Three gives a material a new program when the scene's fog or the
+    // renderer's tone mapping changes, unless `fog` and `toneMapped` are
+    // off; the depth-only draw is outside the scene, so nothing compiles
+    // it ahead, and each change linked a program inside a frame.
+    const stub = stubRenderer();
+    stub.hands[0].add(opaque());
+    runClear(stub, "overlay", new THREE.PerspectiveCamera());
+    assert.equal(stub.draws.length, 1);
+    const material = /** @type {THREE.MeshBasicMaterial} */ (stub.draws[0].material);
+    assert.equal(material.fog, false);
+    assert.equal(material.toneMapped, false);
+  });
+
   test("once for each eye of a frame, with the clear", () => {
     // A second overlay's clear in the same eye clears nothing, and draws no
     // hand again either.

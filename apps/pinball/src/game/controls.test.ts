@@ -109,4 +109,26 @@ describe("the controls", () => {
     actions.plunger("shoot", "Space");
     expect(table.calls.at(-1)).toBe("flipper 1 false");
   });
+
+  it("lower the flippers as the table tilts, and until they are pressed on the next ball", () => {
+    const { game, table, actions } = setUp();
+    actions.plunger("pull", "Space");
+    actions.plunger("shoot", "Space");
+    actions.flipper(0, true, "KeyZ");
+    table.calls.length = 0;
+    actions.nudge("left");
+    actions.nudge("left");
+    expect(table.calls).toEqual(["nudge left", "nudge left"]);
+    actions.nudge("left");
+    expect(game.state.tilted).toBe(true);
+    expect(table.calls.slice(2)).toEqual(["nudge left", "flipper 0 false", "flipper 1 false"]);
+    actions.flipper(1, true, "Slash");
+    expect(table.calls.at(-1)).toBe("flipper 1 false");
+    game.drained();
+    // Slash is still down: its release raises nothing, and its next press does.
+    actions.flipper(1, false, "Slash");
+    expect(table.calls.at(-1)).toBe("flipper 1 false");
+    actions.flipper(1, true, "Slash");
+    expect(table.calls.at(-1)).toBe("flipper 1 true");
+  });
 });

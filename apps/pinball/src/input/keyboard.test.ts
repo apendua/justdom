@@ -81,4 +81,16 @@ describe("the keys", () => {
     expect(keyLabels(KEYS.newGame)).toBe("Enter, N");
     expect(keyLabels(KEYS.left)).toBe("Left Shift, Z");
   });
+
+  it("nudge the table once for each press", () => {
+    const actions = recorder();
+    const target = new EventTarget();
+    bindKeys(actions, target);
+    for (const code of [...KEYS.nudgeLeft, ...KEYS.nudgeUp, ...KEYS.nudgeRight]) {
+      key(target, "keydown", code);
+      key(target, "keydown", code, true);
+      key(target, "keyup", code);
+    }
+    expect(actions.calls).toEqual(["nudge left", "nudge up", "nudge right"]);
+  });
 });

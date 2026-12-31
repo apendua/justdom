@@ -383,19 +383,19 @@ export class Turning {
     if (this.#hold || !this.canTurn(way)) {
       return;
     }
-    const resting = !this.#run;
-    if (!resting && Math.abs(this.goal - this.turned) > 1) {
+    const run = this.#run;
+    if (run && Math.abs(this.goal - this.turned) > 1) {
       return;
     }
     // At rest it is the leaf on that side. A run with at most a leaf to go has
     // that one in the air, on the side of the goal it comes from.
-    const isAfterGoal = resting ? way > 0 : this.turned > this.goal;
+    const isAfterGoal = run ? run.from > this.goal : way > 0;
     const leaf = isAfterGoal ? this.goal : this.goal - 1;
     this.#run = null;
     this.#hold = { hand, leaf, at };
     this.#need(leaf, leaf + 1);
     this.#mount();
-    if (resting) {
+    if (!run) {
       this.#options.onStart?.(this.goal);
     }
   }
@@ -461,6 +461,11 @@ export class Turning {
           run.to += added;
         }
       }
+    } else if (run && this.turned > cover) {
+      // The cover is falling open, or is about to. It stays on top, and the
+      // added leaves are on the way to the goal.
+      this.turned += added;
+      this.#start();
     }
   }
 

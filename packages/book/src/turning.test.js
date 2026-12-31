@@ -382,6 +382,26 @@ describe("a pull", () => {
     t.is("held", 3.2, 3);
   });
 
+  it("takes the leaf of a run of one that no frame has moved yet", () => {
+    for (const way of /** @type {const} */ ([1, -1])) {
+      const t = bookOf(10, { opening: 4 });
+      t.tap(way);
+      t.pull(way, 0.5);
+      t.is("held", way > 0 ? 4.5 : 3.5, 4 + way);
+    }
+  });
+
+  it("takes the leaf that a run has just put down", () => {
+    const t = bookOf(10, { opening: 1 });
+    t.tap(-1);
+    t.begin();
+    t.wait(990);
+    // The last frames of a run can round to its goal.
+    t.book.turned = 0;
+    t.pull(1, 0.5);
+    t.is("held", 0.5, 0);
+  });
+
   it("is ignored with more left to run, for the rest of its life", () => {
     const t = bookOf(10, { opening: 4 });
     t.write(7);
@@ -612,6 +632,14 @@ describe("removing leaves", () => {
     t.is("rest", 6, 6);
   });
 
+  it("ends the hold of a leaf whose number is the new count", () => {
+    const t = bookOf(10, { opening: 8 });
+    t.pull(1, 0.4);
+    t.resize(8);
+    t.is("rest", 8, 8);
+    assert.deepEqual(t.events, ["start 8", "end 8"]);
+  });
+
   it("does not move a held leaf that stays", () => {
     const t = bookOf(10, { opening: 4 });
     t.pull(1, 0.4);
@@ -671,6 +699,49 @@ describe("adding leaves", () => {
     t.is("running", 13.875, 14);
     t.wait(250);
     t.is("rest", 14, 14);
+  });
+
+  it("does not move a back cover that is about to fall shut", () => {
+    const t = bookOf(10, { opening: 9 });
+    t.tap(1);
+    t.resize(14);
+    t.is("running", 9, 14);
+  });
+
+  it("keeps a back cover on top that is about to fall open", () => {
+    const t = bookOf(20, { opening: 15 });
+    t.write(3);
+    t.begin();
+    t.wait(300);
+    t.resize(8);
+    t.is("running", 8, 3);
+    t.resize(20);
+    t.is("running", 20, 3);
+    t.begin();
+    t.is("running", 20, 3);
+    let { turned } = t.book;
+    while (t.book.phase !== "rest") {
+      t.wait(FRAME);
+      assert.ok(t.book.turned <= turned && turned - t.book.turned < 0.5);
+      ({ turned } = t.book);
+    }
+    t.is("rest", 3, 3);
+  });
+
+  it("keeps the back cover in the air as it falls open, and runs afresh", () => {
+    const t = bookOf(10, { opening: 10 });
+    t.write(9);
+    t.begin();
+    t.wait(500);
+    t.is("running", 9.5, 9);
+    t.resize(14);
+    t.is("running", 13.5, 9);
+    t.begin();
+    t.wait(1000 * Math.sqrt(4.5) - 1);
+    assert.equal(t.book.phase, "running");
+    t.wait(2);
+    t.is("rest", 9, 9);
+    assert.deepEqual(t.events, ["start 10", "end 9"]);
   });
 
   it("does not move a held leaf", () => {
@@ -888,6 +959,26 @@ describe("the mounted faces during a turn", () => {
     const back = bookOf(10, { opening: 4, sides: "double", load: false });
     back.pull(-1, 0.6);
     assert.deepEqual(sorted(back.mounted()), [4, 5, 6, 7]);
+  });
+
+  it("add the spread a caught leaf leaves, which a long jump passed blank", () => {
+    const t = bookOf(10, { opening: 4, sides: "double" });
+    t.write(7);
+    assert.deepEqual(sorted(t.mounted()), [4, 5, 6, 7, 8, 9, 12, 13]);
+    t.begin();
+    while (t.book.turned < 6.2) t.wait(FRAME);
+    t.pull(1, 0.5);
+    assert.deepEqual(sorted(t.mounted()), [4, 5, 6, 7, 8, 9, 10, 11, 12, 13]);
+  });
+
+  it("are those of rest again when the session ends", () => {
+    const t = bookOf(20, { opening: 4, sides: "double" });
+    t.write(12);
+    t.begin();
+    t.wait(300);
+    assert.equal(t.mounted().length, 8);
+    t.book.endSession();
+    assert.deepEqual(t.mounted(), [22, 23]);
   });
 
   it("add a page of the goal that arrives, and no other", () => {

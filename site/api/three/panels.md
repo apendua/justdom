@@ -180,6 +180,9 @@ Followed:
 
 - The browser's order and pairing of pointer and mouse events, their `buttons`, `pointerId`,
   `isPrimary` and `relatedTarget`, and `click` and `contextmenu` for either hand.
+- What cancelling does: `preventDefault` on the `click` a press on a target sends keeps the browser
+  from its default, such as following a link. The `click` of a press on a background, below, cannot
+  be cancelled.
 - `pointercancel` when a press becomes a scroll or a drag and drop, and for a hand that is lost,
   with the leaves a browser sends after it.
 - Pointer capture per hand, kept beside the browser's, with `gotpointercapture` and

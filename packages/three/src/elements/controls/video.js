@@ -219,6 +219,10 @@ function grabFrame(video) {
  * is, and without mipmaps, which would cost a pass per frame. Empty until
  * the first frame is shown.
  *
+ * Turning mipmaps on would also draw the video black: three counts their
+ * levels from `image.width`, which the bare `VideoFrame` of `grabFrame` does
+ * not have. `withSize` in `animatedImage.js` gives it to a picture's frames.
+ *
  * @returns {THREE.Texture}
  */
 function videoTexture() {

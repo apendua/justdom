@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "An animated GIF, WebP or APNG in a box mounted before it is seen, such as a page of a book, plays rather than drawing black",
+      "type": "patch",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

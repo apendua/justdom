@@ -25,7 +25,7 @@ import {
   WALL_THICKNESS,
   wallPose,
 } from "../machine/geometry.ts";
-import type { Gate, Machine, Point } from "../machine/types.ts";
+import type { Gate, Machine, Point, Post } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Settings } from "../settings.ts";
 import {
@@ -105,6 +105,22 @@ const PLASTIC_DROP = 0.12;
 
 /** How far over a slingshot its face lies. */
 const FACE_LIFT = 0.03;
+
+/**
+ * How far a post is drawn over the walls it stands among, in centimetres. Most
+ * posts stand on the end of a wall, and with their tops at one height the two
+ * flicker through each other. The drawn glass is higher still (`GLASS_LIFT`).
+ */
+const POST_LIFT = 0.05;
+
+/**
+ * How tall a post is drawn: as the physics has it, and a little over the walls
+ * if it is as tall as they are. One under a deck still ends at the deck.
+ */
+export function drawnPostHeight(machine: Machine, post: Post): number {
+  const height = postHeight(machine, post);
+  return height === machine.partHeight ? height + POST_LIFT : height;
+}
 
 /** How brightly a lit stand-up target glows. */
 const TARGET_GLOW = 1.1;
@@ -701,7 +717,7 @@ const TableView = component(
         }),
         ...capMeshes.map((mesh) => $(mesh)),
         ...machine.posts.map((post) => {
-          const height = postHeight(machine, post);
+          const height = drawnPostHeight(machine, post);
           return $(
             new THREE.Mesh(
               standing(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),

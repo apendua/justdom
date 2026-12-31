@@ -30,7 +30,7 @@ import { GLASS_ORDER } from "./LampsView.ts";
  */
 
 /** Just over the parts that reach the glass, in centimetres. */
-const LIFT = 0.1;
+export const GLASS_LIFT = 0.1;
 
 const vertexShader = /* glsl */ `
   varying vec3 vWorld;
@@ -139,7 +139,7 @@ const Glass = component(
       premultipliedAlpha: true,
       depthWrite: false,
     });
-    const height = machine.glassHeight + LIFT;
+    const height = machine.glassHeight + GLASS_LIFT;
     const pinGeometry = new THREE.CylinderGeometry(PIN_RADIUS, PIN_RADIUS, height, 12);
     onCleanup(() => {
       geometry.dispose();

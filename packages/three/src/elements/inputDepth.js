@@ -39,8 +39,25 @@ import * as THREE from "three";
  * skinned hand mesh and a controller's rigid parts alike. Both sides, as
  * the controller models draw: a part whose back face shows is in the
  * world's picture, so it has to be in the depth too.
+ *
+ * No fog and no tone mapping, though neither would change what it writes.
+ * Three gives a material a new program when the scene's fog or the
+ * renderer's tone mapping changes under it, unless the material opts out
+ * of each, and this one is drawn outside the scene's own draw, where a
+ * renderer's `compile` never reaches it. So with either on, the first
+ * frame with an overlay up after a scene turned its fog on or off, or the
+ * renderer took another tone mapping, linked a program for it inside the
+ * frame: tens of milliseconds on a standalone headset. The scene's fog
+ * still goes into three's key for a program it does make, so a switch
+ * between a controller's rigid parts and a tracked hand's skinned mesh
+ * after a fog change can still link once.
  */
-const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide });
+const depthOnly = new THREE.MeshBasicMaterial({
+  colorWrite: false,
+  side: THREE.DoubleSide,
+  fog: false,
+  toneMapped: false,
+});
 
 /** @type {THREE.WebGLRenderer | null} */
 let currentRenderer = null;

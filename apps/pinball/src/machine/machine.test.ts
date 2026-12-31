@@ -5,11 +5,14 @@ import { kicker } from "./cascade.ts";
 import { LANE_RAILS_X, orbits } from "./crown.ts";
 import { guides, LANE_INNER } from "./frame.ts";
 import {
+  alongLine,
   arc,
   arcPoints,
   BLADE_HEIGHT,
   bounds,
   bumperShape,
+  DECK_THICKNESS,
+  DEGREES,
   distanceToRun,
   facesBall,
   flipperBladePoints,
@@ -17,14 +20,25 @@ import {
   gateLine,
   layAlong,
   MIN_SLINGSHOT_THICKNESS,
+  postHeight,
   RAIL_RADIUS,
   railRuns,
   slingshotFace,
+  TRACK_DEPTH,
+  TRACK_HOOP,
+  TRACK_ROD,
+  trackHalfWidth,
+  trackHoops,
+  trackLine,
+  trackRods,
   WALL_THICKNESS,
   wallPose,
+  withinDeck,
 } from "./geometry.ts";
+import { climb } from "./summit.ts";
 import { TABLES } from "./tables.ts";
-import type { Machine, Point, Rail } from "./types.ts";
+import type { Deck, Machine, Point, Rail, Wall } from "./types.ts";
+import { createField, reaches } from "../style/field.ts";
 import { faceOf } from "../test/faces.ts";
 
 /**
@@ -190,13 +204,21 @@ describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machi
   it("keeps the glass too low for a ball to hop a rail", () => {
     // A ball resting on a rail's rod would have its top this high.
     const overRail = machine.ballRadius + RAIL_RADIUS + 2 * machine.ballRadius;
-    expect(machine.glassHeight).toBeLessThan(overRail);
+    // Over the playfield, that is the height of its parts, where the glass or
+    // the cover is; over a deck it is what is left under the glass.
+    expect(machine.partHeight).toBeLessThan(overRail);
+    const decks = machine.decks.map(({ height }) => height);
+    expect(machine.glassHeight - Math.max(0, ...decks)).toBeLessThan(overRail);
   });
 
-  it("hangs every flap from a wall, or across the lane", () => {
-    for (const { from, to } of machine.gates) {
+  it("hangs every flap from a wall, or on a deck from a rail there", () => {
+    for (const { from, to, base } of machine.gates) {
+      const rails = machine.rails.filter((rail) => rail.base === base);
+      const runs = base
+        ? rails.flatMap(({ points }) => points.slice(1).map((to, i) => ({ from: points[i], to })))
+        : machine.walls;
       const off = ([x, y]: Point) =>
-        Math.min(...machine.walls.map((wall) => distanceToRun([x, y], wall.from, wall.to)));
+        Math.min(...runs.map((run) => distanceToRun([x, y], run.from, run.to)));
       expect(Math.min(off(from), off(to))).toBeLessThan(WALL_THICKNESS);
     }
   });
@@ -213,6 +235,150 @@ describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machi
         Math.max(wall.from[0], wall.to[0]) >= restX,
     );
     expect(floor).toBeDefined();
+  });
+});
+
+const RAISED = Object.values(TABLES).filter(({ tracks }) => tracks.length > 0);
+
+describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
+  const r = machine.ballRadius;
+
+  it("leaves the ball room under every deck, and over the parts under it", () => {
+    for (const { height } of machine.decks) {
+      expect(height - DECK_THICKNESS).toBeGreaterThan(machine.partHeight);
+      expect(height - DECK_THICKNESS).toBeGreaterThan(2 * r);
+    }
+  });
+
+  it("stands every raised part on a deck of its height", () => {
+    for (const { base, at } of machine.bumpers) {
+      const under = machine.decks.filter((deck) => deck.height === base && withinDeck(deck, at));
+      expect(under).toHaveLength(base ? 1 : 0);
+    }
+    const lines = [
+      ...machine.rails,
+      ...machine.gates.map(({ base, from, to }) => ({ base, points: [from, to] })),
+      ...machine.upperFlippers.map((flipper) => ({
+        base: flipper.base,
+        points: [
+          flipper.pivot,
+          ...[flipper.rest, flipper.raised].map((a) => flipperTip(flipper, a)),
+        ],
+      })),
+    ];
+    for (const { base, points } of lines) {
+      for (const point of base ? points : []) {
+        expect(
+          machine.decks.some((deck) => deck.height === base && withinDeck(deck, point)),
+          `at ${point}`,
+        ).toBe(true);
+      }
+    }
+  });
+
+  it("leaves a gap between a deck's flipper tips that the ball fits through once", () => {
+    const [left, right] = [0, 1].map((side) =>
+      machine.upperFlippers.find((flipper) => flipper.side === side)!,
+    );
+    const gap =
+      flipperTip(right, right.rest)[0] -
+      flipperTip(left, left.rest)[0] -
+      left.tipRadius -
+      right.tipRadius;
+    expect(gap).toBeGreaterThan(2 * r);
+    expect(gap).toBeLessThan(4 * r);
+  });
+
+  it("holds the ball in its tracks without a rod or a hoop reaching into it", () => {
+    for (const track of machine.tracks) {
+      const { points } = trackLine(track);
+      const rods = [...trackRods(machine, track), ...trackHoops(machine, track)];
+      const radius = (rod: number) => (rod < 4 ? TRACK_ROD : TRACK_HOOP);
+      for (const [x, y, h] of points) {
+        rods.forEach((rod, i) => {
+          for (const [rx, ry, rh] of rod) {
+            const off = Math.hypot(rx - x, ry - y, rh - h - r) - radius(i);
+            expect(off, `rod ${i} at ${x}, ${y}`).toBeGreaterThan(r - 0.08);
+          }
+        });
+      }
+    }
+  });
+
+  it("keeps its tracks' rods and hoops under the glass", () => {
+    for (const track of machine.tracks) {
+      for (const [x, y, h] of trackRods(machine, track).flat()) {
+        expect(h + TRACK_ROD, `a rod at ${x}, ${y}`).toBeLessThan(machine.glassHeight);
+      }
+      for (const [x, y, h] of trackHoops(machine, track).flat()) {
+        expect(h + TRACK_HOOP, `a hoop at ${x}, ${y}`).toBeLessThan(machine.glassHeight);
+      }
+    }
+  });
+
+  it("has nowhere along a track for a ball to come to rest", () => {
+    const tilt = machine.tilt * DEGREES;
+    for (const track of machine.tracks) {
+      // How far up against gravity each point of the line is.
+      const up = trackLine(track).points.map(([, y, h]) => h * Math.cos(tilt) + y * Math.sin(tilt));
+      for (let i = 1; i < up.length - 1; i++) {
+        expect(up[i] < up[i - 1] && up[i] <= up[i + 1], `at ${track.points[0]}, ${i}`).toBe(false);
+      }
+    }
+  });
+
+  it("runs its tracks clear over the walls, the bumpers and the posts", () => {
+    const half = trackHalfWidth(r);
+    for (const track of machine.tracks) {
+      for (const [x, y, h] of trackLine(track).points) {
+        if (h - TRACK_DEPTH > machine.partHeight) {
+          continue;
+        }
+        for (const wall of machine.walls) {
+          const off = distanceToRun([x, y], wall.from, wall.to) - WALL_THICKNESS / 2;
+          expect(off, `a wall at ${x}, ${y}`).toBeGreaterThan(half);
+        }
+        for (const { at, radius, base } of [...machine.bumpers, ...machine.posts]) {
+          if (!base) {
+            const off = Math.hypot(x - at[0], y - at[1]) - radius;
+            expect(off, `a round part at ${x}, ${y}`).toBeGreaterThan(half);
+          }
+        }
+      }
+    }
+  });
+
+  it("lets no ball on the playfield under a track too low to pass", () => {
+    // The mouths at the playfield are closed, since a ball goes into the track
+    // there, and the tracks themselves taken away: what is left to keep a ball
+    // from under them is the rails beside them.
+    const plugs = machine.tracks.flatMap((track) => {
+      const { points, ways } = trackLine(track);
+      return [0, points.length - 1].flatMap((i): Wall[] => {
+        const [x, y, h] = points[i];
+        const [wx, wy] = ways[i];
+        return h > 0 ? [] : [{ from: [x - wy * 3, y + wx * 3], to: [x + wy * 3, y - wx * 3] }];
+      });
+    });
+    expect(plugs.length).toBeGreaterThan(0);
+    const field = createField({ ...machine, tracks: [], walls: [...machine.walls, ...plugs] });
+    for (const track of machine.tracks) {
+      for (const [x, y, h] of trackLine(track).points) {
+        if (h - TRACK_DEPTH < 2 * r) {
+          expect(reaches(field, [x, y]), `under ${x}, ${y}`).toBe(false);
+        }
+      }
+    }
+  });
+
+  it("ends every track at a level, or higher over one than a ball", () => {
+    const levels = [0, ...machine.decks.map(({ height }) => height)];
+    for (const { points } of machine.tracks) {
+      for (const [x, y, h] of [points[0], points[points.length - 1]]) {
+        const clear = h - TRACK_DEPTH > 2 * r;
+        expect(clear || levels.includes(h), `at ${x}, ${y}`).toBe(true);
+      }
+    }
   });
 });
 
@@ -377,6 +543,62 @@ describe("a flap's line", () => {
     expect(reversed.through[0]).toBeCloseTo(1);
     const other = gateLine({ from: [0, 0], to: [0, 10], pass: [-1, 0] });
     expect(other.through[0]).toBeCloseTo(-1);
+  });
+});
+
+describe("a track's line", () => {
+  const track = climb;
+  const line = trackLine(track);
+
+  it("goes through every point, from the first to the last", () => {
+    for (const point of track.points) {
+      expect(line.points).toContainEqual(point);
+    }
+    const at: [number, number, number] = [0, 0, 0];
+    const way: [number, number, number] = [0, 0, 0];
+    alongLine(line, -5, at, way);
+    expect(at).toEqual([...track.points[0]]);
+    alongLine(line, line.length + 5, at, way);
+    expect(at).toEqual([...track.points[track.points.length - 1]]);
+    expect(Math.hypot(...way)).toBeCloseTo(1);
+  });
+
+  it("measures how far along it a point is", () => {
+    const at: [number, number, number] = [0, 0, 0];
+    const way: [number, number, number] = [0, 0, 0];
+    const next: [number, number, number] = [0, 0, 0];
+    for (let s = 0; s < line.length - 0.1; s += 3.3) {
+      alongLine(line, s, at, way);
+      alongLine(line, s + 0.1, next, way);
+      const moved = Math.hypot(next[0] - at[0], next[1] - at[1], next[2] - at[2]);
+      expect(moved, `at ${s}`).toBeCloseTo(0.1, 2);
+    }
+  });
+});
+
+describe("a deck", () => {
+  const square: Deck = {
+    corners: [
+      [0, 0],
+      [10, 0],
+      [10, 10],
+      [0, 10],
+    ],
+    height: 7,
+  };
+
+  it("knows what is over or under it, whichever way its corners run", () => {
+    for (const corners of [square.corners, [...square.corners].reverse()]) {
+      expect(withinDeck({ corners, height: 7 }, [5, 5])).toBe(true);
+      expect(withinDeck({ corners, height: 7 }, [11, 5])).toBe(false);
+      expect(withinDeck({ corners, height: 7 }, [5, -1])).toBe(false);
+    }
+  });
+
+  it("stands on the posts under it, which leaves the others as they were", () => {
+    const machine = { ...demoMachine, decks: [square] };
+    expect(postHeight(machine, { at: [5, 5], radius: 1, score: 0 })).toBe(7 - DECK_THICKNESS);
+    expect(postHeight(machine, { at: [15, 5], radius: 1, score: 0 })).toBe(machine.partHeight);
   });
 });
 

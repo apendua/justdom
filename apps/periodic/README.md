@@ -9,7 +9,9 @@ mirrored into one panel bent round the viewer, without the popup or the Bohr mod
 the element under the ray turns in three dimensions under the table. Point at the atom and squeeze
 the grip, and it comes straight into that hand, at half its size, to look at from any side; let go
 and it goes back under the table. The other hand cannot take it from the first. While you hold it,
-the same hand's ray still points at tiles, and the atom in your hand changes with them.
+the same hand's ray still points at tiles, and the atom in your hand changes with them. A session's
+header has a Passthrough switch, an **FPS** button and a ×. The frame rate is off until FPS is
+pressed, and no frames are counted while it is off.
 
 ## Running it
 
@@ -45,13 +47,14 @@ popup comes up and that nothing on the table has a transition to run, pins it wi
 points at a tile at each edge of the curve, checks that the atom stands under the middle of the
 table, that the grip with the ray on it brings it into the hand, that the hand holding it can still
 point at a tile and that letting go puts it back, presses Discovery and the 1869 chip and checks
-that the table counts 63 known elements with gallium's tile a predicted gap, and leaves by the ×.
-Last it enters and leaves a second session and fails if the renderer then holds more geometries than
-after the first. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a
-stack for anything the page throws. It drives the browser and the controller through
-`justdom-xr/driver`; `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A
-pull request that changes this app or a package it imports runs it, with the other apps' checks,
-from `.github/workflows/driven.yml`.
+that the table counts 63 known elements with gallium's tile a predicted gap, checks that no frame
+rate shows until the header's FPS button puts it up and that a second press takes it down, and
+leaves by the ×. Last it enters and leaves a second session and fails if the renderer then holds
+more geometries than after the first. `SHOTS=<dir>` also photographs the page and the session, and
+`STACKS=1` prints a stack for anything the page throws. It drives the browser and the controller
+through `justdom-xr/driver`; `CHROMIUM=<path>` points it at a Chromium other than the one it looks
+for. A pull request that changes this app or a package it imports runs it, with the other apps'
+checks, from `.github/workflows/driven.yml`.
 
 ## How it is put together
 

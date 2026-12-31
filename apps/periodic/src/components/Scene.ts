@@ -73,13 +73,11 @@ function curve() {
  * the tile it rests on (`createPointer`).
  *
  * Both exist only while a session is presenting. Between sessions the page
- * is all anyone sees.
+ * is all anyone sees. The frame rate is shown only once the header's FPS
+ * button asks for it.
  */
 export const Scene = (table: HTMLElement, state: TableState) =>
   effectsOnly((ctx: WeakKey) => {
-    // Kept across sessions, so a second session's chart starts from the
-    // first one's scale rather than from nothing.
-    const diagnostics = createDiagnostics();
     // Built once, and mounted in each session.
     const atom = Atom(state);
 
@@ -98,8 +96,14 @@ export const Scene = (table: HTMLElement, state: TableState) =>
         // Laid out wide for the panel, whatever the window: the page is
         // under the session's canvas until it ends.
         table.style.width = session ? `${SESSION_LAYOUT_WIDTH}px` : "";
-        if (session) {
-          useDiagnostics(ctx, diagnostics);
+      }),
+      effects(() => {
+        // The frame rate, in the corner of the view, while the header's FPS
+        // button has it on; it is off until then. Frames are counted only
+        // while it is on, so each showing starts a new chart, and the
+        // button is its one switch: the library's own `visible` stays true.
+        if (getXRSession(ctx) && state.frameRate) {
+          useDiagnostics(ctx, createDiagnostics());
         }
       }),
       children(

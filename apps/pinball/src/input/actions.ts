@@ -1,4 +1,4 @@
-import type { Side } from "../physics/table.ts";
+import type { Nudge, Side } from "../physics/table.ts";
 
 /**
  * What a player can do, whichever way they do it: the keys, the controllers
@@ -23,6 +23,8 @@ export interface Actions {
   /** A flipper's button went down or came up for `by`. */
   flipper(side: Side, held: boolean, by: Holder): void;
   plunger(action: PlungerAction, by: Holder): void;
+  /** Shove the cabinet, once for each press. */
+  nudge(way: Nudge): void;
   /** Start a game, or carry on with one that is paused. */
   newGame(): void;
   /** Open the menu, which pauses a game, or close it again. */

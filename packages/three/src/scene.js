@@ -167,7 +167,8 @@ export function getXRSession(ctx) {
  *   of `controller`, cut at whatever the ray is on and faded out with the
  *   distance from the hand (`ray.js`). Hiding it hides the beam and nothing
  *   else: the hand still points, hovers and presses, and its cursor still
- *   shows on what it points at.
+ *   shows on what it points at. `visible` is the app's alone: `showPointing`
+ *   hides the beams through their shared material (`hideBeamsUnlessPointing`).
  * @property {THREE.XRHandSpace} hand Hand space: `joints` are the twenty-five
  *   `XRHandJoint`s three fills in every frame while a tracked hand drives
  *   this slot, each an `Object3D` in the reference space. Empty and hidden

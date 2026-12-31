@@ -1,6 +1,22 @@
 # Change Log - justdom-xr
 
-This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+
+## 0.10.0
+Thu, 31 Dec 2026 09:24:03 GMT
+
+### Minor changes
+
+- On iOS, the touch layer ticks the phone through a near-invisible native switch, adapted from ios-haptics' hapticDrag, at the first move of a finger after it becomes a hold.
+- The touch layer's hold shows a magnifying glass beside the finger, in place of the ring under it
+- The touch layer puts a ring under a finger as it becomes a hold, filled and following the finger once the hold drags, so a phone without navigator.vibrate (Safari on iOS) shows when a squeeze or a drag can start.
+- An app can set how the touch layer's magnifying glass looks and whether it shows only while the app carries something, with configureLoupe
+- Cursors are drawn only in a session, and the ?touch emulator hides the beams and cursors through the new showPointing signal
+
+## 0.9.1
+Tue, 29 Dec 2026 21:24:44 GMT
+
+_Version update only_
 
 ## 0.9.0
 Tue, 29 Dec 2026 18:49:37 GMT

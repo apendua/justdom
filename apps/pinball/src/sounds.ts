@@ -1,8 +1,9 @@
 /**
  * The machine's noises: a flipper's coil, a pop bumper, a slingshot's kick,
  * a rubber post, the plunger's shot, the ball going down the drain, the
- * steel ball meeting a wall or a flipper's blade, and the ball ringing on a
- * steel rail.
+ * steel ball meeting a wall or a flipper's blade, the ball ringing on a
+ * steel rail, a coin picked up, a drone destroyed, the cabinet shoved, and the
+ * buzz of a tilt.
  *
  * They follow `@apendua/sound`'s click: waveforms written out sample by
  * sample rather than shipped as files, so they cost no request and no
@@ -89,6 +90,30 @@ export function createPostWaveform(sampleRate: number): Float32Array<ArrayBuffer
   });
 }
 
+/** A coin picked up: a clear, high note that rises. */
+export function createCoinWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 1200,
+    to: 2100,
+    duration: 0.3,
+    decay: 11,
+    edge: 0.25,
+    noise: 0,
+  });
+}
+
+/** A drone destroyed: a crackling crash that drops as its rotors stop. */
+export function createDroneWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 900,
+    to: 70,
+    duration: 0.45,
+    decay: 8,
+    edge: 0.7,
+    noise: 1,
+  });
+}
+
 /** The plunger let go: the spring's thump as the rod hits the ball. */
 export function createPlungerWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
   return createSweepWaveform(sampleRate, {
@@ -98,6 +123,30 @@ export function createPlungerWaveform(sampleRate: number): Float32Array<ArrayBuf
     decay: 12,
     edge: 0.5,
     noise: 0.8,
+  });
+}
+
+/** The cabinet shoved: a dull thump of wood, lower than anything on it. */
+export function createNudgeWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 110,
+    to: 55,
+    duration: 0.16,
+    decay: 22,
+    edge: 0.3,
+    noise: 0.7,
+  });
+}
+
+/** The table tilted: a harsh, low buzz, held and then cut off. */
+export function createTiltWaveform(sampleRate: number): Float32Array<ArrayBuffer> {
+  return createSweepWaveform(sampleRate, {
+    from: 150,
+    to: 120,
+    duration: 0.6,
+    decay: 2,
+    edge: 0.9,
+    noise: 0.2,
   });
 }
 
@@ -133,8 +182,14 @@ export interface Sounds {
   knock: Voices["play"];
   /** The ball meeting a rail. */
   rail: Voices["play"];
+  coin: Voices["play"];
+  drone: Voices["play"];
   plunger: Voices["play"];
   drain: Voices["play"];
+  /** The cabinet shoved. */
+  nudge: Voices["play"];
+  /** The table tilted, by a shove too many. */
+  tilt: Voices["play"];
 }
 
 /**
@@ -167,7 +222,11 @@ export function createSounds(listener: THREE.AudioListener, volume: () => number
     post: pool(createPostWaveform(rate), 0.5, 2),
     knock: pool(createClickWaveform(rate), 0.4, 4),
     rail: pool(createRailWaveform(rate), 0.3, 4),
+    coin: pool(createCoinWaveform(rate), 0.35, 2),
+    drone: pool(createDroneWaveform(rate), 0.6, 2),
     plunger: pool(createPlungerWaveform(rate), 0.6, 1),
     drain: pool(createDrainWaveform(rate), 0.45, 1),
+    nudge: pool(createNudgeWaveform(rate), 0.6, 2),
+    tilt: pool(createTiltWaveform(rate), 0.5, 1),
   };
 }

@@ -1,12 +1,16 @@
 import { describe, expect, it } from "vitest";
 import {
   createBumperWaveform,
+  createCoinWaveform,
   createDrainWaveform,
+  createDroneWaveform,
   createFlipperWaveform,
+  createNudgeWaveform,
   createPlungerWaveform,
   createPostWaveform,
   createRailWaveform,
   createSlingshotWaveform,
+  createTiltWaveform,
 } from "./sounds.ts";
 
 /**
@@ -20,8 +24,12 @@ const waveforms = {
   slingshot: [createSlingshotWaveform, 0.12],
   rail: [createRailWaveform, 0.15],
   post: [createPostWaveform, 0.09],
+  coin: [createCoinWaveform, 0.3],
+  drone: [createDroneWaveform, 0.45],
   plunger: [createPlungerWaveform, 0.3],
   drain: [createDrainWaveform, 0.8],
+  nudge: [createNudgeWaveform, 0.16],
+  tilt: [createTiltWaveform, 0.6],
 } as const;
 
 describe("the machine's noises", () => {

@@ -200,6 +200,27 @@ describe("the curve", () => {
   });
 });
 
+describe("a copy made outside the panel", () => {
+  test("compiles with the hook it took over, bent, and with a curve of its own", () => {
+    const { curve } = curveOver(100, 100);
+    const box = bendMaterial(new THREE.MeshBasicMaterial(), curve);
+    // What a warm-up that compiles the scene's recipes ahead of time does:
+    // the material cloned, and its hook and cache key taken over by hand,
+    // with no `bendCopy`, which it knows nothing of.
+    const copy = box.clone();
+    copy.onBeforeCompile = box.onBeforeCompile;
+    copy.customProgramCacheKey = box.customProgramCacheKey;
+    const { vertexShader, fragmentShader } = THREE.ShaderLib.basic;
+    /** @type {{ uniforms: Record<string, unknown>, vertexShader: string, fragmentShader: string }} */
+    const shader = { uniforms: {}, vertexShader, fragmentShader };
+    copy.onBeforeCompile(/** @type {never} */ (shader), /** @type {never} */ (null));
+    assert.match(shader.vertexShader, /curveView\(/);
+    assert.ok(shader.uniforms.uCurveToWorld);
+    assert.notEqual(shader.uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
+    assert.equal(copy.customProgramCacheKey(), box.customProgramCacheKey());
+  });
+});
+
 describe("what a flat panel compiles", () => {
   test("has nothing of the curve in it, and a curved one's has", () => {
     for (const [name, text] of Object.entries(shadersOf(null))) {

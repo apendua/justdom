@@ -22,6 +22,9 @@ import type { Lamp } from "./types.ts";
  *   show plays for `SHOW` seconds and the letters clear as it ends. Bumper
  *   hits during the show light nothing.
  *
+ * A ball over the playfield, on a deck or in a track, lights no pass lamp and
+ * latches no lane under it.
+ *
  * Across all of them:
  *
  * - **Lit bumpers** keep their halos at `LIT_BUMPER` or brighter, pulsing.
@@ -30,6 +33,7 @@ import type { Lamp } from "./types.ts";
  * - **The show** is a wave up the table that every lamp follows at least.
  * - **Attract**, while the game is not live, is a slower wave every lamp
  *   follows at least. Pass and hit lamps still answer the ball.
+ * - **A tilted table** is dark: every lamp is out until the ball is put back.
  * - **The ball put back by hand** clears the latched lanes, the letters,
  *   the lit bumpers and the show, and dims every lamp, which comes back over
  *   `DIM_FADE` seconds. The drain puts the ball back in the lane, and so does
@@ -56,8 +60,15 @@ export interface LightsInput {
   dt: number;
   /** Where the ball's middle is, in the drawing. */
   ball: Point;
+  /**
+   * Whether the ball is over the playfield rather than on it
+   * (`Table.ballRaised`). It lights no pass lamp and latches no lane.
+   */
+  raised: boolean;
   /** Whether the game is live: a ball in play that scores. */
   live: boolean;
+  /** Whether the table is tilted, with the ball still on it. */
+  tilted: boolean;
   hits: readonly Pick<Hit, "kind" | "index">[];
   /** Whether the ball was put somewhere by hand since the last frame. */
   placed: boolean;
@@ -102,7 +113,7 @@ export class Lights {
     return this.letters;
   }
 
-  frame({ dt, ball, live, hits, placed, flippers }: LightsInput): void {
+  frame({ dt, ball, raised, live, tilted, hits, placed, flippers }: LightsInput): void {
     this.time += dt;
     if (this.show > 0) {
       this.show -= dt;
@@ -135,14 +146,16 @@ export class Lights {
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];
       if (lamp.kind === "pass") {
-        fade[i] = this.within(lamp, ball, this.ballRadius / 2)
-          ? 1
-          : Math.max(0, fade[i] - dt / PASS_FADE);
+        fade[i] =
+          !raised && this.within(lamp, ball, this.ballRadius / 2)
+            ? 1
+            : Math.max(0, fade[i] - dt / PASS_FADE);
       } else if (lamp.kind === "hit") {
         fade[i] = Math.max(0, fade[i] - dt / HIT_FADE);
       } else if (
         lamp.kind === "lane" &&
         live &&
+        !raised &&
         this.laneFlash <= 0 &&
         !this.latched[lamp.index] &&
         this.within(lamp, ball, this.ballRadius)
@@ -172,7 +185,7 @@ export class Lights {
       }
     }
 
-    const shade = 1 - DIM_DEPTH * this.dim;
+    const shade = tilted ? 0 : 1 - DIM_DEPTH * this.dim;
     const t = this.time;
     for (let i = 0; i < lamps.length; i++) {
       const lamp = lamps[i];

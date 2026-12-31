@@ -1,4 +1,4 @@
-import { flipperTip, RAIL_RADIUS } from "../machine/geometry.ts";
+import { onPlayfield, RAIL_RADIUS, swingTop } from "../machine/geometry.ts";
 import type { Machine, Point, Rail } from "../machine/types.ts";
 import { type Field, nearestPart, type Part, reaches } from "./field.ts";
 import type { Lamp } from "./types.ts";
@@ -7,7 +7,8 @@ import type { Lamp } from "./types.ts";
  * Where a table's lamps go, in every theme. Each lamp's place follows from
  * the parts, by these rules, in this order. A lamp never overlaps one placed
  * before it, and every lamp but a halo stands where the ball's middle can
- * get to (`field.ts`).
+ * get to (`field.ts`). What stands on a deck has none, since the lamps are the
+ * playfield's.
  *
  * 1. A halo, a ring round every bumper and every post, lit by a hit on it.
  * 2. A channel is the gap beside a rail, measured square to the rail, from
@@ -129,18 +130,20 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   const r = machine.ballRadius;
 
   // 1. Halos.
-  machine.bumpers.forEach((bumper, index) =>
-    lamps.push({
-      kind: "hit",
-      part: "bumper",
-      index,
-      shape: "ring",
-      at: bumper.at,
-      size: bumper.radius + BUMPER_HALO,
-      angle: 0,
-      color: "coral",
-    }),
-  );
+  machine.bumpers.forEach((bumper, index) => {
+    if (onPlayfield(bumper)) {
+      lamps.push({
+        kind: "hit",
+        part: "bumper",
+        index,
+        shape: "ring",
+        at: bumper.at,
+        size: bumper.radius + BUMPER_HALO,
+        angle: 0,
+        color: "coral",
+      });
+    }
+  });
   machine.posts.forEach((post, index) =>
     lamps.push({
       kind: "hit",
@@ -157,6 +160,9 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   // 2. Channels beside the rails.
   const rollovers: Point[] = [];
   machine.rails.forEach((rail, railIndex) => {
+    if (!onPlayfield(rail)) {
+      return;
+    }
     const length = railLength(rail);
     const samples = Math.max(1, Math.floor(length / ARROW_SPACING));
     for (let k = 0; k < samples; k++) {
@@ -231,22 +237,18 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
   // 4. The middle line.
   const [left, right] = machine.flippers;
   const middleX = (left.pivot[0] + right.pivot[0]) / 2;
-  const swingTop = Math.max(
-    ...machine.flippers.flatMap((flipper) => [
-      flipper.pivot[1] + flipper.baseRadius,
-      flipperTip(flipper, flipper.rest)[1] + flipper.tipRadius,
-      flipperTip(flipper, flipper.raised)[1] + flipper.tipRadius,
-    ]),
-  );
+  const flippersTop = swingTop(machine);
   const lowestBumper = Math.min(
-    ...machine.bumpers.map((bumper) => bumper.at[1] - bumper.radius - BUMPER_HALO),
+    ...machine.bumpers
+      .filter(onPlayfield)
+      .map((bumper) => bumper.at[1] - bumper.radius - BUMPER_HALO),
   );
   const top = Number.isFinite(lowestBumper) ? lowestBumper : machine.length * 0.6;
 
   let below = top;
   const row = (y: number): Point[] =>
     [...word].map((_, i) => [middleX + (i - (word.length - 1) / 2) * LETTER_PITCH, y]);
-  for (let y = top - LETTER_SIZE - LAMP_GAP; y > swingTop + 10; y -= SEARCH_STEP) {
+  for (let y = top - LETTER_SIZE - LAMP_GAP; y > flippersTop + 10; y -= SEARCH_STEP) {
     const spots = row(y);
     if (spots.every((at) => fits(field, lamps, at, LETTER_SIZE))) {
       spots.forEach((at, index) =>
@@ -265,7 +267,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
       break;
     }
   }
-  for (let y = below - STAR_SIZE - LAMP_GAP; y > swingTop + 6; y -= SEARCH_STEP) {
+  for (let y = below - STAR_SIZE - LAMP_GAP; y > flippersTop + 6; y -= SEARCH_STEP) {
     const at: Point = [middleX, y];
     if (fits(field, lamps, at, STAR_SIZE)) {
       lamps.push({ kind: "pass", shape: "star", at, size: STAR_SIZE, angle: 90, color: "white" });
@@ -273,7 +275,7 @@ export function placeLamps(machine: Machine, field: Field, word: string): Lamp[]
       break;
     }
   }
-  const floor = swingTop + LAMP_GAP;
+  const floor = flippersTop + LAMP_GAP;
   const span = below - LAMP_GAP - floor;
   if (span >= 3 * 2 * LADDER_SIZE) {
     for (let k = 0; k < 3; k++) {

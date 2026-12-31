@@ -2,6 +2,40 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.49.0",
+      "tag": "justdom-three_v0.49.0",
+      "date": "Thu, 31 Dec 2026 09:24:03 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "The hands' depth-only draw behind overlays no longer links a new shader program when the scene's fog or the renderer's tone mapping changes."
+          }
+        ],
+        "minor": [
+          {
+            "comment": "Cursors are drawn only in a session, and the ?touch emulator hides the beams and cursors through the new showPointing signal"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.3.1`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "0.48.1",
+      "tag": "justdom-three_v0.48.1",
+      "date": "Tue, 29 Dec 2026 21:24:44 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "A copy of a curved panel's material, made outside the panel with the material's onBeforeCompile taken over, compiles instead of throwing"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.48.0",
       "tag": "justdom-three_v0.48.0",
       "date": "Tue, 29 Dec 2026 18:49:37 GMT",

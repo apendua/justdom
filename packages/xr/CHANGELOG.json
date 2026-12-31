@@ -2,6 +2,53 @@
   "name": "justdom-xr",
   "entries": [
     {
+      "version": "0.10.0",
+      "tag": "justdom-xr_v0.10.0",
+      "date": "Thu, 31 Dec 2026 09:24:03 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "On iOS, the touch layer ticks the phone through a near-invisible native switch, adapted from ios-haptics' hapticDrag, at the first move of a finger after it becomes a hold."
+          },
+          {
+            "comment": "The touch layer's hold shows a magnifying glass beside the finger, in place of the ring under it"
+          },
+          {
+            "comment": "The touch layer puts a ring under a finger as it becomes a hold, filled and following the finger once the hold drags, so a phone without navigator.vibrate (Safari on iOS) shows when a squeeze or a drag can start."
+          },
+          {
+            "comment": "An app can set how the touch layer's magnifying glass looks and whether it shows only while the app carries something, with configureLoupe"
+          },
+          {
+            "comment": "Cursors are drawn only in a session, and the ?touch emulator hides the beams and cursors through the new showPointing signal"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.49.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.49.0`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "0.9.1",
+      "tag": "justdom-xr_v0.9.1",
+      "date": "Tue, 29 Dec 2026 21:24:44 GMT",
+      "comments": {
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.48.1`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.48.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.9.0",
       "tag": "justdom-xr_v0.9.0",
       "date": "Tue, 29 Dec 2026 18:49:37 GMT",

@@ -17,11 +17,12 @@ const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 /** The smallest a ray should be asked to hit. */
 const TARGET = "46px";
 
-const BACKGLASS_WIDTH = 600;
+export const BACKGLASS_WIDTH = 600;
+export const MENU_BUTTON_WIDTH = 150;
 const DECK_WIDTH = 560;
 export const MENU_WIDTH = 680;
 /** The menu is one height on every tab, so that changing tab moves nothing. */
-const MENU_HEIGHT = 470;
+const MENU_HEIGHT = 520;
 
 export const panel = stylesheet`
   .${CLASS_NAME} {
@@ -116,10 +117,24 @@ export const lamp = stylesheet`
 
 export const menu = stylesheet`
   .${CLASS_NAME} {
+    position: relative;
     display: flex;
     width: ${MENU_WIDTH}px;
     height: ${MENU_HEIGHT}px;
     overflow: hidden;
+  }
+`;
+
+/** In the menu's top right corner, level with the heading of every tab. */
+export const closeButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    position: absolute;
+    top: 12px;
+    right: 14px;
+    width: ${TARGET};
+    padding: 0;
+    font-size: 28px;
+    line-height: 1;
   }
 `;
 
@@ -255,17 +270,17 @@ export const tableName = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 10px 4px 0;
-    font-size: 18px;
+    gap: 6px;
+    padding: 10px 0 0;
+    font-size: 16px;
     font-weight: 700;
   }
 `;
 
 export const tableNote = stylesheet`
   .${CLASS_NAME} {
-    padding: 2px 4px 4px;
-    font-size: 15px;
+    padding: 2px 0 4px;
+    font-size: 14px;
     color: ${palette.panelLabel};
   }
 `;
@@ -355,12 +370,16 @@ export const stack = stylesheet`
 
 /* Settings. */
 
+/**
+ * As close together as lets all of the Settings tab, a session's two switches
+ * included, into `MENU_HEIGHT`.
+ */
 export const setting = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: center;
     gap: 14px;
-    min-height: 62px;
+    min-height: 52px;
   }
 `;
 
@@ -464,7 +483,7 @@ export const switches = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     gap: 12px;
-    margin-top: 14px;
+    margin-top: 10px;
   }
 `;
 
@@ -523,6 +542,18 @@ export const backglass = stylesheet`
   .${CLASS_NAME} {
     width: ${BACKGLASS_WIDTH}px;
     padding: 20px 28px 22px;
+  }
+`;
+
+/** The way to the menu, beside the backglass and read from as far away. */
+export const menuButton = stylesheet`
+  .${CLASS_NAME}.${CLASS_NAME} {
+    width: ${MENU_BUTTON_WIDTH}px;
+    height: 130px;
+    padding: 0;
+    font-family: ${FONT};
+    font-size: 38px;
+    border-radius: 18px;
   }
 `;
 
@@ -590,7 +621,7 @@ export const deck = stylesheet`
 /**
  * A button that is held rather than pressed. It lights while anyone holds it,
  * by the attribute its component writes, since a second ray may be holding it
- * after the first has gone.
+ * after the first has gone. `data-narrow` is one with an arrow for a label.
  */
 export const holdButton = stylesheet`
   .${CLASS_NAME}.${CLASS_NAME} {
@@ -601,6 +632,10 @@ export const holdButton = stylesheet`
     padding: 0;
     overflow: hidden;
     touch-action: none;
+  }
+
+  .${CLASS_NAME}.${CLASS_NAME}[data-narrow] {
+    flex: 0 0 62px;
   }
 
   .${CLASS_NAME}[data-held] {

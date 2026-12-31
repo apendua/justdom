@@ -1,6 +1,13 @@
 # Change Log - justdom-mirror
 
-This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+
+## 0.3.1
+Thu, 31 Dec 2026 09:24:03 GMT
+
+### Patches
+
+- A paused animation is no longer sampled every frame in an immersive session, where the page is not rendered and its pause stays pending.
 
 ## 0.3.0
 Tue, 29 Dec 2026 18:49:37 GMT

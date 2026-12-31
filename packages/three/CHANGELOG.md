@@ -1,6 +1,24 @@
 # Change Log - justdom-three
 
-This log was last generated on Tue, 29 Dec 2026 18:49:37 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+
+## 0.49.0
+Thu, 31 Dec 2026 09:24:03 GMT
+
+### Minor changes
+
+- Cursors are drawn only in a session, and the ?touch emulator hides the beams and cursors through the new showPointing signal
+
+### Patches
+
+- The hands' depth-only draw behind overlays no longer links a new shader program when the scene's fog or the renderer's tone mapping changes.
+
+## 0.48.1
+Tue, 29 Dec 2026 21:24:44 GMT
+
+### Patches
+
+- A copy of a curved panel's material, made outside the panel with the material's onBeforeCompile taken over, compiles instead of throwing
 
 ## 0.48.0
 Tue, 29 Dec 2026 18:49:37 GMT

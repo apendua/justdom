@@ -5,14 +5,19 @@ import type { BallPose, Hit, StepResult } from "./physics/table.ts";
 import {
   BUMPER,
   COIL,
+  COIN,
   createFeedback,
   DRAIN,
+  DRONE,
   LOUD_IMPACT,
+  NUDGE,
   PLUNGER,
   QUIET_IMPACT,
   SLINGSHOT,
   STRIKE,
   strengthOf,
+  TILT,
+  TRACK_RING,
 } from "./feedback.ts";
 
 /**
@@ -36,8 +41,12 @@ function setup(rumble = 1) {
     post: sound("post"),
     knock: sound("knock"),
     rail: sound("rail"),
+    coin: sound("coin"),
+    drone: sound("drone"),
     plunger: sound("plunger"),
     drain: sound("drain"),
+    nudge: sound("nudge"),
+    tilt: sound("tilt"),
   };
   const settings = { rumble };
   const feedback = createFeedback(demoMachine, sounds, settings);
@@ -66,7 +75,14 @@ function setup(rumble = 1) {
 }
 
 function result(overrides: Partial<StepResult> = {}): StepResult {
-  return { hits: [], drained: false, flippers: [null, null], launched: null, ...overrides };
+  return {
+    hits: [],
+    drained: false,
+    flippers: [null, null],
+    launched: null,
+    nudged: null,
+    ...overrides,
+  };
 }
 
 function hit(kind: Hit["kind"], index: number, impact: number): Hit {
@@ -100,6 +116,13 @@ describe("the feedback of a frame", () => {
     feedback.frame(result({ hits: [hit("flipper", 1, LOUD_IMPACT / 2)] }), session);
     expect(played).toEqual([`knock ${BALL.x} ${BALL.y} ${BALL.z} 0.50`]);
     expect(felt).toEqual([`right ${STRIKE.duration} ${(STRIKE.strongMagnitude / 2).toFixed(3)}`]);
+  });
+
+  it("rings the rail where the ball comes off a track", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ hits: [hit("track", 0, 0)] }), session);
+    expect(played).toEqual([`rail ${BALL.x} ${BALL.y} ${BALL.z} ${TRACK_RING.toFixed(2)}`]);
+    expect(felt).toEqual([]);
   });
 
   it("makes no noise and no pulse for a contact softer than the quiet impact", () => {
@@ -147,6 +170,20 @@ describe("the feedback of a frame", () => {
     ]);
   });
 
+  it("thumps for a nudge and buzzes for a tilt, in both hands", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ nudged: "left" }), session);
+    feedback.tilt(session);
+    const middle = `0 ${demoMachine.ballRadius} ${-demoMachine.length / 2} 1.00`;
+    expect(played).toEqual([`nudge ${middle}`, `tilt ${middle}`]);
+    expect(felt).toEqual([
+      `left ${NUDGE.duration} ${NUDGE.strongMagnitude.toFixed(3)}`,
+      `right ${NUDGE.duration} ${NUDGE.strongMagnitude.toFixed(3)}`,
+      `left ${TILT.duration} ${TILT.strongMagnitude.toFixed(3)}`,
+      `right ${TILT.duration} ${TILT.strongMagnitude.toFixed(3)}`,
+    ]);
+  });
+
   it("snaps a slingshot's kick at its face's middle, at full, and shakes both hands", () => {
     const { feedback, played, felt, session } = setup();
     const [, slingshot] = demoMachine.slingshots;
@@ -161,6 +198,21 @@ describe("the feedback of a frame", () => {
     expect(felt).toEqual([
       `left ${SLINGSHOT.duration} ${SLINGSHOT.strongMagnitude.toFixed(3)}`,
       `right ${SLINGSHOT.duration} ${SLINGSHOT.strongMagnitude.toFixed(3)}`,
+    ]);
+  });
+
+  it("rings a coin and crashes a drone where the ball met them, in both hands", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ hits: [hit("coin", 0, 0), hit("drone", 4, 0)] }), session);
+    const at = `${BALL.x} ${BALL.y} ${BALL.z}`;
+    expect(played).toEqual([`coin ${at} 1.00`, `drone ${at} 1.00`]);
+    const pulse = ({ duration, strongMagnitude }: typeof COIN) =>
+      `${duration} ${strongMagnitude.toFixed(3)}`;
+    expect(felt).toEqual([
+      `left ${pulse(COIN)}`,
+      `right ${pulse(COIN)}`,
+      `left ${pulse(DRONE)}`,
+      `right ${pulse(DRONE)}`,
     ]);
   });
 

@@ -56,6 +56,7 @@ export const ember: Theme = {
   swatch: ["#a8330f", c.orange, c.yellow],
   room: "#0a0506",
   light: 1,
+  occlusion: 2.5,
   parts: {
     cabinet: "#171214",
     wall: "#4a3b3a",

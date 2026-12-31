@@ -57,7 +57,9 @@ function input(over: Partial<LightsInput> = {}): LightsInput {
   return {
     dt: 0.05,
     ball: away,
+    raised: false,
     live: true,
+    tilted: false,
     hits: [],
     placed: false,
     flippers: [null, null],
@@ -87,6 +89,16 @@ describe("the lights", () => {
     const lights = new Lights(lamps, BALL);
     lights.frame(input({ ball: [pass.at[0] + pass.size + BALL, pass.at[1]] }));
     expect(level(lights, pass)).toBe(0);
+  });
+
+  it("lights nothing under a ball that is over the playfield", () => {
+    const lights = new Lights(lamps, BALL);
+    lights.frame(input({ ball: pass.at, raised: true }));
+    lights.frame(input({ ball: lanes[0].at, raised: true }));
+    expect(level(lights, pass)).toBe(0);
+    expect(level(lights, lanes[0])).toBe(0);
+    lights.frame(input({ ball: lanes[0].at }));
+    expect(level(lights, lanes[0])).toBe(1);
   });
 
   it("lights a halo on a hit of its own part only, and fades it", () => {
@@ -195,6 +207,15 @@ describe("the lights", () => {
       lit = Math.max(lit, level(lights, postHalo));
     }
     expect(lit).toBeGreaterThan(0.6);
+  });
+
+  it("puts every lamp out on a tilted table, and lights them again after it", () => {
+    const lights = new Lights(lamps, BALL);
+    const tilted = { ball: pass.at, live: false, tilted: true };
+    lights.frame(input({ ...tilted, hits: [{ kind: "bumper", index: 0 }] }));
+    expect(Math.max(...lights.levels)).toBe(0);
+    lights.frame(input({ ball: pass.at }));
+    expect(level(lights, pass)).toBe(1);
   });
 
   it("clears the goals when the ball is put back and dims every lamp for a moment", () => {

@@ -1,6 +1,17 @@
 # Change Log - justdom-xr
 
-This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 15:23:25 GMT and should not be manually modified.
+
+## 0.11.0
+Thu, 31 Dec 2026 15:23:25 GMT
+
+### Minor changes
+
+- The touch layer's magnifying glass can show for a hold that starts on something drag() would pick up with the trigger, and for no other, with configureLoupe({ auto: "draggable" })
+
+### Patches
+
+- On an iPhone, the strips behind Safari's bars show the backdrop's colour during a phone session instead of the page
 
 ## 0.10.0
 Thu, 31 Dec 2026 09:24:03 GMT

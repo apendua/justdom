@@ -1,6 +1,17 @@
 # Change Log - justdom-three
 
-This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 15:23:25 GMT and should not be manually modified.
+
+## 0.50.0
+Thu, 31 Dec 2026 15:23:25 GMT
+
+### Minor changes
+
+- A hand's ray can be asked whether it is on something drag() would pick up with the trigger, with isHandOnDraggable (and draggableHands in justdom-three/page, for a test)
+
+### Patches
+
+- An animated GIF, WebP or APNG in a box mounted before it is seen, such as a page of a book, plays rather than drawing black
 
 ## 0.49.0
 Thu, 31 Dec 2026 09:24:03 GMT

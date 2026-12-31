@@ -277,7 +277,12 @@ async function readStory(browser, url) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   check((await moving()) === "", "and none does for a reader who asks for less motion");
   await page.emulateMedia({ reducedMotion: null });
-  for (const language of ["English", "Polish"]) {
+  for (const [code, language] of [
+    ["en", "English"],
+    ["pl", "Polish"],
+  ]) {
+    const shown = await page.getAttribute("#book", "data-language");
+    check(shown === code, `the text is in ${language} (${shown})`);
     const tooLong = await page.$$eval(".page", (sheets) =>
       sheets.flatMap((sheet, i) => {
         // The text has to end above the button, and the button over the edge.

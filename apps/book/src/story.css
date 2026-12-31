@@ -109,9 +109,9 @@ h2 small {
 }
 .cap {
   float: left;
-  margin: 3px 9px 0 0;
+  margin: 0 9px 0 0;
   font:
-    400 70px/56px "Uncial Antiqua",
+    400 58px/56px "Uncial Antiqua",
     serif;
   color: #7a2424;
 }

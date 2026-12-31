@@ -21,11 +21,12 @@ dev UI and with the `XRDevice` on `window.xrDevice` for a script to drive. The e
 emulator without its panels, and `justdom-xr`'s touch layer in front of it, where a drag turns the
 head, a tap points the right controller and pulls its trigger, a hold and then a drag carries what
 the finger landed on, and a long press is a press of the grip. `?emulator` on a phone gives the
-touch layer too. The keys are buttons along the bottom, Left, Plunger, Right and Menu, held as the
-keys are; a tap on the scene is the right trigger, which presses what it lands on and otherwise
-flips the right flipper. The cabinet's own buttons take two fingers there, one for each controller.
-Without `?touch` a phone plays the page itself, with a finger on the buttons at the foot of the
-table. Each button takes a finger of its own, so one flipper can be held while the other flips.
+touch layer too. The keys are buttons along the bottom, ◀, Left, Plunger, ▲, Right and ▶, held as
+the keys are, and the arrows nudge the table; a tap on the scene is the right trigger, which presses
+what it lands on and otherwise flips the right flipper. The cabinet's own buttons take two fingers
+there, one for each controller. Without `?touch` a phone plays the page itself, with a finger on the
+buttons at the foot of the table. Each button takes a finger of its own, so one flipper can be held
+while the other flips.
 
 ## Playing
 
@@ -39,17 +40,27 @@ table's 500 each. A stand-up target scores 50 and lights up, and the last one of
 scores 1000 more. Coins and drones turn up on the playfield while a ball is in play: rolling over a
 coin scores 200, and hitting a drone destroys it for 500 (_Coins and drones_ below).
 
-| Input               | What it does                                                           |
-| ------------------- | ---------------------------------------------------------------------- |
-| Trigger, each hand  | That side's flipper, while held, or the button its ray is on           |
-| Grip, either hand   | Pull the plunger; let go to shoot                                      |
-| A or X              | New game, or carry on with a paused one                                |
-| B or Y              | The menu, which pauses the game                                        |
-| Shift keys, Z and / | The flippers, on a keyboard                                            |
-| Space               | The plunger, on a keyboard                                             |
-| Enter or N          | New game or carry on, on a keyboard                                    |
-| Esc or P            | The menu, on a keyboard                                                |
-| The deck            | The flippers, the plunger and the menu, for a ray, a mouse or a finger |
+A **nudge** shoves the cabinet to the left, to the right or up the table, and the ball goes with it:
+enough to bring a ball coming down the middle onto a flipper, if it is given in time. Nudge too
+often and the table **tilts**. The odd nudge is free, a second one soon after gets a warning on the
+backglass, and a third within a second or so tilts it. The flippers then hang dead and nothing
+scores until the ball drains, and the playfield goes dark. A nudge does nothing while the ball waits
+for the plunger.
+
+| Input                 | What it does                                                             |
+| --------------------- | ------------------------------------------------------------------------ |
+| Trigger, each hand    | That side's flipper, while held, or the button its ray is on             |
+| Grip, either hand     | Pull the plunger; let go to shoot                                        |
+| A or X                | New game, or carry on with a paused one                                  |
+| B or Y                | The menu, which pauses the game                                          |
+| A thumbstick          | Flicked left, right or forward: a nudge that way                         |
+| Shift keys, Z and /   | The flippers, on a keyboard                                              |
+| Space                 | The plunger, on a keyboard                                               |
+| X, B and .            | A nudge left, up and right, on a keyboard                                |
+| Enter or N            | New game or carry on, on a keyboard                                      |
+| Esc or P              | The menu, on a keyboard                                                  |
+| The deck              | The flippers, the plunger and the nudges, for a ray, a mouse or a finger |
+| Menu, up by the score | The menu, for a ray, a mouse or a finger                                 |
 
 The playfield's lamps follow the ball. Arrows light as it runs past them, and a ring round a bumper
 or a post flashes when it is hit. In a game there are two things to light. Each bumper hit lights a
@@ -61,10 +72,12 @@ or not. While no ball is in play, the lamps run a slow wave.
 
 The backglass stands past the far end of the table with the table's name, the score, a lamp for each
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
-machine is waiting for. The **deck** is the strip of buttons on the cabinet's near edge: both
-flippers, the plunger with its charge along the foot of it, and **Menu**. A tracked hand has no grip
-and a phone has no keys, so the deck is how they pull the plunger. A trigger pulled with the ray on
-one of these buttons presses that button and does not move the hand's own flipper.
+machine is waiting for, or that it is about to tilt, or has. **Menu**, a button, hangs beside it
+while a ball is being played. The **deck** is the strip of buttons on the cabinet's near edge, in
+one row: both flippers, the plunger with its charge along the foot of it, and an arrow for each way
+to nudge. A tracked hand has no grip and a phone has no keys, so the deck is how they pull the
+plunger. A trigger pulled with the ray on one of these buttons, or on Menu, presses that button and
+does not move the hand's own flipper.
 
 ## The menu
 
@@ -239,6 +252,11 @@ table with a deck has a second glass at the height of the playfield's parts, the
 to a ball that has come down under it, and lets go of the ball when it goes into a track. The header
 of `physics/table.ts` has the rules for both.
 
+A nudge (`Table.nudge`) adds to the ball's velocity, all at once, 40 cm/s to a side or 50 up the
+table. The parts do not move: a real shove carries along only a ball that is touching something, and
+most nudges would then do nothing. A ball in a track is held between its rods, and a nudge does not
+move it. The scene does move, half a centimetre the way of the shove and back (`shake.ts`).
+
 How much of its speed the ball keeps off a surface is the surface's to say. The ball has no
 restitution of its own, and every surface takes the higher of the two, so a bumper gives back 0.35,
 a flipper 0.375, a rubber post and a slingshot's sides 0.9, a steel rail and a flap 0.2, the
@@ -256,7 +274,8 @@ table's time.
 
 A stand-up target is a fixed box that gives back 0.45 of the ball's speed and is reported like a
 post. Which targets are lit is the game's, not the physics': `game/Banks.ts` lights a target that is
-hit, pays the bonus for the last of a bank, flashes the bank and puts it out.
+hit, pays the bonus for the last of a bank, flashes the bank and puts it out. A tilt puts them all
+out.
 
 A pop bumper's kick is applied as the hit is reported: the ball's speed across the line from the
 bumper's centre is kept and the speed along it is set to `kick`, outward. A slingshot's kick is the
@@ -416,9 +435,15 @@ four phases, `off`, `ready`, `live` and `over`, and what New game, the plunger, 
 the flippers do in each. The plunger charges while it is held, over 1.2 s from 45% of full to full,
 less a random share of up to 4% (`SHOT_SPREAD`), and works whenever the ball is in the lane, so a
 ball that rolled back can be shot again without being spent; a ball gone from the lane by the
-release is out of its reach, and nothing is shot. Scoring counts in `live` and nowhere else. The
-game reaches the table through `TableControls`, three methods, so `Game.test.ts` runs the rules
-against a fake and `table.test.ts` runs the table against Rapier.
+release is out of its reach, and nothing is shot. Scoring counts in `live` and nowhere else.
+
+A nudge moves a live ball and is nothing while one waits for the plunger, which it could otherwise
+shake out of the lane. Each makes the table sway by 0.4, and the sway dies down by 0.2 a second.
+Past 0.45 the player is warned, and at 1 the table is tilted until the ball drains. On a tilted
+table nothing scores, a nudge is nothing, and `game/controls.ts` lowers the flippers and keeps them
+down, and every lamp on the playfield is out. The plunger still works, for a ball that rolled back
+into the lane. The game reaches the table through `TableControls`, four methods, so `Game.test.ts`
+runs the rules against a fake and `table.test.ts` runs the table against Rapier.
 
 `cabinet.ts` joins them. Everything built from a machine and a theme, the table, the game, the
 lights and the feedback, is one cabinet, and its loop, once a frame, charges the plunger by the time
@@ -426,15 +451,15 @@ passed, steps the table by the same, and hands the game what the table reports, 
 the same for the noises and the rumble. `App.ts` derives the cabinet from the table and the theme
 settings, so choosing another of either disposes one and builds the next. The settings, the sounds,
 the menu, the panels, the keys and the controllers stay, and the panels read whichever cabinet
-stands now. Every input, the keys, the controllers and the deck's buttons, speaks to one `Actions`
-interface (`input/actions.ts`). The menu answers it, and hands the flippers and the plunger on to
-the cabinet's `game/controls.ts` while it is closed. Every input names itself on a hold, and the
-header there states the one rule for all of them: a flipper is up while anyone holds it, and the
-plunger is held by the inputs holding the pull the game is charging, the first being the one whose
-pull the game took, so two grips shoot on the last to open, a key let go while a grip is closed
-shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold lost
-rather than let go, a key as the window loses focus, a controller that goes, a session that ends,
-drops its hold, and the last one dropped ends the charge without a shot.
+stands now. Every input, the keys, the controllers, the deck's buttons and Menu, speaks to one
+`Actions` interface (`input/actions.ts`). The menu answers it, and hands the flippers and the
+plunger on to the cabinet's `game/controls.ts` while it is closed. Every input names itself on a
+hold, and the header there states the one rule for all of them: a flipper is up while anyone holds
+it, and the plunger is held by the inputs holding the pull the game is charging, the first being the
+one whose pull the game took, so two grips shoot on the last to open, a key let go while a grip is
+closed shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold
+lost rather than let go, a key as the window loses focus, a controller that goes, a session that
+ends, drops its hold, and the last one dropped ends the charge without a shot.
 
 ## Coins and drones
 
@@ -443,6 +468,7 @@ names the rules. There are at most four coins and two drones at a time. A coin c
 seconds while there is room for one and stays 15 seconds; a drone comes every 6 to 12 and stays 30,
 and either blinks for its last three. Those counts run only while a ball is in play, so what is out
 as a ball drains is still there for the next one, and a new game or the end of one clears them all.
+On a tilted table they stand still too, and the ball rolls through what is out without meeting it.
 The settings have a switch for each kind. Turning one off clears that kind from the table as the
 game goes on, and leaves the other alone.
 
@@ -483,6 +509,8 @@ all hear the same machine.
 | A drone                  | A crash, falling                         | A thump in both hands                        |
 | The plunger's shot       | The spring's thump, by the shot          | A thump in both hands, by the shot           |
 | The drain                | A long note falling away                 | A long low rumble in both hands              |
+| A nudge                  | A dull thump at the table's middle       | A thump in both hands                        |
+| A tilt                   | A harsh, low buzz                        | A long, hard buzz in both hands              |
 
 A post, target, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15
 cm/s), such as the ball settling against the lane's floor, makes no noise and no pulse, and one of
@@ -511,6 +539,7 @@ the gamepad's actuator interfaces.
 | `machine/tables.ts`         | The tables the menu offers, by id, and the one the app opens on.                                                       |
 | `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                                 |
 | `cabinet.ts`                | Everything built from one machine and theme, and the loop that runs it.                                                |
+| `shake.ts`                  | How far a nudge has moved the cabinet, for the scene to draw.                                                          |
 | `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                               |
 | `game/Pickups.ts`           | The coins and drones that turn up during a game: when, where and for how long.                                         |
 | `game/Banks.ts`             | The stand-up targets' banks: which are lit, and the bonus for a whole one.                                             |
@@ -536,6 +565,7 @@ the gamepad's actuator interfaces.
 | `components/Glass.ts`       | The glass over the table and what it reflects.                                                                         |
 | `components/PickupsView.ts` | The coins and the drones, and what is seen of one as the ball meets it.                                                |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |
+| `components/MenuButton.ts`  | The way to the menu, beside the backglass.                                                                             |
 | `components/Deck.ts`        | The buttons on the cabinet's near edge.                                                                                |
 | `components/Menu.ts`        | The menu: its tabs, one file each, `GameTab.ts`, `SettingsTab.ts` and `ControlsTab.ts`.                                |
 | `components/Slider.ts`      | A setting: a track to press or drag along, and a step either way.                                                      |
@@ -556,6 +586,5 @@ the gamepad's actuator interfaces.
   leave the plane.
 - **The ball rolling.** A rumble under the ball that follows its speed, which is a loop rather than
   a note and so needs a voice of its own that the frame turns up and down.
-- **Nudging.** A push on the cabinet, with a tilt that ends the ball if it is abused.
 - **Carrying the cabinet.** It stands where it is put; a grip on its sides could move it, as
   Castle's floor carries its board.

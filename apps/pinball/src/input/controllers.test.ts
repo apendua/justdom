@@ -9,7 +9,7 @@ function controller(handedness: XRHandedness) {
   const buttons = [false, false, false, false, false, false];
   const source = {
     handedness,
-    gamepad: { buttons: buttons.map((pressed) => ({ pressed })) },
+    gamepad: { buttons: buttons.map((pressed) => ({ pressed })), axes: [0, 0, 0, 0] },
     toString: () => handedness,
   };
   const press = (index: number, pressed: boolean) => {
@@ -21,6 +21,9 @@ function controller(handedness: XRHandedness) {
     grip: (pressed: boolean) => press(1, pressed),
     face: (pressed: boolean) => press(4, pressed),
     upperFace: (pressed: boolean) => press(5, pressed),
+    stick: (x: number, y: number) => {
+      source.gamepad.axes = [0, 0, x, y];
+    },
   };
 }
 
@@ -177,5 +180,31 @@ describe("the controllers", () => {
     input.poll(xr);
     input.poll(xr);
     expect(actions.calls).toEqual(["menu"]);
+  });
+
+  it("nudge once for each flick of a thumbstick, the way it is pushed", () => {
+    const actions = recorder();
+    const input = new ControllerInput(actions, offButtons);
+    const left = controller("left");
+    const xr = session(left.source);
+    const push = (x: number, y: number) => {
+      left.stick(x, y);
+      input.poll(xr);
+    };
+    push(0.5, 0);
+    expect(actions.calls).toEqual([]);
+    push(-0.9, 0.2);
+    push(-1, 0);
+    // Not back at rest yet, so this is the same push.
+    push(-0.5, 0);
+    push(-1, 0);
+    expect(actions.calls).toEqual(["nudge left"]);
+    push(0, 0);
+    push(0.8, 0);
+    push(0, 0);
+    push(0.1, -0.9);
+    push(0, 0);
+    push(0, 0.9);
+    expect(actions.calls).toEqual(["nudge left", "nudge right", "nudge up"]);
   });
 });

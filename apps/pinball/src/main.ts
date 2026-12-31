@@ -20,16 +20,21 @@ followOutlinesQuery(query);
  * The keyboard's controls, as the buttons along the bottom of a phone's touch
  * layer: the layer sends the keys themselves (`input/keyboard.ts`), so a
  * button does what its key does. The flippers and the plunger are held, as
- * the keys are. A tap on the scene pulls the right controller's trigger, and
- * so flips the right flipper, the same as the key, or presses what it lands
- * on in the menu, which is where a new game starts.
+ * the keys are, and an arrow nudges the table that way. They stand in the
+ * deck's own order. The menu has none: its button is beside the backglass, and
+ * a phone held upright has room for no more here. A tap on the scene pulls the
+ * right controller's trigger, and so flips the right flipper, the same as the
+ * key, or presses what it lands on, such as that button or, in the menu, the
+ * one that starts a game.
  */
 const TOUCH = {
   buttons: [
+    { label: "◀", code: KEYS.nudgeLeft[0] },
     { label: "Left", code: KEYS.left[0], hold: true },
     { label: "Plunger", code: KEYS.plunger[0], hold: true },
+    { label: "▲", code: KEYS.nudgeUp[0] },
     { label: "Right", code: KEYS.right[0], hold: true },
-    { label: "Menu", code: KEYS.menu[0] },
+    { label: "▶", code: KEYS.nudgeRight[0] },
   ],
 };
 

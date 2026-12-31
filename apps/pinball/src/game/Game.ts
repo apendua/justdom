@@ -1,4 +1,5 @@
 import { batch, store } from "justdom-signal";
+import type { Nudge } from "../physics/table.ts";
 
 /**
  * The rules of a game, apart from the physics.
@@ -31,12 +32,21 @@ import { batch, store } from "justdom-signal";
  *   every phase. Which input's hold counts is `controls.ts`'s rule, not the
  *   game's.
  * - **A hit** on a bumper, a post, a slingshot's face, a coin or a drone scores
- *   in `live` and nowhere else.
+ *   in `live` and nowhere else, and not on a tilted table.
+ * - **A nudge** in `live` shoves the table, and in every other phase is
+ *   nothing, so that a ball waiting for the plunger cannot be shaken out of the
+ *   lane past it. It sets the table swaying, by `NUDGE_SWAY`, and the sway dies
+ *   down by `SWAY_SETTLE` a second. Over `SWAY_WARNING` the player is `warned`.
+ *   At 1 the table is `tilted`: until the ball drains, or the game ends or
+ *   starts again, nothing scores, a nudge is nothing, and `controls.ts` holds
+ *   the flippers down. So the odd nudge is free, and three in a second cost the
+ *   ball. The plunger still works on a tilted table, since a ball that rolled
+ *   back into the lane could not drain without it.
  * - **The drain** in `live` spends a ball: `ready` for the next one if any are
  *   left, `over` if none. In every other phase it only puts the ball back in
- *   the lane.
+ *   the lane. In every phase the table stops swaying.
  * - **The flippers** are mechanical and are not the game's: they move in
- *   every phase, from the table.
+ *   every phase, from the table, unless it is tilted.
  *
  * An input that writes more than one key of the state writes them in one
  * `batch`, so that what reads the state never sees half of a change.
@@ -51,6 +61,7 @@ export interface TableControls {
   placeBall(): void;
   launch(strength: number): void;
   ballInLane(): boolean;
+  nudge(way: Nudge): void;
 }
 
 export interface GameState {
@@ -63,6 +74,10 @@ export interface GameState {
   /** How far the plunger is pulled, 0 to 1. */
   pull: number;
   pulling: boolean;
+  /** The table sways so much that another nudge or two tilts it. */
+  warned: boolean;
+  /** The table was nudged too much, and this ball is lost. */
+  tilted: boolean;
 }
 
 /** The weakest shot a tap of the plunger gives, as a share of full. */
@@ -78,8 +93,19 @@ export const SHOT_SPREAD = 0.04;
 /** How long the plunger takes to charge to full, in seconds. */
 export const FULL_PULL = 1.2;
 
+/** What one nudge adds to the table's sway, as a share of what tilts it. */
+export const NUDGE_SWAY = 0.4;
+
+/** How much of the sway dies down in a second. */
+export const SWAY_SETTLE = 0.2;
+
+/** The sway past which the player is warned: more than one nudge can leave. */
+export const SWAY_WARNING = 0.45;
+
 export class Game {
   readonly state: GameState;
+  /** How much the table sways, from 0 at rest to 1, where it is tilted. */
+  private sway = 0;
 
   constructor(
     private readonly table: TableControls,
@@ -93,6 +119,8 @@ export class Game {
       ball: 0,
       pull: 0,
       pulling: false,
+      warned: false,
+      tilted: false,
     });
   }
 
@@ -112,6 +140,7 @@ export class Game {
       this.state.score = 0;
       this.state.ballsLeft = ball === 0 ? 0 : this.balls - 1;
       this.state.ball = ball;
+      this.steady();
       this.cancelPull();
     });
     this.table.placeBall();
@@ -127,10 +156,36 @@ export class Game {
     });
   }
 
-  /** Charge the plunger by `dt` seconds of hold. */
+  nudge(way: Nudge): void {
+    if (this.state.phase !== "live" || this.state.tilted) {
+      return;
+    }
+    this.table.nudge(way);
+    this.sway += NUDGE_SWAY;
+    batch(() => {
+      this.state.tilted = this.sway >= 1;
+      this.state.warned = this.sway > SWAY_WARNING && !this.state.tilted;
+    });
+  }
+
+  /** Stop the table swaying, for the next ball or game. */
+  private steady(): void {
+    this.sway = 0;
+    this.state.warned = false;
+    this.state.tilted = false;
+  }
+
+  /**
+   * Charge the plunger by `dt` seconds of hold, and let the sway die down by
+   * the same.
+   */
   tick(dt: number): void {
     if (this.state.pulling) {
       this.state.pull = Math.min(1, this.state.pull + dt / FULL_PULL);
+    }
+    this.sway = Math.max(0, this.sway - dt * SWAY_SETTLE);
+    if (this.state.warned && this.sway <= SWAY_WARNING) {
+      this.state.warned = false;
     }
   }
 
@@ -162,7 +217,7 @@ export class Game {
   }
 
   hit(score: number): void {
-    if (this.state.phase === "live") {
+    if (this.state.phase === "live" && !this.state.tilted) {
       this.state.score += score;
     }
   }
@@ -178,6 +233,7 @@ export class Game {
           this.state.phase = "over";
         }
       }
+      this.steady();
       this.cancelPull();
     });
     this.table.placeBall();

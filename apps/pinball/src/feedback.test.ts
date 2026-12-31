@@ -10,11 +10,13 @@ import {
   DRAIN,
   DRONE,
   LOUD_IMPACT,
+  NUDGE,
   PLUNGER,
   QUIET_IMPACT,
   SLINGSHOT,
   STRIKE,
   strengthOf,
+  TILT,
   TRACK_RING,
 } from "./feedback.ts";
 
@@ -43,6 +45,8 @@ function setup(rumble = 1) {
     drone: sound("drone"),
     plunger: sound("plunger"),
     drain: sound("drain"),
+    nudge: sound("nudge"),
+    tilt: sound("tilt"),
   };
   const settings = { rumble };
   const feedback = createFeedback(demoMachine, sounds, settings);
@@ -71,7 +75,14 @@ function setup(rumble = 1) {
 }
 
 function result(overrides: Partial<StepResult> = {}): StepResult {
-  return { hits: [], drained: false, flippers: [null, null], launched: null, ...overrides };
+  return {
+    hits: [],
+    drained: false,
+    flippers: [null, null],
+    launched: null,
+    nudged: null,
+    ...overrides,
+  };
 }
 
 function hit(kind: Hit["kind"], index: number, impact: number): Hit {
@@ -156,6 +167,20 @@ describe("the feedback of a frame", () => {
       ...both(BUMPER.duration, BUMPER.strongMagnitude),
       ...both(PLUNGER.duration, PLUNGER.strongMagnitude / 2),
       ...both(DRAIN.duration, DRAIN.strongMagnitude),
+    ]);
+  });
+
+  it("thumps for a nudge and buzzes for a tilt, in both hands", () => {
+    const { feedback, played, felt, session } = setup();
+    feedback.frame(result({ nudged: "left" }), session);
+    feedback.tilt(session);
+    const middle = `0 ${demoMachine.ballRadius} ${-demoMachine.length / 2} 1.00`;
+    expect(played).toEqual([`nudge ${middle}`, `tilt ${middle}`]);
+    expect(felt).toEqual([
+      `left ${NUDGE.duration} ${NUDGE.strongMagnitude.toFixed(3)}`,
+      `right ${NUDGE.duration} ${NUDGE.strongMagnitude.toFixed(3)}`,
+      `left ${TILT.duration} ${TILT.strongMagnitude.toFixed(3)}`,
+      `right ${TILT.duration} ${TILT.strongMagnitude.toFixed(3)}`,
     ]);
   });
 

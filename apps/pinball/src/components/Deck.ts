@@ -2,7 +2,7 @@ import { component, effects, emit, on, type Op, set, store } from "justdom-signa
 import { $, attr, children, renderText, style, text } from "justdom-core";
 import { dom, KEY_ATTRIBUTE } from "justdom-three";
 import type { Holder, PlungerAction } from "../input/actions.ts";
-import type { Side } from "../physics/table.ts";
+import type { Nudge, Side } from "../physics/table.ts";
 import { PANEL_SCALE } from "../placement.ts";
 import { pointerHold } from "./pointerHold.ts";
 import { button, deck, gauge, holdButton, panel, trackFill } from "./styles.ts";
@@ -15,28 +15,30 @@ interface DeckProps {
 interface DeckEvents {
   flipper: { side: Side; held: boolean; by: Holder };
   plunger: { action: PlungerAction; by: Holder };
-  menu: void;
+  nudge: Nudge;
 }
 
 /**
- * The buttons on the cabinet's near edge: the flippers and the plunger, to
- * hold, and the way to the menu. A tracked hand has no grip to pull and a
- * phone has no keys, so with these the whole game can be played by a ray, a
- * mouse or a finger. Each finger and each ray holds a button of its own, so
- * both flippers can be up at once. The plunger's button also shows how far it
- * is pulled, whoever is pulling it.
+ * The buttons on the cabinet's near edge, in one row: the flippers and the
+ * plunger, to hold, and an arrow for each way to nudge the table. A tracked
+ * hand has no grip to pull and a phone has no keys, so with these the whole
+ * game can be played by a ray, a mouse or a finger. Each finger and each ray
+ * holds a button of its own, so both flippers can be up at once. The plunger's
+ * button also shows how far it is pulled, whoever is pulling it. An arrow
+ * nudges once for each press, as the finger lands.
  */
 const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
   const props = store<DeckProps, DeckEvents>({ pull: 0 }, operators);
 
   /**
    * A button held by pointers, by `pointerHold`'s rule, and lit while any
-   * holds it.
+   * holds it. `attributes` go on it as well.
    */
   const hold = (
     label: string,
     press: (by: number) => void,
     release: (by: number, lost: boolean) => void,
+    attributes: Record<string, string> = {},
     ...inside: Parameters<typeof children>
   ) => {
     const state = store({ held: false });
@@ -47,7 +49,7 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
       set("className", renderText`${button} ${holdButton}`),
       // A finger presses a key as it lands and holds it until it lifts, where
       // anything else is tapped as it lifts.
-      attr({ type: "button", [KEY_ATTRIBUTE]: "" }),
+      attr({ type: "button", [KEY_ATTRIBUTE]: "", ...attributes }),
       attr("data-held", () => (state.held ? "" : undefined)),
       on("pointerdown", pointers.down),
       on("pointerup", pointers.up),
@@ -64,16 +66,26 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
       (by) => emit(props, "flipper", { side, held: false, by }),
     );
 
+  const nudge = (arrow: string, name: string, way: Nudge) =>
+    hold(
+      arrow,
+      () => emit(props, "nudge", way),
+      () => {},
+      { "data-narrow": "", "aria-label": name },
+    );
+
   return dom(
     ctx,
     $("div", [
       set("className", renderText`${panel} ${deck}`),
       children(
+        nudge("◀", "Nudge left", "left"),
         flipper("Left", 0),
         hold(
           "Plunger",
           (by) => emit(props, "plunger", { action: "pull", by }),
           (by, lost) => emit(props, "plunger", { action: lost ? "drop" : "shoot", by }),
+          {},
           $("div", [
             set("className", gauge),
             children(
@@ -85,15 +97,9 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
             ),
           ]),
         ),
+        nudge("▲", "Nudge up the table", "up"),
         flipper("Right", 1),
-        $("button", [
-          set("className", button),
-          // A key too, though it acts on the release, since only a key hears
-          // a finger while another holds a flipper.
-          attr({ type: "button", [KEY_ATTRIBUTE]: "" }),
-          on("click", () => emit(props, "menu", undefined)),
-          children(text`Menu`),
-        ]),
+        nudge("▶", "Nudge right", "right"),
       ),
     ]),
     [

@@ -41,6 +41,10 @@ import type { Phase } from "./Game.ts";
  * - **A kind the player has turned off** in the settings is treated the same
  *   way in every phase: what is out of it leaves, and none appears. Turned on
  *   again, its first waits as long as any other.
+ * - **A tilted table** has the waits and the stays stand still, as `ready` does
+ *   between two balls, and the ball rolls through what is out without meeting
+ *   it (`cabinet.ts`), since nothing scores. So what is out is there for the
+ *   next ball.
  * - **Paused**, a frame has no length, so nothing here moves. One told to leave
  *   then can no longer be met, and shrinks away once the game goes on.
  *
@@ -139,10 +143,10 @@ export class Pickups {
 
   /**
    * Go on by `dt` seconds, with the game in `phase` on its ball number `turn`
-   * and the ball's middle at `ball`.
+   * and the ball's middle at `ball`, on a table that is `tilted` or not.
    */
-  frame(dt: number, phase: Phase, turn: number, ball: Point): void {
-    const live = phase === "live";
+  frame(dt: number, phase: Phase, turn: number, ball: Point, tilted = false): void {
+    const live = phase === "live" && !tilted;
     const none = phase === "off" || phase === "over" || (phase === "ready" && turn === 1);
     for (const slot of this.slots) {
       this.advance(slot, dt, live, none || !this.wanted(slot.target.kind));

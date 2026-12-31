@@ -109,7 +109,7 @@ export function facesOf(leaves, pages) {
  * @param {Face} face
  * @returns {number}
  */
-const spreadOf = ({ leaf, side }) => (side === "front" ? leaf : leaf + 1);
+export const spreadOf = ({ leaf, side }) => (side === "front" ? leaf : leaf + 1);
 
 /**
  * The faces to have mounted while the book is at rest, the most wanted first:

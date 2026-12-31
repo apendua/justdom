@@ -270,16 +270,36 @@ describe("where the parts of a book lie", () => {
     }
   });
 
-  it("stands a guard against rays as thick as the whole book", async () => {
+  it("stands a guard on each side as thick as the side, with the strip close over it", async () => {
     const book = await drawn(4);
-    const guard = new THREE.Box3().setFromObject(book.part("book-guard"));
     const height = (hardcover.page.height / hardcover.page.width) * WIDTH;
-    near(guard.min.x, -WIDTH, "left");
-    near(guard.max.x, WIDTH, "right");
-    near(guard.max.y, height / 2, "top");
-    near(guard.min.z, 0, "under the book");
-    assert.ok(guard.max.z > 2 * BOARD + 2 * PAPER + GAP, "over the highest page");
-    assert.ok(guard.max.z < 2 * BOARD + 2 * PAPER + 0.002);
+    const lone = 2 * PAPER;
+    for (const [turned, right, left] of [
+      [0, 2 * BOARD + lone, 0],
+      [0.5, BOARD + lone, 0],
+      [1, BOARD + lone, BOARD],
+      [2.5, BOARD, BOARD + PAPER],
+      [4, 0, 2 * BOARD + lone],
+    ]) {
+      await book.hold(turned);
+      for (const [side, way, top] of /** @type {const} */ ([
+        ["right", 1, right],
+        ["left", -1, left],
+      ])) {
+        const guard = new THREE.Box3().setFromObject(book.part(`book-${side}-guard`));
+        near(guard.min.x, way > 0 ? 0 : -WIDTH, `${side} from`);
+        near(guard.max.x, way > 0 ? WIDTH : 0, `${side} to`);
+        near(guard.max.y, height / 2, "top");
+        near(guard.min.z, 0, "under the book");
+        near(guard.max.z, top + 2 * GAP, `the ${side} guard at ${turned}`);
+        const strip = new THREE.Box3().setFromObject(book.part(`book-${side}-strip`));
+        const [inner, outer] = [0.88 * WIDTH, WIDTH];
+        near(strip.min.x, way > 0 ? inner : -outer, "the strip from");
+        near(strip.max.x, way > 0 ? outer : -inner, "the strip to");
+        near(strip.max.y, height / 2, "the strip's top");
+        near(strip.max.z, top + 3 * GAP, `the ${side} strip at ${turned}`);
+      }
+    }
   });
 
   it("bends the paper as the leaf is bent, with a shadow over each side", async () => {

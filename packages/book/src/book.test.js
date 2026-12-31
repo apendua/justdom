@@ -357,8 +357,9 @@ describe("a book that is taken down", () => {
         for (const material of [object.material].flat()) made.add(material);
       }
     });
-    // Two boards, two blocks, a spine, a sheet, two shadows and the guard.
-    assert.equal(made.size, 14);
+    // Two boards, two blocks, a spine, a sheet, two shadows, two guards and
+    // two strips.
+    assert.equal(made.size, 18);
     /** @type {Set<unknown>} */
     const disposed = new Set();
     for (const one of made) one.addEventListener("dispose", () => disposed.add(one));

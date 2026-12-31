@@ -994,13 +994,14 @@ export function createPanelForwarder(ctx, container, { thumbstickWheel = false }
 
   /**
    * The init of the `click` a trigger's press completes with, which comes
-   * after the trigger opened.
+   * after the trigger opened. A page can cancel it, as it can a mouse's: that
+   * is how it keeps the browser from following a link it handles itself.
    *
    * @param {XREventMap["select"]} e
    * @returns {MouseEventInit}
    */
   const clickInit = (e) => {
-    const init = pressInit(state.panel(), e, false);
+    const init = pressInit(state.panel(), e, true);
     init.buttons = heldButtons(e.controller, HAND_BITS.select);
     return init;
   };

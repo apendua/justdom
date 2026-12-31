@@ -6,6 +6,7 @@
  * back of the last of those, and the front of the next leaf. Spread 0 is the
  * front cover alone.
  */
+import { warnOnce } from "./development.js";
 
 /**
  * A page's number, from 1, or a cover's name.
@@ -34,15 +35,46 @@
 const MOST_FACES = 10;
 
 /**
+ * An attribute that holds a whole number. Any other value is ignored, and in
+ * development the console says so.
+ *
+ * @param {HTMLElement} element
+ * @param {string} name
+ * @param {number} least The smallest number it may hold.
+ * @returns {number | null} Null when it is absent or ignored.
+ */
+function readNumber(element, name, least) {
+  const value = element.getAttribute(name);
+  if (value === null) {
+    return null;
+  }
+  const number = /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
+  if (Number.isSafeInteger(number) && number >= least) {
+    return number;
+  }
+  warnOnce(
+    element,
+    `A book ignores ${name}="${value}". It has to be a whole number, ${least} or more.`,
+  );
+  return null;
+}
+
+/**
  * Read a book's markup: which element is which page, and how many pages there
- * are. Pages are numbered by their place, and the covers are not counted.
+ * are, in the document or not.
+ *
+ * A page has the number that its `data-book-page` says, and without one it
+ * follows on from the page before it. The covers are not counted. Of two pages
+ * with one number the later is that page. The book has as many pages as
+ * `data-book-pages` on `root` says, or as its highest number if that is more.
  *
  * @param {HTMLElement} root
  */
 export function readPages(root) {
   /** @type {Map<PageKey, HTMLElement>} */
   const pages = new Map();
-  let count = 0;
+  let last = 0;
+  let next = 1;
   for (const child of root.children) {
     if (!(child instanceof HTMLElement)) {
       continue;
@@ -51,10 +83,20 @@ export function readPages(root) {
     if (role === "cover" || role === "back-cover") {
       pages.set(role, child);
     } else {
-      count += 1;
-      pages.set(count, child);
+      const number = readNumber(child, "data-book-page", 1) ?? next;
+      const other = pages.get(number);
+      if (other) {
+        warnOnce(
+          other,
+          `Two pages of a book have the number ${number}. The later one is shown, and this one is not.`,
+        );
+      }
+      pages.set(number, child);
+      last = Math.max(last, number);
+      next = number + 1;
     }
   }
+  const count = Math.max(last, readNumber(root, "data-book-pages", 0) ?? 0);
   return { pages, count };
 }
 
@@ -110,6 +152,31 @@ export function facesOf(leaves, pages) {
  * @returns {number}
  */
 export const spreadOf = ({ leaf, side }) => (side === "front" ? leaf : leaf + 1);
+
+/**
+ * Whether the panel that draws one face can go on to draw the other: it shows
+ * one element, and is built for one side of a leaf of paper or of a cover.
+ *
+ * @param {Face} a
+ * @param {Face} b
+ * @returns {boolean}
+ */
+export const sharePanel = (a, b) =>
+  a.element === b.element && a.side === b.side && typeof a.page === typeof b.page;
+
+/**
+ * The numbers of the pages seen in a spread, the left one first. The covers
+ * and blank sides are left out.
+ *
+ * @param {readonly Leaf[]} leaves
+ * @param {number} spread
+ * @returns {number[]}
+ */
+export function pagesOf(leaves, spread) {
+  return [leaves[spread - 1]?.back, leaves[spread]?.front].filter(
+    (page) => typeof page === "number",
+  );
+}
 
 /**
  * The faces to have mounted while the book is at rest, the most wanted first:

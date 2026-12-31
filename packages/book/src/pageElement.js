@@ -46,6 +46,35 @@ export function holdSize(element, { width, height }) {
 }
 
 /**
+ * Have the browser load the images of an element that say `loading="lazy"`,
+ * those that are added later too. It loads such an image only as it scrolls
+ * into view, and a page that is drawn in the scene may never. Until then one
+ * whose size is not in the markup takes no room, so the scene does not show it.
+ *
+ * @param {HTMLElement} element
+ * @returns {() => void} Stops it, and makes them lazy again.
+ */
+export function loadLazyImages(element) {
+  /** @type {Set<Element>} */
+  const changed = new Set();
+  const load = () => {
+    for (const image of element.querySelectorAll('img[loading="lazy" i]')) {
+      image.setAttribute("loading", "eager");
+      changed.add(image);
+    }
+  };
+  load();
+  const observer = new MutationObserver(load);
+  observer.observe(element, { childList: true, subtree: true });
+  return () => {
+    observer.disconnect();
+    for (const image of changed) {
+      image.setAttribute("loading", "lazy");
+    }
+  };
+}
+
+/**
  * In development, say once that a page's content is larger than the page. A
  * panel does not clip at its root's edge, so it is drawn past it.
  *

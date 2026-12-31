@@ -46,6 +46,7 @@ export function tablePreview(
       ({ from, to, back }) =>
         `<polygon points="${[from, to, back].map(at).join(" ")}" fill="${colors.slingshot}"/>`,
     ),
+    ...machine.standUps.map(({ from, to }) => line([from, to], colors.slingshot, 0.7)),
     ...machine.posts.map((post) => disc(post.at, post.radius, colors.post)),
     ...low,
     ...machine.decks.map(

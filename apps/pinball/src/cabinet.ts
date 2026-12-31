@@ -1,6 +1,7 @@
 import { onCleanup } from "justdom-signal";
 import { createLamps, type TableLamps } from "./components/TableView.ts";
 import { createFeedback, type Feedback } from "./feedback.ts";
+import { Banks } from "./game/Banks.ts";
 import { type Controls, createControls } from "./game/controls.ts";
 import { Game } from "./game/Game.ts";
 import { Pickups } from "./game/Pickups.ts";
@@ -27,6 +28,7 @@ export interface Cabinet {
   game: Game;
   controls: Controls;
   pickups: Pickups;
+  banks: Banks;
   lamps: TableLamps;
   lights: Lights;
   trail: Trail;
@@ -74,6 +76,7 @@ export function createCabinet(
     game,
     controls: createControls(game, table),
     pickups,
+    banks: new Banks(machine.standUps),
     lamps: createLamps(machine),
     lights: new Lights(decor.lamps, machine.ballRadius),
     trail: new Trail(decor.theme.tail, machine.ballRadius),
@@ -99,7 +102,7 @@ export function createCabinet(
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
-  { machine, table, game, pickups, lamps, lights, trail, feedback, shake }: Cabinet,
+  { machine, table, game, pickups, banks, lamps, lights, trail, feedback, shake }: Cabinet,
   paused: () => boolean,
   presenting: () => XRSession | null,
 ): (time: number) => void {
@@ -116,10 +119,14 @@ export function cabinetLoop(
     tilted: false,
     hits: [],
     placed: false,
+    targets: banks.levels,
     flippers: [null, null],
   };
   let placements = table.placements;
-  let tilted = game.state.tilted;
+  // A cabinet stands untilted when its loop is built. Reading that off the
+  // game's state here would have the effect that builds the loop build another
+  // at every tilt, and the new one would miss it.
+  let tilted = false;
   return (time) => {
     // The first frame has no length, and a frame after a long pause, the tab
     // hidden say, counts for no more than the table will step.
@@ -134,6 +141,12 @@ export function cabinetLoop(
       game.hit(hit.score);
       if (hit.kind === "bumper" || hit.kind === "slingshot") {
         lamps[hit.kind].flash(hit.index);
+      } else if (hit.kind === "standUp" && game.state.phase === "live" && !game.state.tilted) {
+        const bonus = banks.hit(hit.index);
+        if (bonus > 0) {
+          game.hit(bonus);
+          feedback.bank(hit.index, presenting());
+        }
       }
     }
     if (result.drained) {
@@ -143,6 +156,7 @@ export function cabinetLoop(
     if (game.state.tilted !== tilted) {
       tilted = !tilted;
       if (tilted) {
+        banks.reset();
         feedback.tilt(presenting());
       }
     }
@@ -158,6 +172,10 @@ export function cabinetLoop(
     // or between the last one and this.
     const placed = table.placements !== placements;
     placements = table.placements;
+    if (placed) {
+      banks.reset();
+    }
+    banks.tick(dt);
     toLights.dt = dt;
     toLights.raised = table.ballRaised();
     toLights.live = game.state.phase === "live" && !game.state.tilted;

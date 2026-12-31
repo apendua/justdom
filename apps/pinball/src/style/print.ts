@@ -157,7 +157,7 @@ export function printArt(
   add(
     `<line x1="${n(leftTip[0])}" y1="${n(-lineY)}" x2="${n(rightTip[0])}" y2="${n(-lineY)}" stroke="${print.drainLine}" stroke-width="0.15" stroke-dasharray="0.5 0.5" opacity="0.5"/>`,
   );
-  const apronY = (machine.drain + Math.min(left.pivot[1], right.pivot[1])) / 2 - 1;
+  const apronY = (machine.drain + Math.min(left.pivot[1], right.pivot[1])) / 2 - 2.2;
   const wordX = (-machine.width / 2 + leftTip[0]) / 2;
   const noteX = (machine.width / 2 + rightTip[0]) / 2;
   add(lettering(theme, theme.word, [wordX, apronY], 3.1, print.wordmark));

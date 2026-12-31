@@ -221,7 +221,7 @@ export const row = stylesheet`
   .${CLASS_NAME} {
     display: flex;
     align-items: stretch;
-    gap: 12px;
+    gap: 8px;
   }
 
   .${CLASS_NAME} > * {
@@ -233,9 +233,12 @@ export const row = stylesheet`
 export const tableCard = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
-    display: block;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    align-items: stretch;
     margin: 0;
-    padding: 8px;
+    padding: 6px;
     font-family: inherit;
     text-align: left;
     background: ${palette.well};
@@ -268,10 +271,7 @@ export const tablePicture = stylesheet`
 
 export const tableName = stylesheet`
   .${CLASS_NAME} {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    padding: 10px 0 0;
+    padding: 8px 0 0;
     font-size: 16px;
     font-weight: 700;
   }
@@ -280,7 +280,7 @@ export const tableName = stylesheet`
 export const tableNote = stylesheet`
   .${CLASS_NAME} {
     padding: 2px 0 4px;
-    font-size: 14px;
+    font-size: 13px;
     color: ${palette.panelLabel};
   }
 `;
@@ -305,7 +305,7 @@ export const themeButton = stylesheet`
     margin: 0;
     padding: 0 4px;
     font-family: inherit;
-    font-size: 15px;
+    font-size: 14px;
     font-weight: 600;
     background: ${palette.well};
     border: 2px solid ${palette.wellEdge};

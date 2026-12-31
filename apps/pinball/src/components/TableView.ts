@@ -20,10 +20,12 @@ import {
   slab,
   slingshotFace,
   slingshotPoints,
+  STAND_UP_HEIGHT,
+  STAND_UP_THICKNESS,
   WALL_THICKNESS,
   wallPose,
 } from "../machine/geometry.ts";
-import type { Gate, Machine } from "../machine/types.ts";
+import type { Gate, Machine, Post } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Settings } from "../settings.ts";
 import {
@@ -88,6 +90,26 @@ const GATE_TOP = 3.1;
 const GATE_DROP = 2.6;
 const GATE_SWING = 85 * DEGREES;
 const GATE_TIME = 0.08;
+
+/**
+ * How far a post is drawn over the walls, in centimetres. Delta's posts and
+ * most of Nova's stand on the end of a wall, and with their tops at one height
+ * the two flicker through each other. The drawn glass is higher still
+ * (`GLASS_LIFT`).
+ */
+const POST_LIFT = 0.05;
+
+/**
+ * How tall a post is drawn: as the physics has it, and a little over the walls
+ * if it is as tall as they are. One under a deck still ends at the deck.
+ */
+export function drawnPostHeight(machine: Machine, post: Post): number {
+  const height = postHeight(machine, post);
+  return height === machine.partHeight ? height + POST_LIFT : height;
+}
+
+/** How brightly a lit stand-up target glows. */
+const TARGET_GLOW = 1.1;
 
 /**
  * One kind of part's lamps, one each: lit by a hit, for a moment of the time
@@ -263,7 +285,7 @@ const TableView = component(
     sounds: THREE.Object3D,
     settings: Readonly<Pick<Settings, "shading" | "glass">>,
   ) => {
-    const { machine, decor, table, pickups, lights, trail, lamps, shake } = cabinet.get();
+    const { machine, decor, table, pickups, banks, lights, trail, lamps, shake } = cabinet.get();
     const { parts, glow, shade } = decor.theme;
     const box = slab(machine);
     const spanX = box.max[0] - box.min[0];
@@ -322,6 +344,17 @@ const TableView = component(
           roughness: 0.5,
         }),
     );
+    // One per stand-up target, as bright as its bank has it.
+    const targetPlates = machine.standUps.map(
+      () =>
+        new THREE.MeshStandardMaterial({
+          color: parts.slingshot,
+          vertexColors: true,
+          emissive: glow,
+          emissiveIntensity: 0,
+          roughness: 0.5,
+        }),
+    );
     const geometries: THREE.BufferGeometry[] = [];
     const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
       geometries.push(geometry);
@@ -342,7 +375,7 @@ const TableView = component(
       return moving.mesh;
     };
     onCleanup(() => {
-      for (const material of [...Object.values(materials), ...caps, ...slings]) {
+      for (const material of [...Object.values(materials), ...caps, ...slings, ...targetPlates]) {
         material.dispose();
       }
       for (const geometry of geometries) {
@@ -436,9 +469,13 @@ const TableView = component(
       for (let i = 0; i < slings.length; i++) {
         slings[i].emissiveIntensity = lamps.slingshot.lit(i) ? 1.2 : 0;
       }
+      for (let i = 0; i < targetPlates.length; i++) {
+        targetPlates[i].emissiveIntensity = TARGET_GLOW * banks.levels[i];
+      }
     });
 
     const wallGeometry = standing(new THREE.BoxGeometry(1, machine.partHeight, WALL_THICKNESS));
+    const targetGeometry = standing(new THREE.BoxGeometry(1, STAND_UP_HEIGHT, STAND_UP_THICKNESS));
     const rodHeight = railHeight(machine);
     const standoffGeometry = keep(
       new THREE.CylinderGeometry(
@@ -501,6 +538,16 @@ const TableView = component(
             }),
           ]);
         }),
+        ...machine.standUps.map((standUp, index) => {
+          const { centre, length, angle } = wallPose(standUp);
+          return $(new THREE.Mesh(targetGeometry, targetPlates[index]), [
+            effects((o) => {
+              o.position.set(centre[0], STAND_UP_HEIGHT / 2, -centre[1]);
+              o.rotation.y = angle;
+              o.scale.x = length;
+            }),
+          ]);
+        }),
         ...machine.bumpers.map((bumper) => {
           const { skirtHeight } = bumperShape(machine, bumper);
           return $(
@@ -517,7 +564,7 @@ const TableView = component(
         }),
         ...capMeshes.map((mesh) => $(mesh)),
         ...machine.posts.map((post) => {
-          const height = postHeight(machine, post);
+          const height = drawnPostHeight(machine, post);
           return $(
             new THREE.Mesh(
               standing(new THREE.CylinderGeometry(post.radius, post.radius, height, 16)),

@@ -35,6 +35,7 @@ export type Lamp = LampBase &
     | { kind: "pass" }
     | { kind: "hit"; part: "bumper" | "post"; index: number }
     | { kind: "lane"; index: number }
+    | { kind: "target"; index: number }
     | { kind: "letter"; index: number; glyph: string }
   );
 

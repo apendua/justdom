@@ -1,8 +1,8 @@
 # Pinball
 
 A pinball machine in WebXR, and the first step towards designing your own: the machine is a drawing
-in data, and the physics and the scene are both built from it. There are four drawings so far, the
-Crown, Delta, Cascade and Summit tables, and four themes, any of which goes on any table.
+in data, and the physics and the scene are both built from it. There are five drawings so far, the
+Crown, Delta, Cascade, Summit and Nova tables, and four themes, any of which goes on any table.
 
 It is built on `justdom-signal` for reactivity, `justdom-three` for the reactive three.js renderer
 and the panels projected into the scene, and `@dimforge/rapier3d` for the physics.
@@ -35,8 +35,9 @@ and let go. No two full pulls are quite as strong, so the ball does not always c
 A short pull does not get the ball to the top of the lane, and it rolls back down for another go.
 The flippers are the two triggers, the left hand's for the left flipper, and the plunger is either
 grip. Three balls to a game; a ball through the gap between the flippers is lost. Pop bumpers score
-100, the posts and the slingshots 10 each, and the climb to the Summit table's deck and the loop
-over it 500 each. Coins and drones turn up on the playfield while a ball is in play: rolling over a
+100, the posts and the slingshots 10 each, and a climb to a deck and the loop over the Summit
+table's 500 each. A stand-up target scores 50 and lights up, and the last one of its bank to light
+scores 1000 more. Coins and drones turn up on the playfield while a ball is in play: rolling over a
 coin scores 200, and hitting a drone destroys it for 500 (_Coins and drones_ below).
 
 A **nudge** shoves the cabinet to the left, to the right or up the table, and the ball goes with it:
@@ -66,8 +67,8 @@ or a post flashes when it is hit. In a game there are two things to light. Each 
 letter of the theme's word, such as COMET, and the fifth sets off a wave of light up the table. A
 table with top lanes latches each lane the ball rolls over, a flipper moves the lit lanes one lane
 towards its side, and all of them lit makes the bumpers glow until the ball drains. The drain clears
-both and dims the table for a moment, and so does a new game, started mid-ball or not. While no ball
-is in play, the lamps run a slow wave.
+both, puts the targets out and dims the table for a moment, and so does a new game, started mid-ball
+or not. While no ball is in play, the lamps run a slow wave.
 
 The backglass stands past the far end of the table with the table's name, the score, a lamp for each
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
@@ -122,12 +123,14 @@ numbers the physics and the scoring need:
 | `bumpers`       | Round. Kick the ball away on contact at `kick` cm/s and score.                                     |
 | `posts`         | Round rubber. Bouncy, and score a little.                                                          |
 | `slingshots`    | A triangle of rubber by its three corners. The face from `from` to `to` kicks and scores.          |
+| `standUps`      | An upright target by its face's two ends. Scores, and lights as one of its `bank`.                 |
 | `rails`         | A steel rod at the height of the ball's middle, bent along a list of points. Guides only.          |
 | `gates`         | A one-way flap between two points. The ball passes the way `pass` points and is stopped the other. |
 | `tracks`        | A raised rail: rods that carry the ball along points with a height, and score at the far end.      |
 | `decks`         | A second level: a flat plate over the playfield, by its corners and its height.                    |
 | `flippers`      | A pivot, a length, the radii of the two ends and the angles it rests at and swings to.             |
 | `upperFlippers` | The flippers on a deck, each with the `side` whose button moves it.                                |
+| `inserts`       | Lamps the drawing places itself. Only the bumpers' halos and the letters are then placed by rule.  |
 | `plunger`       | Where the ball waits, where the lane ends, and the fastest it can be shot.                         |
 
 Nothing in it knows about three.js or Rapier. `physics/table.ts` builds the Rapier world from it and
@@ -183,6 +186,15 @@ A table adds its upper half to the frame:
   ball down to the left inlane and back to the flipper that shoots at the climb. A rail runs along
   both sides of the climb on the playfield up to a rubber post, since a ball could otherwise roll
   into the wedge under it and stay there, and the posts under the deck are its legs.
+
+- `machine/nova.ts` is **Nova**, drawn after a painted concept of a table and a flat map of its
+  parts. It is 9 cm longer than the others and has walls of its own instead of the frame's. A launch
+  falls through three top lanes onto four bumpers. There is an orbit up each side, and between the
+  left one and the bumpers a climb to a small deck, where the ball turns round the end of a rail
+  into a wire track that carries it back over the climb and down in the middle, turned towards the
+  right flipper. Seventeen stand-up targets stand in five banks round the table, and beside each
+  inlane is an outlane that drains. The lamps are where the concept has them. The header of the file
+  says what was changed from the concept for the ball's sake.
 
 `machine.test.ts` checks every table as a drawing: everything on the playfield, the drain between
 the flipper tips wider than the ball, the lane wider than the ball with a floor under the plunger,
@@ -259,6 +271,11 @@ The Ball speed setting runs the table's clock faster or slower than the page's, 
 one and a half: the ball and the flippers' swing go together, as a film does, while the plunger's
 charge stays on the player's own clock. A frame still steps at most a tenth of a second of the
 table's time.
+
+A stand-up target is a fixed box that gives back 0.45 of the ball's speed and is reported like a
+post. Which targets are lit is the game's, not the physics': `game/Banks.ts` lights a target that is
+hit, pays the bonus for the last of a bank, flashes the bank and puts it out. A tilt puts them all
+out.
 
 A pop bumper's kick is applied as the hit is reported: the ball's speed across the line from the
 bumper's centre is kept and the speed along it is set to `kick`, outward. A slingshot's kick is the
@@ -354,10 +371,12 @@ go up with it. A deck is drawn clear, in the theme's cyan, so what is under it s
 
 The lamps are in the same places in every theme. `style/lamps.ts` places each by rule from where the
 parts stand, so a machine edited part by part is dressed again by calling `dress` again, and its
-header lists the rules. A halo goes round every bumper and post. An arrow goes in every channel
-beside a rail that is not much wider than the ball, pointing down the slope, which puts arrows down
-an orbit and the inlanes. A round rollover goes between two short rails, which is a top lane. The
-plunger lane gets arrows, and the letters, a star and arrows go down the middle line where they fit.
+header lists the rules. A machine with `inserts` has those instead, and only the bumpers' halos and
+the letters by rule. Otherwise a halo goes round every bumper and post. An arrow goes in every
+channel beside a rail that is not much wider than the ball, pointing down the slope, which puts
+arrows down an orbit and the inlanes. A round rollover goes between two short rails, which is a top
+lane. The plunger lane gets arrows, and the letters, a star and arrows go down the middle line where
+they fit.
 
 A pale theme needs less light than a dark one for its colours to show, so a theme says how brightly
 its room is lit (`light`), and whether the ball's tail is light added to the field or ink laid over
@@ -481,6 +500,8 @@ all hear the same machine.
 | A slingshot kicks        | Its coil's snap at the face's middle     | A short, sharp thump in both hands           |
 | A post                   | A rubber thud, as loud as the impact     | Nothing                                      |
 | A slingshot's rubber     | The post's rubber thud, as loud          | Nothing                                      |
+| A stand-up target        | The ball's knock, as loud as the impact  | Nothing                                      |
+| A finished bank          | The coin's clear note, at the target     | A short thump in both hands                  |
 | A wall                   | The ball's knock, as loud as the impact  | Nothing                                      |
 | A raised rail's far end  | The ring of a rail                       | Nothing                                      |
 | A rail or a flap         | A steel ring, as loud as the impact      | Nothing                                      |
@@ -491,12 +512,13 @@ all hear the same machine.
 | A nudge                  | A dull thump at the table's middle       | A thump in both hands                        |
 | A tilt                   | A harsh, low buzz                        | A long, hard buzz in both hands              |
 
-A post, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15 cm/s), such
-as the ball settling against the lane's floor, makes no noise and no pulse, and one of `LOUD_IMPACT`
-(3 m/s) or more is at full. A pop bumper and a slingshot's face are coils that fire whenever they
-are touched, so they sound and thump at full however lightly the ball came. The Volume and Rumble
-settings multiply everything, and both are read as each sound or pulse plays. A hand without motors,
-such as a tracked hand, feels nothing, and the page has no session, so it plays the noises alone.
+A post, target, wall, rail, flap, flipper or slingshot rubber contact under `QUIET_IMPACT` (15
+cm/s), such as the ball settling against the lane's floor, makes no noise and no pulse, and one of
+`LOUD_IMPACT` (3 m/s) or more is at full. A pop bumper and a slingshot's face are coils that fire
+whenever they are touched, so they sound and thump at full however lightly the ball came. The Volume
+and Rumble settings multiply everything, and both are read as each sound or pulse plays. A hand
+without motors, such as a tracked hand, feels nothing, and the page has no session, so it plays the
+noises alone.
 
 The noises in `sounds.ts` are written out in code with `@apendua/sound`'s `createSweepWaveform`, and
 the ball's knock is that package's click. Each noise has a few `PositionalAudio` voices from the
@@ -513,13 +535,14 @@ the gamepad's actuator interfaces.
 | `machine/types.ts`          | What a machine is, as data.                                                                                            |
 | `machine/geometry.ts`       | The measurements the physics and the scene both take off a machine.                                                    |
 | `machine/frame.ts`          | The frame every table shares: walls, lane, guides, slingshots, flippers and flaps.                                     |
-| `machine/crown.ts`          | The Crown table, and beside it `delta.ts` and `cascade.ts`, each the frame and its own upper half.                     |
+| `machine/crown.ts`          | The Crown table, and beside it `delta.ts`, `cascade.ts`, `summit.ts` and `nova.ts`.                                    |
 | `machine/tables.ts`         | The tables the menu offers, by id, and the one the app opens on.                                                       |
 | `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                                 |
 | `cabinet.ts`                | Everything built from one machine and theme, and the loop that runs it.                                                |
 | `shake.ts`                  | How far a nudge has moved the cabinet, for the scene to draw.                                                          |
 | `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                               |
 | `game/Pickups.ts`           | The coins and drones that turn up during a game: when, where and for how long.                                         |
+| `game/Banks.ts`             | The stand-up targets' banks: which are lit, and the bonus for a whole one.                                             |
 | `game/menu.ts`              | When the menu is open, what pauses, and what each input does then.                                                     |
 | `game/Game.ts`              | The rules: phases, balls, the plunger's charge, the score.                                                             |
 | `input/`                    | The keys, the controllers, and the `Actions` they all drive.                                                           |
@@ -529,7 +552,7 @@ the gamepad's actuator interfaces.
 | `style/field.ts`            | Where a machine has room: each point's clearance to the parts, and where the ball can get to.                          |
 | `style/themes.ts`           | The themes the menu offers, by id, and `dress`, which puts one on a machine.                                           |
 | `style/comet.ts`            | The Comet theme, and beside it `coral.ts`, `ember.ts` and `tulip.ts`: colours, lettering and field art.                |
-| `style/lamps.ts`            | Where a table's lamps go, by rule.                                                                                     |
+| `style/lamps.ts`            | Where a table's lamps go.                                                                                              |
 | `style/print.ts`            | The printed playfield: a theme's field art under the shade, the lettering and the unlit lamps.                         |
 | `style/shapes.ts`           | The lamp shapes' outlines, which the art prints and the scene lights.                                                  |
 | `style/lights.ts`           | The rules that set every lamp's level once a frame.                                                                    |
@@ -559,7 +582,7 @@ the gamepad's actuator interfaces.
   off a tray, put it on the playfield, move it, and save the drawing. `dress` takes whatever machine
   it is handed, so an edit only needs it called again.
 
-- **More parts.** Drop targets, rollover lanes and ramps, the last of which need the drawing to
+- **More parts.** Targets that drop, rollover lanes and ramps, the last of which need the drawing to
   leave the plane.
 - **The ball rolling.** A rumble under the ball that follows its speed, which is a loop rather than
   a note and so needs a voice of its own that the frame turns up and down.

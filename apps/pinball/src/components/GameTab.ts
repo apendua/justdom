@@ -9,7 +9,6 @@ import { type ThemeId, THEME_IDS, THEMES } from "../style/themes.ts";
 import {
   button,
   heading,
-  lamp,
   menuScore,
   page,
   quiet,
@@ -67,16 +66,7 @@ const TableCard = (id: TableId, settings: Settings) => {
         set("src", () => tablePreview(machine, decorOf(machine, settings.theme))),
         set({ alt: "" }),
       ]),
-      $("div", [
-        set("className", tableName),
-        children(
-          $("span", [
-            set("className", lamp),
-            attr("data-lit", () => (chosen() ? "on" : undefined)),
-          ]),
-          text`${machine.name}`,
-        ),
-      ]),
+      $("div", [set("className", tableName), children(text`${machine.name}`)]),
       $("div", [set("className", tableNote), children(text`${TABLE_NOTES[id]}`)]),
     ),
   ]);

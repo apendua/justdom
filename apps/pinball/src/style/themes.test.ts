@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { LANE_RAILS_X } from "../machine/crown.ts";
 import { kicker } from "../machine/cascade.ts";
 import { guides } from "../machine/frame.ts";
+import { novaMachine } from "../machine/nova.ts";
 import { TABLES } from "../machine/tables.ts";
 import { demoMachine, orbit } from "../test/demo.ts";
 import { distanceToRun, flipperTip } from "../machine/geometry.ts";
@@ -257,5 +258,18 @@ describe("the shade", () => {
     }
     // Under the guides it is, since the ball never gets there.
     expect(shaded([-20, 8])).toBe(true);
+  });
+});
+
+describe("a theme on a machine with lamps of its own", () => {
+  it("leaves only the bumpers' halos and the letters to the rules", () => {
+    const { lamps } = dressed(novaMachine);
+    const byRule = lamps.filter((lamp) => lamp.kind === "hit" || lamp.kind === "letter");
+    const own = lamps.filter((lamp) => !byRule.includes(lamp));
+    expect(own).toEqual(novaMachine.inserts.map(({ lights, ...look }) => ({ ...look, ...lights })));
+    expect(byRule.flatMap((lamp) => (lamp.kind === "hit" ? [lamp.part] : []))).toEqual(
+      novaMachine.bumpers.map(() => "bumper"),
+    );
+    expect(byRule).toHaveLength(novaMachine.bumpers.length + THEMES[FIRST_THEME].word.length);
   });
 });

@@ -57,6 +57,9 @@ export const SLINGSHOT: HapticEffect = { duration: 20, strongMagnitude: 0.25, we
 /** A coin picked up: a tick. */
 export const COIN: HapticEffect = { duration: 15, strongMagnitude: 0, weakMagnitude: 0.4 };
 
+/** A bank of targets finished, through the cabinet. */
+export const BANK: HapticEffect = { duration: 60, strongMagnitude: 0.3, weakMagnitude: 0.5 };
+
 /** A drone destroyed, through the cabinet: longer than a bumper's. */
 export const DRONE: HapticEffect = { duration: 90, strongMagnitude: 0.6, weakMagnitude: 0.4 };
 
@@ -81,6 +84,8 @@ export interface Feedback {
    * presenting, or null on the page.
    */
   frame(result: StepResult, session: XRSession | null): void;
+  /** Sound and pulse a bank of targets finished, by the last one hit. */
+  bank(standUp: number, session: XRSession | null): void;
   /** Sound and pulse the table's tilt, once, as it happens. */
   tilt(session: XRSession | null): void;
 }
@@ -149,6 +154,11 @@ export function createFeedback(
   };
 
   return {
+    bank(standUp, session) {
+      const { from, to } = machine.standUps[standUp];
+      sounds.coin(onLevel(midpoint(from, to)));
+      feel(session, "both", BANK, 1);
+    },
     frame(result, session) {
       for (let i = 0; i < result.flippers.length; i++) {
         const move = result.flippers[i];
@@ -201,6 +211,7 @@ export function createFeedback(
           case "track":
             sounds.rail(where(hit.ball), TRACK_RING);
             break;
+          case "standUp":
           case "wall": {
             const strength = strengthOf(hit.impact);
             if (strength > 0) {

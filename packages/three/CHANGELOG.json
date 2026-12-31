@@ -2,6 +2,50 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.50.0",
+      "tag": "justdom-three_v0.50.0",
+      "date": "Thu, 31 Dec 2026 15:23:25 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "An animated GIF, WebP or APNG in a box mounted before it is seen, such as a page of a book, plays rather than drawing black"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "A hand's ray can be asked whether it is on something drag() would pick up with the trigger, with isHandOnDraggable (and draggableHands in justdom-three/page, for a test)"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.3.2`"
+          }
+        ]
+      }
+    },
+    {
+      "version": "0.49.0",
+      "tag": "justdom-three_v0.49.0",
+      "date": "Thu, 31 Dec 2026 09:24:03 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "The hands' depth-only draw behind overlays no longer links a new shader program when the scene's fog or the renderer's tone mapping changes."
+          }
+        ],
+        "minor": [
+          {
+            "comment": "Cursors are drawn only in a session, and the ?touch emulator hides the beams and cursors through the new showPointing signal"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-mirror\" to `^0.3.1`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.48.1",
       "tag": "justdom-three_v0.48.1",
       "date": "Tue, 29 Dec 2026 21:24:44 GMT",

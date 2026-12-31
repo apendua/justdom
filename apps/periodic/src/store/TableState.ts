@@ -27,6 +27,12 @@ export interface TableState extends View {
   highlight: Category | null;
   /** Whether the discovery view is playing its years through. */
   playing: boolean;
+  /**
+   * Whether a session shows the frame rate. Off until the header's FPS
+   * button turns it on, and frames are counted only while it is on
+   * (`Scene`).
+   */
+  frameRate: boolean;
 }
 
 export function createTableState(): TableState {
@@ -40,6 +46,7 @@ export function createTableState(): TableState {
     pinned: FIRST_PINNED,
     highlight: null,
     playing: false,
+    frameRate: false,
   });
 }
 

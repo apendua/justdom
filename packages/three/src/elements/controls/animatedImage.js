@@ -189,6 +189,23 @@ export function frameDuration(microseconds) {
 }
 
 /**
+ * A `VideoFrame` that also answers `width` and `height`. A frame has only
+ * its display size, and three counts a texture's mipmap levels from
+ * `image.width`: without one it asks for `NaN` levels, and the storage is
+ * never allocated. That shows, as a black picture, when a texture's first
+ * upload is a decoded frame rather than the cache's still picture, as on a
+ * page that is mounted before it is seen.
+ *
+ * @param {VideoFrame} frame
+ * @param {number} width
+ * @param {number} height
+ * @returns {VideoFrame & { width: number, height: number }}
+ */
+function withSize(frame, width, height) {
+  return Object.assign(frame, { width, height });
+}
+
+/**
  * The browser's frames for a URL, through `ImageDecoder`: null where the
  * browser has none, for a picture that is not animated or has one frame,
  * and for one that fails to fetch or to parse.
@@ -239,7 +256,7 @@ export async function openFrames(url) {
         const height = image.displayHeight;
         const size = cappedSize(width, height);
         if (size.width === width && size.height === height) {
-          return { image, duration };
+          return { image: withSize(image, width, height), duration };
         }
         try {
           // WebGL ignores the pixel store for an `ImageBitmap`, so what

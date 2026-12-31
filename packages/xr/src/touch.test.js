@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { keyHands, PAGE_HUD_SCALE, pageHud, showPointing } from "justdom-three/page";
+import {
+  draggableHands,
+  keyHands,
+  PAGE_HUD_SCALE,
+  pageHud,
+  showPointing,
+} from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -18,6 +24,7 @@ import {
   loupePlace,
   tapDirection,
 } from "./touch.js";
+import { backdropColor } from "./session.js";
 import { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, configureLoupe, focusLoupe } from "./loupe.js";
 
 /**
@@ -480,6 +487,58 @@ describe("installTouch", () => {
     assert.equal(layer.style.display, "block");
     session?.dispatchEvent(new Event("end"));
     assert.equal(layer.style.display, "none");
+  });
+
+  describe("the curtain round the canvas", () => {
+    const curtain = () =>
+      /** @type {HTMLElement | null} */ (document.querySelector("[data-xr-curtain]"));
+    const root = () => document.documentElement.style;
+
+    afterEach(() => backdropColor.set(null));
+
+    it("covers the page past both ends of the window, only while a session is", async () => {
+      install();
+      assert.equal(curtain(), null);
+      root().backgroundColor = "red";
+
+      await startSession();
+      // Not fixed: Safari cuts what is at the window's edges.
+      assert.equal(curtain()?.style.position, "absolute");
+      assert.equal(curtain()?.style.top, "-200px");
+      assert.equal(root().backgroundColor, "rgb(0, 0, 0)");
+
+      session?.dispatchEvent(new window.Event("end"));
+      assert.equal(curtain(), null);
+      assert.equal(root().backgroundColor, "red");
+    });
+
+    it("is the backdrop's colour, and changes with it", async () => {
+      install();
+      backdropColor.set("rgb(57, 65, 79)");
+      await startSession();
+      assert.equal(curtain()?.style.backgroundColor, "rgb(57, 65, 79)");
+      assert.equal(root().backgroundColor, "rgb(57, 65, 79)");
+      backdropColor.set("rgb(1, 2, 3)");
+      assert.equal(curtain()?.style.backgroundColor, "rgb(1, 2, 3)");
+    });
+
+    it("colours the body too, whose colour Safari takes before the root's", async () => {
+      install();
+      document.body.style.backgroundColor = "red";
+      backdropColor.set("rgb(57, 65, 79)");
+      await startSession();
+      assert.equal(document.body.style.backgroundColor, "rgb(57, 65, 79)");
+      session?.dispatchEvent(new window.Event("end"));
+      assert.equal(document.body.style.backgroundColor, "red");
+    });
+
+    it("stays over the window as the page scrolls under it", async () => {
+      install();
+      await startSession();
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 1000 });
+      window.dispatchEvent(new window.Event("scroll"));
+      assert.equal(curtain()?.style.top, "800px");
+    });
   });
 
   it("ends the session with Exit, whose own button the layer covers", async () => {
@@ -995,6 +1054,49 @@ describe("installTouch", () => {
       mock.timers.tick(0);
       frames(1);
       assert.equal(glass(), null, "not without a finger");
+    });
+
+    it("shows, if the app says, for a hold that starts on a draggable, through its drag", () => {
+      let onDraggable = false;
+      /** @param {XRHandedness} handedness */
+      const answer = (handedness) => handedness === "right" && onDraggable;
+      draggableHands.add(answer);
+      try {
+        configureLoupe({ auto: "draggable" });
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.equal(glass(), null, "not for a hold off a draggable");
+        focusLoupe({ x: 1, y: 2 });
+        mock.timers.tick(0);
+        frames(1);
+        assert.deepEqual(glass(), showing("hold", 200, 400), "unless the app gives a point");
+        finger("pointerup", 200, 400);
+        frames(3 * STEP_FRAMES);
+        onDraggable = true;
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.deepEqual(glass(), showing("hold", 200, 400), "a hold on a draggable");
+        // The ray follows the finger off it, and the drag is what it started.
+        onDraggable = false;
+        finger("pointermove", 200 + 2 * SLOP_PX, 400);
+        assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
+        focusLoupe({ x: 1, y: 2 });
+        focusLoupe(null);
+        assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400), "not the app's to end");
+        finger("pointerup", 200 + 2 * SLOP_PX, 400);
+        assert.equal(glass(), null);
+        frames(3 * STEP_FRAMES);
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.equal(glass(), null, "the next hold asks again");
+        // @ts-expect-error `auto` is a boolean or "draggable".
+        configureLoupe({ auto: "always" });
+      } finally {
+        draggableHands.delete(answer);
+      }
     });
 
     it("lets the touch under the glass reach the layer", () => {

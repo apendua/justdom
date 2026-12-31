@@ -599,10 +599,10 @@ const setups = {
         await page.waitForTimeout(5500);
       },
     },
-    // The atom stands off the table's left edge, so the head turns a little
-    // left to have both.
+    // The atom stands under the table, so the head looks a little down to
+    // have both.
     headset: {
-      view: { yaw: 0.2, zoom: 0.75 },
+      view: { pitch: -0.15, zoom: 0.85 },
       // The update indicator shows by how long an update took here, which is
       // far longer than on a headset.
       query: "&indicator=off",

@@ -22,10 +22,11 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-        with:
-          # The demos' music is in Git LFS, and a build without it would
-          # serve pointer files in place of the mp3s.
-          lfs: true
+      # The demos' music and the videos are in Git LFS, and a build without
+      # them would serve pointer files in their place. This run also keeps the
+      # cache on develop, the one every pull request can read.
+      - name: Fetch the LFS files
+        uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7
         with:
           node-version: 22

@@ -5,6 +5,7 @@ import { Derived } from "justdom-signal";
 import { $, children, RendererContext } from "justdom-three";
 import { setupJsdom } from "@apendua/jsdom-env";
 import { Backdrop, clientRect, inputModels, sessionCanvas, whilePresenting } from "./scene.js";
+import { backdropColor } from "./session.js";
 
 /**
  * As much of a renderer as the session helpers read: a canvas, and an `xr`
@@ -201,6 +202,28 @@ describe("Backdrop", () => {
     /** @type {number[]} */ (calls.find(([name]) => name === "setClear"))
       .slice(1, 5)
       .map((v) => Math.round(/** @type {number} */ (v) * 255));
+
+  it("tells the page its colour while it is mounted", () => {
+    const mounted = $(new THREE.Group(), [children(Backdrop("#39414f"))]).subscribe({});
+    assert.equal(backdropColor.peek(), "rgb(57,65,79)");
+    mounted.unsubscribe();
+    assert.equal(backdropColor.peek(), null);
+  });
+
+  it("tells the page the colour of one still up as another of the same colour goes", () => {
+    const mount = () => $(new THREE.Group(), [children(Backdrop("#39414f"))]).subscribe({});
+    const first = mount();
+    const second = mount();
+    first.unsubscribe();
+    assert.equal(backdropColor.peek(), "rgb(57,65,79)");
+    second.unsubscribe();
+    assert.equal(backdropColor.peek(), null);
+
+    const under = $(new THREE.Group(), [children(Backdrop("#000001"))]).subscribe({});
+    mount().unsubscribe();
+    assert.equal(backdropColor.peek(), "rgb(0,0,1)");
+    under.unsubscribe();
+  });
 
   it("draws nothing itself", () => {
     const { mesh, mounted } = mountWithRenderer();

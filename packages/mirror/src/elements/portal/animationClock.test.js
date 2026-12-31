@@ -204,6 +204,39 @@ describe("animation clock", () => {
     });
   }
 
+  test("a paused animation whose pause is still pending is not sampled", () => {
+    // A page that is not rendered never completes a pause, so an animation
+    // paused there reads `paused` and `pending` until it runs again.
+    const { container, element, emitted, frames, clock, cleanup } = setup();
+    const animation = {
+      playState: "running",
+      pending: true,
+      effect: { target: element, getKeyframes: () => [{ opacity: 0 }] },
+    };
+    try {
+      // @ts-expect-error -- a minimal stand-in for the real thing.
+      container.getAnimations = () => [animation];
+      clock.sweep();
+      frames.step();
+      assert.equal(emitted.length, 1, "one about to run is sampled");
+
+      animation.playState = "paused";
+      clock.sweep();
+      assert.equal(emitted.length, 2, "the pause is settled once");
+      assert.equal(emitted[1][0].names?.final, true);
+      frames.step();
+      assert.equal(emitted.length, 2, "and nothing more is sampled");
+      assert.equal(frames.running, false, "so no frames are held");
+
+      animation.playState = "running";
+      clock.sweep();
+      frames.step();
+      assert.equal(emitted.length, 3, "one that runs again is sampled again");
+    } finally {
+      cleanup();
+    }
+  });
+
   test("every animation a script starts on an element is named", () => {
     const { container, element, emitted, frames, clock, cleanup } = setup();
     /** @param {Keyframe} frame */

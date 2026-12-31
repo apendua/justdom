@@ -20,8 +20,13 @@
  *   nothing on the table has a transition to run;
  * - the trigger pins it;
  * - the ray on a tile at each edge, where the curve has it, hovers it;
+ * - the atom stands under the middle of the table; the grip, with the ray
+ *   on it, brings it into the hand, where it leaves the ray free to hover a
+ *   tile, and letting go puts it back;
  * - Discovery, then the 1869 chip, turn the table back to Mendeleev's year,
  *   with gallium's tile a gap he foretold;
+ * - the session starts with no frame rate panel, the header's FPS button
+ *   puts it up and a second press takes it down;
  * - the × ends the session;
  * - a second session, entered and left, holds no more geometry on the GPU
  *   than the first left behind, so the atom is not built again each time.
@@ -41,6 +46,7 @@ import {
   finish,
   frames,
   headPosition,
+  hold,
   launch,
   observeThree,
   precache,
@@ -263,6 +269,56 @@ async function main() {
       check(await has(tile, "data-xr-hover"), `the ray is on ${name}'s tile`);
     }
 
+    console.log("\n== the atom");
+    {
+      /**
+       * Where the atom is in the scene, and how far it is from the object
+       * it hangs off, which is the controller while a hand holds it.
+       */
+      const atom = () =>
+        page.evaluate(() => {
+          const scene = /** @type {any} */ (window).threeScenes.at(-1);
+          const o = scene.getObjectByName("atom");
+          const at = o.getWorldPosition(o.position.clone());
+          const from = o.parent.getWorldPosition(o.position.clone());
+          return {
+            at: /** @type {[number, number, number]} */ ([at.x, at.y, at.z]),
+            onScene: o.parent === scene,
+            fromParent: at.distanceTo(from),
+          };
+        });
+      const table = await page.$eval("#table", (t) => t.getBoundingClientRect().toJSON());
+      const height = placement.tableHeight(table);
+      const home = placement.atomAt(height);
+      const near = (/** @type {number[]} */ a, /** @type {number[]} */ b) =>
+        Math.hypot(...a.map((v, i) => v - b[i])) < 0.01;
+      const standing = await atom();
+      check(near(standing.at, home), "the atom stands where `atomAt` puts it");
+      check(
+        standing.at[1] + placement.ATOM_RADIUS < placement.TABLE_AT[1] - height / 2 &&
+          Math.abs(standing.at[0]) < 0.01,
+        "which is under the middle of the table",
+      );
+      await aimAt(page, head, standing.at);
+      await hold(page, "squeeze", 1);
+      const held = await atom();
+      check(
+        !held.onScene && Math.abs(held.fromParent + placement.HELD_AT[2]) < 0.01,
+        "the grip brings it into the hand",
+      );
+      const tile = "button[aria-label=Oganesson]";
+      await aimAt(page, head, await onTable(tile));
+      await frames(page, 10);
+      check(await has(tile, "data-xr-hover"), "and the ray of the hand holding it is free");
+      if (SHOTS) {
+        await frames(page, 20);
+        await page.screenshot({ path: join(SHOTS, "session-held.png") });
+      }
+      await hold(page, "squeeze", 0);
+      const back = await atom();
+      check(back.onScene && near(back.at, home), "letting go puts it back under the table");
+    }
+
     console.log("\n== Mendeleev's year");
     await pressButton("Discovery");
     await pressButton("Mendeleev, 1869");
@@ -276,6 +332,23 @@ async function main() {
     await frames(page, 30);
     if (SHOTS) {
       await page.screenshot({ path: join(SHOTS, "session-1869.png") });
+    }
+
+    console.log("\n== the frame rate");
+    {
+      /** How many objects hang off the camera: the frame rate panel, when up. */
+      const onCamera = () =>
+        page.evaluate(() =>
+          /** @type {any} */ (window).threeScenes[0]
+            .getObjectsByProperty("isCamera", true)
+            .reduce((n, /** @type {any} */ camera) => n + camera.children.length, 0),
+        );
+      const before = await onCamera();
+      check(before === 0, "the session shows no frame rate until it is asked for");
+      await pressButton("FPS");
+      check((await onCamera()) > before, "FPS puts up the frame rate panel");
+      await pressButton("FPS");
+      check((await onCamera()) === before, "and a second press takes it down");
     }
 
     console.log("\n== the ×");

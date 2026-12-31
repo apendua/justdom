@@ -64,6 +64,7 @@ const LAYERS = {
   "xr.js": "base",
   "carry.js": "scene",
   "drag.js": "scene",
+  "draggables.js": "scene",
   "hold.js": "scene",
   "interactions.js": "scene",
   "keys.js": "scene",

@@ -136,7 +136,7 @@ The types `BookTurnEvent` and `BookPageNeededEvent` are exported.
 What moves in a picture is read every frame, as in [any panel](./three/css#animation), and that goes
 for the pages kept ready too, where nobody sees it. The
 [Book demo](https://github.com/apendua/justdom/blob/develop/apps/book/src/pictures.ts) pauses its
-CSS animations on `bookturnstart` and runs those of the open pages from `bookturnend`.
+videos and CSS animations on `bookturnstart` and runs those of the open pages from `bookturnend`.
 
 ## Pages that load later
 

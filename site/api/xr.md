@@ -381,7 +381,8 @@ This entry imports `justdom-three`, so import it only from a module that already
   session. Ask it before making a scene, a renderer or an Enter button, and after installing the
   emulator, which is what answers it in a desktop browser.
 - `backdropColor` is a signal holding the CSS colour of the `Backdrop` the scene has mounted, or
-  null. `Backdrop` writes it.
+  null. `Backdrop` writes it through `showBackdropColor(css)`, which returns the function that takes
+  the colour back and leaves that of the last backdrop still up.
 - `xrSession` is a signal holding the session the page is shown in, or null. The scene writes it,
   through `enterSession(getXRSession(ctx))` or `xrSession.set`, and the page reads it, since a page
   is mounted before there is a renderer to ask.

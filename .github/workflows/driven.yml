@@ -77,9 +77,9 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-        # Knights plays an mp3 that the repository keeps in LFS.
-        with:
-          lfs: true
+      # Knights plays an mp3 that the repository keeps in LFS.
+      - name: Fetch the LFS files
+        uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7
         with:
           node-version: 22

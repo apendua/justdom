@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it, mock } from "node:test";
 import { setupJsdom } from "@apendua/jsdom-env";
 import * as THREE from "three";
-import { keyHands, PAGE_HUD_SCALE, pageHud, showPointing } from "justdom-three/page";
+import {
+  draggableHands,
+  keyHands,
+  PAGE_HUD_SCALE,
+  pageHud,
+  showPointing,
+} from "justdom-three/page";
 import {
   HOLD_BUZZ_MS,
   HOLD_MS,
@@ -995,6 +1001,49 @@ describe("installTouch", () => {
       mock.timers.tick(0);
       frames(1);
       assert.equal(glass(), null, "not without a finger");
+    });
+
+    it("shows, if the app says, for a hold that starts on a draggable, through its drag", () => {
+      let onDraggable = false;
+      /** @param {XRHandedness} handedness */
+      const answer = (handedness) => handedness === "right" && onDraggable;
+      draggableHands.add(answer);
+      try {
+        configureLoupe({ auto: "draggable" });
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.equal(glass(), null, "not for a hold off a draggable");
+        focusLoupe({ x: 1, y: 2 });
+        mock.timers.tick(0);
+        frames(1);
+        assert.deepEqual(glass(), showing("hold", 200, 400), "unless the app gives a point");
+        finger("pointerup", 200, 400);
+        frames(3 * STEP_FRAMES);
+        onDraggable = true;
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.deepEqual(glass(), showing("hold", 200, 400), "a hold on a draggable");
+        // The ray follows the finger off it, and the drag is what it started.
+        onDraggable = false;
+        finger("pointermove", 200 + 2 * SLOP_PX, 400);
+        assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400));
+        focusLoupe({ x: 1, y: 2 });
+        focusLoupe(null);
+        assert.deepEqual(glass(), showing("drag", 200 + 2 * SLOP_PX, 400), "not the app's to end");
+        finger("pointerup", 200 + 2 * SLOP_PX, 400);
+        assert.equal(glass(), null);
+        frames(3 * STEP_FRAMES);
+        finger("pointerdown", 200, 400);
+        mock.timers.tick(HOLD_MS);
+        frames(1);
+        assert.equal(glass(), null, "the next hold asks again");
+        // @ts-expect-error `auto` is a boolean or "draggable".
+        configureLoupe({ auto: "always" });
+      } finally {
+        draggableHands.delete(answer);
+      }
     });
 
     it("lets the touch under the glass reach the layer", () => {

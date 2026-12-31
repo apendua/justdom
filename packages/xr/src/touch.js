@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { HOLD_MS, MIN_FOVY, PITCH_LIMIT, SLOP_PX } from "justdom-three/limits";
 import {
+  isHandOnDraggable,
   isHandOnKey,
   PAGE_HUD_BUTTON,
   PAGE_HUD_SCALE,
@@ -1216,6 +1217,11 @@ function holdLoupe(scene) {
   let painting = null;
   /** Whether the glass shows: the finger holds, and the app wants it. */
   let shown = false;
+  /**
+   * Whether the hold started with its ray on something `drag()` picks up
+   * with the trigger, for `auto: "draggable"`.
+   */
+  let onDraggable = false;
 
   /** @param {number} x @param {number} y */
   const place = (x, y) => {
@@ -1332,8 +1338,9 @@ function holdLoupe(scene) {
 
   /**
    * Bring the glass in line with the finger's state, the app's look and,
-   * unless every hold shows it (`auto`), whether the app has given it a
-   * point. It runs at every change of any of them, `focusLoupe` and
+   * unless every hold shows it (`auto`), whether the hold started on a
+   * draggable, when that is what shows it, and whether the app has given it
+   * a point. It runs at every change of any of them, `focusLoupe` and
    * `configureLoupe` included, so a theme that flips restyles a glass that
    * shows, and an app's first point shows it, growing in if the look says.
    * Only a change of state or of look writes the rim and the shadow, so the
@@ -1345,7 +1352,11 @@ function holdLoupe(scene) {
    */
   const update = (restyle) => {
     const state = element.dataset.state;
-    const showing = !!state && (loupeLook.auto || loupeFocus.set);
+    const showing =
+      !!state &&
+      (loupeLook.auto === true ||
+        (loupeLook.auto === "draggable" && onDraggable) ||
+        loupeFocus.set);
     if (restyle) {
       element.style.borderColor = state === "drag" ? loupeLook.rimDrag : loupeLook.rimHold;
       element.style.boxShadow = loupeLook.shadow;
@@ -1417,6 +1428,10 @@ function holdLoupe(scene) {
       const page = getComputedStyle(document.body).backgroundColor;
       behind = !page || page === "transparent" || page === "rgba(0, 0, 0, 0)" ? "#fff" : page;
       place(x, y);
+      // Asked once, as the finger becomes a hold, while the ray still rests
+      // where it landed: from here the ray follows the finger, and what it
+      // passes over decides nothing.
+      onDraggable = isHandOnDraggable("right");
       element.dataset.state = "hold";
       focusLoupe(null);
       update(true);
@@ -1435,6 +1450,7 @@ function holdLoupe(scene) {
     },
     hide() {
       delete element.dataset.state;
+      onDraggable = false;
       focusLoupe(null);
     },
   };

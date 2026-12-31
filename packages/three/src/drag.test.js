@@ -6,6 +6,8 @@ import { InteractionContext, InteractionManager } from "./interactions.js";
 import { RendererContext, runFrame } from "./scene.js";
 import { $ } from "./operators.js";
 import { drag } from "./drag.js";
+import { isHandOnDraggable } from "./draggables.js";
+import { rayHand } from "./test/rayHand.js";
 
 /**
  * @import { XREventMap, DragEvent, DragEndEvent } from "./core.js";
@@ -352,5 +354,72 @@ describe("drag", () => {
     dispose();
     assert.equal(box.parent, null);
     assert.equal(held(), null);
+  });
+
+  test("isHandOnDraggable says whether a hand's ray is on what the trigger would pick up", () => {
+    const manager = new InteractionManager();
+    const renderer = /** @type {any} */ ({});
+    const ctx = RendererContext.set(InteractionContext.set({}, manager), renderer);
+    let movable = true;
+    const { draggable } = drag(ctx, { enabled: () => movable });
+    const { draggable: squeezable } = drag(ctx, { buttons: ["squeeze"] });
+
+    /** A unit box 5 ahead of a hand at the origin, `x` to its right. */
+    const box = (/** @type {number} */ x) => {
+      const mesh = /** @type {THREE.Object3D<XREventMap>} */ (
+        /** @type {unknown} */ (
+          new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial())
+        )
+      );
+      mesh.position.set(x, 0, -5);
+      mesh.updateMatrixWorld();
+      manager.add(mesh);
+      return mesh;
+    };
+    // The trigger's drag ahead of the hands, and one only the grip starts
+    // beside it, under a group the ray meets through its child.
+    const ahead = box(0);
+    const group = /** @type {THREE.Object3D<XREventMap>} */ (
+      /** @type {unknown} */ (new THREE.Group())
+    );
+    const beside = box(3);
+    group.add(beside);
+    const mounted = [$(ahead, [draggable()]).subscribe(), $(group, [squeezable()]).subscribe()];
+
+    const right = rayHand(manager, /** @type {XRInputSource} */ ({ handedness: "right" }));
+    const left = rayHand(manager, /** @type {XRInputSource} */ ({ handedness: "left" }));
+    right.frame();
+    left.turnAway();
+    assert.deepEqual([isHandOnDraggable("right"), isHandOnDraggable("left")], [true, false]);
+
+    // Not while its drag would refuse the press.
+    movable = false;
+    assert.equal(isHandOnDraggable("right"), false);
+    movable = true;
+
+    // Nor on a drag the grip starts, which no trigger picks up.
+    right.controller.position.set(3, 0, 0);
+    right.controller.updateMatrixWorld();
+    right.controller.dispatchEvent(/** @type {never} */ ({ type: "move" }));
+    right.frame();
+    assert.equal(isHandOnDraggable("right"), false);
+
+    // Nor once the drag is taken out of the scene, nor once the hand goes.
+    right.controller.position.set(0, 0, 0);
+    right.controller.updateMatrixWorld();
+    right.controller.dispatchEvent(/** @type {never} */ ({ type: "move" }));
+    right.frame();
+    assert.equal(isHandOnDraggable("right"), true);
+    mounted[0].unsubscribe();
+    assert.equal(isHandOnDraggable("right"), false);
+    mounted[0] = $(ahead, [draggable()]).subscribe();
+    assert.equal(isHandOnDraggable("right"), true);
+    right.remove();
+    assert.equal(isHandOnDraggable("right"), false);
+
+    left.remove();
+    for (const subscription of mounted) {
+      subscription.unsubscribe();
+    }
   });
 });

@@ -9,10 +9,11 @@
  * `showPointing`, which one clears to hide the beams and the cursors, and
  * `isHandOnKey`, for a layer that plays the hands, with `keyHands`, the
  * panels' answers it asks, for a test of such a layer to answer in place of
- * a panel. Nothing here imports three.js, so a widget that a page shows, and
+ * a panel, and `isHandOnDraggable` with `draggableHands`, the same for what
+ * `drag()` picks up. Nothing here imports three.js, so a widget that a page shows, and
  * a portal may mirror, can ask these questions without the page's own bundle
  * carrying a renderer it never makes. `index.js` exports the same for a
- * scene, but for `keyHands`.
+ * scene, but for `keyHands` and `draggableHands`.
  */
 export {
   ACTIVE_ATTRIBUTE,
@@ -24,6 +25,7 @@ export {
   scrollElementBy,
   scrollElementByHand,
 } from "justdom-mirror/page";
+export { draggableHands, isHandOnDraggable } from "./draggables.js";
 export { isHandOnKey, keyHands } from "./keys.js";
 export { pageHud, PAGE_HUD_BUTTON, PAGE_HUD_SCALE } from "./pageHud.js";
 export { showPointing } from "./pointing.js";

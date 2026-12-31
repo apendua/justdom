@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A hand's ray can be asked whether it is on something drag() would pick up with the trigger, with isHandOnDraggable (and draggableHands in justdom-three/page, for a test)",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

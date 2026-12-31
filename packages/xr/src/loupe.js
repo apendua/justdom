@@ -33,11 +33,14 @@ export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
  *   default.
  * @property {boolean} [grow] Whether it grows into place as it shows; true
  *   by default.
- * @property {boolean} [auto] Whether every hold shows it, true by default.
- *   An app that wants it only while it moves something says false, and the
- *   glass then shows while a held or dragging finger is down and the app
- *   has given it a point with `focusLoupe`, and hides once the app gives
- *   null.
+ * @property {boolean | "draggable"} [auto] Whether every hold shows it, true
+ *   by default. An app that wants it only while it moves something says
+ *   false, and the glass then shows while a held or dragging finger is down
+ *   and the app has given it a point with `focusLoupe`, and hides once the
+ *   app gives null. With `"draggable"`, a hold whose ray rests, as the finger
+ *   becomes a hold, on something `drag()` would pick up with the trigger
+ *   (`isHandOnDraggable` in `justdom-three`) shows it as with true, until the
+ *   finger lifts, and any other hold as with false.
  */
 
 /**
@@ -53,8 +56,8 @@ export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
  * the ray again; `null` goes back to the ray sooner, and so does a world
  * point behind the camera, while it is there. A point given before the
  * finger holds is dropped as the hold starts. With `auto: false`
- * (`configureLoupe`), the point is what shows the glass, and `null` hides
- * it. Call it as the thing moves, from the app's own frame callback: the
+ * (`configureLoupe`), or `"draggable"` on a hold that did not start on a
+ * draggable, the point is what shows the glass, and `null` hides it. Call it as the thing moves, from the app's own frame callback: the
  * glass copies each frame's picture after that callback, so it shows where
  * the thing is in that frame. It allocates nothing.
  *

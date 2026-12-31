@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The touch layer's magnifying glass can show for a hold that starts on something drag() would pick up with the trigger, and for no other, with configureLoupe({ auto: \"draggable\" })",
+      "type": "minor",
+      "packageName": "justdom-xr"
+    }
+  ],
+  "packageName": "justdom-xr",
+  "email": "noreply@anthropic.com"
+}

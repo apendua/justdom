@@ -92,9 +92,10 @@ const GATE_SWING = 85 * DEGREES;
 const GATE_TIME = 0.08;
 
 /**
- * How far a post is drawn over the walls it stands among, in centimetres. Most
- * posts stand on the end of a wall, and with their tops at one height the two
- * flicker through each other. The drawn glass is higher still (`GLASS_LIFT`).
+ * How far a post is drawn over the walls, in centimetres. Delta's posts and
+ * most of Nova's stand on the end of a wall, and with their tops at one height
+ * the two flicker through each other. The drawn glass is higher still
+ * (`GLASS_LIFT`).
  */
 const POST_LIFT = 0.05;
 

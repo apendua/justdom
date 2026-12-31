@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A paused animation is no longer sampled every frame in an immersive session, where the page is not rendered and its pause stays pending.",
+      "type": "patch",
+      "packageName": "justdom-mirror"
+    }
+  ],
+  "packageName": "justdom-mirror",
+  "email": "noreply@anthropic.com"
+}

@@ -5,7 +5,7 @@ name: Driven checks
 # each look up and leaves by its power control, Euclid's draws, drags and
 # pans with the drawing's own pointer handlers, Knights' sends a stack along
 # the route its ray previews, the slides' enter by the cover and step by the
-# ray, and the periodic table's points at a tile for its popup and turns the
+# ray, the periodic table's points at a tile for its popup and turns the
 # table back to 1869, and the book's turns its leaves by the edge, by a pull
 # and by a link. Each is a check of justdom-three more than of its app,
 # since a ray that misses or a panel that never loads is the library's to fix,
@@ -21,7 +21,8 @@ on:
     # The two extra events are there because a draft is skipped below: a
     # draft marked ready starts the run that `opened` skipped, and a ready PR
     # turned back into a draft cancels the one in flight.
-    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+    types:
+      [opened, synchronize, reopened, ready_for_review, converted_to_draft]
     paths:
       # The seven apps and their direct dependencies: a package any of them
       # imports can break a check, justdom-xr most of all, since its driver
@@ -69,7 +70,8 @@ concurrency:
 jobs:
   check:
     if: >-
-      !github.event.pull_request.draft && github.head_ref != 'release/version-bump'
+      !github.event.pull_request.draft
+      && github.head_ref != 'release/version-bump'
     runs-on: ubuntu-latest
     # Each check takes a few minutes under SwiftShader, most of it panels
     # mounting at a few frames a second.
@@ -99,7 +101,8 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.cache/ms-playwright
-          key: playwright-${{ runner.os }}-${{ hashFiles('./common/config/rush/pnpm-lock.yaml') }}
+          key: playwright-${{ runner.os }}-${{
+            hashFiles('./common/config/rush/pnpm-lock.yaml') }}
       - name: Install Chromium
         # Chromium needs its system libraries, and when a mirror does not
         # answer, apt waits until the job times out. With nothing to fall

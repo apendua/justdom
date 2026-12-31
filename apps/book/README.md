@@ -24,13 +24,15 @@ there now are placeholders for painted artwork to come. To swap one, replace its
 needs no change. `src/pictures.ts` puts the file's markup in the page, so the classes on its groups
 are animated by the end of `src/story.css`, and a file may use any of them.
 
-- A full page is drawn on `viewBox="0 0 480 680"`, and a picture over text on 384 by about 220.
+- A full page is drawn on `viewBox="0 0 480 680"`, and a picture over text is 384 wide. The three
+  there now are 220 to 300 tall. The height is free, as long as the text under it still ends above
+  the page's number, which the check below looks at.
 - A painted layer is an `<image>` inside the SVG, with its file in `public/` and the whole path in
   its `href`, such as `/demos/book/art/mountain.webp`. Put it in a `<g>` with a class to move it.
 - The files are all in one document, so an `id` in one of them must not be in another.
 
 In a session only the open pages' pictures move, and none while a leaf turns. The book keeps the
-pages on either side ready, and a picture that moves there would be drawn again every frame with
+pages on either side ready, and everything that moves on them would be read again every frame with
 nobody to see it. `src/pictures.ts` marks the open pages on `bookturnend` and clears the marks on
 `bookturnstart`, and the stylesheet pauses the rest. Nothing moves for a reader whose system asks
 for reduced motion.

@@ -15,9 +15,17 @@ const atlas = get("atlas");
 
 /** How long a page takes to arrive, in ms, as if it were fetched. */
 const DELAY = 300;
+const loading = new Set<number>();
 atlas.addEventListener("bookpageneeded", (event) => {
   const { page } = (event as BookPageNeededEvent).detail;
-  setTimeout(() => writePage(atlas, page), DELAY);
+  // It is asked for again if the reader turns away and back in the meantime.
+  if (!loading.has(page)) {
+    loading.add(page);
+    setTimeout(() => {
+      loading.delete(page);
+      writePage(atlas, page);
+    }, DELAY);
+  }
 });
 
 const count = get("count");

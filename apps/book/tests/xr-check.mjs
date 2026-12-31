@@ -276,9 +276,16 @@ async function readStory(browser, url) {
   check((await moving()) === "", "and none does for a reader who asks for less motion");
   await page.emulateMedia({ reducedMotion: null });
   const tooLong = await page.$$eval(".page", (sheets) =>
-    sheets.flatMap((sheet, i) => (sheet.scrollHeight > sheet.clientHeight ? [i + 1] : [])),
+    sheets.flatMap((sheet, i) => {
+      // The text has to end above the page's number, where there is one.
+      const number = sheet.querySelector("footer");
+      const last = number?.previousElementSibling;
+      const runsOver =
+        number && last && last.getBoundingClientRect().bottom > number.getBoundingClientRect().top;
+      return runsOver || sheet.scrollHeight > sheet.clientHeight ? [i + 1] : [];
+    }),
   );
-  check(tooLong.length === 0, `no page is cut off (${tooLong.join(" ")})`);
+  check(tooLong.length === 0, `no page's text is too long (${tooLong.join(" ")})`);
 
   console.log("\n== the story in a session");
   await enter(page);

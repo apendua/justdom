@@ -1,7 +1,8 @@
 /**
- * The atlas, or the story with `?book=story`, held at any fraction of a turn: `pin(2.4)` leaves the third leaf
- * four tenths of the way over, for a picture of it (`shoot.mjs`). It draws
- * the book with the function that `book()` wraps, which no app can import.
+ * The atlas, or the story with `?book=story`, held at any fraction of a turn:
+ * `pin(2.4)` leaves the third leaf four tenths of the way over, for a picture
+ * of it (`shoot.mjs`). It draws the book with the function that `book()`
+ * wraps, which no app can import.
  */
 import { Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";

@@ -35,8 +35,8 @@ function openingsOf(book: HTMLElement): Map<Element, number> {
 
 /**
  * Have only the open pages' pictures move, and none while a leaf turns: the
- * book keeps the pages on either side ready, and a picture that moves there
- * would be drawn again every frame for nobody. The stylesheet does the
+ * book keeps the pages on either side ready, and what moves
+ * there would be read again every frame for nobody. The stylesheet does the
  * pausing, by the attributes set here.
  *
  * @returns Stops it, and lets every picture move again.

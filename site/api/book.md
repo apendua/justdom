@@ -51,6 +51,7 @@ const atlas = book(
   document.querySelector("#atlas"),
   [
     effects((group) => {
+      // For a session, where the origin is on the floor.
       group.position.set(0, 1.3, -0.5);
       group.rotation.x = -0.5;
     }),
@@ -132,7 +133,8 @@ The types `BookTurnEvent` and `BookPageNeededEvent` are exported.
   document.
 - The pages are unlit. An inline `<svg>` needs [`svgElements()`](./three/css#svg), as in any panel.
 
-A picture that moves has its panel drawn again every frame, on the pages kept ready as well. The
+What moves in a picture is read every frame, as in [any panel](./three/css#animation), and that goes
+for the pages kept ready too, where nobody sees it. The
 [Book demo](https://github.com/apendua/justdom/blob/develop/apps/book/src/pictures.ts) pauses its
 CSS animations on `bookturnstart` and runs those of the open pages from `bookturnend`.
 
@@ -146,19 +148,24 @@ turn away once the book rests. A missing page is a blank one, and is shown as so
 import type { BookPageNeededEvent } from "justdom-book";
 
 const atlas = document.querySelector("#atlas");
+const loading = new Set<number>();
 
 atlas.addEventListener("bookpageneeded", async (event) => {
   const { page } = (event as BookPageNeededEvent).detail;
+  if (loading.has(page)) return;
+  loading.add(page);
   const section = document.createElement("section");
   section.dataset.bookPage = String(page);
   section.innerHTML = await (await fetch(`/pages/${page}.html`)).text();
   atlas.append(section);
+  loading.delete(page);
 });
 ```
 
 - Listen before the book is mounted, since mounting already asks for pages.
 - A page is asked for once, and again only after it was no longer wanted, or was there and was
-  removed.
+  removed. So a reader who turns away and back has the book ask while the first fetch is still under
+  way, which is what the `Set` is for.
 - A page with a number past `data-book-pages` makes the book that long.
 
 ## Presets

@@ -1,6 +1,13 @@
 # Change Log - justdom-mirror
 
-This log was last generated on Thu, 31 Dec 2026 09:24:03 GMT and should not be manually modified.
+This log was last generated on Thu, 31 Dec 2026 15:23:25 GMT and should not be manually modified.
+
+## 0.3.2
+Thu, 31 Dec 2026 15:23:25 GMT
+
+### Patches
+
+- Text that wraps a word or two before a line break in its HTML source is drawn on the lines the browser broke it into. Those words were drawn at the end of the line above, which was moved down half a line.
 
 ## 0.3.1
 Thu, 31 Dec 2026 09:24:03 GMT

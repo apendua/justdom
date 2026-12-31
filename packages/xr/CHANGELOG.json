@@ -2,6 +2,31 @@
   "name": "justdom-xr",
   "entries": [
     {
+      "version": "0.11.0",
+      "tag": "justdom-xr_v0.11.0",
+      "date": "Thu, 31 Dec 2026 15:23:25 GMT",
+      "comments": {
+        "patch": [
+          {
+            "comment": "On an iPhone, the strips behind Safari's bars show the backdrop's colour during a phone session instead of the page"
+          }
+        ],
+        "minor": [
+          {
+            "comment": "The touch layer's magnifying glass can show for a hold that starts on something drag() would pick up with the trigger, and for no other, with configureLoupe({ auto: \"draggable\" })"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.50.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.50.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.10.0",
       "tag": "justdom-xr_v0.10.0",
       "date": "Thu, 31 Dec 2026 09:24:03 GMT",

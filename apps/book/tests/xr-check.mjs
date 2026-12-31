@@ -19,11 +19,13 @@
  *
  * On the story (`index.html`), the demo itself:
  *
+ * - its text fits its pages in both languages, and the pages fit a phone;
  * - its pictures move on the page, and not for a reader who asks for less
  *   motion;
  * - in a session only the open pages' pictures move, and none while a leaf
  *   turns;
- * - a link on the contents page and the arrow keys turn it.
+ * - a link on the contents page and the arrow keys turn it;
+ * - the button on a page switches the text to Polish.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -275,17 +277,41 @@ async function readStory(browser, url) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   check((await moving()) === "", "and none does for a reader who asks for less motion");
   await page.emulateMedia({ reducedMotion: null });
-  const tooLong = await page.$$eval(".page", (sheets) =>
-    sheets.flatMap((sheet, i) => {
-      // The text has to end above the page's number, where there is one.
-      const number = sheet.querySelector("footer");
-      const last = number?.previousElementSibling;
-      const runsOver =
-        number && last && last.getBoundingClientRect().bottom > number.getBoundingClientRect().top;
-      return runsOver || sheet.scrollHeight > sheet.clientHeight ? [i + 1] : [];
-    }),
+  for (const language of ["English", "Polish"]) {
+    const tooLong = await page.$$eval(".page", (sheets) =>
+      sheets.flatMap((sheet, i) => {
+        // The text has to end above the button, and the button over the edge.
+        const button = sheet.querySelector(".language");
+        const text = [...sheet.querySelectorAll("div[lang]")].find(
+          (part) => part.getClientRects().length > 0,
+        );
+        const runsOver =
+          button &&
+          text &&
+          text.getBoundingClientRect().bottom > button.getBoundingClientRect().top;
+        return runsOver || sheet.scrollHeight > sheet.clientHeight ? [i + 1] : [];
+      }),
+    );
+    check(tooLong.length === 0, `no page is too long in ${language} (${tooLong.join(" ")})`);
+    await page.click("#one .language");
+  }
+  check(await page.isVisible('#one div[lang="en"]'), "and the button switches back to English");
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  // The pages are fitted on the resize event.
+  await page.waitForTimeout(300);
+  const sizes = await page.evaluate(() => {
+    const { left, right } = /** @type {Element} */ (
+      document.querySelector("#one")
+    ).getBoundingClientRect();
+    return { left, right, all: document.documentElement.scrollWidth };
+  });
+  check(
+    sizes.left >= 0 && sizes.right <= 360 && sizes.all <= 360,
+    `the pages fit a phone 360px wide: ${JSON.stringify(sizes)}`,
   );
-  check(tooLong.length === 0, `no page's text is too long (${tooLong.join(" ")})`);
+  await shoot(page, "story-phone");
+  await page.setViewportSize({ width: 1100, height: 800 });
 
   console.log("\n== the story in a session");
   await enter(page);
@@ -304,9 +330,22 @@ async function readStory(browser, url) {
   check((await moving()) === "6", `open at chapter two, only its picture moves: ${await moving()}`);
   await shoot(page, "story-chapter-two");
 
+  await aimAt(page, head, await onPage(page, 7, "#two .language"));
+  await press(page, "trigger");
+  await page.waitForSelector('#two div[lang="pl"]', { timeout: TIMEOUT }).catch(() => {});
+  check(await page.isVisible('#two div[lang="pl"]'), "its button turns the text to Polish");
+  check(!(await page.isVisible('#two div[lang="en"]')), "and takes the English away");
+  await frames(page, 30);
+  await shoot(page, "story-polish");
+
   await page.keyboard.press("ArrowLeft");
   await opensAt(4);
   check((await moving()) === "5", `an arrow key turns back, to the embers: ${await moving()}`);
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.waitForTimeout(300);
+  const width = await page.evaluate(() => document.documentElement.scrollWidth);
+  check(width <= 360, `on a phone the page stays as wide as the screen in a session: ${width}`);
 
   checkComplaints(complaints);
   await page.close();

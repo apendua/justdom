@@ -17,6 +17,18 @@ npm run build      # what `rush build` runs
 `justdom-xr`'s touch layer, for a phone. The button at the bottom of the page starts the session. In
 one, the left and right arrow keys turn the book too.
 
+## The text
+
+The text is in `index.html` in English and in Polish, in one `<div lang="en">` and one
+`<div lang="pl">` on each page. `src/language.ts` keeps the one that is shown in the document, since
+a page is drawn sooner without the other. It puts a button on every page that has text, in the scene
+as on the page, which switches the whole book. The button is on the spine's side, since a press near
+a page's outer edge turns the page.
+
+On a screen narrower than a page, such as a phone's, the pages shrink to its width
+(`src/fitPages.ts`). In a session they have their full size again, since the book draws them from
+there.
+
 ## The pictures
 
 Each picture is a file in `src/pictures`, and `data-picture` in `index.html` names it. The ones
@@ -26,7 +38,7 @@ are animated by the end of `src/story.css`, and a file may use any of them.
 
 - A full page is drawn on `viewBox="0 0 480 680"`, and a picture over text is 384 wide. The three
   there now are 220 to 300 tall. The height is free, as long as the text under it still ends above
-  the page's number, which the check below looks at.
+  the button in both languages, which the check below looks at.
 - A painted layer is an `<image>` inside the SVG, with its file in `public/` and the whole path in
   its `href`, such as `/demos/book/art/mountain.webp`. Put it in a `<g>` with a class to move it.
 - The files are all in one document, so an `id` in one of them must not be in another.
@@ -45,9 +57,10 @@ for reduced motion.
   many turns started and ended. `&sides=single` prints one side of each leaf.
 - `node tests/xr-check.mjs` plays both books on the emulated headset. In the atlas it presses an
   edge, pulls a leaf and lets it fall back, presses a link and a button, and turns to a page that
-  does not exist yet. In the story it checks which pictures move. `SHOTS=<dir>` also photographs the
-  sessions, and `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull
-  request that changes this app or a package it imports runs it, from
+  does not exist yet. In the story it checks which pictures move, that the text fits its pages in
+  both languages and the pages a phone, and that the button switches to Polish. `SHOTS=<dir>` also
+  photographs the sessions, and `CHROMIUM=<path>` points it at a Chromium other than the one it
+  looks for. A pull request that changes this app or a package it imports runs it, from
   `.github/workflows/driven.yml`.
 - `node tests/shoot.mjs` photographs the atlas with its leaves held at any fraction of a turn, for a
   person to look at. `BOOK=story` does the same with the story, and `PINS=0,1.5,2` picks the

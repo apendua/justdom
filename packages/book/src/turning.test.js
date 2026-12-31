@@ -708,6 +708,15 @@ describe("adding leaves", () => {
     t.is("running", 9, 14);
   });
 
+  it("does not move a back cover that lies flat as the leaf before it falls back", () => {
+    const t = bookOf(10, { opening: 9 });
+    t.tap(-1);
+    t.resize(14);
+    t.is("running", 9, 8);
+    t.finish();
+    t.is("rest", 8, 8);
+  });
+
   it("keeps a back cover on top that is about to fall open", () => {
     const t = bookOf(20, { opening: 15 });
     t.write(3);

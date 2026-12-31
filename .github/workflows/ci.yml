@@ -134,7 +134,7 @@ jobs:
       - name: Swap in three ${{ matrix.three }}
         run: >-
           node common/scripts/swap-three.mjs "${{ matrix.three }}"
-          packages/three packages/three-ui packages/xr packages/sound
+          packages/three packages/three-ui packages/xr packages/sound packages/book
       - name: Build and test against three ${{ matrix.three }}
         # The cache keys on the lockfile, which the swap leaves as it was, so
         # a cached build would be one against the pinned three.
@@ -142,7 +142,7 @@ jobs:
           RUSH_BUILD_CACHE_ENABLED: "0"
         run: >-
           node common/scripts/install-run-rush.js build --verbose
-          --to justdom-three-ui --to justdom-xr --to @apendua/sound
+          --to justdom-three-ui --to justdom-xr --to @apendua/sound --to justdom-book
 
   preview:
     needs: build

@@ -210,6 +210,21 @@ describe("Backdrop", () => {
     assert.equal(backdropColor.peek(), null);
   });
 
+  it("tells the page the colour of one still up as another of the same colour goes", () => {
+    const mount = () => $(new THREE.Group(), [children(Backdrop("#39414f"))]).subscribe({});
+    const first = mount();
+    const second = mount();
+    first.unsubscribe();
+    assert.equal(backdropColor.peek(), "rgb(57,65,79)");
+    second.unsubscribe();
+    assert.equal(backdropColor.peek(), null);
+
+    const under = $(new THREE.Group(), [children(Backdrop("#000001"))]).subscribe({});
+    mount().unsubscribe();
+    assert.equal(backdropColor.peek(), "rgb(0,0,1)");
+    under.unsubscribe();
+  });
+
   it("draws nothing itself", () => {
     const { mesh, mounted } = mountWithRenderer();
     assert.equal(mesh.geometry.drawRange.count, 0);

@@ -516,6 +516,16 @@ describe("installTouch", () => {
       assert.equal(curtain()?.style.backgroundColor, "rgb(1, 2, 3)");
     });
 
+    it("colours the body too, whose colour Safari takes before the root's", async () => {
+      install();
+      document.body.style.backgroundColor = "red";
+      backdropColor.set("rgb(57, 65, 79)");
+      await startSession();
+      assert.equal(document.body.style.backgroundColor, "rgb(57, 65, 79)");
+      session?.dispatchEvent(new window.Event("end"));
+      assert.equal(document.body.style.backgroundColor, "red");
+    });
+
     it("stays over the window as the page scrolls under it", async () => {
       install();
       await startSession();

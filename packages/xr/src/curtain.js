@@ -21,8 +21,9 @@ const NO_BACKDROP = "#000";
  * page does get drawn there. So the curtain is an `absolute` box, taller than
  * the window at both ends, under the canvas and over the page, which follows
  * the scroll. Before the start of the document there is nothing for a box to
- * cover, and there Safari shows the root's background, so that takes the
- * colour too.
+ * cover, and there Safari shows the page's own colour, which it takes from
+ * the body, or from the root if the body has none. So both take the colour
+ * too.
  *
  * The page stays laid out and as it was under it, since the scene's panels
  * are drawn from it.
@@ -31,6 +32,7 @@ const NO_BACKDROP = "#000";
  */
 export function pageCurtain() {
   const root = document.documentElement;
+  const painted = [root, document.body];
   const element = document.createElement("div");
   element.dataset.xrCurtain = "";
   // Under IWER's canvas, which it stands at 999. It takes a touch on the
@@ -42,7 +44,9 @@ export function pageCurtain() {
   const paint = () => {
     const color = backdropColor.peek() ?? NO_BACKDROP;
     element.style.backgroundColor = color;
-    root.style.backgroundColor = color;
+    for (const { style } of painted) {
+      style.backgroundColor = color;
+    }
   };
   const follow = () => {
     element.style.top = `${window.scrollY - OVERHANG_PX}px`;
@@ -55,8 +59,11 @@ export function pageCurtain() {
       if (undo) {
         return;
       }
-      const { backgroundColor, backgroundImage } = root.style;
-      root.style.backgroundImage = "none";
+      const own = painted.map(({ style }) => {
+        const { backgroundColor, backgroundImage } = style;
+        style.backgroundImage = "none";
+        return () => Object.assign(style, { backgroundColor, backgroundImage });
+      });
       // A subscriber hears the changes, not the colour there is already.
       const colored = backdropColor.subscribe({ next: paint });
       paint();
@@ -69,8 +76,7 @@ export function pageCurtain() {
         colored.unsubscribe();
         window.removeEventListener("scroll", follow);
         element.remove();
-        root.style.backgroundColor = backgroundColor;
-        root.style.backgroundImage = backgroundImage;
+        own.forEach((restore) => restore());
       };
     },
     hide() {

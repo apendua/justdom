@@ -5,7 +5,13 @@ import { effects, effectsOnly, useEffects } from "justdom-signal";
 import { enterSession } from "justdom-xr/session";
 import { Backdrop, clientRect, whilePresenting } from "justdom-xr/scene";
 import { NIGHT } from "./theme";
-import { SESSION_LAYOUT_WIDTH, TABLE_AT, TABLE_RADIUS, tableScale } from "../placement";
+import {
+  SESSION_LAYOUT_WIDTH,
+  TABLE_AT,
+  TABLE_RADIUS,
+  tableHeight,
+  tableScale,
+} from "../placement";
 import type { TableState } from "../store/TableState";
 import { Atom } from "./Atom";
 
@@ -54,7 +60,8 @@ function curve() {
 
 /**
  * The scene: the page's own table, mirrored into one panel in front of the
- * viewer, and beside it the atom of the element the table shows.
+ * viewer, and under it the atom of the element the table shows, which the
+ * grip brings into the hand.
  *
  * Nothing here builds the table. The element handed in is the one the page
  * mounted it into and is showing right now; `dom(ctx, element)` watches it
@@ -122,7 +129,11 @@ export const Scene = (table: HTMLElement, state: TableState) =>
             { updateIndicator: updateIndicator(), curve: curve() },
           ),
         ),
-        whilePresenting(ctx, () => atom(ctx)),
+        whilePresenting(ctx, () =>
+          // Measured again as the card is resized, so the atom stays under
+          // its lower edge.
+          atom(ctx, () => tableHeight(clientRect(table))),
+        ),
         cursors(ctx, { color: "#5cc8ff" }),
       ),
     ]);

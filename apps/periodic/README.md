@@ -6,9 +6,12 @@ Mendeleev left in 1869 and 1871 shown as the elements he predicted, under the na
 in 1871. Point at a tile and a popup comes up over it while the panel above the transition metals
 shows the element in full, with a Bohr model of its shells. In a headset it is the same DOM,
 mirrored into one panel bent round the viewer, without the popup or the Bohr model, and the atom of
-the element under the ray turns in three dimensions beside the table. A session's header has a
-Passthrough switch, an **FPS** button and a ×. The frame rate is off until FPS is pressed, and no
-frames are counted while it is off.
+the element under the ray turns in three dimensions under the table. Point at the atom and squeeze
+the grip, and it comes straight into that hand, at half its size, to look at from any side; let go
+and it goes back under the table. The other hand cannot take it from the first. While you hold it,
+the same hand's ray still points at tiles, and the atom in your hand changes with them. A session's
+header has a Passthrough switch, an **FPS** button and a ×. The frame rate is off until FPS is
+pressed, and no frames are counted while it is off.
 
 ## Running it
 
@@ -41,15 +44,17 @@ precaches exactly the JS the page loads. It then loads the page alone in headles
 can present nothing, and fails if the headset scene is fetched. Then it plays a session on the
 emulated headset: it points the ray at iron's tile and checks that the inspector shows iron, that no
 popup comes up and that nothing on the table has a transition to run, pins it with the trigger,
-points at a tile at each edge of the curve, presses Discovery and the 1869 chip and checks that the
-table counts 63 known elements with gallium's tile a predicted gap, checks that no frame rate shows
-until the header's FPS button puts it up and that a second press takes it down, and leaves by the ×.
-Last it enters and leaves a second session and fails if the renderer then holds more geometries than
-after the first. `SHOTS=<dir>` also photographs the page and the session, and `STACKS=1` prints a
-stack for anything the page throws. It drives the browser and the controller through
-`justdom-xr/driver`; `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A
-pull request that changes this app or a package it imports runs it, with the other apps' checks,
-from `.github/workflows/driven.yml`.
+points at a tile at each edge of the curve, checks that the atom stands under the middle of the
+table, that the grip with the ray on it brings it into the hand, that the hand holding it can still
+point at a tile and that letting go puts it back, presses Discovery and the 1869 chip and checks
+that the table counts 63 known elements with gallium's tile a predicted gap, checks that no frame
+rate shows until the header's FPS button puts it up and that a second press takes it down, and
+leaves by the ×. Last it enters and leaves a second session and fails if the renderer then holds
+more geometries than after the first. `SHOTS=<dir>` also photographs the page and the session, and
+`STACKS=1` prints a stack for anything the page throws. It drives the browser and the controller
+through `justdom-xr/driver`; `CHROMIUM=<path>` points it at a Chromium other than the one it looks
+for. A pull request that changes this app or a package it imports runs it, with the other apps'
+checks, from `.github/workflows/driven.yml`.
 
 ## How it is put together
 
@@ -103,7 +108,7 @@ every tile the ray crosses:
 - nothing on the card has a CSS transition, so a change of view lands in one step rather than as
   half a second of fades on 118 tiles;
 - Play steps 5 years four times a second, not 2 years every 60 ms;
-- the inspector has no Bohr model, since the atom beside the table shows the same shells, and the
+- the inspector has no Bohr model, since the atom under the table shows the same shells, and the
   panel would build a node for every electron again for each tile the ray rests on.
 
 The figures are the usual reference values, rounded; `src/data/elements.ts` says which are predicted

@@ -42,6 +42,15 @@ export const xrSession = Signal.of(/** @type {XRSession | null} */ (null));
 export const passthrough = Signal.of(false);
 
 /**
+ * The colour of the `Backdrop` the scene has mounted, as CSS, or null while
+ * it has none. The phone's touch layer covers the page round the canvas with
+ * it (`pageCurtain`).
+ *
+ * @type {Signal<string | null>}
+ */
+export const backdropColor = Signal.of(/** @type {string | null} */ (null));
+
+/**
  * Record a session starting or ending. A session always starts with the
  * passthrough off, whatever the last one was left at.
  *

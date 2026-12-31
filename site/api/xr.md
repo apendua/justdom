@@ -71,6 +71,10 @@ then, so the page's own buttons, the one that starts the session among them, are
 always are. It learns of the session by wrapping the emulated `navigator.xr.requestSession`, so call
 it after `install` and before the page asks for a session. `offerHeadset` does both for `?touch`.
 
+Safari on an iPhone draws the page behind its status bar and its floating bottom bar, where nothing
+`position: fixed` can reach, the session's canvas included. So while a session is up the layer also
+covers the page there with the colour of the scene's `Backdrop`, or black without one.
+
 A finger on the scene aims the right controller through the pixel it landed on, from just behind the
 eye, as it lands, and presses nothing yet. The first finger down drives the right controller. It is
 undecided until it does one of the first four things here, or until a second finger makes the two a
@@ -307,7 +311,8 @@ the module that makes the scene, never from the page's entry.
   renderer's clear colour and its scissor are left as they were. A clear shades nothing, where the
   sphere it replaces (up to justdom-xr 0.7.9) shaded the whole view once more. Like
   `scene.background`, and unlike that sphere, the backdrop is neither fogged nor tone-mapped. A
-  scene sets its `background` to the same colour for a VR session, where three honours it.
+  scene sets its `background` to the same colour for a VR session, where three honours it. On a
+  phone, the touch layer also covers the page round the canvas with this colour.
 - `inputModels(profiles?)` returns `createControllerModel` and `createHandModel` for `render()`'s
   options. Both read the WebXR input profiles when a controller or hand connects. With no argument
   they read them from three's default, the jsDelivr CDN, so a headset with no network draws neither.
@@ -375,6 +380,8 @@ This entry imports `justdom-three`, so import it only from a module that already
 - `canPresent()` resolves to whether the platform can open an `immersive-ar` or `immersive-vr`
   session. Ask it before making a scene, a renderer or an Enter button, and after installing the
   emulator, which is what answers it in a desktop browser.
+- `backdropColor` is a signal holding the CSS colour of the `Backdrop` the scene has mounted, or
+  null. `Backdrop` writes it.
 - `xrSession` is a signal holding the session the page is shown in, or null. The scene writes it,
   through `enterSession(getXRSession(ctx))` or `xrSession.set`, and the page reads it, since a page
   is mounted before there is a renderer to ask.

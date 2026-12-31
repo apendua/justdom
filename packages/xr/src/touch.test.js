@@ -18,6 +18,7 @@ import {
   loupePlace,
   tapDirection,
 } from "./touch.js";
+import { backdropColor } from "./session.js";
 import { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, configureLoupe, focusLoupe } from "./loupe.js";
 
 /**
@@ -480,6 +481,48 @@ describe("installTouch", () => {
     assert.equal(layer.style.display, "block");
     session?.dispatchEvent(new Event("end"));
     assert.equal(layer.style.display, "none");
+  });
+
+  describe("the curtain round the canvas", () => {
+    const curtain = () =>
+      /** @type {HTMLElement | null} */ (document.querySelector("[data-xr-curtain]"));
+    const root = () => document.documentElement.style;
+
+    afterEach(() => backdropColor.set(null));
+
+    it("covers the page past both ends of the window, only while a session is", async () => {
+      install();
+      assert.equal(curtain(), null);
+      root().backgroundColor = "red";
+
+      await startSession();
+      // Not fixed: Safari cuts what is at the window's edges.
+      assert.equal(curtain()?.style.position, "absolute");
+      assert.equal(curtain()?.style.top, "-200px");
+      assert.equal(root().backgroundColor, "rgb(0, 0, 0)");
+
+      session?.dispatchEvent(new window.Event("end"));
+      assert.equal(curtain(), null);
+      assert.equal(root().backgroundColor, "red");
+    });
+
+    it("is the backdrop's colour, and changes with it", async () => {
+      install();
+      backdropColor.set("rgb(57, 65, 79)");
+      await startSession();
+      assert.equal(curtain()?.style.backgroundColor, "rgb(57, 65, 79)");
+      assert.equal(root().backgroundColor, "rgb(57, 65, 79)");
+      backdropColor.set("rgb(1, 2, 3)");
+      assert.equal(curtain()?.style.backgroundColor, "rgb(1, 2, 3)");
+    });
+
+    it("stays over the window as the page scrolls under it", async () => {
+      install();
+      await startSession();
+      Object.defineProperty(window, "scrollY", { configurable: true, value: 1000 });
+      window.dispatchEvent(new window.Event("scroll"));
+      assert.equal(curtain()?.style.top, "800px");
+    });
   });
 
   it("ends the session with Exit, whose own button the layer covers", async () => {

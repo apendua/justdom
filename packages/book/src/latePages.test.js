@@ -298,10 +298,29 @@ describe("a lazy image", () => {
     late.insertAdjacentHTML("beforeend", `<p><img loading="LAZY"></p>`);
     await observed();
     assert.deepEqual(loading(late), ["eager", null, "eager"]);
+    // Deep in the page, where none of the page's own children change.
+    late.querySelector("p")?.insertAdjacentHTML("beforeend", `<img loading="lazy">`);
+    await observed();
+    assert.deepEqual(loading(late), ["eager", null, "eager", "eager"]);
+    late.querySelector("p img:last-child")?.remove();
     t.unmount();
     assert.deepEqual(loading(late), ["lazy", null, "lazy"]);
     late.insertAdjacentHTML("beforeend", `<img loading="lazy">`);
     await observed();
     assert.deepEqual(loading(late), ["lazy", null, "lazy", "lazy"]);
+  });
+
+  it("is left as the app has it when the app has changed it since", async () => {
+    const t = await mounted(12, { at: 2 });
+    const page = t.page(3);
+    page.innerHTML = `<img loading="lazy"><img loading="lazy"><img loading="eager">`;
+    await observed();
+    const [removed, stripped] = page.querySelectorAll("img");
+    assert.deepEqual(loading(page), ["eager", "eager", "eager"]);
+    removed.remove();
+    stripped.removeAttribute("loading");
+    t.unmount();
+    assert.equal(removed.getAttribute("loading"), "eager");
+    assert.deepEqual(loading(page), [null, "eager"]);
   });
 });

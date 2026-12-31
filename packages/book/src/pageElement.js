@@ -52,11 +52,12 @@ export function holdSize(element, { width, height }) {
  * whose size is not in the markup takes no room, so the scene does not show it.
  *
  * @param {HTMLElement} element
- * @returns {() => void} Stops it, and makes them lazy again.
+ * @returns {() => void} Stops it, and makes those that are still in the element
+ *   lazy again, unless something else has changed their `loading`.
  */
 export function loadLazyImages(element) {
-  /** @type {Set<Element>} */
-  const changed = new Set();
+  /** @type {WeakSet<Element>} */
+  const changed = new WeakSet();
   const load = () => {
     for (const image of element.querySelectorAll('img[loading="lazy" i]')) {
       image.setAttribute("loading", "eager");
@@ -68,8 +69,10 @@ export function loadLazyImages(element) {
   observer.observe(element, { childList: true, subtree: true });
   return () => {
     observer.disconnect();
-    for (const image of changed) {
-      image.setAttribute("loading", "lazy");
+    for (const image of element.querySelectorAll('img[loading="eager"]')) {
+      if (changed.has(image)) {
+        image.setAttribute("loading", "lazy");
+      }
     }
   };
 }

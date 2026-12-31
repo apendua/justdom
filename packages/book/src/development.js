@@ -18,20 +18,24 @@ export function isDevelopment() {
   return process?.env?.NODE_ENV === "development";
 }
 
-/** What `warnOnce` last said of an element. @type {WeakMap<HTMLElement, string>} */
+/** What `warnOnce` has said of an element. @type {WeakMap<HTMLElement, Set<string>>} */
 const said = new WeakMap();
 
 /**
  * In development, warn about an element. The markup is read again with every
- * change, so the same words are not said of it twice in a row.
+ * change, so the same words are said of it only once.
  *
  * @param {HTMLElement} element
  * @param {string} message
  * @returns {void}
  */
 export function warnOnce(element, message) {
-  if (isDevelopment() && said.get(element) !== message) {
-    said.set(element, message);
+  if (!isDevelopment()) {
+    return;
+  }
+  const messages = said.get(element) ?? new Set();
+  if (!messages.has(message)) {
+    said.set(element, messages.add(message));
     console.warn(message, element);
   }
 }

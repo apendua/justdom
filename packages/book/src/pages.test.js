@@ -106,6 +106,14 @@ describe("a book's markup that is wrong", () => {
     );
   });
 
+  it("has each of two warnings about one page said once", () => {
+    const warned = listen();
+    const book = root(`<div><p data-book-page="x"></p><p data-book-page="1"></p></div>`);
+    readPages(book);
+    readPages(book);
+    assert.equal(warned.callCount(), 2);
+  });
+
   it("is not warned about in production", () => {
     const warned = listen("production");
     readPages(root(`<div data-book-pages="x"><p></p><p data-book-page="1"></p></div>`));

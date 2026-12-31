@@ -49,7 +49,7 @@ function readNumber(element, name, least) {
     return null;
   }
   const number = /^\s*\d+\s*$/.test(value) ? Number(value) : NaN;
-  if (Number.isSafeInteger(number) && number >= least) {
+  if (number >= least) {
     return number;
   }
   warnOnce(

@@ -343,6 +343,29 @@ describe("the strip", () => {
     }
   });
 
+  it("follows a leaf that was pulled all the way and let go where it lands", async () => {
+    for (const [at, way, goal] of /** @type {const} */ ([
+      [0, 1, 1],
+      [1, -1, 0],
+      [7, 1, 8],
+      [8, -1, 7],
+    ])) {
+      const { aim, trigger, run, frame, part, opening } = await mounted({ at });
+      aim(way * EDGE, 0);
+      trigger("selectstart");
+      aim(-way * 1.05 * WIDTH, 0);
+      run(3000);
+      // Late frames, which leave the leaf no rounding step short of the side.
+      frame(40);
+      frame(40);
+      trigger("selectend");
+      frame();
+      assert.equal(opening.get(), goal);
+      assert.equal(part("book-left-strip").visible, goal > 0, `left at ${goal}`);
+      assert.equal(part("book-right-strip").visible, goal < 8, `right at ${goal}`);
+    }
+  });
+
   it("is over the guard while a leaf turns, also for a slanted ray to the lower side", async () => {
     // One leaf on the right, and a high pile on the left.
     const { opening, run, hand, trigger } = await mounted({ at: 28, count: 60 });

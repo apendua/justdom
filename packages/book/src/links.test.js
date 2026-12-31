@@ -43,8 +43,8 @@ async function mounted(link, sides) {
     opening,
     unmount,
     /** Click the link, or what is in it. Whether the default was prevented. */
-    click(/** @type {MouseEventInit} */ init = {}) {
-      const target = source.querySelector("a b, a");
+    click(selector = "a b, a", /** @type {MouseEventInit} */ init = {}) {
+      const target = source.querySelector(selector);
       const event = new window.MouseEvent("click", { bubbles: true, cancelable: true, ...init });
       let prevented = false;
       // Last, and it keeps jsdom from following the link.
@@ -86,6 +86,12 @@ describe("a link to a page of the book", () => {
     assert.deepEqual([opening.get(), ends], [3, 1]);
   });
 
+  it("turns when it says that it opens in place", async () => {
+    const { click, opening } = await mounted(`<a target="_self" href="#five"></a>`);
+    assert.equal(click(), true);
+    assert.equal(opening.get(), 3);
+  });
+
   it("does not scroll when its page is open already", async () => {
     const { click, opening } = await mounted(`<a id="here" href="#here"></a>`);
     assert.equal(click(), true);
@@ -119,6 +125,8 @@ describe("a click that is left alone", () => {
     ["a link to the top of the page", `<a href="#"></a>`],
     ["a link to another page", `<a href="/other#five"></a>`],
     ["a link to a query", `<a href="?five"></a>`],
+    ["a link that opens in a tab", `<a target="_blank" href="#five"></a>`],
+    ["a link that is saved", `<a download href="#five"></a>`],
     ["an anchor with no address", `<a></a>`],
   ]) {
     it(`is one on ${what}`, async () => {
@@ -127,6 +135,17 @@ describe("a click that is left alone", () => {
       assert.equal(opening.get(), 1);
     });
   }
+
+  it("is one on a link around the book", async () => {
+    const { click, source, opening } = await mounted(`<b></b>`);
+    const around = document.createElement("a");
+    around.href = "#five";
+    source.before(around);
+    around.append(source);
+    cleanups.push(() => around.remove());
+    assert.equal(click("b"), false);
+    assert.equal(opening.get(), 1);
+  });
 
   it("is one whose default was prevented", async () => {
     const { click, source, opening } = await mounted(`<a href="#five"></a>`);
@@ -138,7 +157,7 @@ describe("a click that is left alone", () => {
   it("is one that opens the link somewhere else", async () => {
     const { click, opening } = await mounted(`<a href="#five"></a>`);
     for (const key of ["ctrlKey", "metaKey", "shiftKey", "altKey"]) {
-      assert.equal(click({ [key]: true }), false, key);
+      assert.equal(click(undefined, { [key]: true }), false, key);
     }
     assert.equal(opening.get(), 1);
   });

@@ -3,7 +3,8 @@
 /**
  * Have the links of a book turn it: a click on a link to an id that is in one
  * of its pages opens it there, and the browser does not scroll. Every other
- * click is left alone.
+ * click is left alone, and so is a link that the browser would open or save
+ * somewhere else.
  *
  * @param {HTMLElement} source The book's element.
  * @param {Turning} turning
@@ -17,7 +18,11 @@ export function followLinks(source, turning) {
     if (event.defaultPrevented || !isPlain || !(event.target instanceof Element)) {
       return;
     }
-    const href = event.target.closest('a[href^="#"]')?.getAttribute("href");
+    const link = event.target.closest('a[href^="#"]');
+    if (!link || !source.contains(link) || opensElsewhere(link)) {
+      return;
+    }
+    const href = link.getAttribute("href");
     const target = href ? findTarget(source, href.slice(1)) : null;
     const opening = target && turning.openingOf(target);
     if (opening !== null) {
@@ -27,6 +32,15 @@ export function followLinks(source, turning) {
   };
   source.addEventListener("click", follow);
   return () => source.removeEventListener("click", follow);
+}
+
+/**
+ * @param {Element} link
+ * @returns {boolean}
+ */
+function opensElsewhere(link) {
+  const target = link.getAttribute("target");
+  return link.hasAttribute("download") || (!!target && target.toLowerCase() !== "_self");
 }
 
 /**

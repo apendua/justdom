@@ -57,8 +57,9 @@ import { Turning } from "./turning.js";
  *
  * A click on a link to an id in one of the pages, such as `<a href="#nile">`,
  * turns the book to that page, and the browser does not scroll. A link to
- * anything else is left alone, and so is a click whose default was prevented
- * before it reached `source`.
+ * anything else is left alone, and so is one that its `target` or `download`
+ * sends elsewhere, and a click whose default was prevented before it reached
+ * `source`.
  *
  * While a leaf turns, the pages take no presses, and a field that has the
  * focus loses it. To put away a keyboard that is up for a field of a page, the

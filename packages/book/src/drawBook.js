@@ -80,6 +80,7 @@ export function drawBook(ctx, turning, placement, preset) {
   /** What `place` last drew. */
   let placedAt = NaN;
   let placedCount = 0;
+  let placedGoal = NaN;
   /** Whether a leaf is in the air, or about to be. */
   const moving = Signal.of(false);
 
@@ -186,8 +187,10 @@ export function drawBook(ctx, turning, placement, preset) {
   };
 
   const place = () => {
-    const { turned, leafCount } = turning;
-    if (turned === placedAt && leafCount === placedCount) {
+    const { turned, leafCount, goal } = turning;
+    // The goal too, since the strips go by it: a leaf that is let go where it
+    // lands moves the goal alone.
+    if (turned === placedAt && leafCount === placedCount && goal === placedGoal) {
       return;
     }
     if (leafCount !== placedCount) {
@@ -195,6 +198,7 @@ export function drawBook(ctx, turning, placement, preset) {
     }
     placedAt = turned;
     placedCount = leafCount;
+    placedGoal = goal;
     placeSides();
     placeBoards();
     placePaper();

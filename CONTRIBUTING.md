@@ -39,6 +39,28 @@ node common/scripts/install-run-rush.js build
 - `build` type-checks and tests every package and demo. It also type-checks the code blocks in the
   docs against the packages; [`site/README.md`](site/README.md#checking-the-code-blocks) says how.
 
+## Large files
+
+Sound and video are kept in [Git LFS](https://git-lfs.com): every `.mp3`, `.wav`, `.mp4`, `.webm`
+and `.mov`, by the rules in [`.gitattributes`](.gitattributes). Install `git-lfs` and run
+`git lfs install` once on your machine, before cloning if you can. In a clone made without it, those
+files are small text pointers until `git lfs pull`, and a video committed there goes into the
+history whole. CI fails such a pull request (`git lfs fsck --pointers`). To mend it, run
+`git add --renormalize <file>` and amend the commit that added the file, so that the video itself
+never reaches `develop`.
+
+Images stay in plain Git, since most are small and change rarely. Add one over 500 kB to LFS by its
+path, before its first commit:
+
+```
+git lfs track --filename apps/book/src/pictures/map.png
+```
+
+GitHub counts every download of an LFS file against the account's monthly bandwidth, CI's included.
+So a workflow that needs the files gets them with the
+[`lfs-files`](.github/actions/lfs-files/action.yml) action, which caches them, and not with
+`lfs: true` on `actions/checkout`.
+
 ## The patch on three
 
 `rush install` installs `three` with

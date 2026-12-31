@@ -35,9 +35,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          lfs: true
           # `rush change --verify` compares the branch with develop.
           fetch-depth: 0
+      - name: Check that media is in LFS
+        # A video or sound committed from a machine without Git LFS, or on a
+        # branch older than its rule in .gitattributes, goes into the history
+        # whole, and only a rewrite takes it out again.
+        run: git lfs fsck --pointers HEAD
+      - name: Fetch the LFS files
+        uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -121,9 +127,8 @@ jobs:
       matrix:
         three: ${{ fromJSON(needs.three-range-ends.outputs.versions) }}
     steps:
+      # Without the LFS files: none of the packages built here has one.
       - uses: actions/checkout@v7
-        with:
-          lfs: true
       - uses: actions/setup-node@v7
         with:
           node-version: 22

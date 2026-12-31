@@ -24,6 +24,7 @@ export {
 export { place, placeAndScale } from "./elements/place.js";
 export { cursors, pointers } from "./pointers.js";
 export { mouse, followMouse } from "./mouse.js";
+export { isHandOnDraggable } from "./draggables.js";
 export { isHandOnKey } from "./keys.js";
 export { HOLD_MS, SLOP_PX, PITCH_LIMIT, MIN_FOVY } from "./limits.js";
 export { dom } from "./dom.js";

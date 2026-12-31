@@ -7,7 +7,7 @@ import type { TableState } from "./store/TableState";
 /**
  * Offer the page a headset: a scene that mirrors `table`, the element the
  * table is mounted in, into a panel, with the atom of the element it shows
- * beside it, and justdom-three's Enter button, which starts a session and
+ * under it, and justdom-three's Enter button, which starts a session and
  * is the way back in after one ends. Loaded by `offerHeadset` from
  * `justdom-xr/offer` only on a platform that can present.
  */

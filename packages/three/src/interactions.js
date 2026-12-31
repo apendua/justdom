@@ -17,6 +17,7 @@ import {
   isLaterInTree,
   toHitOrder,
 } from "./drawOrder.js";
+import { draggableHands, isOnDraggable } from "./draggables.js";
 import { noteMatrixChange } from "./matrixEpoch.js";
 
 /**
@@ -644,6 +645,16 @@ export class InteractionManager {
 
       this.#controllers.add(controller);
       this.#invalidate.add(invalidate);
+      /**
+       * Whether this hand's ray is on a draggable, by the hit of the last
+       * frame it was cast on, for `isHandOnDraggable`.
+       *
+       * @param {XRHandedness} handedness
+       */
+      const isOnDraggableHere = (handedness) =>
+        inputSource()?.handedness === handedness &&
+        isOnDraggable(this.#pointers.get(controller)?.peek().object);
+      draggableHands.add(isOnDraggableHere);
 
       controller.addEventListener("selectstart", onSelectStart);
       controller.addEventListener("selectend", onSelectEnd);
@@ -663,6 +674,7 @@ export class InteractionManager {
         this.#controllers.delete(controller);
         this.#invalidate.delete(invalidate);
         this.#pointers.delete(controller);
+        draggableHands.delete(isOnDraggableHere);
 
         stopAnimating();
       };

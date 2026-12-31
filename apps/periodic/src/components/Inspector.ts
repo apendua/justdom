@@ -370,7 +370,7 @@ export function Inspector(state: TableState) {
           $("div", [attr("class", remark), children(text`${at((e) => noteOf(e) ?? "")}`)]),
         ),
       ]),
-      // Not in a session: the scene draws the same shells beside the table,
+      // Not in a session: the scene draws the same shells under the table,
       // and the panel would build every ring and electron again for each
       // tile the ray rests on.
       branch(

@@ -42,6 +42,42 @@ export const xrSession = Signal.of(/** @type {XRSession | null} */ (null));
 export const passthrough = Signal.of(false);
 
 /**
+ * The colour of the `Backdrop` the scene has mounted, as CSS, or null while
+ * it has none. The phone's touch layer covers the page round the canvas with
+ * it (`pageCurtain`).
+ *
+ * @type {Signal<string | null>}
+ */
+export const backdropColor = Signal.of(/** @type {string | null} */ (null));
+
+/**
+ * The colours of the backdrops that are up, the last mounted last. Each is
+ * an object of its own, since two backdrops may have the same colour, as
+ * when one takes another's place and mounts before that one goes.
+ *
+ * @type {{ css: string }[]}
+ */
+const backdrops = [];
+
+/**
+ * Make `css` the backdrop's colour until the returned function is called,
+ * which gives the colour back to the last backdrop still up, if any.
+ *
+ * @param {string} css
+ * @returns {() => void}
+ */
+export function showBackdropColor(css) {
+  const shown = { css };
+  const update = () => backdropColor.set(backdrops.at(-1)?.css ?? null);
+  backdrops.push(shown);
+  update();
+  return () => {
+    backdrops.splice(backdrops.indexOf(shown), 1);
+    update();
+  };
+}
+
+/**
  * Record a session starting or ending. A session always starts with the
  * passthrough off, whatever the last one was left at.
  *

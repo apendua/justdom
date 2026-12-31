@@ -1415,8 +1415,9 @@ function holdLoupe(scene) {
     },
     /**
      * Show what is around (`x`, `y`) beside it, growing out of the finger so
-     * the eye catches it, unless the app wants the glass only for a point
-     * of its own (`auto`), which it has yet to give.
+     * the eye catches it: with `auto: true` on every hold, with
+     * `"draggable"` on a hold whose ray rests on a draggable, and otherwise
+     * only once the app gives a point of its own (`focusLoupe`).
      *
      * @param {number} x
      * @param {number} y
@@ -1450,7 +1451,6 @@ function holdLoupe(scene) {
     },
     hide() {
       delete element.dataset.state;
-      onDraggable = false;
       focusLoupe(null);
     },
   };

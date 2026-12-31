@@ -57,9 +57,10 @@ export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
  * point behind the camera, while it is there. A point given before the
  * finger holds is dropped as the hold starts. With `auto: false`
  * (`configureLoupe`), or `"draggable"` on a hold that did not start on a
- * draggable, the point is what shows the glass, and `null` hides it. Call it as the thing moves, from the app's own frame callback: the
- * glass copies each frame's picture after that callback, so it shows where
- * the thing is in that frame. It allocates nothing.
+ * draggable, the point is what shows the glass, and `null` hides it. Call
+ * it as the thing moves, from the app's own frame callback: the glass
+ * copies each frame's picture after that callback, so it shows where the
+ * thing is in that frame. It allocates nothing.
  *
  * @overload
  * @param {{ x: number, y: number } | null} point A point of the page.

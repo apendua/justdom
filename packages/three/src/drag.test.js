@@ -6,7 +6,7 @@ import { InteractionContext, InteractionManager } from "./interactions.js";
 import { RendererContext, runFrame } from "./scene.js";
 import { $ } from "./operators.js";
 import { drag } from "./drag.js";
-import { isHandOnDraggable } from "./draggables.js";
+import { isHandOnDraggable, isOnDraggable } from "./draggables.js";
 import { rayHand } from "./test/rayHand.js";
 
 /**
@@ -418,6 +418,31 @@ describe("drag", () => {
     assert.equal(isHandOnDraggable("right"), false);
 
     left.remove();
+    for (const subscription of mounted) {
+      subscription.unsubscribe();
+    }
+  });
+
+  test("a press passes a drag that is not enabled, to an enabled one above it", () => {
+    const renderer = /** @type {any} */ ({});
+    const ctx = RendererContext.set(InteractionContext.set({}, new InteractionManager()), renderer);
+    let outerEnabled = true;
+    const inner = drag(ctx, { enabled: false });
+    const outer = drag(ctx, { enabled: () => outerEnabled });
+    const group = /** @type {THREE.Object3D<XREventMap>} */ (
+      /** @type {unknown} */ (new THREE.Group())
+    );
+    const mesh = /** @type {THREE.Object3D<XREventMap>} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    group.add(mesh);
+    const mounted = [
+      $(group, [outer.draggable()]).subscribe(),
+      $(mesh, [inner.draggable()]).subscribe(),
+    ];
+    assert.equal(isOnDraggable(mesh), true);
+    outerEnabled = false;
+    assert.equal(isOnDraggable(mesh), false);
     for (const subscription of mounted) {
       subscription.unsubscribe();
     }

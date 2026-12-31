@@ -10,9 +10,9 @@
  * `isHandOnKey`, for a layer that plays the hands, with `keyHands`, the
  * panels' answers it asks, for a test of such a layer to answer in place of
  * a panel, and `isHandOnDraggable` with `draggableHands`, the same for what
- * `drag()` picks up. Nothing here imports three.js, so a widget that a page shows, and
- * a portal may mirror, can ask these questions without the page's own bundle
- * carrying a renderer it never makes. `index.js` exports the same for a
+ * `drag()` picks up. Nothing here imports three.js, so a widget that a page
+ * shows, and a portal may mirror, can ask these questions without the
+ * page's own bundle carrying a renderer it never makes. `index.js` exports the same for a
  * scene, but for `keyHands` and `draggableHands`.
  */
 export {

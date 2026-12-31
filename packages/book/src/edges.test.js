@@ -371,7 +371,7 @@ describe("the strip", () => {
     const { opening, run, hand, trigger } = await mounted({ at: 28, count: 60 });
     opening.set(30);
     run(100);
-    // From over the left, at 45 degrees down to the middle of the strip.
+    // From over the left, at 45 degrees down to a place on the strip.
     const height = 0.004;
     hand.position.set(EDGE - 1 + height, 0, 1);
     hand.rotation.y = -Math.PI / 4;

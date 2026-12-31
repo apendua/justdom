@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "Text that wraps a word or two before a line break in its HTML source is drawn on the lines the browser broke it into. Those words were drawn at the end of the line above, which was moved down half a line.",
+      "type": "patch",
+      "packageName": "justdom-mirror"
+    }
+  ],
+  "packageName": "justdom-mirror",
+  "email": "noreply@anthropic.com"
+}

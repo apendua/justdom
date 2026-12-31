@@ -95,6 +95,11 @@ export class Turning {
     options.opening.set(this.goal);
   }
 
+  /** How many leaves the book has, the covers included. */
+  get leafCount() {
+    return this.#leaves.length;
+  }
+
   /** @returns {"rest" | "running" | "held"} */
   get phase() {
     return this.#hold ? "held" : this.#run ? "running" : "rest";

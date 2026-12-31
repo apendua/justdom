@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "`book()` draws the children of an element as the pages of a book in the scene, and turns its leaves when `opening` is written",
+      "type": "minor",
+      "packageName": "justdom-book"
+    }
+  ],
+  "packageName": "justdom-book",
+  "email": "noreply@anthropic.com"
+}

@@ -1,0 +1,382 @@
+import * as THREE from "three";
+import { effects, onCleanup, Signal } from "justdom-signal";
+import { $, children, dom, InteractionContext, interactions, list, useFrame } from "justdom-three";
+import { BentSheet, LeafArc } from "./bentSheet.js";
+import { blurField, holdSize, warnIfTooLong } from "./pageElement.js";
+import { hingeHeight, leafAngles, stackHeight } from "./turn.js";
+
+/**
+ * @import { EntityEffect, Source } from "justdom-signal";
+ * @import { Component, XREventMap } from "justdom-three";
+ * @import { Face } from "./pages.js";
+ * @import { BookPreset } from "./presets.js";
+ * @import { LeafAngles } from "./turn.js";
+ * @import { Turning } from "./turning.js";
+ */
+
+/** `dom()` draws a px of a panel as a centimetre. */
+const PANEL_SCALE = 0.01;
+/**
+ * How far above its paper a page is drawn, in metres. A panel bends in 16
+ * straight strips, whose middles dip towards the paper by less than this.
+ */
+export const GAP = 0.0003;
+/** How far the shadow on a turning leaf lies above its paper: over the page. */
+const SHADE_GAP = 3 * GAP;
+/** How far the paper blocks keep from the spine, so that they never meet. */
+const INSET = 0.0006;
+/**
+ * The shadow draws past every world panel's slot, since it lies over a page,
+ * and short of the strips of a draggable panel, which draw at 1e8.
+ */
+const SHADE_ORDER = 9e7;
+
+/**
+ * A page that is mounted, with where its panel hangs and the two angles it is
+ * bent between, as its own hinge sees them.
+ *
+ * @typedef {{ face: Face, group: THREE.Object3D, angle: number, edgeAngle: number }} DrawnFace
+ */
+
+/**
+ * Draw a book where its state says that its leaves are, and move the state on
+ * with the frame's clock.
+ *
+ * The group's origin is at the bottom of the spine's middle: the pages lie in
+ * planes across z, the right-hand ones along +x, and the viewer is up the z
+ * axis. All that moves is written by one frame callback, and only in a frame
+ * where a leaf has moved or a page was mounted.
+ *
+ * @param {WeakKey} ctx
+ * @param {Turning} turning
+ * @param {EntityEffect<THREE.Group>[]} placement
+ * @param {BookPreset} preset
+ * @returns {Source<Component>}
+ */
+export function drawBook(ctx, turning, placement, preset) {
+  const { page, width, paperThickness, boardThickness } = preset;
+  const unit = width / page.width;
+  const height = page.height * unit;
+  const manager = InteractionContext.get(ctx);
+  const { makeInteractive } = interactions(ctx);
+
+  const parts = createParts(preset, width, height);
+  const { boards, blocks, spine, paper, shades, guard } = parts;
+  const arc = new LeafArc(width);
+
+  /** @type {DrawnFace[]} */
+  const drawn = [];
+  /** Scratch for `anglesOf`. @type {LeafAngles} */
+  const angles = { spine: 0, edge: 0 };
+  /** What `place` last drew. */
+  let placedAt = NaN;
+  let placedCount = 0;
+  /** Whether a leaf is in the air, or about to be. */
+  const moving = Signal.of(false);
+
+  const isBoard = (/** @type {number} */ leaf) => leaf === 0 || leaf === turning.leafCount - 1;
+  const thicknessOf = (/** @type {number} */ leaf) =>
+    isBoard(leaf) ? boardThickness : paperThickness;
+
+  /** The angles of a leaf, good until the next call. @param {number} leaf */
+  const anglesOf = (leaf) =>
+    leafAngles(turning.turned - leaf, isBoard(leaf) ? 0 : preset.softness, angles);
+
+  /**
+   * How high the middle of a leaf's sheet is at its hinge.
+   *
+   * @param {number} leaf
+   * @param {number} spineAngle The leaf's.
+   */
+  const heightOf = (leaf, spineAngle) =>
+    hingeHeight(
+      spineAngle,
+      stackHeight(turning.leafCount - 1 - leaf, preset),
+      stackHeight(leaf, preset),
+    ) +
+    thicknessOf(leaf) / 2;
+
+  const placeBoards = () => {
+    const last = turning.leafCount - 1;
+    for (let i = 0; i < 2; i += 1) {
+      const leaf = i === 0 ? 0 : last;
+      const { spine: angle } = anglesOf(leaf);
+      boards[i].position.z = heightOf(leaf, angle);
+      boards[i].rotation.y = -angle;
+    }
+    const low = Math.min(boards[0].position.z, boards[1].position.z);
+    const high = Math.max(boards[0].position.z, boards[1].position.z);
+    spine.position.z = (low + high) / 2;
+    spine.scale.z = high - low + boardThickness;
+  };
+
+  const placePaper = () => {
+    const { turned, leafCount } = turning;
+    const last = leafCount - 1;
+    // The leaves that lie on each side, the covers left out.
+    const onRight = last - Math.max(1, Math.ceil(turned));
+    const onLeft = Math.min(last, Math.floor(turned)) - 1;
+    for (let i = 0; i < 2; i += 1) {
+      const count = i === 0 ? onRight : onLeft;
+      blocks[i].visible = count > 0;
+      if (count > 0) {
+        blocks[i].scale.z = count * paperThickness;
+      }
+    }
+
+    const leaf = Math.floor(turned);
+    const inAir = turned !== leaf && !isBoard(leaf);
+    paper.mesh.visible = inAir;
+    shades[0].mesh.visible = inAir;
+    shades[1].mesh.visible = inAir;
+    if (inAir) {
+      const bend = anglesOf(leaf);
+      const z = heightOf(leaf, bend.spine);
+      paper.mesh.position.z = z;
+      arc.bend(bend);
+      paper.follow(arc);
+      for (let i = 0; i < 2; i += 1) {
+        shades[i].mesh.position.z = z;
+        shades[i].follow(arc);
+      }
+    }
+  };
+
+  /** @param {DrawnFace} entry */
+  const placeFace = (entry) => {
+    const { turned, leafCount } = turning;
+    const { leaf, side } = entry.face;
+    const { spine: angle, edge } = anglesOf(leaf);
+    const isFront = side === "front";
+    entry.angle = isFront ? angle : Math.PI - angle;
+    entry.edgeAngle = isFront ? edge : Math.PI - edge;
+    entry.group.position.z = heightOf(leaf, angle);
+    // Not while the leaf that lies on it is flat.
+    entry.group.visible = isFront
+      ? turned < leaf + 1 && (leaf === 0 || turned > leaf - 1)
+      : turned > leaf && (leaf === leafCount - 1 || turned < leaf + 2);
+  };
+
+  const place = () => {
+    const { turned, leafCount } = turning;
+    if (turned === placedAt && leafCount === placedCount) {
+      return;
+    }
+    if (leafCount !== placedCount) {
+      guard.scale.z = stackHeight(leafCount - 1, preset) + boardThickness + SHADE_GAP;
+    }
+    placedAt = turned;
+    placedCount = leafCount;
+    placeBoards();
+    placePaper();
+    for (let i = 0; i < drawn.length; i += 1) {
+      placeFace(drawn[i]);
+    }
+  };
+
+  const follow = () => {
+    const isMoving = turning.phase !== "rest" || turning.turned % 1 !== 0;
+    if (isMoving === moving.peek()) {
+      return;
+    }
+    if (isMoving) {
+      for (const { face } of drawn) {
+        blurField(face.element);
+      }
+    }
+    moving.set(isMoving);
+    // What a still hand points at has changed.
+    manager.updateIntersections();
+  };
+
+  place();
+
+  return $(parts.group, [
+    ...placement,
+    effects(() => {
+      useFrame(ctx, (time) => {
+        turning.tick(time);
+        place();
+        follow();
+      });
+    }),
+    effects(() => {
+      onCleanup(parts.dispose);
+    }),
+    children(
+      $(spine),
+      $(boards[0]),
+      $(boards[1]),
+      $(blocks[0]),
+      $(blocks[1]),
+      $(paper.mesh),
+      $(shades[0].mesh),
+      $(shades[1].mesh),
+      // A panel that is bent takes no rays, so without this a press would go
+      // through the turning leaf to the page under it.
+      $(guard, [makeInteractive(() => moving.get())]),
+      list(
+        () => turning.faces.get(),
+        (face) => {
+          /** @type {DrawnFace} */
+          const entry = { face, group: new THREE.Object3D(), angle: 0, edgeAngle: 0 };
+          const { element, leaf, side } = face;
+          const isFront = side === "front";
+          return dom(
+            ctx,
+            element,
+            [
+              effects(() => {
+                onCleanup(holdSize(element, page));
+              }),
+              effects((group) => {
+                entry.group = group;
+                group.name = `book-page-${face.page}`;
+                group.position.x = ((isFront ? 1 : -1) * width) / 2;
+                group.scale.setScalar(unit / PANEL_SCALE);
+                placeFace(entry);
+                drawn.push(entry);
+                onCleanup(() => {
+                  drawn.splice(drawn.indexOf(entry), 1);
+                });
+              }),
+            ],
+            {
+              ownBox: true,
+              loadingFrame: false,
+              onLoadingChanged: () => {
+                warnIfTooLong(element);
+                turning.load(element);
+              },
+              curve: {
+                shape: "leaf",
+                hinge: isFront ? "left" : "right",
+                angle: () => entry.angle,
+                edgeAngle: () => entry.edgeAngle,
+                lift: (thicknessOf(leaf) / 2 + GAP) / unit,
+              },
+            },
+          );
+        },
+      ),
+    ),
+  ]);
+}
+
+/**
+ * The meshes of a book, its pages left out. A page's own size is `width` by
+ * `height`, in metres.
+ *
+ * @param {BookPreset} preset
+ * @param {number} width
+ * @param {number} height
+ */
+function createParts(preset, width, height) {
+  const { paperThickness, boardThickness, overhang } = preset;
+  const boardMaterial = new THREE.MeshBasicMaterial({ color: preset.board });
+  const topMaterial = new THREE.MeshBasicMaterial({ color: preset.paper });
+  const sideMaterial = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(preset.paper).multiplyScalar(0.7),
+  });
+
+  const boardWidth = width + overhang;
+  const boardHeight = height + 2 * overhang;
+  const boardGeometry = new THREE.BoxGeometry(boardWidth, boardHeight, boardThickness).translate(
+    boardWidth / 2,
+    0,
+    0,
+  );
+  const boards = [
+    new THREE.Mesh(boardGeometry, boardMaterial),
+    new THREE.Mesh(boardGeometry, boardMaterial),
+  ];
+  boards[0].name = "book-front-board";
+  boards[1].name = "book-back-board";
+
+  // From z = 0 up, so that a scale is a height.
+  const blockGeometry = new THREE.BoxGeometry(width - INSET, height, 1).translate(0, 0, 0.5);
+  const blockSides = [
+    ...[sideMaterial, sideMaterial, sideMaterial, sideMaterial],
+    ...[topMaterial, topMaterial],
+  ];
+  const blocks = [1, -1].map((way) => {
+    const block = new THREE.Mesh(blockGeometry, blockSides);
+    block.name = way > 0 ? "book-right-block" : "book-left-block";
+    block.position.set((way * (width + INSET)) / 2, 0, boardThickness);
+    return block;
+  });
+
+  const spine = new THREE.Mesh(
+    new THREE.BoxGeometry(boardThickness, boardHeight, 1),
+    boardMaterial,
+  );
+  spine.name = "book-spine";
+
+  const paper = new BentSheet({
+    width,
+    height,
+    material: new THREE.MeshBasicMaterial({
+      color: preset.paper,
+      vertexColors: true,
+      side: THREE.DoubleSide,
+    }),
+    tint: { flat: [1, 1, 1, 1], upright: [0.7, 0.7, 0.7, 1] },
+  });
+  paper.mesh.name = "book-paper";
+
+  // A sheet over each side of the leaf, since a page may have a background of
+  // its own, which hides anything painted on the paper.
+  const shades = [1, -1].map((way) => {
+    const shade = new BentSheet({
+      width,
+      height,
+      lift: way * (paperThickness / 2 + SHADE_GAP),
+      material: new THREE.MeshBasicMaterial({
+        vertexColors: true,
+        transparent: true,
+        depthWrite: false,
+        side: way > 0 ? THREE.FrontSide : THREE.BackSide,
+      }),
+      tint: { flat: [0.08, 0.05, 0.02, 0], upright: [0.08, 0.05, 0.02, 0.32] },
+    });
+    shade.mesh.name = way > 0 ? "book-front-shade" : "book-back-shade";
+    shade.mesh.renderOrder = SHADE_ORDER;
+    return shade;
+  });
+
+  // As thick as the book, so that a ray along the pages meets it too. It is
+  // not drawn, and a ray still meets it.
+  /** @type {THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial, XREventMap>} */
+  const guard = new THREE.Mesh(
+    new THREE.BoxGeometry(2 * width, height, 1).translate(0, 0, 0.5),
+    new THREE.MeshBasicMaterial({ visible: false }),
+  );
+  guard.name = "book-guard";
+
+  const group = new THREE.Group();
+  group.name = "book";
+
+  return {
+    group,
+    boards,
+    blocks,
+    spine,
+    paper,
+    shades,
+    guard,
+    dispose() {
+      boardGeometry.dispose();
+      blockGeometry.dispose();
+      spine.geometry.dispose();
+      boardMaterial.dispose();
+      topMaterial.dispose();
+      sideMaterial.dispose();
+      guard.geometry.dispose();
+      guard.material.dispose();
+      paper.dispose();
+      for (const shade of shades) {
+        shade.dispose();
+      }
+    },
+  };
+}

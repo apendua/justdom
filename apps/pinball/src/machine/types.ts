@@ -241,6 +241,12 @@ export interface Machine {
   upperFlippers: UpperFlipper[];
   /** The lamps the drawing places, or none to have them placed by rule. */
   inserts: Insert[];
+  /**
+   * The corners of each plastic: a plate that covers a space closed in by
+   * walls, just under their tops. The ball never gets there, so the physics
+   * has none of them.
+   */
+  plastics: (readonly Point[])[];
   plunger: Plunger;
   /** How many balls a game gives. */
   balls: number;

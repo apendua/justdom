@@ -41,7 +41,7 @@ import { novaMachine } from "./nova.ts";
 import { climb } from "./summit.ts";
 import { TABLES } from "./tables.ts";
 import type { Deck, Machine, Point, Rail, Wall } from "./types.ts";
-import { createField, reaches } from "../style/field.ts";
+import { cellMiddle, createField, reaches } from "../style/field.ts";
 import { faceOf } from "../test/faces.ts";
 
 /**
@@ -55,6 +55,15 @@ function distanceBetweenRuns(a: Point, b: Point, c: Point, d: Point): number {
     distanceToRun(c, a, b),
     distanceToRun(d, a, b),
   );
+}
+
+/** Whether an outline goes round `p`, by how often it crosses a line out of it. */
+function encloses(corners: readonly Point[], [x, y]: Point): boolean {
+  return corners.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = corners[(i + 1) % corners.length];
+    const crosses = ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay);
+    return crosses ? !inside : inside;
+  }, false);
 }
 
 /**
@@ -636,6 +645,21 @@ describe("the Nova table's own parts", () => {
         expect(gap).toBeGreaterThan(ball);
       }
     });
+  });
+
+  it("has its plastics where the ball never gets to", () => {
+    const field = createField(novaMachine);
+    for (const corners of novaMachine.plastics) {
+      let inside = 0;
+      for (let cell = 0; cell < field.cover.length; cell++) {
+        const at = cellMiddle(field, cell);
+        if (encloses(corners, at)) {
+          inside++;
+          expect(reaches(field, at), `${at}`).toBe(false);
+        }
+      }
+      expect(inside).toBeGreaterThan(50);
+    }
   });
 
   it("puts every lamp of its own where the ball can get to, overlapping none", () => {

@@ -432,5 +432,12 @@ export const novaMachine: Machine = {
   tracks: [novaClimb, novaWire],
   decks: [novaDeck],
   inserts,
+  plastics: [
+    LEFT_ISLAND,
+    RIGHT_ISLAND,
+    // Down each side, between its walls and the outside.
+    LEFT_SIDE,
+    RIGHT_SIDE,
+  ],
   plunger: { ...frame.plunger, laneTop: LANE_TOP },
 };

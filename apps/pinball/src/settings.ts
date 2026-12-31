@@ -1,8 +1,8 @@
-import { store } from "justdom-signal";
+import { batch, store } from "justdom-signal";
 import type { SliderRange } from "./components/sliderDrag.ts";
 import { FIRST_TABLE, type TableId } from "./machine/tables.ts";
 import { DEFAULT_WALL_BOUNCE } from "./physics/table.ts";
-import { FIRST_THEME, type ThemeId } from "./style/themes.ts";
+import { FIRST_THEME, TABLE_THEMES, type ThemeId } from "./style/themes.ts";
 
 /**
  * What the menu sets: which table stands in front of the player and the theme
@@ -66,5 +66,16 @@ export function createSettings(): Settings {
     glass: 0.5,
     coins: true,
     drones: true,
+  });
+}
+
+/**
+ * Choose a table, and with it the theme it was drawn with, if it has one. Both
+ * at once, so that one cabinet is built for the two.
+ */
+export function chooseTable(settings: Settings, table: TableId): void {
+  batch(() => {
+    settings.table = table;
+    settings.theme = TABLE_THEMES[table] ?? settings.theme;
   });
 }

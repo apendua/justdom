@@ -9,6 +9,7 @@ import { distanceToRun, flipperTip } from "../machine/geometry.ts";
 import type { Machine, Point, Rail } from "../machine/types.ts";
 import { createField, reaches } from "./field.ts";
 import { dress, FIRST_THEME, THEMES } from "./themes.ts";
+import { lampColors } from "./print.ts";
 import type { Lamp } from "./types.ts";
 
 /** How far `p` is from a rail's rod line. */
@@ -258,6 +259,20 @@ describe("the shade", () => {
     }
     // Under the guides it is, since the ball never gets there.
     expect(shaded([-20, 8])).toBe(true);
+  });
+});
+
+describe("a theme with pictures", () => {
+  it("prints and lights each bumper's halo in the colours of its face", () => {
+    const { lamps, art } = dress(novaMachine, THEMES.orbit);
+    const { caps } = THEMES.orbit.faces!;
+    const halos = lamps.filter((lamp) => lamp.kind === "hit");
+    expect(halos.map((lamp) => lampColors(THEMES.orbit, lamp))).toEqual([...caps]);
+    for (const { unlit } of caps) {
+      expect(art).toContain(`fill="${unlit}"`);
+    }
+    const arrow = lamps.find((lamp) => lamp.shape === "arrow" && lamp.color === "cyan")!;
+    expect(lampColors(THEMES.orbit, arrow).lit).toBe(THEMES.orbit.lit.cyan);
   });
 });
 

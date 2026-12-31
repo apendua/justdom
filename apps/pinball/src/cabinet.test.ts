@@ -1,4 +1,4 @@
-import { Derived } from "justdom-signal";
+import { Derived, Effect } from "justdom-signal";
 import { describe, expect, it } from "vitest";
 import { cabinetLoop, createCabinet } from "./cabinet.ts";
 import { Menu } from "./game/menu.ts";
@@ -190,6 +190,27 @@ describe("a nudged table", () => {
     expect(cabinet.game.state.tilted).toBe(true);
     expect(buzzes).toBe(1);
     expect(Math.max(...cabinet.lights.levels)).toBe(0);
+  });
+
+  it("keeps the one loop through a tilt, where an effect builds it as the app does", () => {
+    const { cabinet, menu } = setUp();
+    let built = 0;
+    const effect = new Effect(() => {
+      built++;
+      cabinetLoop(
+        cabinet,
+        () => menu.paused,
+        () => null,
+      );
+    });
+    menu.newGame();
+    cabinet.game.state.phase = "live";
+    for (let i = 0; i < 3; i++) {
+      menu.nudge("up");
+    }
+    expect(cabinet.game.state.tilted).toBe(true);
+    expect(built).toBe(1);
+    effect.dispose();
   });
 });
 

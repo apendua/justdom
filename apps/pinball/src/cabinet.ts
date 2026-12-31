@@ -123,7 +123,10 @@ export function cabinetLoop(
     flippers: [null, null],
   };
   let placements = table.placements;
-  let tilted = game.state.tilted;
+  // A cabinet stands untilted when its loop is built. Reading that off the
+  // game's state here would have the effect that builds the loop build another
+  // at every tilt, and the new one would miss it.
+  let tilted = false;
   return (time) => {
     // The first frame has no length, and a frame after a long pause, the tab
     // hidden say, counts for no more than the table will step.

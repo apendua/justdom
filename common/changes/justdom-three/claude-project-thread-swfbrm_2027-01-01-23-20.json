@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel bent as a leaf takes rays while it is bent too, where its new `isAtRest` says that it lies still",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

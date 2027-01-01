@@ -20,7 +20,7 @@ import { placeAndScale } from "../place.js";
 import { batchedBoxMaterial, createRectUniforms, rectGeometry } from "./sdfRect.js";
 
 /**
- * @import { PanelHit } from "../curve.js";
+ * @import { LeafOptions, PanelHit } from "../curve.js";
  */
 
 // Mounted in one go, as in `paintOrder.test.js`.
@@ -43,16 +43,18 @@ const HEIGHT = 800;
 /**
  * A curved panel of batched boxes, hung in the room as a portal hangs one.
  *
- * @param {number} arc In degrees.
+ * @param {number | LeafOptions} shape How much of a turn a cylinder covers, in
+ *   degrees, or how a leaf is bent.
  * @param {Box[]} boxes
  */
-function curvedPanel(arc, boxes) {
+function curvedPanel(shape, boxes) {
   const container = new THREE.Group();
   container.rotation.x = Math.PI;
   container.scale.setScalar(0.01);
   container.position.set(-WIDTH / 200, HEIGHT / 200, -3);
-  const curve = new Curve(container, WIDTH / degToRad(arc));
+  const curve = new Curve(container, typeof shape === "number" ? WIDTH / degToRad(shape) : shape);
   curve.resize(WIDTH);
+  curve.follow();
   const draws = paintBatch(container, undefined, curve);
   const meshes = boxes.map(({ size: [width, height], at, turn: [x, y] = [0, 0] }) => {
     const turned = new THREE.Group();
@@ -114,13 +116,25 @@ function curvedPanel(arc, boxes) {
         return new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));
       });
     },
-    /** Whether a point of the room is seen from the inside of the curve. */
-    isInside(/** @type {THREE.Vector3} */ eye, /** @type {THREE.Vector3} */ point) {
-      const axis = container.localToWorld(
-        new THREE.Vector3(WIDTH / 2, 0, -curve.uniforms.uCurve.value.y),
-      );
-      const [toEye, toAxis] = [eye, axis].map((to) => to.clone().sub(point).setY(0));
-      return toEye.dot(toAxis) > 0;
+    /**
+     * Whether a hit on one of the `drawn` boxes is seen from the side of the
+     * curve that is drawn.
+     *
+     * @param {THREE.Vector3} eye
+     * @param {THREE.Intersection} hit
+     * @param {number} i The box's.
+     * @param {number} grow
+     */
+    isInside(eye, { point, uv }, i, grow) {
+      const { x, y } = /** @type {THREE.Vector2} */ (uv);
+      const [width, height] = boxes[i].size;
+      const flat = new THREE.Vector3(
+        (x - 0.5) * (width + 2 * grow),
+        (y - 0.5) * (height + 2 * grow),
+        0,
+      ).applyMatrix4(/** @type {THREE.Object3D} */ (meshes[i].parent).matrix);
+      const over = placed(flat.clone().setZ(flat.z - 1)).sub(placed(flat));
+      return eye.clone().sub(point).dot(over) > 0;
     },
   };
 }
@@ -156,52 +170,87 @@ const SCENES = {
   ],
 };
 
+/**
+ * Cast rays from all over the room at a panel, and at its boxes as they are
+ * drawn, and find that they meet the same.
+ *
+ * @param {ReturnType<typeof curvedPanel>} panel
+ */
+function compareWithDrawn(panel) {
+  const sides = [3, -3].map((grow) => ({ grow, drawn: panel.drawn(grow) }));
+  const roll = dice();
+  let compared = 0;
+  let hits = 0;
+  /** @type {string[]} */
+  const odd = [];
+  for (let ray = 0; ray < 400; ray += 1) {
+    const from = new THREE.Vector3(roll() * 6 - 3, roll() * 4 - 2, 1 + roll() * 3);
+    const at = new THREE.Vector3(roll() * WIDTH, roll() * HEIGHT, -roll() * 150);
+    const through = panel.placed(at.clone());
+    const caster = new THREE.Raycaster(from, through.clone().sub(from).normalize());
+    const [outer, inner] = sides.map(({ grow, drawn }) => {
+      const [seen] = caster
+        .intersectObjects(drawn)
+        .map((hit) => ({ box: drawn.indexOf(/** @type {never} */ (hit.object)), ...hit }))
+        .filter((hit) => panel.isInside(from, hit, hit.box, grow));
+      return seen;
+    });
+    // Within 3 px of an edge the small faces say nothing.
+    if (outer?.box !== inner?.box) {
+      continue;
+    }
+    compared += 1;
+    hits += inner ? 1 : 0;
+    const [hit] = panel.cast(from, through);
+    const box = hit ? panel.meshes.indexOf(/** @type {THREE.Mesh} */ (hit.object)) : undefined;
+    const apart = hit && inner ? hit.point.distanceTo(inner.point) : 0;
+    if (box !== inner?.box || apart > 0.02) {
+      odd.push(`ray ${ray}: box ${box} against ${inner?.box}, ${apart} m apart`);
+    }
+    if (hit) {
+      const { flatPoint = new THREE.Vector3() } = hit;
+      const bent = panel.placed(panel.container.worldToLocal(flatPoint.clone()));
+      assert.ok(bent.distanceTo(hit.point) < 1e-9, "its flat point is the same place");
+      assert.ok(Math.abs(hit.distance - from.distanceTo(hit.point)) < 1e-9);
+    }
+  }
+  assert.deepEqual(odd, []);
+  assert.ok(compared > 250 && hits > 100, `${hits} hits of ${compared}`);
+}
+
 describe("the hit index of a curved panel", () => {
-  for (const arc of [90, 180]) {
-    for (const [name, boxes] of Object.entries(SCENES)) {
+  for (const [name, boxes] of Object.entries(SCENES)) {
+    for (const arc of [90, 180]) {
       test(`hits ${name} where they are drawn, on ${arc} degrees`, () => {
-        const panel = curvedPanel(arc, boxes);
-        const [grown, shrunk] = [panel.drawn(3), panel.drawn(-3)];
-        const roll = dice();
-        let compared = 0;
-        let hits = 0;
-        /** @type {string[]} */
-        const odd = [];
-        for (let ray = 0; ray < 400; ray += 1) {
-          const from = new THREE.Vector3(roll() * 6 - 3, roll() * 4 - 2, 1 + roll() * 3);
-          const at = new THREE.Vector3(roll() * WIDTH, roll() * HEIGHT, -roll() * 150);
-          const through = panel.placed(at.clone());
-          const caster = new THREE.Raycaster(from, through.clone().sub(from).normalize());
-          const [outer, inner] = [grown, shrunk].map((drawn) => {
-            const [seen] = caster
-              .intersectObjects(drawn)
-              .filter((hit) => panel.isInside(from, hit.point));
-            return seen && { box: drawn.indexOf(/** @type {never} */ (seen.object)), ...seen };
-          });
-          // Within 3 px of an edge the small faces say nothing.
-          if (outer?.box !== inner?.box) {
-            continue;
-          }
-          compared += 1;
-          hits += inner ? 1 : 0;
-          const [hit] = panel.cast(from, through);
-          const box = hit
-            ? panel.meshes.indexOf(/** @type {THREE.Mesh} */ (hit.object))
-            : undefined;
-          const apart = hit && inner ? hit.point.distanceTo(inner.point) : 0;
-          if (box !== inner?.box || apart > 0.02) {
-            odd.push(`ray ${ray}: box ${box} against ${inner?.box}, ${apart} m apart`);
-          }
-          if (hit) {
-            const { flatPoint = new THREE.Vector3() } = hit;
-            const bent = panel.placed(panel.container.worldToLocal(flatPoint.clone()));
-            assert.ok(bent.distanceTo(hit.point) < 1e-9, "its flat point is the same place");
-            assert.ok(Math.abs(hit.distance - from.distanceTo(hit.point)) < 1e-9);
-          }
-        }
-        assert.deepEqual(odd, []);
-        assert.ok(compared > 250 && hits > 100, `${hits} hits of ${compared}`);
+        compareWithDrawn(curvedPanel(arc, boxes));
       });
+    }
+
+    // At the hinge and at the free edge: an open page's arch, a hollow, one
+    // that is all but straight, and a straight slope.
+    for (const [angle, edgeAngle] of [
+      [0.3, -0.2],
+      [-0.5, 0.6],
+      [0.1, 0.1 + 1e-9],
+      [0.2, 0.2],
+    ]) {
+      for (const hinge of /** @type {const} */ (["left", "right"])) {
+        test(`hits ${name} on a leaf from ${angle} to ${edgeAngle}, hinged ${hinge}`, () => {
+          compareWithDrawn(
+            curvedPanel(
+              {
+                shape: "leaf",
+                hinge,
+                angle: () => angle,
+                edgeAngle: () => edgeAngle,
+                lift: 4,
+                isAtRest: () => true,
+              },
+              boxes,
+            ),
+          );
+        });
+      }
     }
   }
 
@@ -454,10 +503,10 @@ describe("a leaf's elements", () => {
   /** @param {THREE.Vector3 | null | undefined} a @param {THREE.Vector3 | null | undefined} b */
   const apart = (a, b) => (a && b ? a.distanceTo(b) : a === b || (!a && !b) ? 0 : Infinity);
 
-  /** @param {{ angle?: () => number, edgeAngle?: () => number, lift?: number }} [turn] */
-  const leafPage = ({ angle = () => 0, edgeAngle = angle, lift } = {}) =>
+  /** @param {Partial<Pick<LeafOptions, "angle" | "edgeAngle" | "lift" | "isAtRest">>} [turn] */
+  const leafPage = ({ angle = () => 0, edgeAngle = angle, lift, isAtRest } = {}) =>
     pagePanel([...BOXES], {
-      portal: { curve: { shape: "leaf", hinge: "left", angle, edgeAngle, lift } },
+      portal: { curve: { shape: "leaf", hinge: "left", angle, edgeAngle, lift, isAtRest } },
     });
 
   for (const lift of [0, 5]) {
@@ -516,5 +565,54 @@ describe("a leaf's elements", () => {
     }
     turn = [0, 0];
     assert.equal(castGrid(leaf).filter(({ object }) => object).length, atRest);
+  });
+
+  test("are hit as they are bent while the leaf says it is at rest, and then not", async () => {
+    let isAtRest = true;
+    const leaf = await leafPage({
+      angle: () => 0.3,
+      edgeAngle: () => -0.2,
+      isAtRest: () => isAtRest,
+    });
+    const curve = /** @type {Curve} */ (curveAbove(leaf.panel));
+    const controller = /** @type {THREE.XRTargetRaySpace} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    const registered = /** @type {NonNullable<ReturnType<typeof getPanel>>} */ (
+      getPanel(leaf.panel)
+    );
+    /** What a ray that meets the flat panel at a point meets on the leaf. */
+    const aimAt = (/** @type {THREE.Vector3} */ flat) => {
+      leaf.panel.updateWorldMatrix(true, true);
+      curve.follow();
+      const at = leaf.panel.localToWorld(curve.bend(flat.clone()));
+      controller.position.copy(leaf.panel.localToWorld(new THREE.Vector3(200, 150, -300)));
+      controller.lookAt(controller.position.clone().multiplyScalar(2).sub(at));
+      controller.updateMatrixWorld(true);
+      const ray = new THREE.Ray(
+        controller.position.clone(),
+        at.clone().sub(controller.position).normalize(),
+      );
+      const sampled = new THREE.Vector3();
+      return {
+        off: leaf.manager.getIntersection(controller)?.point.distanceTo(at),
+        element: hitElement(registered, ray)?.id,
+        sampled: sampleRay(controller, leaf.panel, sampled) && leaf.panel.worldToLocal(sampled),
+      };
+    };
+    const onBox = new THREE.Vector3(80, 70, 0);
+    const beside = new THREE.Vector3(150, 250, 0);
+    for (const [flat, id] of /** @type {const} */ ([
+      [onBox, "box"],
+      [new THREE.Vector3(200, 130, 0), "raised"],
+      [beside, "root"],
+    ])) {
+      const { off = Infinity, element, sampled } = aimAt(flat);
+      assert.ok(off < 1e-6, `${id}: ${off} m off`);
+      assert.equal(element, id);
+      assert.ok(sampled && sampled.distanceTo(flat) < 1e-6, `${id}: sampled`);
+    }
+    isAtRest = false;
+    assert.deepEqual(aimAt(onBox), { off: undefined, element: undefined, sampled: false });
   });
 });

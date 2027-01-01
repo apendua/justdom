@@ -45,8 +45,9 @@ import { createProperty, withComputation } from "justdom-signal";
  * - Only the front is drawn, whichever way the arc curves. The shader hands
  *   the fragment the way the front faces, where a cylinder's hands it the
  *   way to the axis.
- * - Off its rest, with either angle not 0, it takes no ray. At rest it is
- *   the flat panel, moved up by its lift, and takes rays as that.
+ * - It takes rays while it is at rest: where it says so itself, or else with
+ *   both angles at 0. With those it is the flat panel, moved up by its lift,
+ *   and takes rays as that. With others a ray is taken back through the arc.
  *
  * A radius of 0 stands for no bend, for a picture of the panel as it is laid
  * out (`Curve.flattened`): the same programs, and nothing moves.
@@ -90,6 +91,9 @@ const HIGHEST_LIFT = 0.9;
  * @property {number} [lift] How far in front of the surface that turns the
  *   panel is drawn, in the panel's px, 0 by default: for a page on a sheet
  *   that is drawn too, half the sheet's thickness and a little more.
+ * @property {() => boolean} [isAtRest] Whether the panel lies still and takes
+ *   rays, bent as it is. Read as the angles are. Without it, the panel takes
+ *   rays while both angles are 0.
  */
 
 /**
@@ -165,6 +169,8 @@ export class Curve {
   #asked = () => 1;
   /** How a leaf turns, null for a cylinder. @type {LeafOptions | null} */
   #leaf = null;
+  /** Whether a leaf says that it is at rest, as `follow` last asked. */
+  #resting = false;
   /** The container's world matrix as last inverted. */
   #inverted = new THREE.Matrix4();
 
@@ -238,10 +244,15 @@ export class Curve {
     return this.#leaf !== null;
   }
 
-  /** Whether it is one off its rest, as `follow` last read its angles. */
-  get isTurning() {
+  /** Whether it is one that lies flat, as `follow` last read its angles. */
+  get isFlatLeaf() {
     const { y: angle, z: edgeAngle } = this.uniforms.uLeaf.value;
-    return angle !== 0 || edgeAngle !== 0;
+    return this.isLeaf && angle === 0 && edgeAngle === 0;
+  }
+
+  /** Whether rays meet the panel, as `follow` last read it. */
+  get takesRays() {
+    return !this.#leaf || (this.#leaf.isAtRest ? this.#resting : this.isFlatLeaf);
   }
 
   /**
@@ -257,6 +268,9 @@ export class Curve {
       const { value } = this.uniforms.uLeaf;
       value.y = withComputation(null, this.#leaf.angle);
       value.z = withComputation(null, this.#leaf.edgeAngle);
+      if (this.#leaf.isAtRest) {
+        this.#resting = withComputation(null, this.#leaf.isAtRest);
+      }
     }
     const { matrixWorld } = this.#container;
     if (this.#inverted.equals(matrixWorld)) {
@@ -474,9 +488,14 @@ const NARROWINGS = 40;
  *   plane crossed twice within one step is missed, which takes a card seen
  *   nearly edge on.
  *
- * On a leaf at rest the path is the ray itself, moved back by the lift, and
- * meets each plane once. Only a ray that comes from the front meets any, as
- * only the front is drawn. On a leaf off its rest no ray does.
+ * A leaf that is bent is a cylinder too, whose axis may be on either side of
+ * it and far away, so the sums are written with its curvature, which may be
+ * 0, in place of a radius. The path is followed where it moves towards the
+ * back, from the start of the ray, as only the front is drawn.
+ *
+ * On a leaf that lies flat the path is the ray itself, moved back by the
+ * lift, and meets each plane once, when it comes from the front. On a leaf
+ * off its rest no ray meets anything.
  */
 export class BentRay {
   /** @type {Curve} */
@@ -493,6 +512,16 @@ export class BentRay {
   #a = 0;
   #b = 0;
   #c = 0;
+  /**
+   * For a leaf that is bent: its curvature, positive where it curves towards
+   * the viewer, and the ray in the frame of its hinge, in which the leaf
+   * leaves the hinge along x and the viewer is up the z axis.
+   */
+  #curvature = 0;
+  #hingeX = 0;
+  #hingeZ = 0;
+  #hingeDx = 0;
+  #hingeDz = 0;
   /**
    * What `#level` has answered for this ray, the first `#levelCount` of
    * them. The rest are left from other rays, to be written again: a cast
@@ -528,10 +557,12 @@ export class BentRay {
    */
   set(ray) {
     this.#curve.follow();
-    const { uCurve, uCurveFromWorld, uLeaf } = this.#curve.uniforms;
+    const { uCurve, uCurveFromWorld } = this.#curve.uniforms;
     const { origin, direction } = this.#ray.copy(ray).applyMatrix4(uCurveFromWorld.value);
+    this.#levelCount = 0;
+    this.#reaches = false;
     if (this.#curve.isLeaf) {
-      origin.z += uLeaf.value.w;
+      this.#setLeaf();
       return this;
     }
     this.#across = origin.x - uCurve.value.x;
@@ -544,9 +575,30 @@ export class BentRay {
       this.#a = 0;
       this.#b = 0;
     }
-    this.#levelCount = 0;
-    this.#reaches = false;
     return this;
+  }
+
+  /** What `set` does for a leaf. The squared distance is from its hinge. */
+  #setLeaf() {
+    const { origin, direction } = this.#ray;
+    const { uCurve, uLeaf } = this.#curve.uniforms;
+    const { x: middle } = uCurve.value;
+    const { x: hinge, y: angle, z: edgeAngle, w: lift } = uLeaf.value;
+    if (this.#curve.isFlatLeaf) {
+      origin.z += lift;
+      return;
+    }
+    const sin = Math.sin(angle);
+    const cos = Math.cos(angle);
+    const out = middle + hinge * (origin.x - middle);
+    this.#curvature = middle > 0 ? (edgeAngle - angle) / (2 * middle) : 0;
+    this.#hingeX = out * cos - origin.z * sin;
+    this.#hingeZ = -out * sin - origin.z * cos;
+    this.#hingeDx = hinge * direction.x * cos - direction.z * sin;
+    this.#hingeDz = -hinge * direction.x * sin - direction.z * cos;
+    this.#a = this.#hingeDx ** 2 + this.#hingeDz ** 2;
+    this.#b = this.#hingeX * this.#hingeDx + this.#hingeZ * this.#hingeDz;
+    this.#c = this.#hingeX ** 2 + this.#hingeZ ** 2;
   }
 
   /**
@@ -568,8 +620,11 @@ export class BentRay {
       met: false,
       flat: createFlatRay(),
     });
-    const radius = this.#curve.uniforms.uCurve.value.y;
-    const at = this.#leaves(radius + Math.max(z, -HIGHEST_LIFT * radius));
+    const { uCurve, uLeaf } = this.#curve.uniforms;
+    const radius = uCurve.value.y;
+    const at = this.#curve.isLeaf
+      ? this.#lands(uLeaf.value.w - z)
+      : this.#leaves(radius + Math.max(z, -HIGHEST_LIFT * radius));
     level.z = z;
     level.met = at > 0;
     if (!level.met) {
@@ -592,6 +647,9 @@ export class BentRay {
    */
   reach(deepest) {
     if (this.#curve.isLeaf) {
+      if (!this.#curve.isFlatLeaf) {
+        this.#reachLeaf(deepest);
+      }
       return;
     }
     const radius = this.#curve.uniforms.uCurve.value.y;
@@ -614,7 +672,39 @@ export class BentRay {
     } else if (this.#out <= 0) {
       return;
     }
-    if (!(to > from)) {
+    this.#cut(from, to);
+  }
+
+  /**
+   * `reach` on a leaf that is bent.
+   *
+   * @param {number} [deepest]
+   * @returns {void}
+   */
+  #reachLeaf(deepest) {
+    const { uCurve, uLeaf } = this.#curve.uniforms;
+    deepest ??= 2 * uCurve.value.x;
+    let to = this.#lands(uLeaf.value.w - deepest - 1);
+    // Where the ray is nearest the axis, and turns from or to the front.
+    const turns = (this.#hingeDz / this.#curvature - this.#b) / this.#a;
+    let from = 0;
+    if (this.#curvature > 0) {
+      from = Math.max(0, turns);
+    } else if (this.#curvature < 0 && Number.isNaN(to)) {
+      to = turns;
+    }
+    this.#cut(from, to);
+  }
+
+  /**
+   * Cut the part of the ray that is searched into its steps.
+   *
+   * @param {number} from
+   * @param {number} to
+   * @returns {void}
+   */
+  #cut(from, to) {
+    if (!(to > from && to < Infinity)) {
       return;
     }
     this.#from = from;
@@ -636,7 +726,10 @@ export class BentRay {
    *   no crossing.
    */
   crossing(plane, after) {
-    if (this.#curve.isLeaf) {
+    if (!this.#curve.takesRays) {
+      return 0;
+    }
+    if (this.#curve.isFlatLeaf) {
       this.crossed = this.#found;
       return !after && this.#crossesFlat(plane) ? 1 : 0;
     }
@@ -665,18 +758,14 @@ export class BentRay {
   }
 
   /**
-   * `crossing` on a leaf.
+   * `crossing` on a leaf that lies flat.
    *
    * @param {THREE.Plane} plane In the container's frame.
    * @returns {boolean} Whether there is one, in `#found`.
    */
   #crossesFlat(plane) {
     const { direction } = this.#ray;
-    if (
-      this.#curve.isTurning ||
-      direction.z <= 0 ||
-      !this.#ray.intersectPlane(plane, this.#found.point)
-    ) {
+    if (direction.z <= 0 || !this.#ray.intersectPlane(plane, this.#found.point)) {
       return false;
     }
     tangent.copy(direction);
@@ -687,8 +776,8 @@ export class BentRay {
   /**
    * Where the ray first crosses the plane of an object's own frame, for a
    * gesture, which goes on past the panel's edges as the cylinder does: up
-   * to a quarter turn from the panel's middle, on any plane. A leaf at rest
-   * goes on as a flat panel does.
+   * to a quarter turn from the panel's middle, on any plane. A leaf that lies
+   * flat goes on as a flat panel does.
    *
    * @param {THREE.Matrix4} matrixWorld The object's.
    * @param {Vector3} target Written with the point on the flat panel, in
@@ -707,10 +796,9 @@ export class BentRay {
       return false;
     }
     const { point } = this.crossed;
-    if (
-      !this.#curve.isLeaf &&
-      Math.abs(point.x - uCurve.value.x) > (uCurve.value.y * Math.PI) / 2
-    ) {
+    const { x: middle, y: radius } = uCurve.value;
+    const curvature = this.#curve.isLeaf ? this.#curvature : 1 / radius;
+    if (!this.#curve.isFlatLeaf && Math.abs((point.x - middle) * curvature) > Math.PI / 2) {
       return false;
     }
     target.copy(point).applyMatrix4(uCurveToWorld.value);
@@ -761,6 +849,27 @@ export class BentRay {
   }
 
   /**
+   * How far along the ray it comes down through a height over a leaf that is
+   * bent, NaN or not positive when it does not.
+   *
+   * The height h of a point is where h (2 - curvature h) is twice its z less
+   * the curvature times its squared distance, all from the hinge. That is a
+   * quadratic in the distance along the ray, falling at one of its roots, and
+   * no worse for a curvature near 0.
+   *
+   * @param {number} height
+   * @returns {number}
+   */
+  #lands(height) {
+    const k = this.#curvature;
+    const a = -k * this.#a;
+    const b = this.#hingeDz - k * this.#b;
+    const c = 2 * this.#hingeZ - k * this.#c - height * (2 - k * height);
+    const root = Math.sqrt(b ** 2 - a * c);
+    return b > 0 ? (-b - root) / a : c / (root - b);
+  }
+
+  /**
    * The path at a distance along the ray, and its rate of change there.
    *
    * @param {number} at
@@ -770,6 +879,29 @@ export class BentRay {
    */
   #unbendAt(at, point, tangent) {
     const { direction } = this.#ray;
+    if (this.#curve.isLeaf) {
+      const { uCurve, uLeaf } = this.#curve.uniforms;
+      const { x: middle } = uCurve.value;
+      const { x: hinge, w: lift } = uLeaf.value;
+      const k = this.#curvature;
+      const x = this.#hingeX + at * this.#hingeDx;
+      const z = this.#hingeZ + at * this.#hingeDz;
+      // From the axis, in radiuses.
+      const sin = k * x;
+      const cos = 1 - k * z;
+      const reach = Math.hypot(sin, cos);
+      const along = k === 0 ? x : Math.atan2(sin, cos) / k;
+      const height = (2 * z - k * (x * x + z * z)) / (1 + reach);
+      this.#ray.at(at, point);
+      point.x = middle + hinge * (along - middle);
+      point.z = lift - height;
+      tangent.set(
+        (hinge * (this.#hingeDx * cos + this.#hingeDz * sin)) / reach ** 2,
+        direction.y,
+        (this.#hingeDx * sin - this.#hingeDz * cos) / reach,
+      );
+      return;
+    }
     const across = this.#across + at * direction.x;
     const out = this.#out + at * direction.z;
     const reach = Math.hypot(across, out);

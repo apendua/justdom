@@ -1306,8 +1306,10 @@ turn.edge = 1.3;
   given. It is for a page on a sheet of paper that the scene draws too: half the sheet's thickness
   and a little more.
 - The front is drawn whichever way the panel curves, and the back never is.
-- While either angle is not 0, no ray meets anything on the panel, and a press goes through it to
-  what is behind. With both at 0 it takes rays as a flat panel does.
+- `isAtRest`, which may be left out, is a function that returns whether the panel lies still. While
+  it does, rays meet the panel bent as it is, so an open page may be curved and still take presses.
+  While it does not, no ray meets anything on the panel, and a press goes through it to what is
+  behind. Without it, the panel takes rays while both angles are 0. It is read as the angles are.
 - The strips of a `draggable` leaf stay around the flat panel while it turns.
 
 `leafPoint(along, width, angle, edgeAngle, target)` is the arc itself, for a scene that bends a

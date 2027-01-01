@@ -304,7 +304,8 @@ describe("the strip", () => {
       const { page, aim, press, opening } = await mounted({ content });
       let pressed = 0;
       page(way > 0 ? 5 : 4).addEventListener("click", () => (pressed += 1));
-      aim(way * 0.759 * WIDTH, 0);
+      // An arched page is a little narrower, seen from above.
+      aim(way * 0.757 * WIDTH, 0);
       press();
       assert.deepEqual([pressed, opening.get()], [1, 3], "just outside it");
       aim(way * 0.761 * WIDTH, 0);

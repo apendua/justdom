@@ -186,8 +186,11 @@ for `page`.
 | `overhang`       | 0.004                         | How far a cover reaches past the pages.                                             |
 | `board`          | `"#6b2f2a"`                   | The covers' colour, seen inside them and round their pages.                         |
 | `softness`       | 0.7                           | How far the free edge of a turning leaf leads its spine, from 0, stiff, to about 1. |
+| `arch`           | 0.16                          | How far an open page bends between spine and free edge, in radians. 0 is flat.      |
 | `edgeShare`      | 0.24                          | How much of a page's width is the strip that turns it, from 0 to 1.                 |
 | `turnTime`       | 0.9                           | How long one leaf takes to turn, in seconds.                                        |
 
-The leaves are bound along one seam, which is as high as the thicker side of the open book. The
-leaves of the thinner side hang from it, and slope down to where they lie at their free edge.
+The leaves and both covers are bound along one seam, which is as high as the thicker side of the
+open book. The cover of the thinner side hangs from it and slopes down to where it lies at its free
+edge, with the leaves of that side on it. The open pages come up out of the gutter and arch over to
+their free edges, by `arch`. The covers stay flat.

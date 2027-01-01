@@ -244,7 +244,7 @@ export class HitIndex {
    */
   #castBent(curve, raycaster, isRegistered, above, out) {
     const bent = curve.ray.set(raycaster.ray);
-    if (curve.isTurning) {
+    if (!curve.takesRays) {
       return;
     }
     const { value: toPanel } = curve.uniforms.uCurveFromWorld;

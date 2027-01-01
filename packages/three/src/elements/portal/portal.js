@@ -322,9 +322,9 @@ import {
  *   and the panel is bent again when they change. Whether a panel is curved
  *   at all is fixed when it is built. Not among the scene's `PanelOptions`,
  *   since it goes with where the panel stands.
- *   `{ shape: "leaf", hinge, angle, edgeAngle, lift }` turns the panel about
- *   its left or right edge as a page of a book instead (`LeafOptions`). While
- *   it is turned it takes no rays, and the strips of `draggable` stay where
+ *   `{ shape: "leaf", hinge, angle, edgeAngle, lift, isAtRest }` turns the
+ *   panel about its left or right edge as a page of a book instead
+ *   (`LeafOptions`). While it is not at rest it takes no rays, and the strips of `draggable` stay where
  *   they are for the flat panel.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through

@@ -6,7 +6,7 @@ import { leafPoint } from "justdom-three";
 import { drawBook, GAP } from "./drawBook.js";
 import { leavesOf, readPages } from "./pages.js";
 import { hardcover } from "./presets.js";
-import { leafAngles, slopesAt } from "./turn.js";
+import { createShape, hingeHeight, leafAngles, openAngles, shapeAt } from "./turn.js";
 import { Turning } from "./turning.js";
 import { markup, testScene } from "./test/scene.js";
 
@@ -70,11 +70,30 @@ const topAt = (mesh, x, top = 1) => {
   return a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
 };
 
-/** @param {number} actual @param {number} expected @param {string} what */
-const near = (actual, expected, what) =>
-  assert.ok(Math.abs(actual - expected) < 1e-7, `${what}: ${actual}, not ${expected}`);
+/** @param {number} actual @param {number} expected @param {string} what @param {number} [within] */
+const near = (actual, expected, what, within = 1e-7) =>
+  assert.ok(Math.abs(actual - expected) < within, `${what}: ${actual}, not ${expected}`);
 
-const level = () => ({ right: { lift: 0, tilt: 0 }, left: { lift: 0, tilt: 0 } });
+/** How an open book of so many leaves lies. @param {number} turned @param {number} leaves */
+const shapeOf = (turned, leaves) => shapeAt(turned, leaves, hardcover, createShape());
+const { arch: FLAT } = createShape();
+
+/** Something for a page's panel to draw. */
+const BOX = `<div style="width: 10px; height: 10px; background: red"></div>`;
+
+/** What a page's panel is bent by. @param {THREE.Object3D} group */
+function uniformsOf(group) {
+  /** @type {THREE.ShaderMaterial[]} */
+  const materials = [];
+  group.traverse((object) => {
+    const material = object instanceof THREE.Mesh ? object.material : null;
+    if (material instanceof THREE.ShaderMaterial && "uLeaf" in material.uniforms) {
+      materials.push(material);
+    }
+  });
+  assert.ok(materials.length > 0);
+  return materials[0].uniforms;
+}
 
 describe("the gap between a page and its paper", () => {
   it("is more than a panel's straight strips dip towards the paper", () => {
@@ -117,13 +136,12 @@ describe("the gap between a page and its paper", () => {
 describe("where the parts of a book lie", () => {
   /**
    * @typedef {object} Expected
-   * @property {number} front The height of the front board's hinge.
-   * @property {number} back
-   * @property {[number, number]} turned How far the two boards have turned.
+   * @property {[number, number]} boards How far the two boards have turned,
+   *   from 0 to 1.
    * @property {[number, number]} blocks How many leaves are in the right-hand
    *   block, and in the left-hand one.
-   * @property {[number, number]} [lift] How far they are lifted at the spine.
-   * @property {number | null} paper The height of the turning leaf's hinge.
+   * @property {number | null} paper The height of the turning leaf's hinge, the
+   *   dip of the gutter left out.
    * @property {string} faces The visible faces, by leaf.
    */
   const half = BOARD / 2;
@@ -134,9 +152,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["double", 4, 0],
       {
-        front: BOARD + 2 * PAPER + half,
-        back: half,
-        turned: [0, 0],
+        boards: [0, 0],
         blocks: [2, 0],
         paper: null,
         faces: "0f",
@@ -145,10 +161,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["double", 4, 0.5],
       {
-        // Upright, a hinge is level with the higher of the two sides.
-        front: BOARD + 2 * PAPER + half,
-        back: half,
-        turned: [Math.PI / 2, 0],
+        boards: [0.5, 0],
         blocks: [2, 0],
         paper: null,
         faces: "0f 1f",
@@ -157,9 +170,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["double", 4, 1.5],
       {
-        front: half,
-        back: half,
-        turned: [Math.PI, 0],
+        boards: [1, 0],
         blocks: [1, 0],
         // Not upright at the hinge yet, and the right side is the higher.
         paper: BOARD + PAPER + PAPER / 2,
@@ -169,9 +180,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["double", 4, 2],
       {
-        front: half,
-        back: half,
-        turned: [Math.PI, 0],
+        boards: [1, 0],
         blocks: [1, 1],
         paper: null,
         faces: "1b 2f",
@@ -180,9 +189,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["double", 4, 4],
       {
-        front: half,
-        back: BOARD + 2 * PAPER + half,
-        turned: [Math.PI, Math.PI],
+        boards: [1, 1],
         blocks: [0, 2],
         paper: null,
         faces: "3b",
@@ -192,9 +199,7 @@ describe("where the parts of a book lie", () => {
     [
       ...["single", 4, 1.02],
       {
-        front: half,
-        back: half,
-        turned: [Math.PI, 0],
+        boards: [1, 0],
         blocks: [3, 0],
         // Barely off the right side, and on its way up to the seam, which the
         // two leaves it will lie beside reach.
@@ -205,13 +210,10 @@ describe("where the parts of a book lie", () => {
     [
       ...["single", 4, 3.5],
       {
-        front: half,
-        back: half,
-        turned: [Math.PI, 0],
+        boards: [1, 0],
         blocks: [1, 2],
         // Two leaves under it on the left, and one on the right, which hangs
         // from the seam as high as they are.
-        lift: [PAPER, 0],
         paper: BOARD + 2 * PAPER + PAPER / 2,
         faces: "3f 4f",
       },
@@ -224,45 +226,57 @@ describe("where the parts of a book lie", () => {
       await book.hold(turned);
       const { part, turning } = book;
 
-      near(part("book-front-board").position.z, expected.front, "front board");
-      near(part("book-back-board").position.z, expected.back, "back board");
-      near(-part("book-front-board").rotation.y, expected.turned[0], "front board's turn");
-      near(-part("book-back-board").rotation.y, expected.turned[1], "back board's turn");
+      const { leafCount } = turning;
+      const shape = shapeOf(turned, leafCount);
+      const { right, left, arch } = shape;
 
-      ["book-right-block", "book-left-block"].forEach((name, i) => {
+      // Each cover is hinged at the seam, and slopes from it with its side.
+      const closed = BOARD + (leafCount - 2) * PAPER;
+      const hinges = expected.boards.map((share, i) => {
+        const name = i === 0 ? "book-front-board" : "book-back-board";
+        const { spine } = openAngles(share, 0, shape, FLAT, { spine: 0, edge: 0 });
+        const [under, over] = i === 0 ? [closed, 0] : [0, closed];
+        const hinge = hingeHeight(share * Math.PI, under + right.lift, over + left.lift) + half;
+        near(part(name).position.z, hinge, name);
+        near(-part(name).rotation.y, spine, `${name}'s turn`);
+        return hinge;
+      });
+      if (turned === 1.02) {
+        near(hinges[0] + half, BOARD + 4 * PAPER, "the cover reaches the top of the pile", PAPER);
+      }
+
+      const heights = ["book-right-block", "book-left-block"].map((name, i) => {
         const block = part(name);
         assert.equal(block.visible, expected.blocks[i] > 0, name);
-        if (!block.visible) return;
-        const lift = expected.lift?.[i] ?? 0;
-        const way = i === 0 ? 1 : -1;
+        if (!block.visible) return 0;
+        const { lift, tilt } = i === 0 ? right : left;
+        const { position } = block.geometry.attributes;
         const top = BOARD + expected.blocks[i] * PAPER;
-        near(topAt(block, 0), top + lift, `${name} at the spine`);
-        near(topAt(block, 0, 0), BOARD + lift, `${name}'s foot there`);
-        const edge = way * Math.sqrt(WIDTH ** 2 - lift ** 2);
-        near(topAt(block, edge), top, `${name} at its free edge`);
+        const last = position.count - 6;
+        near(position.getX(0), 0, `${name} from`);
+        near(position.getZ(0), top + lift - arch.dip, `${name} at the spine`);
+        near(position.getZ(2), BOARD + lift, `${name}'s foot there`);
+        const reach = (i === 0 ? 1 : -1) * WIDTH;
+        near(position.getX(last), reach, `${name} to`, 0.002 * WIDTH);
+        near(position.getZ(last), top, `${name} at its free edge`, 0.1 * PAPER);
+        // The cover under it, which slopes by its own tilt.
+        const cover = BOARD + lift - Math.abs(position.getX(last)) * Math.tan(tilt);
+        near(position.getZ(last + 2), cover, `${name}'s foot there`);
+        return position.getZ(0);
       });
-      const bound = Math.max(
-        ...expected.blocks.map((n, i) => n * PAPER + (expected.lift?.[i] ?? 0)),
-      );
+      const bound = Math.max(...heights);
       assert.equal(part("book-seam").visible, bound > 0);
-      if (bound > 0) near(part("book-seam").scale.z, bound, "the seam");
+      if (bound > 0) near(part("book-seam").scale.z, bound - BOARD - GAP, "the seam");
 
       // The spine covers both boards, whichever is higher.
       const spine = part("book-spine");
-      near(
-        spine.position.z - spine.scale.z / 2,
-        Math.min(expected.front, expected.back) - half,
-        "the spine's foot",
-      );
-      near(
-        spine.position.z + spine.scale.z / 2,
-        Math.max(expected.front, expected.back) + half,
-        "the spine's top",
-      );
+      near(spine.position.z - spine.scale.z / 2, Math.min(...hinges) - half, "the spine's foot");
+      near(spine.position.z + spine.scale.z / 2, Math.max(...hinges) + half, "the spine's top");
 
       for (const name of ["book-paper", "book-front-shade", "book-back-shade"]) {
         assert.equal(part(name).visible, expected.paper !== null, name);
-        if (expected.paper !== null) near(part(name).position.z, expected.paper, name);
+        if (expected.paper !== null)
+          near(part(name).position.z, expected.paper - arch.dip, name, 0.02 * PAPER);
       }
 
       const visible = turning.faces
@@ -274,31 +288,22 @@ describe("where the parts of a book lie", () => {
   }
 
   it("bends each page with its leaf, from its own hinge", async () => {
-    // Something for the page's panel to draw.
-    const box = `<div style="width: 10px; height: 10px; background: red"></div>`;
-    const book = await drawn(4, "double", () => box);
+    const book = await drawn(4, "double", () => BOX);
     await book.hold(1.3);
     // A panel reads its angles when it is drawn, and when it is asked for a hit.
     book.aim(0, 0);
-    const { spine, edge } = leafAngles(0.3, softness, { spine: 0, edge: 0 });
     const lift = (PAPER / 2 + GAP) / (WIDTH / hardcover.page.width);
+    const shape = shapeOf(1.3, 4);
+    const { spine, edge } = openAngles(0.3, softness, shape, shape.arch, { spine: 0, edge: 0 });
     // The right side is the higher, so the leaf lands on a slope.
-    const { left } = slopesAt(1.3, 4, hardcover, level());
-    const share = 1 + left.tilt / Math.PI;
+    const landed = Math.PI + shape.left.tilt;
     for (const [page, expected] of /** @type {const} */ ([
-      [1, [1, spine * share, edge * share, lift]],
-      [2, [-1, (Math.PI - spine) * share, (Math.PI - edge) * share, lift]],
+      [1, [1, spine, edge, lift]],
+      [2, [-1, landed - spine, landed - edge, lift]],
     ])) {
-      /** @type {THREE.ShaderMaterial[]} */
-      const materials = [];
-      book.root.getObjectByName(`book-page-${page}`)?.traverse((object) => {
-        const material = object instanceof THREE.Mesh ? object.material : null;
-        if (material instanceof THREE.ShaderMaterial && "uLeaf" in material.uniforms) {
-          materials.push(material);
-        }
-      });
-      assert.ok(materials.length > 0);
-      const leaf = materials[0].uniforms.uLeaf.value.toArray();
+      const group = book.root.getObjectByName(`book-page-${page}`);
+      assert.ok(group);
+      const leaf = uniformsOf(group).uLeaf.value.toArray();
       expected.forEach((value, i) => near(leaf[i], value, `page ${page}, ${i}`));
     }
   });
@@ -321,22 +326,38 @@ describe("where the parts of a book lie", () => {
       ])) {
         const guard = book.part(`book-${side}-guard`);
         const bounds = new THREE.Box3().setFromObject(guard);
-        const { lift, tilt } = slopesAt(turned, 4, hardcover, level())[side];
-        // The covers lie level under the paper.
+        const shape = shapeOf(turned, 4);
+        const { lift, tilt } = top > 0 ? shape[side] : { lift: 0, tilt: 0 };
         const isPaper = top > BOARD && top < 2 * BOARD;
-        const [rise, reach] = isPaper ? [lift, WIDTH * Math.cos(tilt)] : [0, WIDTH];
-        near(bounds.min.x, way > 0 ? 0 : -reach, `${side} from`);
-        near(bounds.max.x, way > 0 ? reach : 0, `${side} to`);
+        const { dip, spine, edge } = isPaper ? shape.arch : FLAT;
+        const fall = tilt - (spine + edge) / 2;
+        const reach = WIDTH * Math.cos(fall);
+        const [from, to] = [bounds.min.x, bounds.max.x];
+        near(from, way > 0 ? 0 : -reach, `${side} from`);
+        near(to, way > 0 ? reach : 0, `${side} to`);
         near(bounds.max.y, height / 2, "top");
-        near(topAt(guard, way * reach, 0), 0, "under the book");
-        near(topAt(guard, way * reach), top + 2 * GAP, `the ${side} guard at ${turned}`);
-        near(topAt(guard, 0), top + rise + 2 * GAP, `and at the spine`);
+        const round = 0.02 * PAPER;
+        near(topAt(guard, way * reach, 0), 0, "under the book", round);
+        near(topAt(guard, way * reach), top + 2 * GAP, `the ${side} guard at ${turned}`, round);
+        near(topAt(guard, 0), top + lift - dip + 2 * GAP, `and at the spine`);
         const strip = book.part(`book-${side}-strip`);
-        const edge = new THREE.Box3().setFromObject(strip);
-        near(edge.min.x, way > 0 ? 0.76 * reach : -reach, "the strip from");
-        near(edge.max.x, way > 0 ? reach : -0.76 * reach, "the strip to");
-        near(edge.max.y, height / 2, "the strip's top");
-        near(topAt(strip, way * reach, 0), top + 3 * GAP, `the ${side} strip at ${turned}`);
+        const area = new THREE.Box3().setFromObject(strip);
+        near(area.min.x, way > 0 ? 0.76 * WIDTH : -WIDTH, "the strip from", 0.005 * WIDTH);
+        near(area.max.x, way > 0 ? WIDTH : -0.76 * WIDTH, "the strip to", 0.005 * WIDTH);
+        near(area.max.y, height / 2, "the strip's top");
+        // Close over the page where the strip ends, and over the guard all along.
+        for (const along of [0.76, 1]) {
+          const at = { x: 0, z: 0, angle: 0 };
+          const { x, z } = leafPoint(along * WIDTH, WIDTH, spine - tilt, edge - tilt, at);
+          const page = top + lift - dip + z;
+          near(
+            topAt(strip, way * x, 0),
+            page + 3 * GAP,
+            `the ${side} strip at ${turned}`,
+            0.1 * GAP,
+          );
+          assert.ok(topAt(strip, way * x, 0) > topAt(guard, way * x) + GAP / 2, "over the guard");
+        }
       }
     }
   });
@@ -344,11 +365,9 @@ describe("where the parts of a book lie", () => {
   it("bends the paper as the leaf is bent, with a shadow over each side", async () => {
     const book = await drawn(4);
     await book.hold(1.3);
-    const { spine, edge } = leafAngles(0.3, softness, { spine: 0, edge: 0 });
-    const share = 1 + slopesAt(1.3, 4, hardcover, level()).left.tilt / Math.PI;
-    const { x, z, angle } = leafPoint(WIDTH, WIDTH, spine * share, edge * share, {
-      ...{ x: 0, z: 0, angle: 0 },
-    });
+    const shape = shapeOf(1.3, 4);
+    const { spine, edge } = openAngles(0.3, softness, shape, shape.arch, { spine: 0, edge: 0 });
+    const { x, z, angle } = leafPoint(WIDTH, WIDTH, spine, edge, { x: 0, z: 0, angle: 0 });
     for (const [name, lift] of /** @type {const} */ ([
       ["book-paper", 0],
       ["book-front-shade", PAPER / 2 + 3 * GAP],
@@ -362,12 +381,37 @@ describe("where the parts of a book lie", () => {
     }
   });
 
+  it("has a shadow over each open page where it rises, and none over a bare cover", async () => {
+    const book = await drawn(20);
+    assert.equal(book.turning.leafCount, 12);
+    for (const [turned, right, left] of /** @type {const} */ ([
+      [1, true, false],
+      [5, true, true],
+      [11, false, true],
+    ])) {
+      await book.hold(turned);
+      const shades = [book.part("book-right-shade"), book.part("book-left-shade")];
+      assert.deepEqual(
+        shades.map(({ visible }) => visible),
+        [right, left],
+      );
+      if (turned !== 5) continue;
+      for (const { geometry } of shades) {
+        const { color } = geometry.attributes;
+        // Dark by the spine and clear at the free edge, which comes down.
+        assert.ok(color.getW(0) > 0.01 && color.getW(16) === 0);
+      }
+    }
+  });
+
   it("draws the paper from both sides, and each shadow over the page on its side", async () => {
     const book = await drawn(4);
     for (const [name, side] of /** @type {const} */ ([
       ["book-paper", THREE.DoubleSide],
       ["book-front-shade", THREE.FrontSide],
       ["book-back-shade", THREE.BackSide],
+      ["book-right-shade", THREE.FrontSide],
+      ["book-left-shade", THREE.BackSide],
     ])) {
       const mesh = book.part(name);
       const material = /** @type {THREE.Material} */ (mesh.material);
@@ -385,42 +429,68 @@ describe("where the parts of a book lie", () => {
 });
 
 describe("the pages of a thick book", () => {
-  /** The height of a page's spine side and of its free edge, in the scene. */
-  const sides = (/** @type {THREE.Object3D} */ group) => {
-    const half = (WIDTH / 2) * (1 / group.scale.x);
-    const ends = [-half, half].map((x) => group.localToWorld(new THREE.Vector3(x, 0, 0)));
-    return ends.sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+  /** Where a page is drawn at its spine side and at its free edge, in the scene. */
+  const sides = (/** @type {THREE.Object3D} */ group, /** @type {1 | -1} */ way) => {
+    const { uLeaf } = uniformsOf(group);
+    const [, spine, edge] = uLeaf.value.toArray();
+    return [0, WIDTH].map((along) => {
+      const { x, z } = leafPoint(along, WIDTH, spine, edge, { x: 0, z: 0, angle: 0 });
+      const at = new THREE.Vector3(way * (x - WIDTH / 2), 0, z).divideScalar(group.scale.x);
+      return group.localToWorld(at);
+    });
   };
 
   it("meet at the spine, with the last one hanging from the pile beside it", async () => {
-    const book = await drawn(200);
+    const book = await drawn(200, "double", () => BOX);
     await book.hold(100);
     for (const turned of [2, 30, 51, 100]) {
       await book.hold(turned);
-      const [left, right] = [2 * turned - 2, 2 * turned - 1].map((page) => {
+      book.aim(0, 0);
+      const [left, right] = [2 * turned - 2, 2 * turned - 1].map((page, i) => {
         const group = book.root.getObjectByName(`book-page-${page}`);
         assert.ok(group, `page ${page} at ${turned}`);
-        return sides(group);
+        return sides(group, i === 0 ? -1 : 1);
       });
       near(left[0].x, 0, "the left page at the spine");
       near(right[0].x, 0, "the right page at the spine");
       near(left[0].z, right[0].z, `the pages at the spine, at ${turned}`);
-      near(right[1].z, BOARD + (101 - turned) * PAPER - PAPER / 2, "the right page's free edge");
-      near(left[1].z, BOARD + (turned - 1) * PAPER - PAPER / 2, "the left page's free edge");
+      near(
+        right[1].z,
+        BOARD + (101 - turned) * PAPER - PAPER / 2,
+        "the right page's free edge",
+        0.1 * PAPER,
+      );
+      near(
+        left[1].z,
+        BOARD + (turned - 1) * PAPER - PAPER / 2,
+        "the left page's free edge",
+        0.1 * PAPER,
+      );
     }
   });
 
-  it("take presses where they slope", async () => {
+  it("take presses where they slope and are bent, and none while a leaf turns", async () => {
     const book = await drawn(200);
-    await book.hold(100);
-    const page = book.page(199);
-    let presses = 0;
-    page.addEventListener("click", () => {
-      presses += 1;
-    });
-    book.aim(0.3 * WIDTH, 0);
-    book.press();
-    assert.equal(presses, 1);
+    for (const [turned, page, x] of [
+      [100, 199, 0.3],
+      [51, 100, -0.1],
+      [51, 101, 0.6],
+    ]) {
+      await book.hold(turned);
+      let presses = 0;
+      const count = () => {
+        presses += 1;
+      };
+      book.page(page).addEventListener("click", count);
+      book.aim(x * WIDTH, 0);
+      book.press();
+      assert.equal(presses, 1, `page ${page}`);
+      await book.hold(turned - 0.01);
+      book.aim(x * WIDTH, 0);
+      book.press();
+      assert.equal(presses, 1, `page ${page} while a leaf turns`);
+      book.page(page).removeEventListener("click", count);
+    }
   });
 });
 

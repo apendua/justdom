@@ -12,14 +12,14 @@ import {
 import { BentSheet, LeafArc } from "./bentSheet.js";
 import { createStrip, edge, Hands } from "./edges.js";
 import { blurField, holdSize, loadLazyImages, warnIfTooLong } from "./pageElement.js";
-import { hingeHeight, leafAngles, stackHeight } from "./turn.js";
+import { hingeHeight, leafAngles, slopesAt, stackHeight } from "./turn.js";
 
 /**
  * @import { EntityEffect, Source } from "justdom-signal";
  * @import { Component, XREventMap } from "justdom-three";
  * @import { Face } from "./pages.js";
  * @import { BookPreset } from "./presets.js";
- * @import { LeafAngles } from "./turn.js";
+ * @import { LeafAngles, Slope } from "./turn.js";
  * @import { Turning } from "./turning.js";
  */
 
@@ -54,6 +54,37 @@ const SHADE_ORDER = 9e7;
  * @typedef {{ face: Face, group: THREE.Object3D, angle: number, edgeAngle: number }} DrawnFace
  */
 
+/** How a cover lies. @type {Slope} */
+const LEVEL = { lift: 0, tilt: 0 };
+
+/**
+ * Lay a part of one side along the slope of its leaves. Its ends stay upright,
+ * as those of a pile of leaves do that are all bound at the spine, so this is
+ * not a turn, and its `matrix` is written instead of its `rotation`.
+ *
+ * @param {THREE.Object3D} part One that lies flat, with its middle at
+ *   `position.x`.
+ * @param {1 | -1} way 1 for the right side, -1 for the left.
+ * @param {number} tilt
+ * @param {number} bottom How high it starts at the spine.
+ * @param {number} thickness What to scale it by, upwards.
+ * @returns {void}
+ */
+function slant(part, way, tilt, bottom, thickness) {
+  const sin = way * Math.sin(tilt);
+  const cos = Math.cos(tilt);
+  const { x } = part.position;
+  part.matrixAutoUpdate = false;
+  // prettier-ignore
+  part.matrix.set(
+    cos, 0, 0, x * cos,
+    0, 1, 0, 0,
+    -sin, 0, thickness, bottom - x * sin,
+    0, 0, 0, 1,
+  );
+  part.matrixWorldNeedsUpdate = true;
+}
+
 /** The name of a page's group. @param {Face} face */
 const nameOf = ({ page }) => `book-page-${page}`;
 
@@ -80,7 +111,7 @@ export function drawBook(ctx, turning, placement, preset) {
   const { makeInteractive } = interactions(ctx);
 
   const parts = createParts(preset, width, height);
-  const { boards, blocks, spine, paper, shades, guards, strips } = parts;
+  const { boards, blocks, seam, spine, paper, shades, guards, strips } = parts;
   const arc = new LeafArc(width);
   const hands = new Hands(turning, parts.group, width);
 
@@ -88,6 +119,8 @@ export function drawBook(ctx, turning, placement, preset) {
   const drawn = [];
   /** Scratch for `anglesOf`. @type {LeafAngles} */
   const angles = { spine: 0, edge: 0 };
+  /** How the paper hangs from the seam on each side, as `place` last found. */
+  const slopes = { right: { lift: 0, tilt: 0 }, left: { lift: 0, tilt: 0 } };
   /** What `place` last drew. */
   let placedAt = NaN;
   let placedCount = 0;
@@ -99,7 +132,18 @@ export function drawBook(ctx, turning, placement, preset) {
   const thicknessOf = (/** @type {number} */ leaf) =>
     isBoard(leaf) ? boardThickness : paperThickness;
 
-  /** The angles of a leaf, good until the next call. @param {number} leaf */
+  /** @param {number} leaf */
+  const rightOf = (leaf) => (isBoard(leaf) ? LEVEL : slopes.right);
+  /** @param {number} leaf */
+  const leftOf = (leaf) => (isBoard(leaf) ? LEVEL : slopes.left);
+
+  /**
+   * The angles of a leaf between its two sides, 0 where it lies on the right
+   * and pi where it lies on the left, however the sides slope. Good until the
+   * next call.
+   *
+   * @param {number} leaf
+   */
   const anglesOf = (leaf) =>
     leafAngles(turning.turned - leaf, isBoard(leaf) ? 0 : preset.softness, angles);
 
@@ -112,8 +156,8 @@ export function drawBook(ctx, turning, placement, preset) {
   const heightOf = (leaf, spineAngle) =>
     hingeHeight(
       spineAngle,
-      stackHeight(turning.leafCount - 1 - leaf, preset),
-      stackHeight(leaf, preset),
+      stackHeight(turning.leafCount - 1 - leaf, preset) + rightOf(leaf).lift,
+      stackHeight(leaf, preset) + leftOf(leaf).lift,
     ) +
     thicknessOf(leaf) / 2;
 
@@ -137,12 +181,19 @@ export function drawBook(ctx, turning, placement, preset) {
     // The leaves that lie on each side, the covers left out.
     const onRight = last - Math.max(1, Math.ceil(turned));
     const onLeft = Math.min(last, Math.floor(turned)) - 1;
+    let bound = 0;
     for (let i = 0; i < 2; i += 1) {
       const count = i === 0 ? onRight : onLeft;
       blocks[i].visible = count > 0;
       if (count > 0) {
-        blocks[i].scale.z = count * paperThickness;
+        const { lift, tilt } = i === 0 ? slopes.right : slopes.left;
+        slant(blocks[i], i === 0 ? 1 : -1, tilt, boardThickness + lift, count * paperThickness);
+        bound = Math.max(bound, lift + count * paperThickness);
       }
+    }
+    seam.visible = bound > 0;
+    if (bound > 0) {
+      seam.scale.z = bound;
     }
 
     const leaf = Math.floor(turned);
@@ -153,6 +204,11 @@ export function drawBook(ctx, turning, placement, preset) {
     if (inAir) {
       const bend = anglesOf(leaf);
       const z = heightOf(leaf, bend.spine);
+      // From one slope to the other, instead of from 0 to pi.
+      const { tilt } = slopes.right;
+      const share = (Math.PI + tilt + slopes.left.tilt) / Math.PI;
+      bend.spine = bend.spine * share - tilt;
+      bend.edge = bend.edge * share - tilt;
       paper.mesh.position.z = z;
       arc.bend(bend);
       paper.follow(arc);
@@ -169,9 +225,16 @@ export function drawBook(ctx, turning, placement, preset) {
     const { leaf, side } = entry.face;
     const { spine: angle, edge } = anglesOf(leaf);
     const isFront = side === "front";
-    entry.angle = isFront ? angle : Math.PI - angle;
-    entry.edgeAngle = isFront ? edge : Math.PI - edge;
-    entry.group.position.z = heightOf(leaf, angle);
+    // The panel stands in the slope of the side that its page is read on, and
+    // turns from there: a panel takes rays only where its own angles are 0.
+    const way = isFront ? 1 : -1;
+    const { tilt } = isFront ? rightOf(leaf) : leftOf(leaf);
+    const share = (Math.PI + rightOf(leaf).tilt + leftOf(leaf).tilt) / Math.PI;
+    entry.angle = (isFront ? angle : Math.PI - angle) * share;
+    entry.edgeAngle = (isFront ? edge : Math.PI - edge) * share;
+    entry.group.rotation.y = way * tilt;
+    entry.group.position.x = (way * width * Math.cos(tilt)) / 2;
+    entry.group.position.z = heightOf(leaf, angle) - (width * Math.sin(tilt)) / 2;
     // Not while the leaf that lies on it is flat.
     entry.group.visible = isFront
       ? turned < leaf + 1 && (leaf === 0 || turned > leaf - 1)
@@ -186,8 +249,10 @@ export function drawBook(ctx, turning, placement, preset) {
       const count = i === 0 ? leafCount - Math.ceil(turned) : Math.floor(turned);
       const top = i === 0 ? leafCount - count : count - 1;
       const height = count > 0 ? stackHeight(count - 1, preset) + thicknessOf(top) : 0;
-      guards[i].scale.z = height + GUARD_GAP;
-      strips[i].position.z = height + STRIP_GAP;
+      const way = i === 0 ? 1 : -1;
+      const { lift, tilt } = count === 0 ? LEVEL : i === 0 ? rightOf(top) : leftOf(top);
+      slant(guards[i], way, tilt, lift, height + GUARD_GAP);
+      slant(strips[i], way, tilt, lift + height + STRIP_GAP, 1);
       const has = turning.canTurn(i === 0 ? 1 : -1);
       if (strips[i].visible !== has) {
         strips[i].visible = has;
@@ -210,6 +275,7 @@ export function drawBook(ctx, turning, placement, preset) {
     placedAt = turned;
     placedCount = leafCount;
     placedGoal = goal;
+    slopesAt(turned, leafCount, preset, slopes);
     placeSides();
     placeBoards();
     placePaper();
@@ -268,6 +334,7 @@ export function drawBook(ctx, turning, placement, preset) {
       $(boards[1]),
       $(blocks[0]),
       $(blocks[1]),
+      $(seam),
       $(paper.mesh),
       $(shades[0].mesh),
       $(shades[1].mesh),
@@ -297,7 +364,6 @@ export function drawBook(ctx, turning, placement, preset) {
               effects((group) => {
                 entry.group = group;
                 group.name = nameOf(face);
-                group.position.x = ((isFront ? 1 : -1) * width) / 2;
                 group.scale.setScalar(unit / PANEL_SCALE);
                 placeFace(entry);
                 drawn.push(entry);
@@ -371,6 +437,14 @@ function createParts(preset, width, height) {
     return block;
   });
 
+  // What the leaves are bound to, in the gap between the blocks.
+  const seam = new THREE.Mesh(
+    new THREE.BoxGeometry(2 * INSET, height, 1).translate(0, 0, 0.5),
+    sideMaterial,
+  );
+  seam.name = "book-seam";
+  seam.position.z = boardThickness;
+
   const spine = new THREE.Mesh(
     new THREE.BoxGeometry(boardThickness, boardHeight, 1),
     boardMaterial,
@@ -430,6 +504,7 @@ function createParts(preset, width, height) {
     group,
     boards,
     blocks,
+    seam,
     spine,
     paper,
     shades,
@@ -438,6 +513,7 @@ function createParts(preset, width, height) {
     dispose() {
       boardGeometry.dispose();
       blockGeometry.dispose();
+      seam.geometry.dispose();
       spine.geometry.dispose();
       boardMaterial.dispose();
       topMaterial.dispose();

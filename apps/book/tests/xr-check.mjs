@@ -530,6 +530,13 @@ async function readGenesis(browser, url) {
   check(cut.tooLong === "", `and no page is too long (${cut.tooLong})`);
   check(cut.changed === 0, `each paragraph has the lines it was measured with (${cut.changed})`);
   check(cut.chapters === 50, `each chapter begins once (${cut.chapters})`);
+  // The narrowest phone there is, which a page of the book is wider than.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#ARButton, #VRButton", { state: "attached", timeout: TIMEOUT });
+  const onPhone = await page.$$eval(".page > .text", (sheets) => sheets.length);
+  check(onPhone === cut.count, `a phone 320px wide cuts it at the same places (${onPhone} pages)`);
+  await page.setViewportSize({ width: 1100, height: 800 });
 
   console.log("\n== a long book in a session");
   await enter(page);

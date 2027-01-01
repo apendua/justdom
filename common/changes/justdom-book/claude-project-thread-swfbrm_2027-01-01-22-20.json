@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The leaves are bound along one seam: those on the lower side of an open book hang from the top of the higher one, instead of lying in a pile of their own",
+      "type": "minor",
+      "packageName": "justdom-book"
+    }
+  ],
+  "packageName": "justdom-book",
+  "email": "noreply@anthropic.com"
+}

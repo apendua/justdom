@@ -100,10 +100,12 @@ export class BentSheet {
       // The plane's two rows, whose heights never change.
       const i = vertex % (COLUMNS + 1);
       const sin = arc.sin[i];
+      // A leaf that slopes down from the seam is as bright as a flat one.
+      const rise = Math.max(0, sin);
       position[3 * vertex] = arc.x[i] - this.#lift * sin;
       position[3 * vertex + 2] = arc.z[i] + this.#lift * arc.cos[i];
       for (let channel = 0; channel < 4; channel += 1) {
-        color[4 * vertex + channel] = flat[channel] + (upright[channel] - flat[channel]) * sin;
+        color[4 * vertex + channel] = flat[channel] + (upright[channel] - flat[channel]) * rise;
       }
     }
     this.#position.needsUpdate = true;

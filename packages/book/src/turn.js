@@ -11,6 +11,52 @@
  */
 
 /**
+ * How the binding holds the leaves of one side. All leaves are bound along one
+ * seam, which is as high as the higher side, so the leaves of the lower side
+ * hang from it: they are lifted at the spine, and slope down to where they lie
+ * at their free edge.
+ *
+ * @typedef {object} Slope
+ * @property {number} lift How far the leaves are lifted at the spine.
+ * @property {number} tilt How steeply they slope down from there, in radians.
+ */
+
+/**
+ * The slopes of both sides, one of which is always level. While a leaf is in
+ * the air they go evenly from what they were to what they will be.
+ *
+ * The covers are not bound: they lie flat under the paper.
+ *
+ * @param {number} turned How many leaves have turned.
+ * @param {number} leafCount
+ * @param {{ width: number, paperThickness: number, boardThickness: number }} preset
+ * @param {{ right: Slope, left: Slope }} target Written with the slopes.
+ * @returns {{ right: Slope, left: Slope }} `target`.
+ */
+export function slopesAt(turned, leafCount, preset, target) {
+  const right = pileHeight(leafCount - turned, preset);
+  const left = pileHeight(turned, preset);
+  const seam = Math.max(right, left);
+  target.right.lift = seam - right;
+  target.left.lift = seam - left;
+  target.right.tilt = Math.asin(Math.min(1, target.right.lift / preset.width));
+  target.left.tilt = Math.asin(Math.min(1, target.left.lift / preset.width));
+  return target;
+}
+
+/**
+ * How thick a cover and the paper on it are, for a count of leaves that need
+ * not be whole.
+ *
+ * @param {number} count
+ * @param {{ paperThickness: number, boardThickness: number }} preset
+ * @returns {number}
+ */
+function pileHeight(count, { paperThickness, boardThickness }) {
+  return count < 1 ? count * boardThickness : boardThickness + (count - 1) * paperThickness;
+}
+
+/**
  * The two angles a leaf is bent between when it has turned by `progress`.
  * Both stay between 0 and pi, so a leaf never dips under the page it leaves
  * or the one it lands on.

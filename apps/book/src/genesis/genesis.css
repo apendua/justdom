@@ -2,6 +2,8 @@
 
 /* The text before it is cut, as wide as it is on a page. */
 #text {
+  /* Also on a screen that is narrower. */
+  flex: none;
   width: 372px;
 }
 #text,

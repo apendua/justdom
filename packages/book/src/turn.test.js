@@ -3,7 +3,7 @@ import { describe, it } from "node:test";
 import { leafPoint } from "justdom-three";
 import { leavesOf } from "./pages.js";
 import { hardcover } from "./presets.js";
-import { hingeHeight, leafAngles, progressAt } from "./turn.js";
+import { hingeHeight, leafAngles, progressAt, slopesAt, stackHeight } from "./turn.js";
 
 const steps = Array.from({ length: 101 }, (_, i) => i / 100);
 const angles = { spine: 0, edge: 0 };
@@ -73,5 +73,55 @@ describe("a turning leaf", () => {
     assert.equal(progressAt(-1, 1), 1);
     assert.equal(progressAt(2, 1), 0);
     assert.ok(Math.abs(progressAt(0, 1) - 0.5) < 1e-12);
+  });
+});
+
+describe("the slopes of a book's two sides", () => {
+  const LEAVES = 102;
+  const level = () => ({ right: { lift: 0, tilt: 0 }, left: { lift: 0, tilt: 0 } });
+  const at = (/** @type {number} */ turned) => slopesAt(turned, LEAVES, hardcover, level());
+
+  it("are level in the middle, and elsewhere on the higher side", () => {
+    assert.deepEqual(at(LEAVES / 2), level());
+    assert.equal(at(20).right.lift, 0);
+    assert.ok(at(20).left.tilt > 0);
+    assert.equal(at(80).left.lift, 0);
+    assert.ok(at(80).right.tilt > 0);
+  });
+
+  it("bring both sides to one height at the spine, and each down to its own", () => {
+    for (let turned = 1; turned < LEAVES; turned += 1) {
+      const { right, left } = at(turned);
+      const heights = [LEAVES - turned, turned].map((count) => stackHeight(count, hardcover));
+      assert.ok(Math.abs(heights[0] + right.lift - heights[1] - left.lift) < 1e-12);
+      for (const { lift, tilt } of [right, left]) {
+        assert.ok(Math.abs(Math.sin(tilt) * hardcover.width - lift) < 1e-12);
+      }
+    }
+  });
+
+  it("keep a turning leaf over the leaves under it", () => {
+    const point = { x: 0, z: 0, angle: 0 };
+    const { width, softness } = hardcover;
+    for (const leaf of [1, 2, 20, 50, 51, 99, 100]) {
+      for (const p of steps) {
+        const { right, left } = at(leaf + p);
+        const { spine, edge } = leafAngles(p, softness, angles);
+        const piles = [LEAVES - 1 - leaf, leaf].map((count) => stackHeight(count, hardcover));
+        const hinge = hingeHeight(spine, piles[0] + right.lift, piles[1] + left.lift);
+        const share = (Math.PI + right.tilt + left.tilt) / Math.PI;
+        for (const along of steps.slice(1)) {
+          leafPoint(along, 1, spine * share - right.tilt, edge * share - right.tilt, point);
+          const x = point.x * width;
+          const [pile, { lift, tilt }] = x > 0 ? [piles[0], right] : [piles[1], left];
+          // At the spine a leaf is beside the top one of the other side, not on it.
+          const under = pile + lift - Math.abs(x) * Math.tan(tilt);
+          assert.ok(
+            hinge + point.z * width >= under - hardcover.paperThickness / 4,
+            `leaf ${leaf} at ${p}, ${along}: ${hinge + point.z * width} under ${under}`,
+          );
+        }
+      }
+    }
   });
 });

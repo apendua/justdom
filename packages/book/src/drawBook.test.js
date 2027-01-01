@@ -6,7 +6,7 @@ import { leafPoint } from "justdom-three";
 import { drawBook, GAP } from "./drawBook.js";
 import { leavesOf, readPages } from "./pages.js";
 import { hardcover } from "./presets.js";
-import { leafAngles } from "./turn.js";
+import { leafAngles, slopesAt } from "./turn.js";
 import { Turning } from "./turning.js";
 import { markup, testScene } from "./test/scene.js";
 
@@ -57,9 +57,24 @@ async function drawn(count, sides = "double", content) {
   };
 }
 
+/**
+ * How high the top of a part of one side is over a place, in a plane that may
+ * slope.
+ *
+ * @param {THREE.Mesh} mesh
+ * @param {number} x
+ * @param {number} [top] Where its top is in its own frame.
+ */
+const topAt = (mesh, x, top = 1) => {
+  const [a, b] = [0, 1].map((at) => new THREE.Vector3(at, 0, top).applyMatrix4(mesh.matrix));
+  return a.z + ((b.z - a.z) * (x - a.x)) / (b.x - a.x);
+};
+
 /** @param {number} actual @param {number} expected @param {string} what */
 const near = (actual, expected, what) =>
   assert.ok(Math.abs(actual - expected) < 1e-7, `${what}: ${actual}, not ${expected}`);
+
+const level = () => ({ right: { lift: 0, tilt: 0 }, left: { lift: 0, tilt: 0 } });
 
 describe("the gap between a page and its paper", () => {
   it("is more than a panel's straight strips dip towards the paper", () => {
@@ -71,6 +86,9 @@ describe("the gap between a page and its paper", () => {
     let closest = Infinity;
     for (let step = 0; step <= 200; step += 1) {
       leafAngles(step / 200, softness, angles);
+      // From one slope to another, 13 degrees both, which bends it a little more.
+      angles.spine = angles.spine * 1.15 - 0.23;
+      angles.edge = angles.edge * 1.15 - 0.23;
       for (const side of [1, -1]) {
         const lift = side * (PAPER / 2 + GAP);
         const corner = (/** @type {number} */ i) => {
@@ -104,6 +122,7 @@ describe("where the parts of a book lie", () => {
    * @property {[number, number]} turned How far the two boards have turned.
    * @property {[number, number]} blocks How many leaves are in the right-hand
    *   block, and in the left-hand one.
+   * @property {[number, number]} [lift] How far they are lifted at the spine.
    * @property {number | null} paper The height of the turning leaf's hinge.
    * @property {string} faces The visible faces, by leaf.
    */
@@ -177,7 +196,9 @@ describe("where the parts of a book lie", () => {
         back: half,
         turned: [Math.PI, 0],
         blocks: [3, 0],
-        paper: BOARD + 3 * PAPER + PAPER / 2,
+        // Barely off the right side, and on its way up to the seam, which the
+        // two leaves it will lie beside reach.
+        paper: BOARD + (3 + 0.96 * 2 * 0.02 ** (1 + softness)) * PAPER + PAPER / 2,
         faces: "1f 2f",
       },
     ],
@@ -188,12 +209,10 @@ describe("where the parts of a book lie", () => {
         back: half,
         turned: [Math.PI, 0],
         blocks: [1, 2],
-        // Two leaves under it on the left, and one on the right: on its way up.
-        paper:
-          BOARD +
-          PAPER +
-          PAPER * 2 * leafAngles(0.5, softness, { spine: 0, edge: 0 }).spine * (1 / Math.PI) +
-          PAPER / 2,
+        // Two leaves under it on the left, and one on the right, which hangs
+        // from the seam as high as they are.
+        lift: [PAPER, 0],
+        paper: BOARD + 2 * PAPER + PAPER / 2,
         faces: "3f 4f",
       },
     ],
@@ -213,9 +232,20 @@ describe("where the parts of a book lie", () => {
       ["book-right-block", "book-left-block"].forEach((name, i) => {
         const block = part(name);
         assert.equal(block.visible, expected.blocks[i] > 0, name);
-        near(block.position.z, BOARD, `${name}'s foot`);
-        if (block.visible) near(block.scale.z, expected.blocks[i] * PAPER, name);
+        if (!block.visible) return;
+        const lift = expected.lift?.[i] ?? 0;
+        const way = i === 0 ? 1 : -1;
+        const top = BOARD + expected.blocks[i] * PAPER;
+        near(topAt(block, 0), top + lift, `${name} at the spine`);
+        near(topAt(block, 0, 0), BOARD + lift, `${name}'s foot there`);
+        const edge = way * Math.sqrt(WIDTH ** 2 - lift ** 2);
+        near(topAt(block, edge), top, `${name} at its free edge`);
       });
+      const bound = Math.max(
+        ...expected.blocks.map((n, i) => n * PAPER + (expected.lift?.[i] ?? 0)),
+      );
+      assert.equal(part("book-seam").visible, bound > 0);
+      if (bound > 0) near(part("book-seam").scale.z, bound, "the seam");
 
       // The spine covers both boards, whichever is higher.
       const spine = part("book-spine");
@@ -252,9 +282,12 @@ describe("where the parts of a book lie", () => {
     book.aim(0, 0);
     const { spine, edge } = leafAngles(0.3, softness, { spine: 0, edge: 0 });
     const lift = (PAPER / 2 + GAP) / (WIDTH / hardcover.page.width);
+    // The right side is the higher, so the leaf lands on a slope.
+    const { left } = slopesAt(1.3, 4, hardcover, level());
+    const share = 1 + left.tilt / Math.PI;
     for (const [page, expected] of /** @type {const} */ ([
-      [1, [1, spine, edge, lift]],
-      [2, [-1, Math.PI - spine, Math.PI - edge, lift]],
+      [1, [1, spine * share, edge * share, lift]],
+      [2, [-1, (Math.PI - spine) * share, (Math.PI - edge) * share, lift]],
     ])) {
       /** @type {THREE.ShaderMaterial[]} */
       const materials = [];
@@ -286,18 +319,24 @@ describe("where the parts of a book lie", () => {
         ["right", 1, right],
         ["left", -1, left],
       ])) {
-        const guard = new THREE.Box3().setFromObject(book.part(`book-${side}-guard`));
-        near(guard.min.x, way > 0 ? 0 : -WIDTH, `${side} from`);
-        near(guard.max.x, way > 0 ? WIDTH : 0, `${side} to`);
-        near(guard.max.y, height / 2, "top");
-        near(guard.min.z, 0, "under the book");
-        near(guard.max.z, top + 2 * GAP, `the ${side} guard at ${turned}`);
-        const strip = new THREE.Box3().setFromObject(book.part(`book-${side}-strip`));
-        const [inner, outer] = [0.76 * WIDTH, WIDTH];
-        near(strip.min.x, way > 0 ? inner : -outer, "the strip from");
-        near(strip.max.x, way > 0 ? outer : -inner, "the strip to");
-        near(strip.max.y, height / 2, "the strip's top");
-        near(strip.max.z, top + 3 * GAP, `the ${side} strip at ${turned}`);
+        const guard = book.part(`book-${side}-guard`);
+        const bounds = new THREE.Box3().setFromObject(guard);
+        const { lift, tilt } = slopesAt(turned, 4, hardcover, level())[side];
+        // The covers lie level under the paper.
+        const isPaper = top > BOARD && top < 2 * BOARD;
+        const [rise, reach] = isPaper ? [lift, WIDTH * Math.cos(tilt)] : [0, WIDTH];
+        near(bounds.min.x, way > 0 ? 0 : -reach, `${side} from`);
+        near(bounds.max.x, way > 0 ? reach : 0, `${side} to`);
+        near(bounds.max.y, height / 2, "top");
+        near(topAt(guard, way * reach, 0), 0, "under the book");
+        near(topAt(guard, way * reach), top + 2 * GAP, `the ${side} guard at ${turned}`);
+        near(topAt(guard, 0), top + rise + 2 * GAP, `and at the spine`);
+        const strip = book.part(`book-${side}-strip`);
+        const edge = new THREE.Box3().setFromObject(strip);
+        near(edge.min.x, way > 0 ? 0.76 * reach : -reach, "the strip from");
+        near(edge.max.x, way > 0 ? reach : -0.76 * reach, "the strip to");
+        near(edge.max.y, height / 2, "the strip's top");
+        near(topAt(strip, way * reach, 0), top + 3 * GAP, `the ${side} strip at ${turned}`);
       }
     }
   });
@@ -306,7 +345,10 @@ describe("where the parts of a book lie", () => {
     const book = await drawn(4);
     await book.hold(1.3);
     const { spine, edge } = leafAngles(0.3, softness, { spine: 0, edge: 0 });
-    const { x, z, angle } = leafPoint(WIDTH, WIDTH, spine, edge, { x: 0, z: 0, angle: 0 });
+    const share = 1 + slopesAt(1.3, 4, hardcover, level()).left.tilt / Math.PI;
+    const { x, z, angle } = leafPoint(WIDTH, WIDTH, spine * share, edge * share, {
+      ...{ x: 0, z: 0, angle: 0 },
+    });
     for (const [name, lift] of /** @type {const} */ ([
       ["book-paper", 0],
       ["book-front-shade", PAPER / 2 + 3 * GAP],
@@ -339,6 +381,46 @@ describe("where the parts of a book lie", () => {
         assert.equal(material.depthWrite, false, name);
       }
     }
+  });
+});
+
+describe("the pages of a thick book", () => {
+  /** The height of a page's spine side and of its free edge, in the scene. */
+  const sides = (/** @type {THREE.Object3D} */ group) => {
+    const half = (WIDTH / 2) * (1 / group.scale.x);
+    const ends = [-half, half].map((x) => group.localToWorld(new THREE.Vector3(x, 0, 0)));
+    return ends.sort((a, b) => Math.abs(a.x) - Math.abs(b.x));
+  };
+
+  it("meet at the spine, with the last one hanging from the pile beside it", async () => {
+    const book = await drawn(200);
+    await book.hold(100);
+    for (const turned of [2, 30, 51, 100]) {
+      await book.hold(turned);
+      const [left, right] = [2 * turned - 2, 2 * turned - 1].map((page) => {
+        const group = book.root.getObjectByName(`book-page-${page}`);
+        assert.ok(group, `page ${page} at ${turned}`);
+        return sides(group);
+      });
+      near(left[0].x, 0, "the left page at the spine");
+      near(right[0].x, 0, "the right page at the spine");
+      near(left[0].z, right[0].z, `the pages at the spine, at ${turned}`);
+      near(right[1].z, BOARD + (101 - turned) * PAPER - PAPER / 2, "the right page's free edge");
+      near(left[1].z, BOARD + (turned - 1) * PAPER - PAPER / 2, "the left page's free edge");
+    }
+  });
+
+  it("take presses where they slope", async () => {
+    const book = await drawn(200);
+    await book.hold(100);
+    const page = book.page(199);
+    let presses = 0;
+    page.addEventListener("click", () => {
+      presses += 1;
+    });
+    book.aim(0.3 * WIDTH, 0);
+    book.press();
+    assert.equal(presses, 1);
   });
 });
 

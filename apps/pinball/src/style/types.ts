@@ -67,6 +67,8 @@ export interface PartColors {
   post: string;
   slingshot: string;
   rail: string;
+  /** What stands on the table for the eye (`Ornament`), or the rails' colour. */
+  ornament?: string;
   /** A one-way flap. */
   gate: string;
   /** A deck's tint, which the playfield under it shows through. */

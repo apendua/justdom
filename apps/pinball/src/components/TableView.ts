@@ -40,6 +40,7 @@ import {
 import { DECK_OPACITY } from "../style/preview.ts";
 import { bumperFace } from "../style/print.ts";
 import type { Decor, LampColors } from "../style/types.ts";
+import Ornaments from "./Ornaments.ts";
 import { layCapFace, slingshotTop } from "./faces.ts";
 import Glass from "./Glass.ts";
 import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
@@ -122,6 +123,9 @@ export function drawnPostHeight(machine: Machine, post: Post): number {
   const height = postHeight(machine, post);
   return height === machine.partHeight ? height + POST_LIFT : height;
 }
+
+/** How far over the playfield a disc is drawn, under the lamps and the shades. */
+const DISC_LIFT = 0.01;
 
 /** How brightly a lit stand-up target glows. */
 const TARGET_GLOW = 1.1;
@@ -561,6 +565,22 @@ const TableView = component(
       return mesh;
     });
 
+    // Each disc is the field's own art where it lies, turning.
+    const discMeshes = (machine.discs ?? []).map(({ at, radius }) => {
+      const geometry = keep(new THREE.CircleGeometry(radius, 64));
+      const { position, uv } = geometry.attributes;
+      for (let i = 0; i < position.count; i++) {
+        uv.setXY(
+          i,
+          (at[0] + position.getX(i) - box.min[0]) / spanX,
+          (at[1] + position.getY(i) - box.min[1]) / spanY,
+        );
+      }
+      const mesh = new THREE.Mesh(geometry.rotateX(-Math.PI / 2), materials.print);
+      mesh.position.set(at[0], DISC_LIFT, -at[1]);
+      return mesh;
+    });
+
     // Each hangs from a group along its top edge, which is what swings.
     const gateHinges = machine.gates.map((gate) => {
       const { centre, length, angle } = wallPose(gate);
@@ -606,6 +626,9 @@ const TableView = component(
       ballMesh.quaternion.set(rotation.x, rotation.y, rotation.z, rotation.w);
       for (let i = 0; i < flipperMeshes.length; i++) {
         flipperMeshes[i].rotation.y = table.flipperAngle(i) * DEGREES;
+      }
+      for (let i = 0; i < discMeshes.length; i++) {
+        discMeshes[i].rotation.y = table.discAngle(i) * DEGREES;
       }
       const closed = last === undefined ? 1 : 1 - Math.exp(-(time - last) / 1000 / GATE_TIME);
       last = time;
@@ -824,6 +847,8 @@ const TableView = component(
             )
           : []),
         ...gateHinges.map((hinge) => $(hinge)),
+        ...discMeshes.map((mesh) => $(mesh)),
+        Ornaments(ctx, machine, parts.ornament ?? parts.rail),
         LampsView(ctx, decor, lights, trail, table),
         PickupsView(ctx, pickups),
         ...flipperMeshes.map((mesh) => $(mesh)),

@@ -2,6 +2,7 @@ import { cascadeMachine } from "./cascade.ts";
 import { crownMachine } from "./crown.ts";
 import { deltaMachine } from "./delta.ts";
 import { formMachine } from "./form.ts";
+import { meridianMachine } from "./meridian.ts";
 import { novaMachine } from "./nova.ts";
 import { summitMachine } from "./summit.ts";
 import type { Machine } from "./types.ts";
@@ -18,6 +19,7 @@ export const TABLES = {
   summit: summitMachine,
   nova: novaMachine,
   form: formMachine,
+  meridian: meridianMachine,
 } as const satisfies Record<string, Machine>;
 
 export type TableId = keyof typeof TABLES;
@@ -30,6 +32,7 @@ export const TABLE_NOTES: Record<TableId, string> = {
   summit: "A climb to a deck",
   nova: "Targets to light",
   form: "A hook and a long ramp",
+  meridian: "A turning clock face",
 };
 
 /** Every table's id, in the order `TABLES` lists them. */

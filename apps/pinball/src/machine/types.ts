@@ -179,6 +179,35 @@ export interface Insert {
 }
 
 /**
+ * A disc let into the playfield, level with it, that turns at `speed` degrees
+ * a second, anticlockwise if that is more than 0. It drags a ball rolling over
+ * it the way it turns. The physics' header has the rules.
+ */
+export interface Disc {
+  at: Point;
+  radius: number;
+  speed: number;
+}
+
+/**
+ * Something that stands on the table for the eye alone, where the ball never
+ * gets to: a toothed wheel lying flat, which turns at `speed` degrees a second,
+ * or a turned shape, whose `profile` is its radius at each length along its
+ * middle, standing up or leaning `lean` degrees from upright towards `way`, in
+ * degrees as the drawing has them. `base` is how high it starts.
+ */
+export type Ornament =
+  | { kind: "gear"; at: Point; base: number; radius: number; teeth: number; speed: number }
+  | {
+      kind: "turned";
+      at: Point;
+      base: number;
+      profile: readonly (readonly [radius: number, along: number])[];
+      lean?: number;
+      way?: number;
+    };
+
+/**
  * A flipper turns about `pivot`. `rest` is the angle it lies at and `raised`
  * the angle it swings to while its button is held, both in degrees measured
  * anticlockwise from the +x axis as a drawing would, so a left flipper lies at
@@ -249,6 +278,9 @@ export interface Machine {
   /** Left and right, in that order. */
   flippers: readonly [Flipper, Flipper];
   upperFlippers: UpperFlipper[];
+  /** The turning discs in the playfield. */
+  discs?: readonly Disc[];
+  ornaments?: readonly Ornament[];
   /** The lamps the drawing places, or none to have them placed by rule. */
   inserts: Insert[];
   /**

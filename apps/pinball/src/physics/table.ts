@@ -2,7 +2,7 @@
 // but no "main", which the browser build resolves and a plain node resolution,
 // such as the one under the tests, does not.
 import RAPIER from "@dimforge/rapier3d/rapier.js";
-import type { Flipper, Machine, OnLevel, Point } from "../machine/types.ts";
+import type { Disc, Flipper, Machine, OnLevel, Point } from "../machine/types.ts";
 import {
   allFlippers,
   alongLine,
@@ -113,6 +113,12 @@ import {
  * track. That is a hit of the target's kind, it is live no more, and one with
  * a kick kicks the ball away from its middle as a bumper does.
  *
+ * A disc (`Disc`) is a floor of its own, level with the playfield's and turning.
+ * While the ball's middle is over one the disc is under it and the playfield is
+ * not, and otherwise the playfield is, so there is no edge between the two to
+ * trip on. What the disc does to the ball is friction alone, which Rapier works
+ * out from how fast the disc's surface goes under it.
+ *
  * A flap is lifted (`gateLifted`) while the ball is in its way and it is
  * open, and on the flap's level rather than over it or under it. That is for
  * the drawing, and the physics does not read it.
@@ -172,6 +178,9 @@ const FACE_MARGIN = 0.5;
 
 /** A stand-up target: a plastic plate on a leaf spring. */
 const STAND_UP_RESTITUTION = 0.45;
+
+/** A disc's surface grips more than the playfield's lacquer. */
+const DISC_FRICTION = 1;
 
 /** Steel: a rail gives back little and lets the ball slide along it. */
 const RAIL_RESTITUTION = 0.2;
@@ -452,6 +461,15 @@ export class Table {
   /** Per flap, whether it is shut. */
   private readonly shut: boolean[];
   private readonly lines: TrackLine[];
+  private readonly floor: RAPIER.Collider;
+  private readonly discs: readonly Disc[];
+  private readonly discBodies: RAPIER.RigidBody[];
+  private readonly discColliders: RAPIER.Collider[] = [];
+  /** How far round each disc is, in degrees. */
+  private readonly discAngles: number[];
+  private readonly discRotation = rotation();
+  /** The disc the ball is over, or -1 over none. */
+  private overDisc = -1;
   /**
    * On a table of more than one level, the glass over the playfield alone
    * (the header's rules).
@@ -524,7 +542,7 @@ export class Table {
     const floor = RAPIER.ColliderDesc.cuboid(spanX / 2, FLOOR_THICKNESS / 2, spanY / 2)
       .setTranslation(centreX, -FLOOR_THICKNESS / 2, centreZ)
       .setFriction(BALL_FRICTION);
-    this.world.createCollider(bouncy(floor, BOARD_RESTITUTION), fixed);
+    this.floor = this.world.createCollider(bouncy(floor, BOARD_RESTITUTION), fixed);
     // The glass, which keeps a ball that hops from leaving the table.
     const glassAt = (height: number) => {
       const glass = RAPIER.ColliderDesc.cuboid(spanX / 2, 0.5, spanY / 2).setTranslation(
@@ -617,6 +635,24 @@ export class Table {
       }
       this.world.createCollider(bouncy(hull.setFriction(BALL_FRICTION), BOARD_RESTITUTION), fixed);
     }
+    this.discs = machine.discs ?? [];
+    this.discAngles = this.discs.map(() => 0);
+    this.discBodies = this.discs.map(({ at, radius }) => {
+      const body = this.world.createRigidBody(
+        RAPIER.RigidBodyDesc.kinematicPositionBased().setTranslation(
+          at[0],
+          -FLOOR_THICKNESS / 2,
+          -at[1],
+        ),
+      );
+      // Wider than the disc, so that a ball at its edge is not at the collider's.
+      const desc = RAPIER.ColliderDesc.cylinder(FLOOR_THICKNESS / 2, radius + machine.ballRadius)
+        .setFriction(DISC_FRICTION)
+        .setFrictionCombineRule(RAPIER.CoefficientCombineRule.Max)
+        .setEnabled(false);
+      this.discColliders.push(this.world.createCollider(bouncy(desc, BOARD_RESTITUTION), body));
+      return body;
+    });
     this.gateLines = machine.gates.map(gateLine);
     this.shut = machine.gates.map(() => false);
     for (const [index, gate] of machine.gates.entries()) {
@@ -880,6 +916,7 @@ export class Table {
       this.flipperBodies[i].setNextKinematicRotation(turnAbout(this.angles[i], this.rotations[i]));
     }
     this.turnGates();
+    this.turnDiscs();
     // Under the cover once it fits, and then until it goes into a track.
     if (this.cover && !this.covered && this.riding < 0) {
       const { ballRadius, partHeight } = this.machine;
@@ -994,6 +1031,31 @@ export class Table {
         this.setShut(i, through > 0);
       }
     }
+  }
+
+  /** Turn the discs a step, and put the ball on the one it is over, if any. */
+  private turnDiscs(): void {
+    let over = -1;
+    for (let i = 0; i < this.discs.length; i++) {
+      const { at, radius, speed } = this.discs[i];
+      this.discAngles[i] = (this.discAngles[i] + speed * STEP) % 360;
+      this.discBodies[i].setNextKinematicRotation(turnAbout(this.discAngles[i], this.discRotation));
+      if (Math.hypot(this.ballPoint[0] - at[0], this.ballPoint[1] - at[1]) < radius) {
+        over = i;
+      }
+    }
+    if (over !== this.overDisc) {
+      this.overDisc = over;
+      this.floor.setEnabled(over < 0);
+      for (let i = 0; i < this.discColliders.length; i++) {
+        this.discColliders[i].setEnabled(i === over);
+      }
+    }
+  }
+
+  /** How far round disc `index` is, in degrees of the drawing. */
+  discAngle(index: number): number {
+    return this.discAngles[index];
   }
 
   private setShut(i: number, shut: boolean): void {

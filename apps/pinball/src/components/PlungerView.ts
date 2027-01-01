@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { $, children, useFrame } from "justdom-three";
-import { component, effects, onCleanup } from "justdom-signal";
+import { component, onCleanup } from "justdom-signal";
 import { laneFloor, slab, WALL_THICKNESS } from "../machine/geometry.ts";
 import type { Machine } from "../machine/types.ts";
 import type { PlungerRod } from "../plunger.ts";
@@ -28,6 +28,8 @@ export const TRAVEL = 3.5;
 const ROD_RADIUS = 0.4;
 const TIP_RADIUS = 0.6;
 const TIP_LENGTH = 0.5;
+/** How far the tip's face is under the floor's top, or the two would flicker. */
+const TIP_SUNK = 0.05;
 
 /**
  * The collar, far enough under the lane's floor that the rod's swing past its
@@ -120,8 +122,8 @@ const PlungerView = component(
     );
     const colouredGeometry = joined(
       turned(
-        [0, 0],
-        [TIP_RADIUS * 0.8, 0],
+        [0, TIP_SUNK],
+        [TIP_RADIUS * 0.8, TIP_SUNK],
         [TIP_RADIUS, 0.15],
         [TIP_RADIUS, TIP_LENGTH],
         [0, TIP_LENGTH],
@@ -186,10 +188,9 @@ const PlungerView = component(
       spring.scale.z = 1 - back / SPRING_LENGTH;
     });
 
-    return $(new THREE.Group(), [
-      effects((o) => {
-        o.position.set(machine.plunger.rest[0], machine.ballRadius, -tipAt);
-      }),
+    const whole = new THREE.Group();
+    whole.position.set(machine.plunger.rest[0], machine.ballRadius, -tipAt);
+    return $(whole, [
       children(
         $(moving, [
           children(

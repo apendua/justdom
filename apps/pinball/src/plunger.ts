@@ -1,4 +1,4 @@
-import { MIN_LAUNCH } from "./game/Game.ts";
+import { strengthAt } from "./game/Game.ts";
 
 /**
  * How far back the plunger's rod stands, as a share of its full travel: 0 at
@@ -20,8 +20,9 @@ import { MIN_LAUNCH } from "./game/Game.ts";
  *   new game, or a ball gone from the lane. The rod goes home and never past
  *   it, since the ball may be waiting there.
  *
- * The time is the frame's, which is none while the game is paused, so the rod
- * then stands still in any of them.
+ * The time is the page's, as the charge's is, and the Ball speed setting leaves
+ * it alone. A paused game's frames have none, so the rod then stands still in
+ * any of the three.
  */
 
 /** How fast the rod follows the hand, in seconds. */
@@ -59,8 +60,7 @@ export class PlungerRod {
     }
     this.held = pull !== null;
     if (pull !== null) {
-      const hand = MIN_LAUNCH + (1 - MIN_LAUNCH) * pull;
-      this.at += (hand - this.at) * (1 - Math.exp(-dt / HOLD_TIME));
+      this.at += (strengthAt(pull) - this.at) * (1 - Math.exp(-dt / HOLD_TIME));
       return;
     }
     this.since += dt;

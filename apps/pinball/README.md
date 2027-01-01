@@ -272,8 +272,8 @@ no wall could take the ball below it, and the wall test says so.
 
 The Ball speed setting runs the table's clock faster or slower than the page's, from half speed to
 one and a half: the ball and the flippers' swing go together, as a film does, while the plunger's
-charge stays on the player's own clock. A frame still steps at most a tenth of a second of the
-table's time.
+charge and its rod stay on the player's own clock. A frame still steps at most a tenth of a second
+of the table's time.
 
 A stand-up target is a fixed box that gives back 0.45 of the ball's speed and is reported like a
 post. Which targets are lit is the game's, not the physics': `game/Banks.ts` lights a target that is

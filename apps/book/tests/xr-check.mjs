@@ -25,7 +25,9 @@
  * - in a session only the open pages' pictures move, and none while a leaf
  *   turns, and after it they all move again;
  * - a link on the contents page and the arrow keys turn it;
- * - the button on a page switches the text to Polish.
+ * - the button on a page switches the text to Polish;
+ * - the other one reads the open pages aloud, until it is pressed again, the
+ *   language is switched or the book is turned.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -135,6 +137,12 @@ async function onPage(page, number, selector) {
 /** @param {import("playwright-core").Browser} browser @param {string} url */
 async function open(browser, url) {
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 } });
+  // The story's voice is an element outside the document.
+  await page.addInitScript(() => {
+    window.Audio = new Proxy(window.Audio, {
+      construct: (Audio, args) => /** @type {any} */ (window.voice = new Audio(...args)),
+    });
+  });
   /** @type {string[]} */
   const complaints = [];
   page.on("pageerror", (error) => complaints.push(error.stack ?? error.message));
@@ -262,6 +270,30 @@ async function readStory(browser, url) {
       );
       return [...new Set(numbers)].sort((a, b) => a - b).join(" ");
     });
+  /** The recording that sounds, or "" in silence. It has to get past its start. */
+  const sounding = () =>
+    page.evaluate(async () => {
+      const audio = /** @type {any} */ (window).voice;
+      const from = audio.currentTime;
+      for (let i = 0; i < 50 && !audio.paused && audio.currentTime === from; i++) {
+        await new Promise((done) => setTimeout(done, 100));
+      }
+      return audio.paused || audio.currentTime === from
+        ? ""
+        : /[a-z]+-[0-9]+(?=[^/]*$)/.exec(audio.src)?.[0];
+    });
+  /** The pages whose button says that they are being read. */
+  const reading = () =>
+    page.evaluate(() => {
+      const pages = [...(document.querySelector("#book")?.children ?? [])];
+      return pages.flatMap((sheet, i) => (sheet.querySelector("[data-reading]") ? [i] : [])).join();
+    });
+  /** @param {string} recording @param {string} what */
+  const hears = async (recording, what) => {
+    const [heard, marked] = [await sounding(), await reading()];
+    const wanted = recording.split("-")[1] ?? "";
+    check(heard === recording && marked === wanted, `${what}: "${heard}", marked on "${marked}"`);
+  };
   /** @param {number} first The left page's number. */
   const opensAt = async (first) => {
     await page.waitForSelector(`#book > :nth-child(${first + 1})[data-open]`, {
@@ -289,7 +321,7 @@ async function readStory(browser, url) {
     const tooLong = await page.$$eval(".page", (sheets) =>
       sheets.flatMap((sheet, i) => {
         // The text has to end above the button, and the button over the edge.
-        const button = sheet.querySelector(".language");
+        const button = sheet.querySelector(".buttons");
         const text = [...sheet.querySelectorAll("div[lang]")].find(
           (part) => part.getClientRects().length > 0,
         );
@@ -304,6 +336,39 @@ async function readStory(browser, url) {
     await page.click("#one .language");
   }
   check(await page.isVisible('#one div[lang="en"]'), "and the button switches back to English");
+
+  console.log("\n== the voice on the page");
+  const rows = await page.evaluate(() =>
+    [...(document.querySelector("#book")?.children ?? [])]
+      .flatMap((sheet, i) => (sheet.querySelector(".language + .voice") ? [i] : []))
+      .join(" "),
+  );
+  check(rows === "1 3 5 7 9 11 13 15 16", `both buttons are on odd pages and the last: ${rows}`);
+  const files = await page.evaluate(async () => {
+    const audio = /** @type {any} */ (window).voice;
+    const names = [];
+    // In English, and then in Polish.
+    for (let i = 0; i < 2; i++) {
+      for (const button of document.querySelectorAll(".voice")) {
+        /** @type {HTMLElement} */ (button).click();
+        const loaded = await new Promise((done) => {
+          audio.onloadedmetadata = () => done(audio.duration > 1);
+          audio.onerror = () => done(false);
+        });
+        if (!loaded) names.push(audio.src);
+      }
+      /** @type {HTMLElement} */ (document.querySelector(".language")).click();
+    }
+    return names.join(" ");
+  });
+  check(files === "", `every page has a recording in both languages (${files})`);
+  await hears("", "switching the language stops the voice");
+  await page.click("#one .voice");
+  await hears("en-3", "the button reads page 3");
+  await page.click("#two .voice");
+  await hears("en-7", "another page's reads that one instead");
+  await page.click("#two .voice");
+  await hears("", "a second press stops it");
 
   await page.setViewportSize({ width: 360, height: 740 });
   // The pages are fitted on the resize event.
@@ -353,8 +418,15 @@ async function readStory(browser, url) {
   await frames(page, 30);
   await shoot(page, "story-polish");
 
+  await aimAt(page, head, await onPage(page, 7, "#two .voice"));
+  await press(page, "trigger");
+  await hears("pl-7", "the button beside it reads the pages in Polish");
+  await frames(page, 30);
+  await shoot(page, "story-voice");
+
   await page.keyboard.press("ArrowLeft");
   await opensAt(4);
+  await hears("", "and the voice stops once the book is turned");
   check((await moving()) === "5", `an arrow key turns back, to the embers: ${await moving()}`);
 
   await page.setViewportSize({ width: 360, height: 740 });

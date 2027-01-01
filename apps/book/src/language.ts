@@ -1,4 +1,4 @@
-type Language = "en" | "pl";
+export type Language = "en" | "pl";
 
 /** The other language than the text's, and what it is called in it. */
 const OTHER: Record<Language, { language: Language; name: string }> = {
@@ -7,21 +7,27 @@ const OTHER: Record<Language, { language: Language; name: string }> = {
 };
 
 /**
- * Put a button on every page that has text, which switches the whole book
- * between English and Polish. The markup holds the text in both, and from here
+ * Put a button in every row, which switches the whole book between English and
+ * Polish. The markup holds the text in both, and from here
  * on only the one that is shown stays in the document: a page is drawn sooner
  * without the other, though it is hidden.
+ *
+ * @param onSwitch Is told the language that the book is in from now on.
  */
-export function addLanguageButtons(book: HTMLElement): void {
+export function addLanguageButtons(
+  book: HTMLElement,
+  rows: Iterable<HTMLElement>,
+  onSwitch: (language: Language) => void,
+): void {
   const texts = [...book.querySelectorAll('div[lang="en"]')].map((en) => ({
     en,
     pl: en.parentElement!.querySelector('div[lang="pl"]')!,
   }));
-  const buttons = [...book.querySelectorAll(".page:has(div[lang])")].map((page) => {
+  const buttons = [...rows].map((row) => {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "language";
-    page.append(button);
+    row.prepend(button);
     return button;
   });
 
@@ -40,6 +46,7 @@ export function addLanguageButtons(book: HTMLElement): void {
     }
     shown = language;
     label();
+    onSwitch(language);
   };
 
   for (const { pl } of texts) {

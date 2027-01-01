@@ -261,8 +261,8 @@ export function drawBook(ctx, turning, placement, preset) {
   };
 
   /**
-   * Lay a strip over the outer part of the open page under it, which hardly
-   * bends there.
+   * Lay a strip flat over the outer part of the open page under it, high
+   * enough that the page does not arch through it.
    *
    * @param {number} i 0 for the right side, 1 for the left.
    * @param {number} spineAngle The page's, upwards from level.
@@ -275,7 +275,11 @@ export function drawBook(ctx, turning, placement, preset) {
     leafPoint(along, width, spineAngle, edgeAngle, _inner);
     leafPoint(width, width, spineAngle, edgeAngle, _outer);
     const fall = Math.atan2(_inner.z - _outer.z, _outer.x - _inner.x);
-    slant(strips[i], i === 0 ? 1 : -1, fall, bottom + _inner.z + along * Math.sin(fall), 1);
+    // How far the page rises over the line between the strip's two ends.
+    const bend = preset.edgeShare * (spineAngle - edgeAngle);
+    const rise = (width * preset.edgeShare * Math.tan(bend / 4)) / 2;
+    const start = bottom + rise + _inner.z + along * Math.sin(fall);
+    slant(strips[i], i === 0 ? 1 : -1, fall, start, 1);
   };
 
   /** What takes the rays on each side: the guard, and the strip over it. */

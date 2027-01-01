@@ -254,6 +254,30 @@ describe("the hit index of a curved panel", () => {
     }
   }
 
+  test("samples a turned card on a leaf that is rolled up away from the viewer", () => {
+    const panel = curvedPanel(
+      {
+        shape: "leaf",
+        hinge: "left",
+        angle: () => 1.5,
+        edgeAngle: () => -1.5,
+        isAtRest: () => true,
+      },
+      [{ size: [300, 300], at: [620, 400, 0], turn: [0, 30] }],
+    );
+    const [mesh] = panel.meshes;
+    const card = /** @type {THREE.Object3D} */ (mesh.parent);
+    const target = new THREE.Vector3();
+    for (let x = -140; x <= 140; x += 20) {
+      const flat = new THREE.Vector3(x, 30, 0).applyMatrix4(card.matrix);
+      const from = panel.placed(flat.clone().add(new THREE.Vector3(5, -8, -60)));
+      const at = panel.placed(flat.clone());
+      const ray = new THREE.Ray(from, at.sub(from).normalize());
+      assert.ok(panel.curve.ray.set(ray).sample(card.matrixWorld, target), `${x}`);
+      assert.ok(panel.container.worldToLocal(target).distanceTo(flat) < 1e-5, `${x}`);
+    }
+  });
+
   /** In front of the panel, near the axis of a quarter turn. */
   const EYE = new THREE.Vector3(0, 0, 4);
   /** Two boxes one on the other, at the panel's left edge. */

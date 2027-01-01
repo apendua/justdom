@@ -350,12 +350,8 @@ describe("where the parts of a book lie", () => {
           const at = { x: 0, z: 0, angle: 0 };
           const { x, z } = leafPoint(along * WIDTH, WIDTH, spine - tilt, edge - tilt, at);
           const page = top + lift - dip + z;
-          near(
-            topAt(strip, way * x, 0),
-            page + 3 * GAP,
-            `the ${side} strip at ${turned}`,
-            0.1 * GAP,
-          );
+          const over = topAt(strip, way * x, 0) - page;
+          assert.ok(over > 2.9 * GAP && over < 4 * GAP, `the ${side} strip at ${turned}: ${over}`);
           assert.ok(topAt(strip, way * x, 0) > topAt(guard, way * x) + GAP / 2, "over the guard");
         }
       }

@@ -324,8 +324,8 @@ import {
  *   since it goes with where the panel stands.
  *   `{ shape: "leaf", hinge, angle, edgeAngle, lift, isAtRest }` turns the
  *   panel about its left or right edge as a page of a book instead
- *   (`LeafOptions`). While it is not at rest it takes no rays, and the strips of `draggable` stay where
- *   they are for the flat panel.
+ *   (`LeafOptions`). While it is not at rest it takes no rays, and the
+ *   strips of `draggable` stay where they are for the flat panel.
  * @property {readonly PortalPlugin[]} [plugins] Element plugins for this
  *   panel alone, asked before the ones the scene registered through
  *   `render()`'s `portalPlugins` and before the portal's own dispatch. For

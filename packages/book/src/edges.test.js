@@ -321,6 +321,24 @@ describe("the strip", () => {
     assert.equal(opening.get(), 4);
   });
 
+  it("is over the whole arched page when it is as wide as that", async () => {
+    for (const edgeShare of [0.6, 1]) {
+      for (const way of /** @type {const} */ ([1, -1])) {
+        for (const share of [0.05, 0.3, 0.5, 0.7, 0.95]) {
+          const { page, aim, press, opening } = await mounted({
+            content,
+            preset: { ...hardcover, edgeShare },
+          });
+          let pressed = 0;
+          page(way > 0 ? 5 : 4).addEventListener("click", () => (pressed += 1));
+          aim(way * (1 - edgeShare * share) * WIDTH, 0);
+          press();
+          assert.deepEqual([pressed, opening.get()], [0, 3 + way], `${share} of ${edgeShare}`);
+        }
+      }
+    }
+  });
+
   it("is not there on a side with no leaf, and the page has its place", async () => {
     // Open at the front cover, and closed at the back.
     for (const [at, way, number] of /** @type {const} */ ([

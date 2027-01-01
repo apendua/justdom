@@ -684,7 +684,9 @@ export class BentRay {
   #reachLeaf(deepest) {
     const { uCurve, uLeaf } = this.#curve.uniforms;
     deepest ??= 2 * uCurve.value.x;
-    let to = this.#lands(uLeaf.value.w - deepest - 1);
+    // No deeper than the axis, where that is behind the leaf.
+    const behind = this.#curvature < 0 ? 1 / this.#curvature : -Infinity;
+    let to = this.#lands(Math.max(uLeaf.value.w - deepest - 1, behind));
     // Where the ray is nearest the axis, and turns from or to the front.
     const turns = (this.#hingeDz / this.#curvature - this.#b) / this.#a;
     let from = 0;

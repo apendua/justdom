@@ -398,6 +398,12 @@ describe("where the parts of a book lie", () => {
         // Dark by the spine and clear at the free edge, which comes down.
         assert.ok(color.getW(0) > 0.01 && color.getW(16) === 0);
       }
+      // Over the page, and under that of a thin leaf that only begins to turn.
+      for (const [i, name] of ["book-right-block", "book-left-block"].entries()) {
+        const paper = book.part(name).geometry.attributes.position.getZ(0);
+        const shade = shades[i].position.z + shades[i].geometry.attributes.position.getZ(0);
+        assert.ok(shade - paper > 1.2 * GAP && shade - paper < GAP + 0.0002, name);
+      }
     }
   });
 

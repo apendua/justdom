@@ -34,6 +34,11 @@ export const GAP = 0.0003;
 /** How far the shadow on a turning leaf lies above its paper: over the page. */
 const SHADE_GAP = 3 * GAP;
 /**
+ * The same on an open page, which hardly bends: under a leaf that has only
+ * begun to turn, or is about to land.
+ */
+const REST_SHADE_GAP = 1.5 * GAP;
+/**
  * How far above a side's top leaf the guard ends and the strip lies: both over
  * the page there, and the strip over the guard. Close to the page, so that a
  * slanted ray meets the strip where it would meet the page.
@@ -507,14 +512,20 @@ function createParts(preset, width, height) {
   });
   paper.mesh.name = "book-paper";
 
-  // A sheet over each side of the leaf, since a page may have a background of
-  // its own, which hides anything painted on the paper.
-  const createShade = (/** @type {number} */ way, /** @type {number} */ columns) =>
+  /**
+   * A sheet over each side of the leaf, since a page may have a background of
+   * its own, which hides anything painted on the paper.
+   *
+   * @param {number} way 1 for the front, -1 for the back.
+   * @param {number} columns
+   * @param {number} gap How far above the paper.
+   */
+  const createShade = (way, columns, gap) =>
     new BentSheet({
       width,
       height,
       columns,
-      lift: way * (paperThickness / 2 + SHADE_GAP),
+      lift: way * (paperThickness / 2 + gap),
       material: new THREE.MeshBasicMaterial({
         vertexColors: true,
         transparent: true,
@@ -524,14 +535,14 @@ function createParts(preset, width, height) {
       tint: { flat: [0.08, 0.05, 0.02, 0], upright: [0.08, 0.05, 0.02, 0.32] },
     });
   const shades = [1, -1].map((way) => {
-    const shade = createShade(way, COLUMNS);
+    const shade = createShade(way, COLUMNS, SHADE_GAP);
     shade.mesh.name = way > 0 ? "book-front-shade" : "book-back-shade";
     shade.mesh.renderOrder = SHADE_ORDER;
     return shade;
   });
   // And over the open pages, where they rise out of the gutter.
   const restShades = [1, -1].map((way) => {
-    const shade = createShade(way, OPEN_COLUMNS);
+    const shade = createShade(way, OPEN_COLUMNS, REST_SHADE_GAP);
     shade.mesh.name = way > 0 ? "book-right-shade" : "book-left-shade";
     shade.mesh.renderOrder = SHADE_ORDER;
     return shade;

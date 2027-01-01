@@ -31,23 +31,27 @@ there.
 
 ## The pictures
 
-Each picture is a file in `src/pictures`, and `data-picture` in `index.html` names it. The ones
-there now are placeholders for painted artwork to come. To swap one, replace its file: the page
-needs no change. `src/pictures.ts` puts the file's markup in the page, so the classes on its groups
-are animated by the end of `src/story.css`, and a file may use any of them.
+Each picture is named by `data-picture` in `index.html`, and `src/pictures.ts` puts the file of that
+name in `src/pictures` there. The story's seven are painted clips that loop, and the two on the
+covers are drawings.
 
-- A full page is drawn on `viewBox="0 0 480 680"`, and a picture over text is 384 wide. The three
-  there now are 220 to 300 tall. The height is free, as long as the text under it still ends above
-  the button in both languages, which the check below looks at.
-- A painted layer is an `<image>` inside the SVG, with its file in `public/` and the whole path in
-  its `href`, such as `/demos/book/art/mountain.webp`. Put it in a `<g>` with a class to move it.
-- The files are all in one document, so an `id` in one of them must not be in another.
+- A clip is a silent `.mp4` whose end runs into its start, with its first frame beside it as a
+  `.webp`, which the page shows until the clip has loaded or where a browser will not play it. To
+  swap one, replace both files:
+  `ffmpeg -i carrow.mp4 -frames:v 1 -c:v libwebp -quality 78 carrow.webp`.
+- A full page shows a clip at 480 by 680, and the ones there now are 720 by 1008. A picture over
+  text is 384 wide and 219 tall, or 288 with the class `tall`, from clips of 1008 by 576 and 960
+  by 720. `src/story.css` sets the sizes, and what does not fit is cropped. The text under a picture
+  has to end above the button in both languages, which the check below looks at.
+- A drawing is an `.svg`, on `viewBox="0 0 480 680"` for a full page. Its markup goes in the page,
+  so `src/story.css` can move a group by its class, as it does the flame on the back cover. All of
+  them are in one document, so an `id` in one must not be in another.
 
 In a session only the open pages' pictures move, and none while a leaf turns. The book keeps the
 pages on either side ready, and everything that moves on them would be read again every frame with
 nobody to see it. `src/pictures.ts` marks the open pages on `bookturnend` and clears the marks on
-`bookturnstart`, and the stylesheet pauses the rest. Nothing moves for a reader whose system asks
-for reduced motion.
+`bookturnstart`. By those marks it pauses the clips, and the stylesheet the drawings. Nothing moves
+for a reader whose system asks for reduced motion.
 
 ## The test pages
 

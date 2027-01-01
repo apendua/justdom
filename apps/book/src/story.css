@@ -82,9 +82,23 @@ body {
   display: block;
   overflow: hidden;
 }
+/* The size is set here, since a clip has none of its own until it has loaded. */
+.picture video {
+  display: block;
+  width: 480px;
+  height: 680px;
+  object-fit: cover;
+}
+.picture.half video {
+  width: 384px;
+  height: 219px;
+  border-radius: 6px;
+}
+.picture.half.tall video {
+  height: 288px;
+}
 .half {
   margin: 0 -8px 20px;
-  border-radius: 6px;
 }
 p {
   margin: 0;
@@ -225,99 +239,9 @@ a:hover {
   color: #e6c877;
 }
 
-/* How the pictures move. Each class is on a group or a shape of an SVG. */
-.star {
-  fill: #fff;
-  animation: twinkle 3s ease-in-out infinite alternate;
-}
-.s1 {
-  animation-delay: -1.2s;
-  animation-duration: 4.2s;
-}
-.s2 {
-  animation-delay: -2.1s;
-  animation-duration: 2.3s;
-}
-.snow {
-  animation: fall 16s linear infinite;
-}
-.snow.slow {
-  animation-duration: 24s;
-}
-.pulse {
-  transform-box: fill-box;
-  transform-origin: center;
-  animation: pulse 2.8s ease-in-out infinite alternate;
-}
-.window {
-  animation: twinkle 2.6s ease-in-out infinite alternate;
-}
-.w1 {
-  animation-delay: -0.9s;
-}
-.w2 {
-  animation-delay: -1.7s;
-}
+/* How the flame on the back cover moves. The story's pictures are clips. */
 .flame {
   animation: lick 0.55s ease-in-out infinite alternate;
-}
-.spark {
-  animation: rise 2.4s linear infinite;
-}
-.k1 {
-  animation-delay: -0.8s;
-}
-.k2 {
-  animation-delay: -1.6s;
-}
-.cloud {
-  animation: drift 14s ease-in-out infinite alternate;
-}
-.bob {
-  animation: bob 0.7s ease-in-out infinite alternate;
-}
-.egg {
-  transform-box: fill-box;
-  transform-origin: 50% 100%;
-  animation: rock 3.6s ease-in-out infinite;
-}
-.breathe {
-  transform-origin: 240px 600px;
-  animation: breathe 3.4s ease-in-out infinite alternate;
-}
-.eye {
-  transform-origin: 122px 540px;
-  animation: blink 5s linear infinite;
-}
-.flap {
-  animation: flap 0.9s ease-in-out infinite alternate;
-}
-.soar {
-  animation: soar 1.8s ease-in-out infinite alternate;
-}
-.orbit {
-  animation: orbit 7s linear infinite;
-}
-@keyframes twinkle {
-  from {
-    opacity: 1;
-  }
-  to {
-    opacity: 0.35;
-  }
-}
-@keyframes fall {
-  to {
-    transform: translateY(680px);
-  }
-}
-@keyframes pulse {
-  from {
-    transform: scale(0.94);
-  }
-  to {
-    transform: scale(1.08);
-  }
 }
 @keyframes lick {
   from {
@@ -327,82 +251,8 @@ a:hover {
     transform: scale(0.92, 1.12) skewX(5deg);
   }
 }
-@keyframes rise {
-  from {
-    transform: translateY(0);
-    opacity: 1;
-  }
-  to {
-    transform: translateY(-80px);
-    opacity: 0;
-  }
-}
-@keyframes drift {
-  to {
-    transform: translateX(70px);
-  }
-}
-@keyframes bob {
-  to {
-    transform: translateY(-4px);
-  }
-}
-@keyframes rock {
-  0%,
-  70%,
-  100% {
-    transform: rotate(0);
-  }
-  76% {
-    transform: rotate(-4deg);
-  }
-  84% {
-    transform: rotate(4deg);
-  }
-  92% {
-    transform: rotate(-2deg);
-  }
-}
-@keyframes breathe {
-  to {
-    transform: scale(1, 1.03);
-  }
-}
-@keyframes blink {
-  0%,
-  94%,
-  100% {
-    transform: scaleY(1);
-  }
-  97% {
-    transform: scaleY(0.05);
-  }
-}
-@keyframes flap {
-  from {
-    transform: rotate(16deg) scaleY(1);
-  }
-  to {
-    transform: rotate(-20deg) scaleY(0.7);
-  }
-}
-@keyframes soar {
-  from {
-    transform: translateY(12px);
-  }
-  to {
-    transform: translateY(-14px);
-  }
-}
-@keyframes orbit {
-  from {
-    transform: rotate(0);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-/* While the book is up in a session, only the pages it is open at move. See pictures.ts. */
+/* While the book is up in a session, only the pages it is open at move. See
+   pictures.ts, which does the same with the clips. */
 #book[data-in-session] > :not([data-open]) .picture * {
   animation-play-state: paused;
 }

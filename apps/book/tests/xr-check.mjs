@@ -23,7 +23,7 @@
  * - its pictures move on the page, and not for a reader who asks for less
  *   motion;
  * - in a session only the open pages' pictures move, and none while a leaf
- *   turns;
+ *   turns, and after it they all move again;
  * - a link on the contents page and the arrow keys turn it;
  * - the button on a page switches the text to Polish.
  *
@@ -248,17 +248,18 @@ async function readAtlas(browser, url) {
 async function readStory(browser, url) {
   const { page, complaints } = await open(browser, `${url}?emulator=bare`);
 
-  /** The pages with a picture that moves, by their number. */
+  /** The pages with a picture that moves, a clip or a drawing, by their number. */
   const moving = () =>
     page.evaluate(() => {
       const pages = [...(document.querySelector("#book")?.children ?? [])];
-      const numbers = document
+      const drawn = document
         .getAnimations()
         .filter(({ playState }) => playState === "running")
-        .map(({ effect }) => {
-          const target = /** @type {KeyframeEffect} */ (effect).target;
-          return pages.findIndex((sheet) => sheet.contains(target));
-        });
+        .map(({ effect }) => /** @type {KeyframeEffect} */ (effect).target);
+      const clips = [...document.querySelectorAll("video")].filter(({ paused }) => !paused);
+      const numbers = [...drawn, ...clips].map((target) =>
+        pages.findIndex((sheet) => sheet.contains(target)),
+      );
       return [...new Set(numbers)].sort((a, b) => a - b).join(" ");
     });
   /** @param {number} first The left page's number. */
@@ -275,6 +276,8 @@ async function readStory(browser, url) {
   const all = "2 5 6 9 10 14 16 17";
   check((await moving()) === all, `every picture moves: on ${await moving()}`);
   await page.emulateMedia({ reducedMotion: "reduce" });
+  // The page hears of it in its next frame.
+  await frames(page, 2);
   check((await moving()) === "", "and none does for a reader who asks for less motion");
   await page.emulateMedia({ reducedMotion: null });
   for (const [code, language] of [
@@ -333,6 +336,13 @@ async function readStory(browser, url) {
   check((await moving()) === "", `nothing moves while leaves turn: ${await moving()}`);
   await opensAt(6);
   check((await moving()) === "6", `open at chapter two, only its picture moves: ${await moving()}`);
+  const runs = await page.$eval("#book > :nth-child(7) video", async (element) => {
+    const video = /** @type {HTMLVideoElement} */ (element);
+    const from = video.currentTime;
+    await new Promise((done) => setTimeout(done, 500));
+    return video.currentTime !== from;
+  });
+  check(runs, "and its clip runs");
   await shoot(page, "story-chapter-two");
 
   await aimAt(page, head, await onPage(page, 7, "#two .language"));
@@ -351,6 +361,12 @@ async function readStory(browser, url) {
   await page.waitForTimeout(300);
   const width = await page.evaluate(() => document.documentElement.scrollWidth);
   check(width <= 360, `on a phone the page stays as wide as the screen in a session: ${width}`);
+
+  await page.evaluate(() =>
+    /** @type {any} */ (window).threeRenderers.at(-1).xr.getSession().end(),
+  );
+  await page.waitForSelector("#book:not([data-in-session])", { timeout: TIMEOUT }).catch(() => {});
+  check((await moving()) === all, `after it every picture moves again: on ${await moving()}`);
 
   checkComplaints(complaints);
   await page.close();

@@ -22,14 +22,13 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      # The demos' music and the videos are in Git LFS, and a build without
-      # them would serve pointer files in their place. This run also keeps the
-      # cache on develop, the one every pull request can read.
-      - name: Fetch the LFS files
-        uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # `rush build` does this too, but would go on and deploy a site that
+      # lacks what could not be fetched.
+      - name: Fetch the sound and video
+        run: node common/scripts/media.mjs pull
       - name: Install canvas's build libraries
         uses: ./.github/actions/canvas-libraries
       - name: Rush install

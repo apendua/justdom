@@ -41,28 +41,37 @@ node common/scripts/install-run-rush.js build
 
 ## Large files
 
-Sound and video are kept in [Git LFS](https://git-lfs.com): every `.mp3`, `.wav`, `.mp4`, `.webm`
-and `.mov`, by the rules in [`.gitattributes`](.gitattributes). Install `git-lfs` and run
-`git lfs install --skip-repo` once on your machine, before cloning if you can. `rush install` adds
-the hook that uploads the files on a push
-([`common/git-hooks/pre-push`](common/git-hooks/pre-push)).
-
-In a clone made without `git-lfs`, those files are small text pointers until `git lfs pull`, and a
-video committed there goes into the history whole. CI fails a pull request when any of its commits
-holds such a file, even one mended later, so rewrite the commit that added it:
-`git add --renormalize <file>` and amend.
-
-Images stay in plain Git, since most are small and change rarely. Add one over 500 kB to LFS by its
-path, before its first commit:
+Git holds no sound or video: every `.mp3`, `.wav`, `.mp4`, `.webm` and `.mov` is in a public
+Cloudflare R2 bucket, served at `https://media.justdom.dev`. A `media.json` in each project lists
+its files and the SHA-256 of each, which is also the file's name in the bucket.
+[`common/scripts/media.mjs`](common/scripts/media.mjs) moves them, with `curl`:
 
 ```
-git lfs track --filename apps/book/src/pictures/map.png
+node common/scripts/media.mjs pull     # fetch what is missing or out of date
+node common/scripts/media.mjs status   # list what is new, changed or deleted here
+node common/scripts/media.mjs push     # upload it, and update media.json
 ```
 
-GitHub counts every download of an LFS file against the account's monthly bandwidth, CI's included.
-So a workflow that needs the files gets them with the
-[`lfs-files`](.github/actions/lfs-files/action.yml) action, which caches them, and not with
-`lfs: true` on `actions/checkout`.
+`rush build` pulls first. Pull by hand before starting a demo from a fresh clone, and after
+switching to a branch with other files. Fetching needs no key, so a fork builds as it is. It leaves
+a file you have changed alone, unless you add `--force`.
+
+To add or replace a file, put it in place, run `push`, and commit `media.json`. Git ignores the file
+itself, so `git status` does not show it. `push` takes the bucket's key from `R2_ACCESS_KEY_ID`,
+`R2_SECRET_ACCESS_KEY` and `R2_ACCOUNT_ID`, which only maintainers and their Claude sessions have.
+In a pull request from a fork, link to the file, and a maintainer uploads it. Nothing in the bucket
+is ever replaced or deleted, so an old commit still builds.
+
+Images stay in Git, since most are small and change rarely. For one over 500 kB, add its path to
+`.gitignore` and name it to `push`:
+
+```
+node common/scripts/media.mjs push apps/book/src/pictures/map.png
+```
+
+CI fails a pull request when any of its commits holds sound or video, even one removed later, so
+rewrite the commit that added it. Commits from before 2027 have these files in Git LFS, and may no
+longer find them there.
 
 ## The patch on three
 

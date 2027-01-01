@@ -90,3 +90,11 @@ site/.vitepress/cache/
 
 # The docs' code blocks, written out by site/scripts/snippets.mjs for tsc.
 site/.snippets/
+
+# Sound and video, which are in Cloudflare R2. Each project's media.json lists
+# its own, and common/scripts/media.mjs fetches and uploads them.
+*.mp3
+*.wav
+*.mp4
+*.webm
+*.mov

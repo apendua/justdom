@@ -80,12 +80,12 @@ jobs:
       contents: read
     steps:
       - uses: actions/checkout@v7
-      # Knights plays an mp3 that the repository keeps in LFS.
-      - name: Fetch the LFS files
-        uses: ./.github/actions/lfs-files
       - uses: actions/setup-node@v7
         with:
           node-version: 22
+      # Knights and the book have some, which the repository does not hold.
+      - name: Fetch the sound and video
+        run: node common/scripts/media.mjs pull
       - name: Install canvas's build libraries
         uses: ./.github/actions/canvas-libraries
       - name: Rush install

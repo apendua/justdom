@@ -16,7 +16,9 @@
   "eventHooks": {
     "preRushInstall": [],
     "postRushInstall": [],
-    "preRushBuild": [],
+    // A build without the sound and video would be cached, and used again
+    // once they are there.
+    "preRushBuild": ["node common/scripts/media.mjs pull"],
     "postRushBuild": []
   },
   "projects": [

@@ -38,13 +38,13 @@ stops it, and so does switching the language, turning the book to other pages, a
 ending a session. A leaf that is pulled and falls back does not.
 
 The recordings are in `src/voice`, named by the language and the number of the page: `pl-5.mp3` is
-page 5 in Polish. They are kept in Git LFS, and none is fetched before its button is pressed. **A
-change to the text in `index.html` needs the recording of its page made again**, which nothing
-checks. They were made with ElevenLabs' `eleven_v4`, in English by the voice "Melanie - Soothing
-Bedtime Storyteller" (`D0obDczYiGCSgZpNN4XU`) and in Polish by "Agnieszka - Soft and Lyrical"
-(`73Iw2lbVd27GNnvvfXaU`), from the text as it is printed, with `[pause]` after "Chapter one." and
-`[long pause]` after the chapter's name. Then each was brought to about -18.5 LUFS, and to 64 kbit/s
-in mono.
+page 5 in Polish. They are not in Git ([CONTRIBUTING.md](../../CONTRIBUTING.md#large-files)), and
+none is fetched before its button is pressed. **A change to the text in `index.html` needs the
+recording of its page made again**, which nothing checks. They were made with ElevenLabs'
+`eleven_v4`, in English by the voice "Melanie - Soothing Bedtime Storyteller"
+(`D0obDczYiGCSgZpNN4XU`) and in Polish by "Agnieszka - Soft and Lyrical" (`73Iw2lbVd27GNnvvfXaU`),
+from the text as it is printed, with `[pause]` after "Chapter one." and `[long pause]` after the
+chapter's name. Then each was brought to about -18.5 LUFS, and to 64 kbit/s in mono.
 
 ## The pictures
 

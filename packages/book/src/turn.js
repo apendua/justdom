@@ -55,3 +55,15 @@ export function hingeHeight(spine, right, left) {
   const upright = (2 * spine) / Math.PI;
   return upright < 1 ? right + (high - right) * upright : high + (left - high) * (upright - 1);
 }
+
+/**
+ * How thick a pile of leaves is that a leaf lies on: a cover at the bottom,
+ * and paper on it. Nothing under a leaf is no height.
+ *
+ * @param {number} count How many leaves are under it.
+ * @param {{ paperThickness: number, boardThickness: number }} preset
+ * @returns {number}
+ */
+export function stackHeight(count, { paperThickness, boardThickness }) {
+  return count > 0 ? boardThickness + (count - 1) * paperThickness : 0;
+}

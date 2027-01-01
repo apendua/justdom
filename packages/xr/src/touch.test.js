@@ -25,7 +25,15 @@ import {
   tapDirection,
 } from "./touch.js";
 import { backdropColor } from "./session.js";
-import { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, configureLoupe, focusLoupe } from "./loupe.js";
+import {
+  LOUPE_RIM,
+  LOUPE_SHADOW,
+  LOUPE_ZOOM,
+  carryHold,
+  configureLoupe,
+  focusLoupe,
+  loupeShown,
+} from "./loupe.js";
 
 /**
  * @param {number} actual
@@ -1097,6 +1105,49 @@ describe("installTouch", () => {
       } finally {
         draggableHands.delete(answer);
       }
+    });
+
+    it("says whether it shows, a frame before it is in sight and as it goes", () => {
+      finger("pointerdown", 200, 400);
+      assert.equal(loupeShown.get(), false, "not for a finger yet undecided");
+      mock.timers.tick(HOLD_MS);
+      assert.equal(loupeShown.get(), true, "as the finger becomes a hold");
+      assert.equal(glass(), null, "while the glass waits for its first copy");
+      mock.timers.tick(0);
+      frames(1);
+      assert.equal(glass()?.state, "hold", "in sight a frame later");
+      finger("pointermove", 200 + 2 * SLOP_PX, 400);
+      assert.equal(loupeShown.get(), true, "through the drag");
+      finger("pointerup", 200 + 2 * SLOP_PX, 400);
+      assert.equal(loupeShown.get(), false);
+      frames(3 * STEP_FRAMES);
+      configureLoupe({ auto: false });
+      finger("pointerdown", 200, 400);
+      mock.timers.tick(HOLD_MS);
+      assert.equal(loupeShown.get(), false, "not while the app wants it and gives no point");
+      focusLoupe({ x: 1, y: 2 });
+      assert.equal(loupeShown.get(), true, "once it gives one");
+      focusLoupe(null);
+      assert.equal(loupeShown.get(), false);
+    });
+
+    it("makes a still hold a drag when the app carries it, and nothing else", () => {
+      assert.equal(carryHold(), false, "no finger");
+      finger("pointerdown", 200, 400);
+      assert.equal(carryHold(), false, "a finger yet undecided");
+      mock.timers.tick(HOLD_MS);
+      assert.equal(carryHold(), true);
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(headset.controllers.right.buttons, ["trigger 1"], "down where it landed");
+      assert.equal(glass()?.state, "drag");
+      assert.equal(carryHold(), false, "a drag already");
+      finger("pointerup", 200, 400);
+      frames(2 * STEP_FRAMES);
+      assert.deepEqual(
+        headset.controllers.right.buttons,
+        ["trigger 1", "trigger 0"],
+        "a lift is the drag's end, not a long press",
+      );
     });
 
     it("lets the touch under the glass reach the layer", () => {

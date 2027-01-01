@@ -1,6 +1,9 @@
-// What `loupe.js` and the touch layer's glass share: the defaults, the look
-// and the point an app last gave. A module with no entry of its own, so
-// that apps reach these only through `focusLoupe` and `configureLoupe`.
+// What `loupe.js` and the touch layer's glass share: the defaults, the look,
+// the point an app last gave and whether the glass shows. A module with no
+// entry of its own, so that apps reach these only through what `loupe.js`
+// exports.
+
+import { Signal } from "justdom-signal";
 
 /**
  * The rim of the magnifying glass by default, while the finger holds, and
@@ -37,7 +40,26 @@ export const loupeLook = {
 export const loupeHook = {
   /** @param {boolean} restyle Whether the look changed, not only the point. */
   changed: (restyle) => {},
+  /**
+   * Make the finger's hold a drag, as a move past `SLOP_PX` would, for
+   * `carryHold`. False while there is no touch layer, or no hold.
+   *
+   * @returns {boolean}
+   */
+  carry: () => false,
 };
+
+/**
+ * Whether the `?touch` hold's magnifying glass shows: true from the moment
+ * the finger's hold brings it up (`auto` in `LoupeOptions`, or
+ * `focusLoupe`) until it hides. It turns true a frame before the glass is
+ * in sight, since the glass waits for its first copy. An app that puts
+ * controls of its own on the page beside a carry, such as buttons for the
+ * other thumb, shows them while this is true, so they come up with the
+ * glass on a still hold, before the finger has moved and the trigger has
+ * gone down. The touch layer sets it; an app only reads it.
+ */
+export const loupeShown = Signal.of(false);
 
 /**
  * The point the magnifying glass shows in place of the ray's, while `set`:

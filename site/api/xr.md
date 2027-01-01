@@ -128,17 +128,19 @@ pinch:
   for a test or a script that looks for it. That is whether the finger holds, not whether the glass
   is in sight: it stays out of sight until its first copy, a frame after it is due, and with
   `auto: false` (below), or on a hold that did not start on a draggable with `auto: "draggable"`,
-  until the app gives a point, so its `display` tells whether it shows. The layer cancels the
-  browser's own long press, so a hold selects none of the page and opens no menu. What the finger
-  does next decides the press:
+  until the app gives a point, so its `display` tells whether it shows, and so does `loupeShown`
+  from `justdom-xr/loupe`, a frame sooner. The layer cancels the browser's own long press, so a hold
+  selects none of the page and opens no menu. What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
-    and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
+    and a finger that only jitters in place never gets that far. So does the app's `carryHold()`
+    (`justdom-xr/loupe`, below), for a hold that has not moved. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets
     the trigger go and parks the controller 2 frames after. A trigger stays down for 2 frames at the
     least, however soon the finger lifts, so the app sees the press. This is what drags a panel's
     rows, cards and handles, and `drag()`'s things.
-  - **Long press.** Lifting within 10 px presses the grip: grip down, 2 frames, grip up, 2 frames,
-    parked. That is the right button on a panel, a `contextmenu`.
+  - **Long press.** Lifting within 10 px, from a hold the app has not carried, presses the grip:
+    grip down, 2 frames, grip up, 2 frames, parked. That is the right button on a panel, a
+    `contextmenu`.
 
   A hold never turns the head. A hold the browser cancels presses nothing.
 
@@ -207,7 +209,8 @@ their `globIgnores`, and `minesweeper`, whose build splits the flags and `pageHu
 ## `justdom-xr/loupe`
 
 ```ts
-import { configureLoupe, focusLoupe } from "justdom-xr/loupe";
+import { effect } from "justdom-signal";
+import { carryHold, configureLoupe, focusLoupe, loupeShown } from "justdom-xr/loupe";
 import * as THREE from "three";
 
 declare const carried: THREE.Object3D | null;
@@ -232,6 +235,15 @@ if (carried) {
 } else {
   focusLoupe(null);
 }
+// Buttons for the other thumb come up with the glass. One pressed during a
+// still hold picks the thing up first, and acts once its drag has started.
+const turn = document.createElement("button");
+turn.addEventListener("pointerdown", () => {
+  carryHold();
+});
+effect(() => {
+  turn.hidden = !loupeShown.get();
+});
 ```
 
 `focusLoupe(point, camera?)` points the `?touch` hold's magnifying glass (see the hold under
@@ -255,6 +267,19 @@ again as the theme flips. The glass keeps its size and its place beside the fing
 | `shadow`     | `LOUPE_SHADOW`                   | Its CSS `box-shadow`                                                                                                                                                                                                                                                                                                                                                              |
 | `grow`       | `true`                           | Whether it grows into place, over 120 ms, as it shows                                                                                                                                                                                                                                                                                                                             |
 | `auto`       | `true`                           | Whether every hold shows it. With `false` it shows only while a finger holds or drags and the app has given a point with `focusLoupe`, and hides once the app gives `null`, so in the frame the app lets go. With `"draggable"`, a hold that starts with its ray on something `drag()` would pick up with the trigger shows it as with `true`, and any other hold as with `false` |
+
+`loupeShown` is a signal that is true while the glass shows, from the moment the hold brings it up,
+a frame before it is in sight, until it hides. The layer sets it, and an app reads it. An app with
+controls of its own beside a carry, such as buttons on the page for the other thumb, shows them
+while it is true, so that they come up with the glass on a still hold, before the finger has moved
+and the trigger has gone down.
+
+`carryHold()` makes a still hold a drag where it is, as moving the finger past 10 px would: the
+trigger goes down where the ray rests at the controller's next step, whatever `drag()` is on there
+starts, and the glass shows the drag. It is for such a control pressed during a still hold, which
+then acts on the thing once its drag starts. The finger's lift is then the drag's end, not a long
+press. It returns whether the hold is a drag now, and so whether a trigger is going down, and does
+nothing for a finger that is not a hold, a hold without a controller, or none.
 
 ## `justdom-xr/offer`
 

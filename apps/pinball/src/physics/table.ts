@@ -779,9 +779,9 @@ export class Table {
   /**
    * Run the table's clock at `speed` times the page's: everything on the
    * table, the ball and the flippers' swing alike, goes that much faster or
-   * slower, as a film does. The plunger's charge is the player's own and
-   * stays on the page's clock. A frame still steps at most `MAX_FRAME` of
-   * the table's time.
+   * slower, as a film does. The plunger's charge is the player's own, and it
+   * and the rod drawn for it (`plunger.ts`) stay on the page's clock. A frame
+   * still steps at most `MAX_FRAME` of the table's time.
    */
   setSpeed(speed: number): void {
     this.speed = speed;

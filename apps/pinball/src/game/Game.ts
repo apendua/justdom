@@ -102,6 +102,11 @@ export const SWAY_SETTLE = 0.2;
 /** The sway past which the player is warned: more than one nudge can leave. */
 export const SWAY_WARNING = 0.45;
 
+/** The strength a shot has at a charge of `pull`, before the spring's spread. */
+export function strengthAt(pull: number): number {
+  return MIN_LAUNCH + (1 - MIN_LAUNCH) * pull;
+}
+
 export class Game {
   readonly state: GameState;
   /** How much the table sways, from 0 at rest to 1, where it is tilted. */
@@ -193,8 +198,7 @@ export class Game {
     if (!this.state.pulling) {
       return;
     }
-    const pulled = MIN_LAUNCH + (1 - MIN_LAUNCH) * this.state.pull;
-    const strength = pulled * (1 - SHOT_SPREAD * this.random());
+    const strength = strengthAt(this.state.pull) * (1 - SHOT_SPREAD * this.random());
     this.cancelPull();
     // The ball may have left while the plunger was held: shot once already
     // and on its way round the table. The plunger reaches the lane and

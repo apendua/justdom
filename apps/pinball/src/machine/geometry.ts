@@ -593,6 +593,20 @@ export const FLOOR_MARGIN = 3;
 export const FLOOR_THICKNESS = 2;
 
 /**
+ * Where the top of the plunger lane's floor is, which a ball waiting there
+ * settles against: the nearest level wall under the plunger's rest. A lane
+ * drawn with none has it right under the ball at rest.
+ */
+export function laneFloor({ walls, plunger, ballRadius }: Machine): number {
+  const [x, y] = plunger.rest;
+  const floors = walls
+    .filter(({ from, to }) => from[1] === to[1] && from[1] < y)
+    .filter(({ from, to }) => Math.min(from[0], to[0]) <= x && Math.max(from[0], to[0]) >= x)
+    .map(({ from }) => from[1] + WALL_THICKNESS / 2);
+  return floors.length > 0 ? Math.max(...floors) : y - ballRadius;
+}
+
+/**
  * The drawing's box: the playfield, and whatever stands outside it, such as
  * the plunger lane beside `width` and a wall under the drain. Every part with
  * corners or points is taken in, so a part a designer drags off the

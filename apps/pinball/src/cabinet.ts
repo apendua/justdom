@@ -7,6 +7,7 @@ import { Game } from "./game/Game.ts";
 import { Pickups } from "./game/Pickups.ts";
 import type { Machine } from "./machine/types.ts";
 import { type BallPose, MAX_FRAME, Table, type Target } from "./physics/table.ts";
+import { PlungerRod } from "./plunger.ts";
 import type { Settings } from "./settings.ts";
 import { Shake } from "./shake.ts";
 import type { Sounds } from "./sounds.ts";
@@ -35,6 +36,8 @@ export interface Cabinet {
   feedback: Feedback;
   /** The cabinet's own movement under a nudge, which `TableView` draws. */
   shake: Shake;
+  /** Where the plunger's rod stands, which `TableView` draws. */
+  rod: PlungerRod;
 }
 
 /** What a tilted table has for the ball to meet. */
@@ -82,6 +85,7 @@ export function createCabinet(
     trail: new Trail(decor.theme.tail, machine.ballRadius),
     feedback: createFeedback(machine, sounds, settings),
     shake: new Shake(),
+    rod: new PlungerRod(),
   };
 }
 
@@ -91,7 +95,8 @@ export function createCabinet(
  * hands the game what the table reports: a hit to score, and to light if it
  * was a bumper or a slingshot, and the drain to spend a ball on. `feedback.ts`
  * takes the same, for the noises and the controllers' rumble, and is told of a
- * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`.
+ * tilt on the frame after the nudge that caused it. A nudge moves the `Shake`,
+ * and the charge and the shot move the plunger's rod.
  * The coins and drones (`game/Pickups.ts`) go on after it, by the game's phase,
  * and the table has none for the ball to meet while it is tilted. The `Lights`
  * take it with where the ball is, and its `Trail` where the ball is; a frame
@@ -102,7 +107,7 @@ export function createCabinet(
  * `game/menu.ts`: every count here goes by the frame's `dt`, which is 0.
  */
 export function cabinetLoop(
-  { machine, table, game, pickups, banks, lamps, lights, trail, feedback, shake }: Cabinet,
+  { machine, table, game, pickups, banks, lamps, lights, trail, feedback, shake, rod }: Cabinet,
   paused: () => boolean,
   presenting: () => XRSession | null,
 ): (time: number) => void {
@@ -164,6 +169,7 @@ export function cabinetLoop(
       shake.push(result.nudged);
     }
     shake.tick(dt);
+    rod.tick(dt, game.state.pulling ? game.state.pull : null, result.launched);
     table.readBall(ball);
     ballAt[0] = ball.x;
     ballAt[1] = -ball.z;

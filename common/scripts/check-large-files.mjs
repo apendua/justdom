@@ -79,7 +79,9 @@ for (const [object, size] of sizes) {
   }
 }
 if (atTip) {
-  console.error("\nTake what is in Git out with `git rm --cached`, and send it off with media.mjs.");
+  console.error(
+    "\nTake what is in Git out with `git rm --cached`, and send it off with media.mjs.",
+  );
 }
 if (added) {
   console.error("\nRemoving an added file later is not enough: rewrite the commits that add it.");

@@ -54,9 +54,9 @@ node common/scripts/media.mjs push          # send it off, and update media.json
 node common/scripts/media.mjs drop <file>   # delete a file, and take it off media.json
 ```
 
-`rush build` pulls first. Pull by hand before starting a demo from a fresh clone, and after
-switching to a branch with other files. Fetching needs no key, so a fork builds as it is. It leaves
-a file you have changed alone, unless you add `--force`.
+`rush install` and `rush build` pull as well, so either one fetches what a fresh clone or another
+branch needs. Both go on when a file cannot be fetched, and say which. Fetching needs no key, so a
+fork builds as it is. It leaves a file you have changed alone, unless you add `--force`.
 
 To add or replace a file:
 

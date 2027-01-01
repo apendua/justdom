@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>A Small Atlas of Rivers</title>
+  </head>
+  <body>
+    <div id="controls">
+      <button id="previous">Previous</button>
+      <button id="next">Next</button>
+      <output id="state"></output>
+    </div>
+    <div id="atlas" data-book-pages="40">
+      <section data-book="cover" class="cover">
+        <div>
+          <h1>A Small Atlas of Rivers</h1>
+          <p>forty pages</p>
+        </div>
+      </section>
+      <section>
+        <h2>Contents</h2>
+        <ul>
+          <li><a href="#danube">Danube</a></li>
+          <li><a href="#nile">Nile</a></li>
+          <li><a href="#vistula">Vistula</a></li>
+          <li><button id="to-rhine">Rhine</button></li>
+        </ul>
+      </section>
+      <section id="danube">
+        <h2>Danube</h2>
+        <div class="picture blue"></div>
+        <p>
+          The Danube rises in the Black Forest and runs 2,850 km to the Black Sea, through ten
+          countries.
+        </p>
+        <p>It is the second longest river in Europe.</p>
+      </section>
+      <section>
+        <h2>Capitals on it</h2>
+        <table>
+          <tr>
+            <td>Vienna</td>
+            <td>Austria</td>
+          </tr>
+          <tr>
+            <td>Bratislava</td>
+            <td>Slovakia</td>
+          </tr>
+          <tr>
+            <td>Budapest</td>
+            <td>Hungary</td>
+          </tr>
+          <tr>
+            <td>Belgrade</td>
+            <td>Serbia</td>
+          </tr>
+        </table>
+      </section>
+      <section id="nile">
+        <h2>Nile</h2>
+        <div class="picture sand"></div>
+        <p>The Nile flows north for about 6,650 km and ends in a delta on the Mediterranean.</p>
+      </section>
+      <section>
+        <h2>Press me</h2>
+        <p>A page is live HTML.</p>
+        <button id="count" data-xr-name="press-me">Pressed 0 times</button>
+      </section>
+      <section id="vistula">
+        <h2>Vistula</h2>
+        <div class="picture green"></div>
+        <p>The Vistula runs 1,047 km from the Beskids to the Baltic, past Kraków and Warsaw.</p>
+      </section>
+      <section data-book="back-cover" class="cover">
+        <div><p>The end</p></div>
+      </section>
+    </div>
+    <script type="module" src="./atlas.ts"></script>
+  </body>
+</html>

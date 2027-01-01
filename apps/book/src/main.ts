@@ -1,52 +1,42 @@
-import { Signal } from "justdom-signal";
+import { effects, onCleanup, Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";
-import { fillAtlas } from "./atlas";
-import "./index.css";
+import { placePictures, playOpenPictures } from "./pictures";
+import "./story.css";
 
-const get = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const pages = document.querySelector<HTMLElement>("#book")!;
+placePictures(pages);
 
-const atlas = get("atlas");
-fillAtlas(atlas);
-
-const count = get("count");
-let presses = 0;
-count.addEventListener("click", () => {
-  presses += 1;
-  count.textContent = `Pressed ${presses} times`;
-});
-
-/** `?sides=single` prints a page a leaf, its back left blank. */
-const sides = new URLSearchParams(location.search).get("sides") === "single" ? "single" : "double";
+/** Where the book is open. It stays there from one session to the next. */
 const opening = Signal.of(0);
 
-// The book corrects an opening past either end, but only while a session has
-// it up.
-const pages = atlas.childElementCount - 2;
-const last = (sides === "double" ? Math.ceil(pages / 2) : pages) + 2;
-const turn = (by: number) => opening.set(Math.min(last, Math.max(0, opening.get() + by)));
-get("previous").addEventListener("click", () => turn(-1));
-get("next").addEventListener("click", () => turn(1));
+/** The arrow keys turn the book too, for a session in the emulator. */
+function followKeys(): () => void {
+  const turn = (event: KeyboardEvent) => {
+    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (by) {
+      // The book corrects an opening past either end.
+      opening.set(opening.peek() + by);
+    }
+  };
+  window.addEventListener("keydown", turn);
+  return () => window.removeEventListener("keydown", turn);
+}
 
-let starts = 0;
-let ends = 0;
-const state = get("state");
-const show = () => {
-  state.textContent = `opening ${opening.get()}, ${starts} started, ${ends} ended`;
-};
-atlas.addEventListener("bookturnstart", () => {
-  starts += 1;
-  show();
+/** What runs for as long as a session has the book up. */
+const whileUp = effects(() => {
+  onCleanup(playOpenPictures(pages, opening));
+  onCleanup(followKeys());
 });
-atlas.addEventListener("bookturnend", () => {
-  ends += 1;
-  show();
-});
-opening.subscribe({ next: show });
-show();
 
-installEmulator({ touch: {} })
+Promise.all([
+  installEmulator({ touch: {} }),
+  // The type is loaded before the session, so that no page is drawn twice.
+  document.fonts.load('20px "EB Garamond"'),
+  document.fonts.load('italic 20px "EB Garamond"'),
+  document.fonts.load('30px "Uncial Antiqua"'),
+])
   .then(() => Promise.all([import("./xr"), import("justdom-book")]))
   .then(([xr, { book }]) =>
-    xr.start((ctx, placement) => book(ctx, atlas, placement, { opening, sides })),
+    xr.start((ctx, placement) => book(ctx, pages, [...placement, whileUp], { opening })),
   )
   .catch((err) => console.error("Could not start the book:", err));

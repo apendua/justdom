@@ -5,11 +5,11 @@ and how to use it is in the [README](README.md) and on [justdom.dev](https://jus
 
 ## What is in the repository
 
-- [`packages/`](packages) holds the packages. Besides the six `justdom-*` packages in the README, it
-  holds [`justdom-mirror`](packages/mirror), the half of `justdom-three` that follows the page and
-  draws nothing, [`@apendua/sound`](packages/sound), [`@apendua/geometry`](packages/geometry) and
-  [`@apendua/jsdom-env`](packages/jsdom-env), smaller packages the demos and the tests use, and the
-  two private `@apendua/euclid-*` packages behind the Euclid demo.
+- [`packages/`](packages) holds the packages. Besides the seven `justdom-*` packages in the README,
+  it holds [`justdom-mirror`](packages/mirror), the half of `justdom-three` that follows the page
+  and draws nothing, [`@apendua/sound`](packages/sound), [`@apendua/geometry`](packages/geometry)
+  and [`@apendua/jsdom-env`](packages/jsdom-env), smaller packages the demos and the tests use, and
+  the two private `@apendua/euclid-*` packages behind the Euclid demo.
 - [`apps/`](apps) holds the demos, one folder each, and the slides of a talk on justdom
   ([`apps/slides`](apps/slides)), served beside them but not listed.
 - [`site/`](site) is justdom.dev (see [The site](#the-site) below).

@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="480" height="680" viewBox="0 0 480 680">
+<defs>
+<linearGradient id="fSky" x2="0" y2="1">
+<stop offset="0" stop-color="#33407a"/>
+<stop offset="0.5" stop-color="#e08a7a"/>
+<stop offset="0.8" stop-color="#ffd49a"/>
+<stop offset="1" stop-color="#ffe9c4"/>
+</linearGradient>
+<radialGradient id="fSun">
+<stop offset="0" stop-color="#fff2c0" stop-opacity="0.95"/>
+<stop offset="1" stop-color="#fff2c0" stop-opacity="0"/>
+</radialGradient>
+</defs>
+<rect width="480" height="680" fill="url(#fSky)"/>
+<circle class="pulse" cx="240" cy="470" r="170" fill="url(#fSun)"/>
+<circle cx="240" cy="470" r="46" fill="#fff8df"/>
+<g class="cloud">
+<path fill="#fff" fill-opacity=".45" d="M20 210q24-30 62-16q24-28 60-8q40-6 44 24Z"/>
+<path fill="#fff" fill-opacity=".35" d="M300 330q24-30 62-16q24-28 60-8q40-6 44 24Z"/>
+</g>
+<path fill="#7a6a94" d="M0 520L110 430L210 510L330 420L480 520V680H0Z"/>
+<path fill="#4d4a78" d="M0 590Q130 530 260 580T480 560V680H0Z"/>
+<g transform="translate(250 260)">
+<g class="soar">
+<g transform="translate(-14 -8)">
+<g class="flap">
+<path fill="#2c6b58" d="M0 0C-30 -60 -90 -110 -170 -120C-150 -90 -150 -70 -156 -46C-126 -56 -106 -44 -98 -20C-76 -34 -50 -24 -36 6Z"/>
+</g>
+</g>
+<g transform="translate(30 -8) scale(-1 1)">
+<g class="flap">
+<path fill="#3f8a69" d="M0 0C-30 -60 -90 -110 -170 -120C-150 -90 -150 -70 -156 -46C-126 -56 -106 -44 -98 -20C-76 -34 -50 -24 -36 6Z"/>
+</g>
+</g>
+<path fill="#4f9a72" d="M-120 40Q-60 -14 20 -14Q70 -18 100 -52Q112 -66 136 -60L158 -46Q150 -34 128 -34Q112 0 60 22Q0 40 -50 34Q-90 34 -120 40Z"/>
+<path fill="#cfe7b8" d="M-20 28Q40 24 74 2Q90 -10 104 -28Q96 10 60 22Q20 34 -20 28Z"/>
+<circle cx="134" cy="-50" r="3" fill="#1b1420"/>
+<path fill="#8c3d3a" d="M-4 -14L0 -38H14L18 -14Z"/>
+<circle cx="8" cy="-46" r="8" fill="#c6cddb"/>
+<path stroke="#3a2a2a" stroke-width="3" d="M20 26V70M-30 34L-44 62"/>
+<path fill="#c08b3c" d="M10 70H30Q32 96 44 108H-4Q8 96 10 70Z"/>
+<path fill="#6b4632" d="M-66 62H-24V84H-30V72H-60V84H-66ZM-24 62L-12 48L-6 54L-18 70Z"/>
+</g>
+</g>
+</svg>

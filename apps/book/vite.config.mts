@@ -18,5 +18,7 @@ export default defineConfig({
       },
     },
   },
+  // The fonts are served from the shared node_modules, outside this folder.
+  server: { fs: { allow: ["../.."] } },
   base: "/demos/book/",
 });

@@ -5,6 +5,7 @@
  *
  *   node tests/shoot.mjs                  # into /tmp/shots
  *   SHOTS=out node tests/shoot.mjs        # into another folder
+ *   BOOK=story node tests/shoot.mjs       # the demo's book, not the atlas
  *   SIDES=single node tests/shoot.mjs     # a page a leaf
  *   PINS=1.5,2 node tests/shoot.mjs       # only these positions
  *
@@ -56,7 +57,10 @@ page.on("console", (message) => {
 });
 
 const sides = process.env.SIDES ?? "double";
-await page.goto(`${server.resolvedUrls.local[0]}tests/pinned.html?emulator=bare&sides=${sides}`);
+const book = process.env.BOOK ?? "atlas";
+await page.goto(
+  `${server.resolvedUrls.local[0]}tests/pinned.html?emulator=bare&sides=${sides}&book=${book}`,
+);
 const enter = await page.waitForSelector("#ARButton, #VRButton", { timeout: 60_000 });
 await enter.click();
 const [x, y, z] = await headPosition(page);

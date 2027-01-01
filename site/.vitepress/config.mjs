@@ -98,6 +98,7 @@ export default defineConfig({
               ],
             },
             { text: "justdom-three-ui", link: "/api/three-ui" },
+            { text: "justdom-book", link: "/api/book" },
             { text: "justdom-xr", link: "/api/xr" },
             { text: "justdom-vite-hmr", link: "/api/vite-hmr" },
           ],

@@ -17,11 +17,13 @@ Pick the packages for what you render:
 | The DOM, on a page or on a server         | `justdom-core` and `justdom-signal`                  |
 | A Three.js scene                          | `justdom-three`, `justdom-signal` and `three`        |
 | DOM panels in a scene, such as a keyboard | `justdom-three-ui` and the packages of the row above |
+| A book of HTML pages in a scene           | `justdom-book` with `justdom-three`                  |
 | A WebXR session                           | `justdom-xr` with `justdom-three`                    |
 
-`justdom-three`, `justdom-three-ui` and `justdom-xr` need `three` 0.185, 0.186 or 0.187; the
-[`justdom-three` README](packages/three/README.md#installation) says why the range is closed. For a
-Vite app, `npm install --save-dev justdom-vite-hmr` adds hot reloads that keep the app's live state.
+`justdom-three`, `justdom-three-ui`, `justdom-book` and `justdom-xr` need `three` 0.185, 0.186 or
+0.187; the [`justdom-three` README](packages/three/README.md#installation) says why the range is
+closed. For a Vite app, `npm install --save-dev justdom-vite-hmr` adds hot reloads that keep the
+app's live state.
 
 The packages are JavaScript with JSDoc types and ship their `.d.ts` files, so TypeScript and editors
 see every signature.
@@ -61,6 +63,7 @@ the app, and `app.unsubscribe()` removes it and runs every cleanup its parts reg
 | [`justdom-core`](https://justdom.dev/packages/core)         | The DOM, in a browser or on a server, with hydration of server-rendered markup.      |
 | [`justdom-three`](https://justdom.dev/packages/three)       | A Three.js scene with the same operators, and DOM mirrored into the scene as panels. |
 | [`justdom-three-ui`](https://justdom.dev/packages/three-ui) | Widgets for those panels: a dropdown, a keyboard, a scrolling window.                |
+| [`justdom-book`](https://justdom.dev/packages/book)         | A book in a scene whose pages are HTML, with leaves that turn by hand.               |
 | [`justdom-xr`](https://justdom.dev/packages/xr)             | What a headset app repeats, including an emulated headset for a desktop browser.     |
 | [`justdom-vite-hmr`](https://justdom.dev/packages/vite-hmr) | A Vite plugin that keeps live reactive state across hot module reloads.              |
 
@@ -85,6 +88,8 @@ headset also open in a desktop browser, with an emulated headset.
   page's own DOM is mirrored into a panel, keyboard and all.
 - [Desk](https://justdom.dev/demos/desk/): a desk drawn in HTML and CSS, which a headset sets out as
   panels on a desk in a room.
+- [Book](https://justdom.dev/demos/book/): an illustrated story of a knight and a dragon, which a
+  headset shows as a book whose leaves you turn by hand.
 - [Showcase](https://justdom.dev/demos/showcase/): the DOM a headset panel can draw, such as lists,
   images, motion and SVG, side by side.
 - [Euclid](https://justdom.dev/demos/euclid/): an editor for Euclidean constructions, where the code

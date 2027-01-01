@@ -1,7 +1,8 @@
 /**
- * The atlas, held at any fraction of a turn: `pin(2.4)` leaves the third leaf
- * four tenths of the way over, for a picture of it (`shoot.mjs`). It draws
- * the book with the function that `book()` wraps, which no app can import.
+ * The atlas, or the story with `?book=story`, held at any fraction of a turn:
+ * `pin(2.4)` leaves the third leaf four tenths of the way over, for a picture
+ * of it (`shoot.mjs`). It draws the book with the function that `book()`
+ * wraps, which no app can import.
  */
 import { Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";
@@ -9,19 +10,29 @@ import { hardcover } from "justdom-book";
 import { drawBook } from "../../../packages/book/src/drawBook.js";
 import { leavesOf, readPages } from "../../../packages/book/src/pages.js";
 import { Turning } from "../../../packages/book/src/turning.js";
-import { fillAtlas } from "../src/atlas";
+import { fillAtlas } from "./atlas-pages";
+import { placePictures } from "../src/pictures";
 import { start } from "../src/xr";
-import "../src/index.css";
 
-const markup = await (await fetch(`${import.meta.env.BASE_URL}index.html`)).text();
-const atlas = new DOMParser()
+const query = new URLSearchParams(location.search);
+const isStory = query.get("book") === "story";
+const sides = query.get("sides") === "single" ? "single" : "double";
+
+const file = isStory ? "index.html" : "tests/atlas.html";
+const markup = await (await fetch(`${import.meta.env.BASE_URL}${file}`)).text();
+const source = new DOMParser()
   .parseFromString(markup, "text/html")
-  .querySelector<HTMLElement>("#atlas")!;
-document.body.append(document.adoptNode(atlas));
-fillAtlas(atlas);
+  .querySelector<HTMLElement>(isStory ? "#book" : "#atlas")!;
+document.body.append(document.adoptNode(source));
+if (isStory) {
+  placePictures(source);
+  await import("../src/story.css");
+} else {
+  fillAtlas(source);
+  await import("./atlas.css");
+}
 
-const sides = new URLSearchParams(location.search).get("sides") === "single" ? "single" : "double";
-const { pages, count } = readPages(atlas);
+const { pages, count } = readPages(source);
 const turning = new Turning({
   leaves: leavesOf(count, sides),
   pages,

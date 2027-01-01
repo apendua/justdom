@@ -38,13 +38,25 @@ const RIVERS: readonly (readonly [string, number, string])[] = [
 
 const COLORS = ["blue", "sand", "green"];
 
-/** Write the pages of the atlas that the markup leaves out, before its end. */
+/** The number of the first river's page: the ones before it are in the markup. */
+const FIRST = 7;
+
+/** The page of a river that the markup leaves out. */
+export const pageOf = (river: string): number =>
+  FIRST + RIVERS.findIndex(([name]) => name === river);
+
+/** Write one of the pages that the markup leaves out, before its end. */
+export function writePage(atlas: HTMLElement, number: number): void {
+  const i = number - FIRST;
+  const [name, length, mouth] = RIVERS[i];
+  const page = document.createElement("section");
+  page.dataset.bookPage = String(number);
+  page.innerHTML = `<h2>${name}</h2><div class="picture ${COLORS[i % COLORS.length]}"></div>
+    <p>About ${length.toLocaleString("en")} km long. It ends in ${mouth}.</p>`;
+  atlas.insertBefore(page, atlas.querySelector("[data-book='back-cover']"));
+}
+
+/** Write all of them. */
 export function fillAtlas(atlas: HTMLElement): void {
-  const end = atlas.querySelector("[data-book='back-cover']");
-  RIVERS.forEach(([name, length, mouth], i) => {
-    const page = document.createElement("section");
-    page.innerHTML = `<h2>${name}</h2><div class="picture ${COLORS[i % COLORS.length]}"></div>
-      <p>About ${length.toLocaleString("en")} km long. It ends in ${mouth}.</p>`;
-    atlas.insertBefore(page, end);
-  });
+  RIVERS.forEach((_, i) => writePage(atlas, FIRST + i));
 }

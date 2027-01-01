@@ -10,6 +10,7 @@ import {
   render,
   type Component,
 } from "justdom-three";
+import { svgElements } from "justdom-three/svg";
 import { Backdrop, inputModels, sessionCanvas, whilePresenting } from "justdom-xr/scene";
 import { enterSession } from "justdom-xr/session";
 
@@ -42,7 +43,11 @@ const Scene = (draw: DrawBook) =>
 
 /** Offer a session with the book in it, by a button on the page. */
 export function start(draw: DrawBook): void {
-  render(Scene(draw), { ...inputModels(), presentingOnly: true }).subscribe({
+  render(Scene(draw), {
+    ...inputModels(),
+    presentingOnly: true,
+    portalPlugins: [svgElements()],
+  }).subscribe({
     next: (renderer) => {
       sessionCanvas(renderer);
       createXRButton(renderer).then((button) => document.body.appendChild(button));

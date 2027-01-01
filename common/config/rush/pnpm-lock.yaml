@@ -21,6 +21,12 @@ importers:
 
   ../../apps/book:
     dependencies:
+      '@fontsource/eb-garamond':
+        specifier: ^6.0.2
+        version: 6.0.2
+      '@fontsource/uncial-antiqua':
+        specifier: ^6.0.0
+        version: 6.0.0
       '@types/node':
         specifier: ^24.7.0
         version: 24.19.2
@@ -937,6 +943,9 @@ importers:
       '@types/three':
         specifier: ~0.185.0
         version: 0.185.4
+      book:
+        specifier: workspace:*
+        version: link:../apps/book
       castle:
         specifier: workspace:*
         version: link:../apps/castle
@@ -946,6 +955,9 @@ importers:
       euclid:
         specifier: workspace:*
         version: link:../apps/euclid
+      justdom-book:
+        specifier: workspace:*
+        version: link:../packages/book
       justdom-core:
         specifier: workspace:*
         version: link:../packages/core
@@ -1995,6 +2007,12 @@ packages:
   '@eslint/plugin-kit@0.4.1':
     resolution: {integrity: sha512-43/qtrDUokr7LJqoF2c3+RInu/t4zfrpYdoSDfYyhg52rwLV6TnOvdG4fXm7IkSB3wErkcmJS9iEhjVtOSEjjA==}
     engines: {node: ^18.18.0 || ^20.9.0 || >=21.1.0}
+
+  '@fontsource/eb-garamond@6.0.2':
+    resolution: {integrity: sha512-0qwZlU2/o3DryygJqwR+pY/7C3zRA9R+CFtjzN4FG6oVjWRNUxEo3pyFEALKyXG0o0NBE1N4Bnsa36kXiTxStA==}
+
+  '@fontsource/uncial-antiqua@6.0.0':
+    resolution: {integrity: sha512-1ZDEQooeNSHENvgX6Ww3xlk4fBgSA/RM4nt3IO6iM2FGhFKiouT5V8KaQJRMTpBENUKRPscuLkqYXlz88o/pSA==}
 
   '@humanfs/core@0.19.2':
     resolution: {integrity: sha512-UhXNm+CFMWcbChXywFwkmhqjs3PRCmcSa/hfBgLIb7oQ5HNb1wS0icWsGtSAUNgefHeI+eBrA8I1fxmbHsGdvA==}
@@ -5941,6 +5959,10 @@ snapshots:
     dependencies:
       '@eslint/core': 0.17.0
       levn: 0.4.1
+
+  '@fontsource/eb-garamond@6.0.2': {}
+
+  '@fontsource/uncial-antiqua@6.0.0': {}
 
   '@humanfs/core@0.19.2':
     dependencies:

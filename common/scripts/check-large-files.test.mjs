@@ -16,7 +16,7 @@ let base;
 const git = (...args) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
 const commit = (message) => {
   git("add", "-A");
-  git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", message);
+  git("commit", "-qm", message);
   return git("rev-parse", "HEAD");
 };
 const write = (path, size) => writeFileSync(join(repo, path), "x".repeat(size));
@@ -28,6 +28,8 @@ const check = () => {
 beforeEach(() => {
   repo = mkdtempSync(join(tmpdir(), "large-files-"));
   git("init", "-q");
+  git("config", "user.name", "t");
+  git("config", "user.email", "t@t");
   write("old.png", 600_001);
   base = commit("base");
 });
@@ -113,7 +115,7 @@ describe("check-large-files.mjs", () => {
     git("checkout", "-q", "-");
     write("other.txt", 1);
     commit("main");
-    git("-c", "user.name=t", "-c", "user.email=t@t", "merge", "-q", "--no-edit", "side");
+    git("merge", "-q", "--no-edit", "side");
     assert.equal(check().code, 1);
   });
 });

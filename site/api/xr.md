@@ -132,13 +132,15 @@ pinch:
   from `justdom-xr/loupe`, a frame sooner. The layer cancels the browser's own long press, so a hold
   selects none of the page and opens no menu. What the finger does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
-    and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
+    and a finger that only jitters in place never gets that far. So does the app's `carryHold()`
+    (`justdom-xr/loupe`, below), for a hold that has not moved. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets
     the trigger go and parks the controller 2 frames after. A trigger stays down for 2 frames at the
     least, however soon the finger lifts, so the app sees the press. This is what drags a panel's
     rows, cards and handles, and `drag()`'s things.
-  - **Long press.** Lifting within 10 px presses the grip: grip down, 2 frames, grip up, 2 frames,
-    parked. That is the right button on a panel, a `contextmenu`.
+  - **Long press.** Lifting within 10 px, from a hold the app has not carried, presses the grip:
+    grip down, 2 frames, grip up, 2 frames, parked. That is the right button on a panel, a
+    `contextmenu`.
 
   A hold never turns the head. A hold the browser cancels presses nothing.
 
@@ -276,8 +278,8 @@ and the trigger has gone down.
 trigger goes down where the ray rests at the controller's next step, whatever `drag()` is on there
 starts, and the glass shows the drag. It is for such a control pressed during a still hold, which
 then acts on the thing once its drag starts. The finger's lift is then the drag's end, not a long
-press. It returns whether there was a hold to carry, and does nothing for a finger that is not a
-hold, or none.
+press. It returns whether the hold is a drag now, and so whether a trigger is going down, and does
+nothing for a finger that is not a hold, a hold without a controller, or none.
 
 ## `justdom-xr/offer`
 

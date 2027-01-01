@@ -22,9 +22,11 @@ export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, loupeShown };
  * controller's next step, and whatever `drag()` is on there starts. For an
  * app control pressed during a still hold, such as a button that turns the
  * thing under the finger, which then acts on it once its drag starts. A
- * finger that is not a hold, or no finger, is left as it is.
+ * finger that is not a hold, a hold that has no controller, or no finger,
+ * is left as it is.
  *
- * @returns {boolean} Whether there was a hold to make a drag.
+ * @returns {boolean} Whether the hold is a drag now, and so whether a
+ *   trigger is going down.
  */
 export function carryHold() {
   return loupeHook.carry();

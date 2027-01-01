@@ -1112,6 +1112,10 @@ describe("installTouch", () => {
       assert.equal(loupeShown.get(), false, "not for a finger yet undecided");
       mock.timers.tick(HOLD_MS);
       assert.equal(loupeShown.get(), true, "as the finger becomes a hold");
+      assert.equal(glass(), null, "while the glass waits for its first copy");
+      mock.timers.tick(0);
+      frames(1);
+      assert.equal(glass()?.state, "hold", "in sight a frame later");
       finger("pointermove", 200 + 2 * SLOP_PX, 400);
       assert.equal(loupeShown.get(), true, "through the drag");
       finger("pointerup", 200 + 2 * SLOP_PX, 400);

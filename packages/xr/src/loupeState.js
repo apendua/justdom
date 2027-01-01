@@ -53,11 +53,11 @@ export const loupeHook = {
  * Whether the `?touch` hold's magnifying glass shows: true from the moment
  * the finger's hold brings it up (`auto` in `LoupeOptions`, or
  * `focusLoupe`) until it hides. It turns true a frame before the glass is
- * in sight, since the glass waits for its first copy. An app that puts controls of its own on the page beside a carry,
- * such as buttons for the other thumb, shows them while this is true, so
- * they come up with the glass on a still hold, before the finger has moved
- * and the trigger has gone down. The touch layer sets it; an app only reads
- * it.
+ * in sight, since the glass waits for its first copy. An app that puts
+ * controls of its own on the page beside a carry, such as buttons for the
+ * other thumb, shows them while this is true, so they come up with the
+ * glass on a still hold, before the finger has moved and the trigger has
+ * gone down. The touch layer sets it; an app only reads it.
  */
 export const loupeShown = Signal.of(false);
 

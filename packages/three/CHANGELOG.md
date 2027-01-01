@@ -1,6 +1,15 @@
 # Change Log - justdom-three
 
-This log was last generated on Thu, 31 Dec 2026 15:23:25 GMT and should not be manually modified.
+This log was last generated on Fri, 01 Jan 2027 00:12:32 GMT and should not be manually modified.
+
+## 0.51.0
+Fri, 01 Jan 2027 00:12:32 GMT
+
+### Minor changes
+
+- The `click` that a press on a control sends to the page can be cancelled, as a mouse's can: `preventDefault` now keeps the browser from following a link
+- A panel can bend like a turning leaf of a book, with `curve: { shape: "leaf", hinge, angle, edgeAngle, lift }`, and `leafPoint` is the arc it bends in
+- A panel given `ownBox: true` draws the background, border, corners, outline and shadow of the element it mirrors, and an element with nothing in it is then a panel too
 
 ## 0.50.0
 Thu, 31 Dec 2026 15:23:25 GMT

@@ -1,6 +1,6 @@
 {
   "name": "justdom-book",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "A book in a Three.js or WebXR scene whose pages are ordinary HTML, drawn by justdom-three",
   "keywords": [
     "book",

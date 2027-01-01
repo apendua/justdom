@@ -60,6 +60,7 @@ export { PREVIEW_ATTRIBUTE } from "./elements/input/keyboardPreview.js";
 export { PanelOptionsContext, PortalPluginsContext } from "./panelContexts.js";
 export { withPanelOptions } from "./elements/panelOptions.js";
 export { HAPTIC_FLAVORS, playHaptic, playHapticAll } from "./elements/input/haptics.js";
+export { leafPoint } from "./elements/curve.js";
 export { box, LIT_ATTRIBUTE } from "./elements/controls/div.js";
 export { setLitMaterial } from "./elements/paint/litBox.js";
 export { getContentGroup } from "./elements/contentGroup.js";
@@ -121,6 +122,14 @@ export {
 
 /**
  * @typedef {import('./elements/curve.js').PanelHit} PanelHit
+ */
+
+/**
+ * @typedef {import('./elements/curve.js').LeafOptions} LeafOptions
+ */
+
+/**
+ * @typedef {import('./elements/curve.js').LeafPoint} LeafPoint
  */
 
 /**

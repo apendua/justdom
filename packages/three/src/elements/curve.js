@@ -1,12 +1,13 @@
 import * as THREE from "three";
-import { createProperty } from "justdom-signal";
+import { createProperty, withComputation } from "justdom-signal";
 
 /**
  * @import {Material, Mesh, Object3D, Vector3, WebGLProgramParametersWithUniforms} from 'three';
  */
 
 /*
- * A panel bent onto the inside of a vertical cylinder.
+ * A panel bent onto the inside of a vertical cylinder, or as a turning leaf
+ * of a book.
  *
  * Everything a panel lays out, orders, clips and rasterizes stays flat. The
  * bend is the last thing that happens to a vertex before the container's own
@@ -16,8 +17,10 @@ import { createProperty } from "justdom-signal";
  * back for a ray from the room (`BentRay`).
  *
  * It works in the container's frame: px, x right, y down, and the viewer on
- * the negative z side. The axis is vertical, R px in front of the panel's
- * middle. The rules:
+ * the negative z side.
+ *
+ * A cylinder's axis is vertical, R px in front of the panel's middle. The
+ * rules:
  *
  * - The panel's middle does not move, and its edges come towards the viewer.
  * - A panel never covers more than half a turn, so the radius in use is the
@@ -29,6 +32,21 @@ import { createProperty } from "justdom-signal";
  *   given as a function is read there, so the effect that places the panel
  *   runs again when it changes, and the bend with the rest of that commit.
  * - Only the inside is drawn (`CURVE_FRAGMENT_GLSL`).
+ *
+ * A leaf is hinged at its left or right edge and has turned about it, towards
+ * the viewer, by one angle at the hinge and another at the free edge. The
+ * rules:
+ *
+ * - Between the two the panel runs in an even arc as long as the panel is
+ *   wide. `leafPoint` is that arc, and the GLSL is written after it.
+ * - The angles are read before each draw and by each new ray
+ *   (`Curve.follow`), and no computation tracks them, so a turn costs no
+ *   reactive work.
+ * - Only the front is drawn, whichever way the arc curves. The shader hands
+ *   the fragment the way the front faces, where a cylinder's hands it the
+ *   way to the axis.
+ * - Off its rest, with either angle not 0, it takes no ray. At rest it is
+ *   the flat panel, moved up by its lift, and takes rays as that.
  *
  * A radius of 0 stands for no bend, for a picture of the panel as it is laid
  * out (`Curve.flattened`): the same programs, and nothing moves.
@@ -46,12 +64,71 @@ const HIGHEST_LIFT = 0.9;
 /**
  * How a panel is bent: `PortalOptions.curve`.
  *
- * @typedef {object} CurveOptions
+ * @typedef {CylinderOptions | LeafOptions} CurveOptions
+ */
+
+/**
+ * @typedef {object} CylinderOptions
  * @property {"cylinder"} shape
  * @property {number | (() => number)} radius In the units of the panel's
  *   parent. Best close to the distance the panel is seen from. A function may
  *   read signals, and the panel is bent again when they change.
  */
+
+/**
+ * A page of a book: hinged at one edge and turned about it, towards the
+ * viewer, in an even arc from the hinge to the free edge. The angles are in
+ * radians, 0 where the panel lies flat and pi where it has turned all the way
+ * over. They are read before each draw and are not tracked, so they may
+ * change every frame.
+ *
+ * @typedef {object} LeafOptions
+ * @property {"leaf"} shape
+ * @property {"left" | "right"} hinge The edge that stays where it is.
+ * @property {() => number} angle How far the panel has turned at the hinge.
+ * @property {() => number} edgeAngle And at its free edge.
+ * @property {number} [lift] How far in front of the surface that turns the
+ *   panel is drawn, in the panel's px, 0 by default: for a page on a sheet
+ *   that is drawn too, half the sheet's thickness and a little more.
+ */
+
+/**
+ * A point of a leaf, seen from the end of its hinge: `x` out from the hinge
+ * along the flat panel, `z` up from it towards the viewer, and how far the
+ * leaf has turned there, in radians.
+ *
+ * @typedef {{ x: number, z: number, angle: number }} LeafPoint
+ */
+
+/** Under this many radians, sin(a) / a is taken from its series. */
+const SMALL_ANGLE = 1e-3;
+
+/**
+ * Where a point of a turning leaf is. The leaf is an arc as long as it is
+ * wide, which turns evenly from `angle` at the hinge to `edgeAngle` at the
+ * free edge, and goes on the same way past both.
+ *
+ * @param {number} along How far from the hinge the point is on the flat leaf.
+ * @param {number} width The leaf's, in the same units.
+ * @param {number} angle How far the leaf has turned at the hinge, in radians.
+ * @param {number} edgeAngle And at its free edge.
+ * @param {LeafPoint} target Written with the point.
+ * @returns {LeafPoint} `target`.
+ */
+export function leafPoint(along, width, angle, edgeAngle, target) {
+  // The chord from the hinge to the point leaves the hinge at the angle the
+  // arc has halfway.
+  const half = width > 0 ? (0.5 * (edgeAngle - angle) * along) / width : 0;
+  const chord =
+    along * (Math.abs(half) < SMALL_ANGLE ? 1 - (half * half) / 6 : Math.sin(half) / half);
+  target.x = chord * Math.cos(angle + half);
+  target.z = chord * Math.sin(angle + half);
+  target.angle = angle + 2 * half;
+  return target;
+}
+
+/** Scratch for a leaf's `Curve.bend` and `Curve.angleAt`. @type {LeafPoint} */
+const onLeaf = { x: 0, z: 0, angle: 0 };
 
 /** The curves by the container they bend. @type {WeakMap<Object3D, Curve>} */
 const containers = new WeakMap();
@@ -79,19 +156,30 @@ export function curveAbove(object) {
 export class Curve {
   /** The panel's container, whose frame the map is in. @type {Object3D} */
   #container;
-  /** The radius asked for, in px. @type {() => number} */
-  #asked;
+  /**
+   * The radius asked for, in px. A leaf has none, and any that is not 0 says
+   * that it is bent.
+   *
+   * @type {() => number}
+   */
+  #asked = () => 1;
+  /** How a leaf turns, null for a cylinder. @type {LeafOptions | null} */
+  #leaf = null;
   /** The container's world matrix as last inverted. */
   #inverted = new THREE.Matrix4();
 
   /**
    * By reference in every material of the panel, so a write here is a write
-   * to all of them. `uCurve` is the middle's x and the radius in use, and
-   * the matrices are the container's world matrix and its inverse, for a
-   * mesh whose own matrix is not in the container's frame.
+   * to all of them. `uCurve` is the middle's x and the radius in use, which
+   * for a leaf is 1 and says only that it is bent. `uLeaf` is a leaf's hinge,
+   * 1 on the left and -1 on the right, its angles at the hinge and at the
+   * free edge, and its lift, all 0 for a cylinder. The matrices are the
+   * container's world matrix and its inverse, for a mesh whose own matrix is
+   * not in the container's frame.
    */
   uniforms = {
     uCurve: { value: new THREE.Vector2(0, 1) },
+    uLeaf: { value: new THREE.Vector4(0, 0, 0, 0) },
     uCurveToWorld: { value: new THREE.Matrix4() },
     uCurveFromWorld: { value: new THREE.Matrix4() },
   };
@@ -113,12 +201,18 @@ export class Curve {
 
   /**
    * @param {Object3D} container
-   * @param {number | (() => number)} radius In px.
+   * @param {number | (() => number) | LeafOptions} shape A cylinder's radius,
+   *   in px, or how a leaf turns.
    * @param {() => number} [panelWidth]
    */
-  constructor(container, radius, panelWidth = () => 0) {
+  constructor(container, shape, panelWidth = () => 0) {
     this.#container = container;
-    this.#asked = typeof radius === "function" ? radius : () => radius;
+    if (typeof shape === "object") {
+      this.#leaf = shape;
+      this.uniforms.uLeaf.value.set(shape.hinge === "left" ? 1 : -1, 0, 0, shape.lift ?? 0);
+    } else {
+      this.#asked = typeof shape === "function" ? shape : () => shape;
+    }
     this.panelWidth = panelWidth;
     containers.set(container, this);
     this.resize(0);
@@ -132,18 +226,38 @@ export class Curve {
    * @returns {void}
    */
   resize(width) {
-    this.uniforms.uCurve.value.set(width / 2, Math.max(this.#asked(), width / Math.PI));
+    const asked = this.#asked();
+    this.uniforms.uCurve.value.set(
+      width / 2,
+      this.#leaf ? asked : Math.max(asked, width / Math.PI),
+    );
+  }
+
+  /** Whether the panel is a leaf. */
+  get isLeaf() {
+    return this.#leaf !== null;
+  }
+
+  /** Whether it is one off its rest, as `follow` last read its angles. */
+  get isTurning() {
+    const { y: angle, z: edgeAngle } = this.uniforms.uLeaf.value;
+    return angle !== 0 || edgeAngle !== 0;
   }
 
   /**
-   * Bring the matrices up to the container's. Called before each draw of a
-   * bent mesh, so that a carry, or anything above the panel that moves, is
-   * followed in the frame it happens in. Costs a comparison when nothing
-   * moved.
+   * Bring the matrices up to the container's, and a leaf's angles up to what
+   * its functions say. Called before each draw of a bent mesh, so that a
+   * carry, or anything above the panel that moves, is followed in the frame
+   * it happens in. For a cylinder it costs a comparison when nothing moved.
    *
    * @returns {void}
    */
   follow() {
+    if (this.#leaf) {
+      const { value } = this.uniforms.uLeaf;
+      value.y = withComputation(null, this.#leaf.angle);
+      value.z = withComputation(null, this.#leaf.edgeAngle);
+    }
     const { matrixWorld } = this.#container;
     if (this.#inverted.equals(matrixWorld)) {
       return;
@@ -171,14 +285,30 @@ export class Curve {
   }
 
   /**
-   * How far the panel has turned at `x`, in radians.
+   * How far the panel has turned at `x`, in radians: about the vertical,
+   * positive where its right-hand side has come towards the viewer.
    *
    * @param {number} x In the container's frame.
    * @returns {number}
    */
   angleAt(x) {
+    if (this.#leaf) {
+      return this.uniforms.uLeaf.value.x * this.#leafAt(x).angle;
+    }
     const { x: middle, y: radius } = this.uniforms.uCurve.value;
     return (x - middle) / radius;
+  }
+
+  /**
+   * Where a leaf is at `x`, as `follow` last read its angles.
+   *
+   * @param {number} x In the container's frame.
+   * @returns {LeafPoint} Good until the next call.
+   */
+  #leafAt(x) {
+    const { x: middle } = this.uniforms.uCurve.value;
+    const { x: hinge, y: angle, z: edgeAngle } = this.uniforms.uLeaf.value;
+    return leafPoint(middle + hinge * (x - middle), 2 * middle, angle, edgeAngle, onLeaf);
   }
 
   /**
@@ -189,14 +319,25 @@ export class Curve {
    */
   bend(point) {
     const { x: middle, y: radius } = this.uniforms.uCurve.value;
+    if (this.#leaf) {
+      const { x: hinge, w: lift } = this.uniforms.uLeaf.value;
+      const { x: out, z: up, angle } = this.#leafAt(point.x);
+      const behind = point.z - lift;
+      return point.set(
+        middle - hinge * middle + hinge * (out + behind * Math.sin(angle)),
+        point.y,
+        behind * Math.cos(angle) - up,
+      );
+    }
     const angle = this.angleAt(point.x);
     const reach = radius + Math.max(point.z, -HIGHEST_LIFT * radius);
     return point.set(middle + reach * Math.sin(angle), point.y, reach * Math.cos(angle) - radius);
   }
 
   /**
-   * The inverse of `bend`, in place: where on the flat panel a point of the
-   * room is.
+   * The inverse of a cylinder's `bend`, in place: where on the flat panel a
+   * point of the room is. Not asked of a leaf, whose rays need none
+   * (`BentRay`).
    *
    * @param {Vector3} point In the container's frame.
    * @returns {Vector3} The same point.
@@ -332,6 +473,10 @@ const NARROWINGS = 40;
  *   to 1e-6 px. One that does not get there in 40 tries is no crossing. A
  *   plane crossed twice within one step is missed, which takes a card seen
  *   nearly edge on.
+ *
+ * On a leaf at rest the path is the ray itself, moved back by the lift, and
+ * meets each plane once. Only a ray that comes from the front meets any, as
+ * only the front is drawn. On a leaf off its rest no ray does.
  */
 export class BentRay {
   /** @type {Curve} */
@@ -383,8 +528,12 @@ export class BentRay {
    */
   set(ray) {
     this.#curve.follow();
-    const { uCurve, uCurveFromWorld } = this.#curve.uniforms;
+    const { uCurve, uCurveFromWorld, uLeaf } = this.#curve.uniforms;
     const { origin, direction } = this.#ray.copy(ray).applyMatrix4(uCurveFromWorld.value);
+    if (this.#curve.isLeaf) {
+      origin.z += uLeaf.value.w;
+      return this;
+    }
     this.#across = origin.x - uCurve.value.x;
     this.#out = origin.z + uCurve.value.y;
     this.#a = direction.x ** 2 + direction.z ** 2;
@@ -442,6 +591,9 @@ export class BentRay {
    * @returns {void}
    */
   reach(deepest) {
+    if (this.#curve.isLeaf) {
+      return;
+    }
     const radius = this.#curve.uniforms.uCurve.value.y;
     deepest ??= DEEP_ENOUGH * radius;
     const slope = this.#ray.direction.z;
@@ -484,6 +636,10 @@ export class BentRay {
    *   no crossing.
    */
   crossing(plane, after) {
+    if (this.#curve.isLeaf) {
+      this.crossed = this.#found;
+      return !after && this.#crossesFlat(plane) ? 1 : 0;
+    }
     if (isLevel(plane)) {
       const flat = after ? null : this.#level(levelOf(plane));
       this.crossed = flat ?? this.#found;
@@ -509,9 +665,30 @@ export class BentRay {
   }
 
   /**
+   * `crossing` on a leaf.
+   *
+   * @param {THREE.Plane} plane In the container's frame.
+   * @returns {boolean} Whether there is one, in `#found`.
+   */
+  #crossesFlat(plane) {
+    const { direction } = this.#ray;
+    if (
+      this.#curve.isTurning ||
+      direction.z <= 0 ||
+      !this.#ray.intersectPlane(plane, this.#found.point)
+    ) {
+      return false;
+    }
+    tangent.copy(direction);
+    this.#aim(this.#found);
+    return true;
+  }
+
+  /**
    * Where the ray first crosses the plane of an object's own frame, for a
    * gesture, which goes on past the panel's edges as the cylinder does: up
-   * to a quarter turn from the panel's middle, on any plane.
+   * to a quarter turn from the panel's middle, on any plane. A leaf at rest
+   * goes on as a flat panel does.
    *
    * @param {THREE.Matrix4} matrixWorld The object's.
    * @param {Vector3} target Written with the point on the flat panel, in
@@ -530,7 +707,10 @@ export class BentRay {
       return false;
     }
     const { point } = this.crossed;
-    if (Math.abs(point.x - uCurve.value.x) > (uCurve.value.y * Math.PI) / 2) {
+    if (
+      !this.#curve.isLeaf &&
+      Math.abs(point.x - uCurve.value.x) > (uCurve.value.y * Math.PI) / 2
+    ) {
       return false;
     }
     target.copy(point).applyMatrix4(uCurveToWorld.value);
@@ -634,7 +814,9 @@ export const CurveContext = createProperty(
  *
  * `curveBend` is `Curve.bend`. It takes a point in the container's frame and
  * leaves the fragment what the test of its side needs: from the bent point,
- * the way to the eye and the way to the axis, both seen from above.
+ * the way to the eye and the way the drawn side faces, both seen from above:
+ * to the axis of a cylinder, and square to a leaf. A leaf's part of it is
+ * `leafPoint`, by the same names.
  * `curveView` is for a mesh whose matrix is not in that frame: from the flat
  * point in world space to the bent one in view space.
  *
@@ -649,18 +831,38 @@ export const CurveContext = createProperty(
  */
 export const CURVE_VERTEX_GLSL = /* glsl */ `
 uniform vec2 uCurve;
+uniform vec4 uLeaf;
 uniform mat4 uCurveToWorld;
 uniform mat4 uCurveFromWorld;
 varying vec4 vCurveSides;
+float leafAlong(float x) {
+  return uCurve.x + uLeaf.x * (x - uCurve.x);
+}
+float leafHalf(float along) {
+  return uCurve.x > 0.0 ? 0.25 * (uLeaf.z - uLeaf.y) * along / uCurve.x : 0.0;
+}
 vec4 curveBend(vec4 point) {
   if (uCurve.y == 0.0) {
     vCurveSides = vec4(1.0);
     return point;
   }
+  vec2 eye = (uCurveFromWorld * vec4(cameraPosition, 1.0)).xz;
+  if (uLeaf.x != 0.0) {
+    float along = leafAlong(point.x);
+    float halfway = leafHalf(along);
+    float chord = along *
+      (abs(halfway) < ${SMALL_ANGLE} ? 1.0 - halfway * halfway / 6.0 : sin(halfway) / halfway);
+    float middle = uLeaf.y + halfway;
+    float turned = middle + halfway;
+    vec2 back = vec2(uLeaf.x * sin(turned), cos(turned));
+    vec2 at = vec2(uCurve.x - uLeaf.x * uCurve.x, 0.0) +
+      chord * vec2(uLeaf.x * cos(middle), -sin(middle)) + (point.z - uLeaf.w) * back;
+    vCurveSides = vec4(eye - at, -back);
+    return vec4(at.x, point.y, at.y, 1.0);
+  }
   float angle = (point.x - uCurve.x) / uCurve.y;
   float reach = uCurve.y + max(point.z, -${HIGHEST_LIFT} * uCurve.y);
   vec3 bent = vec3(uCurve.x + reach * sin(angle), point.y, reach * cos(angle) - uCurve.y);
-  vec2 eye = (uCurveFromWorld * vec4(cameraPosition, 1.0)).xz;
   vCurveSides = vec4(eye - bent.xz, vec2(uCurve.x, -uCurve.y) - bent.xz);
   return vec4(bent, 1.0);
 }
@@ -671,7 +873,9 @@ mat2 curveTurn(float x) {
   if (uCurve.y == 0.0) {
     return mat2(1.0);
   }
-  float angle = (x - uCurve.x) / uCurve.y;
+  float angle = uLeaf.x != 0.0
+    ? uLeaf.x * (uLeaf.y + 2.0 * leafHalf(leafAlong(x)))
+    : (x - uCurve.x) / uCurve.y;
   return mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
 }
 bool curveTurned(mat4 toPanel, vec2 size) {
@@ -695,10 +899,10 @@ export const CURVE_CORNER_GLSL = /* glsl */ `
 
 /**
  * What a bent fragment shader declares before `main`, and the function it
- * calls first in it: only the inside of the curve is drawn. A fragment is on
- * the inside when the eye and the axis are on one side of it. Asked of each
- * fragment, and not of the triangle's winding, which a mirrored box
- * reverses.
+ * calls first in it: only the inside of the curve is drawn, or the front of a
+ * leaf. A fragment is seen from there when the eye is on the side of it that
+ * `curveBend` says is drawn. Asked of each fragment, and not of the
+ * triangle's winding, which a mirrored box reverses.
  */
 export const CURVE_FRAGMENT_GLSL = /* glsl */ `
 varying vec4 vCurveSides;

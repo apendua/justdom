@@ -1,6 +1,8 @@
 import { describe, test } from "node:test";
 import assert from "node:assert/strict";
 import * as THREE from "three";
+import { Effect, Signal } from "justdom-signal";
+import { countEvaluations } from "justdom-mirror/testing";
 import { stubGlRenderer } from "../test/stubGl.js";
 import { panel } from "../test/textRuns.js";
 import { createDepthQuad } from "./blocker.js";
@@ -12,6 +14,7 @@ import {
   createStrip,
   Curve,
   CURVE_COLUMNS,
+  leafPoint,
   stripGeometry,
   writeStrip,
 } from "./curve.js";
@@ -197,6 +200,157 @@ describe("the curve", () => {
     assert.equal(shaders[1]?.uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
     assert.ok(shaders[2]?.uniforms.uCurveToWorld);
     assert.notEqual(shaders[2].uniforms.uCurveToWorld, curve.uniforms.uCurveToWorld);
+  });
+});
+
+/** Every reactive evaluation of this process. */
+const evaluations = countEvaluations();
+
+describe("a leaf", () => {
+  const { PI } = Math;
+  const WIDTH = 100;
+  const LIFT = 3;
+
+  /**
+   * @param {"left" | "right"} hinge
+   * @param {number} angle
+   * @param {number} edgeAngle
+   * @param {number} [lift]
+   */
+  function leaf(hinge, angle, edgeAngle, lift) {
+    const container = new THREE.Group();
+    const curve = new Curve(container, {
+      shape: "leaf",
+      hinge,
+      angle: () => angle,
+      edgeAngle: () => edgeAngle,
+      lift,
+    });
+    curve.resize(WIDTH);
+    curve.follow();
+    return curve;
+  }
+
+  /** @param {number} actual @param {number} expected */
+  const assertNear = (actual, expected) =>
+    assert.ok(Math.abs(actual - expected) < 1e-9, `${actual} against ${expected}`);
+
+  // By the hinge: the panel's middle, its free edge and a point raised 10 px
+  // over the free edge, and the angle at the free edge as `angleAt` has it.
+  // The viewer is on the negative z side.
+  const r = WIDTH / (PI / 2);
+  /** @type {Record<string, { turn: [number, number], left: number[][], right: number[][], at: number }>} */
+  const POSES = {
+    flat: {
+      turn: [0, 0],
+      left: [[50, 7, -3], [100, 7, -3], [100, 7, -13]], // prettier-ignore
+      right: [[50, 7, -3], [0, 7, -3], [0, 7, -13]], // prettier-ignore
+      at: 0,
+    },
+    upright: {
+      turn: [PI / 2, PI / 2],
+      left: [[-3, 7, -50], [-3, 7, -100], [-13, 7, -100]], // prettier-ignore
+      right: [[103, 7, -50], [103, 7, -100], [113, 7, -100]], // prettier-ignore
+      at: PI / 2,
+    },
+    landed: {
+      turn: [PI, PI],
+      left: [[-50, 7, 3], [-100, 7, 3], [-100, 7, 13]], // prettier-ignore
+      right: [[150, 7, 3], [200, 7, 3], [200, 7, 13]], // prettier-ignore
+      at: PI,
+    },
+    // A quarter of a circle of radius r, flat at the hinge and upright at
+    // the free edge, seen from the circle's middle: over the hinge.
+    bent: {
+      turn: [0, PI / 2],
+      left: [
+        [(r - LIFT) * Math.SQRT1_2, 7, (r - LIFT) * Math.SQRT1_2 - r],
+        [r - LIFT, 7, -r],
+        [r - LIFT - 10, 7, -r],
+      ],
+      right: [
+        [100 - (r - LIFT) * Math.SQRT1_2, 7, (r - LIFT) * Math.SQRT1_2 - r],
+        [100 - r + LIFT, 7, -r],
+        [100 - r + LIFT + 10, 7, -r],
+      ],
+      at: PI / 2,
+    },
+  };
+
+  for (const [name, { turn, left, right, at }] of Object.entries(POSES)) {
+    test(`is bent about either hinge: ${name}`, () => {
+      for (const [hinge, places, free] of /** @type {const} */ ([
+        ["left", left, WIDTH],
+        ["right", right, 0],
+      ])) {
+        const curve = leaf(hinge, ...turn, LIFT);
+        assertAt(curve.bend(new THREE.Vector3(WIDTH / 2, 7, 0)), places[0]);
+        assertAt(curve.bend(new THREE.Vector3(free, 7, 0)), places[1]);
+        assertAt(curve.bend(new THREE.Vector3(free, 7, -10)), places[2]);
+        assertNear(curve.angleAt(free), hinge === "left" ? at : -at);
+        assertNear(curve.angleAt(WIDTH - free), hinge === "left" ? turn[0] : -turn[0]);
+        assertNear(curve.angleAt(WIDTH / 2), ((hinge === "left" ? 1 : -1) * (turn[0] + at)) / 2);
+      }
+    });
+  }
+
+  test("is as long as the panel is wide, however it is bent", () => {
+    const steps = 2000;
+    for (const [angle, edgeAngle] of [
+      [0, PI],
+      [2.5, 0.5],
+      [1, 1.0005],
+      [1, 1],
+    ]) {
+      let length = 0;
+      let { x, z } = leafPoint(0, WIDTH, angle, edgeAngle, { x: 0, z: 0, angle: 0 });
+      assert.equal(Math.hypot(x, z), 0);
+      for (let i = 1; i <= steps; i += 1) {
+        const at = (i / steps) * WIDTH;
+        const next = leafPoint(at, WIDTH, angle, edgeAngle, { x: 0, z: 0, angle: 0 });
+        length += Math.hypot(next.x - x, next.z - z);
+        ({ x, z } = next);
+      }
+      assert.ok(Math.abs(length - WIDTH) < 1e-4, `${length} px at ${angle} to ${edgeAngle}`);
+    }
+  });
+
+  test("writes a point into the object it is given, and one for a leaf of no width", () => {
+    const target = { x: 0, z: 0, angle: 0 };
+    assert.equal(leafPoint(0, 0, 1, 2, target), target);
+    assert.deepEqual(target, { x: 0, z: 0, angle: 1 });
+  });
+
+  test("follows an angle that changes between two draws, and nothing is evaluated", () => {
+    const { renderer } = stubGlRenderer();
+    const angle = Signal.of(0.25);
+    const container = new THREE.Group();
+    const curve = new Curve(container, {
+      shape: "leaf",
+      hinge: "left",
+      angle: () => angle.get(),
+      edgeAngle: () => 2 * angle.get(),
+    });
+    curve.resize(WIDTH);
+    const mesh = new THREE.Mesh(stripGeometry, createRectMaterial());
+    bendMesh(mesh, mesh.material, curve);
+    const scene = new THREE.Scene();
+    scene.add(container.add(mesh));
+    // Drawn by a computation, which must not come to follow the angle.
+    let runs = 0;
+    const drawing = new Effect(() => {
+      runs += 1;
+      renderer.render(scene, new THREE.PerspectiveCamera());
+    });
+    const { value } = mesh.material.uniforms.uLeaf;
+    assert.deepEqual(value.toArray(), [1, 0.25, 0.5, 0]);
+    evaluations.count = 0;
+    angle.set(0.5);
+    assert.deepEqual([runs, evaluations.count], [1, 0]);
+    renderer.render(scene, new THREE.PerspectiveCamera());
+    assert.deepEqual(value.toArray(), [1, 0.5, 1, 0]);
+    assert.deepEqual([runs, evaluations.count], [1, 0]);
+    drawing.dispose();
   });
 });
 

@@ -20,6 +20,7 @@ import { createGhost } from "../../../packages/three/src/elements/input/dragAndD
 import { takeSnapshot } from "../../../packages/three/src/elements/input/ghostSnapshot.js";
 
 /**
+ * @import {LeafOptions} from 'justdom-three';
  * @import {PortalOptions} from '../../../packages/three/src/elements/portal/portal.js';
  */
 
@@ -36,16 +37,37 @@ const PANEL = { width: 400, height: 200 };
 const RADIUS = PANEL.width / 100 / (Math.PI / 2);
 
 /**
- * The shader's bend and `Curve.bend`, on the same points.
+ * How far a leaf has turned, as a test can send it to the page.
+ *
+ * @typedef {{ hinge: "left" | "right", angle: number, edgeAngle: number, lift?: number }} Turn
+ */
+
+/**
+ * @param {Turn} turn
+ * @returns {LeafOptions}
+ */
+const leafOf = ({ hinge, angle, edgeAngle, lift }) => ({
+  shape: "leaf",
+  hinge,
+  angle: () => angle,
+  edgeAngle: () => edgeAngle,
+  lift,
+});
+
+/**
+ * The shader's bend and `Curve.bend`, on the same points, and how far each
+ * says the panel has turned there.
  *
  * @param {number} width The panel's, in px.
- * @param {number} radius The one asked for, in px.
+ * @param {number | Turn} shape The radius asked for, in px, or a leaf's turn.
  * @param {number[]} points Three numbers a point.
- * @returns {{ shader: number[], script: number[] }}
+ * @returns {{ shader: number[], script: number[], shaderTurns: number[], scriptTurns: number[] }}
+ *   Three numbers a point, and the sine and cosine of each turn.
  */
-export function bendBoth(width, radius, points) {
-  const curve = new Curve(new THREE.Object3D(), radius);
+export function bendBoth(width, shape, points) {
+  const curve = new Curve(new THREE.Object3D(), typeof shape === "number" ? shape : leafOf(shape));
   curve.resize(width);
+  curve.follow();
   const gl = /** @type {WebGL2RenderingContext} */ (
     document.createElement("canvas").getContext("webgl2")
   );
@@ -59,9 +81,11 @@ export function bendBoth(width, radius, points) {
       uniform vec3 cameraPosition;
       in vec3 at;
       out vec3 bent;
+      out vec2 turn;
       ${CURVE_VERTEX_GLSL}
       void main() {
         bent = curveBend(vec4(at, 1.0)).xyz;
+        turn = curveTurn(at.x) * vec2(0.0, 1.0);
         gl_Position = vec4(0.0);
       }`,
     ],
@@ -75,32 +99,46 @@ export function bendBoth(width, radius, points) {
     }
     gl.attachShader(program, shader);
   }
-  gl.transformFeedbackVaryings(program, ["bent"], gl.INTERLEAVED_ATTRIBS);
+  gl.transformFeedbackVaryings(program, ["bent", "turn"], gl.INTERLEAVED_ATTRIBS);
   gl.linkProgram(program);
   gl.useProgram(program);
   const { x, y } = curve.uniforms.uCurve.value;
   gl.uniform2f(gl.getUniformLocation(program, "uCurve"), x, y);
+  const leaf = curve.uniforms.uLeaf.value.toArray();
+  gl.uniform4fv(gl.getUniformLocation(program, "uLeaf"), leaf);
   const at = gl.getAttribLocation(program, "at");
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
   gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(points), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(at);
   gl.vertexAttribPointer(at, 3, gl.FLOAT, false, 0, 0);
   gl.bindBufferBase(gl.TRANSFORM_FEEDBACK_BUFFER, 0, gl.createBuffer());
-  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, points.length * 4, gl.STREAM_READ);
+  const count = points.length / 3;
+  gl.bufferData(gl.TRANSFORM_FEEDBACK_BUFFER, count * 5 * 4, gl.STREAM_READ);
   gl.enable(gl.RASTERIZER_DISCARD);
   gl.beginTransformFeedback(gl.POINTS);
-  gl.drawArrays(gl.POINTS, 0, points.length / 3);
+  gl.drawArrays(gl.POINTS, 0, count);
   gl.endTransformFeedback();
-  const shader = new Float32Array(points.length);
-  gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, shader);
+  const drawn = new Float32Array(count * 5);
+  gl.getBufferSubData(gl.TRANSFORM_FEEDBACK_BUFFER, 0, drawn);
 
   /** @type {number[]} */
+  const shader = [];
+  /** @type {number[]} */
+  const shaderTurns = [];
+  /** @type {number[]} */
   const script = [];
+  /** @type {number[]} */
+  const scriptTurns = [];
   const point = new THREE.Vector3();
   for (let i = 0; i < points.length; i += 3) {
+    const from = (i / 3) * 5;
+    shader.push(...drawn.subarray(from, from + 3));
+    shaderTurns.push(...drawn.subarray(from + 3, from + 5));
+    const turn = curve.angleAt(points[i]);
     script.push(...curve.bend(point.fromArray(points, i)).toArray());
+    scriptTurns.push(Math.sin(turn), Math.cos(turn));
   }
-  return { shader: [...shader], script };
+  return { shader, script, shaderTurns, scriptTurns };
 }
 
 /**
@@ -299,9 +337,10 @@ function picture(color) {
 }
 
 /**
- * Mount the pieces as a panel, bent or flat, and wait until it has them.
+ * Mount the pieces as a panel, bent, flat or as a leaf, and wait until it has
+ * them.
  *
- * @param {boolean} curved
+ * @param {boolean | Turn} curved
  */
 export async function mountPieces(curved) {
   const page = document.createElement("div");
@@ -318,7 +357,12 @@ export async function mountPieces(curved) {
     // As bright as a colour is: the lit box's light is a share of pi.
     scene.add(new THREE.AmbientLight(0xffffff, Math.PI), panel);
     /** @type {PortalOptions["curve"]} */
-    const curve = curved ? { shape: "cylinder", radius: RADIUS } : undefined;
+    const curve =
+      typeof curved === "object"
+        ? leafOf(curved)
+        : curved
+          ? { shape: "cylinder", radius: RADIUS }
+          : undefined;
     const options = { loadingFrame: false, plugins: [svgElements()], curve };
     useEffects(panel, [children(dom(ctx, page, [], options))]);
   });
@@ -332,8 +376,12 @@ export async function mountPieces(curved) {
   // The pictures reach the panel as they load, which marks nothing.
   await new Promise((resolve) => setTimeout(resolve, 500));
 
-  const bend = new Curve(new THREE.Object3D(), RADIUS * 100);
+  const bend = new Curve(
+    new THREE.Object3D(),
+    typeof curved === "object" ? leafOf(curved) : RADIUS * 100,
+  );
   bend.resize(PANEL.width);
+  bend.follow();
 
   /**
    * @param {number[]} point On the flat panel.
@@ -358,9 +406,13 @@ export async function mountPieces(curved) {
     panel,
     placed,
 
-    /** @param {number[]} from */
-    photograph: (from) =>
-      photograph(renderer, /** @type {THREE.Scene} */ (scene), from, panel.position),
+    /**
+     * @param {number[]} from
+     * @param {THREE.Vector3} [at] What it looks at, the panel's place unless
+     *   given.
+     */
+    photograph: (from, at = panel.position) =>
+      photograph(renderer, /** @type {THREE.Scene} */ (scene), from, at),
   };
 }
 
@@ -429,7 +481,7 @@ const pointsOff = (colorAt) =>
 /**
  * Which points of which pieces are not drawn where the panel puts them.
  *
- * @param {boolean} curved
+ * @param {boolean | Turn} curved
  * @param {number[]} [moved] How far the panel is moved after its first draw.
  * @returns {Promise<string[]>}
  */
@@ -441,6 +493,26 @@ export async function misplaced(curved, moved) {
   }
   const colorAt = photograph(ABOVE);
   return pointsOff((point) => colorAt(placed(point)));
+}
+
+/**
+ * Which pieces show from two metres in front of the panel's middle, wherever
+ * it has turned to, and from two metres behind it.
+ *
+ * @param {Turn} turn
+ * @returns {Promise<{ front: string[], back: string[] }>}
+ */
+export async function seenOnLeaf(turn) {
+  const { photograph, placed } = await mountPieces(turn);
+  const middle = placed([PANEL.width / 2, PANEL.height / 2, 0]);
+  const [front, back] = [-200, 200].map((z) => {
+    const from = placed([PANEL.width / 2, PANEL.height / 2 - 160, z]);
+    const colorAt = photograph(from.toArray(), middle);
+    return PIECES.filter(({ points }) =>
+      points.some((point) => colorAt(placed(point)).some((channel) => channel > 0)),
+    ).map(({ name }) => name);
+  });
+  return { front, back };
 }
 
 /**

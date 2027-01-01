@@ -14,6 +14,8 @@ import { stubCanvas } from "../../test/stubCanvas.js";
 import { paintBatch } from "../../test/textRuns.js";
 import { createBlocker, coverBox } from "../blocker.js";
 import { bendMesh, Curve, curveAbove } from "../curve.js";
+import { getPanel, hitElement } from "../input/dragAndDrop.js";
+import { sampleRay } from "../input/scroll.js";
 import { placeAndScale } from "../place.js";
 import { batchedBoxMaterial, createRectUniforms, rectGeometry } from "./sdfRect.js";
 
@@ -384,5 +386,135 @@ describe("a curved panel's elements", () => {
     controller.updateMatrixWorld(true);
     const point = manager.getIntersection(controller)?.point;
     assert.ok(point && point.distanceTo(at) < 1e-6);
+  });
+});
+
+describe("a leaf's elements", () => {
+  /** @type {() => void} */
+  let restore;
+  before(() => {
+    ({ restore } = stubCanvas());
+  });
+  after(() => restore());
+
+  /** A box on the panel, one raised over it, and one turned out of its plane. */
+  const BOXES = /** @type {const} */ ([
+    { id: "box", style: "position: absolute; background: white; cursor: pointer", at: [40, 40, 90, 60] }, // prettier-ignore
+    { id: "raised", style: "position: absolute; background: white; cursor: pointer; transform: translateZ(30px)", at: [160, 100, 90, 60] }, // prettier-ignore
+    { id: "turned", style: "position: absolute; background: white; cursor: pointer; transform: rotateY(40deg)", at: [280, 180, 90, 60] }, // prettier-ignore
+  ]);
+
+  /**
+   * What rays from in front of the panel, from beside it and from behind it
+   * meet, over a grid of the flat panel.
+   *
+   * @param {Awaited<ReturnType<typeof pagePanel>>} page
+   * @param {number} [lift] How far in front of the grid the rays are aimed,
+   *   and start.
+   */
+  function castGrid({ panel, manager }, lift = 0) {
+    panel.updateWorldMatrix(true, true);
+    const controller = /** @type {THREE.XRTargetRaySpace} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    const registered = /** @type {NonNullable<ReturnType<typeof getPanel>>} */ (getPanel(panel));
+    const ray = new THREE.Ray();
+    const met = [];
+    for (const from of [
+      [200, 150, -300],
+      [-250, 60, -150],
+      [200, 150, 300],
+    ]) {
+      for (let x = 7; x < 400; x += 29) {
+        for (let y = 7; y < 300; y += 29) {
+          const at = panel.localToWorld(new THREE.Vector3(x, y, -lift));
+          controller.position.copy(
+            panel.localToWorld(new THREE.Vector3(from[0], from[1], from[2] - lift)),
+          );
+          controller.lookAt(controller.position.clone().multiplyScalar(2).sub(at));
+          controller.updateMatrixWorld(true);
+          ray.origin.copy(controller.position);
+          ray.direction.copy(at).sub(ray.origin).normalize();
+          const hit = manager.getIntersection(controller);
+          const world = new THREE.Vector3();
+          met.push({
+            behind: from[2] > 0,
+            object: hit?.object ?? null,
+            point: hit && panel.worldToLocal(hit.point.clone()),
+            distance: hit?.distance ?? null,
+            element: hitElement(registered, ray)?.id ?? null,
+            sampled: sampleRay(controller, panel, world) ? panel.worldToLocal(world) : null,
+          });
+        }
+      }
+    }
+    return met;
+  }
+
+  /** @param {THREE.Vector3 | null | undefined} a @param {THREE.Vector3 | null | undefined} b */
+  const apart = (a, b) => (a && b ? a.distanceTo(b) : a === b || (!a && !b) ? 0 : Infinity);
+
+  /** @param {{ angle?: () => number, edgeAngle?: () => number, lift?: number }} [turn] */
+  const leafPage = ({ angle = () => 0, edgeAngle = angle, lift } = {}) =>
+    pagePanel([...BOXES], {
+      portal: { curve: { shape: "leaf", hinge: "left", angle, edgeAngle, lift } },
+    });
+
+  for (const lift of [0, 5]) {
+    test(`are hit at rest as a flat panel's are, ${lift} px over it`, async () => {
+      const flat = await pagePanel([...BOXES]);
+      const leaf = await leafPage({ lift });
+      const expected = castGrid(flat);
+      const actual = castGrid(leaf, lift);
+      const { x: scale } = leaf.panel.getWorldScale(new THREE.Vector3());
+      const names = new Set();
+      for (const [i, one] of expected.entries()) {
+        const other = actual[i];
+        if (one.behind) {
+          // Nothing of a leaf is drawn on that side.
+          assert.deepEqual([other.object, other.element, other.sampled], [null, null, null]);
+          continue;
+        }
+        names.add(other.element);
+        assert.equal(other.element, one.element);
+        assert.equal(other.object?.name, one.object?.name);
+        // As they are drawn: the leaf's are the lift nearer the viewer.
+        const drawn = one.point && one.point.clone().setZ(one.point.z - lift);
+        assert.ok(apart(other.point, drawn) < 1e-6, `${other.point?.toArray()}`);
+        assert.ok(Math.abs((other.distance ?? 0) - (one.distance ?? 0)) < 1e-6 * scale);
+        assert.ok(apart(other.sampled, one.sampled) < 1e-6);
+      }
+      assert.deepEqual(names, new Set(["root", "box", "raised", "turned"]));
+    });
+  }
+
+  test("are met by no ray while it turns, and again once it is back", async () => {
+    let turn = [0, 0];
+    const leaf = await leafPage({ angle: () => turn[0], edgeAngle: () => turn[1] });
+    // A mesh of an app's own, which stays flat, is not met either.
+    const own = new THREE.Mesh(
+      rectGeometry,
+      new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }),
+    );
+    // Over the first box, whose object is what registers it with the manager.
+    placeAndScale(own, 0, 0, -5, 90, 60, 1);
+    getPanel(leaf.panel)?.objectOf(leaf.get("box"))?.add(own);
+    const rest = castGrid(leaf);
+    assert.ok(rest.some(({ object }) => object?.uuid === own.uuid));
+    const atRest = rest.filter(({ object }) => object).length;
+    assert.ok(atRest > 200, `${atRest} hits`);
+    for (const next of [
+      [0, 0.01],
+      [0.01, 0],
+      [0.5, 1.5],
+      [Math.PI, Math.PI],
+    ]) {
+      turn = next;
+      for (const { object, element, sampled } of castGrid(leaf)) {
+        assert.deepEqual([object, element, sampled], [null, null, null], `turned by ${next}`);
+      }
+    }
+    turn = [0, 0];
+    assert.equal(castGrid(leaf).filter(({ object }) => object).length, atRest);
   });
 });

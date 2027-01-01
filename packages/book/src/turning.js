@@ -1,5 +1,5 @@
 import { Signal } from "justdom-signal";
-import { facesAtRest, facesInTurn, facesOf, spreadOf } from "./pages.js";
+import { facesAtRest, facesInTurn, facesOf, pagesOf, sharePanel, spreadOf } from "./pages.js";
 
 /**
  * @import { Face, Leaf, PageKey } from "./pages.js";
@@ -39,6 +39,8 @@ const ease = (u) => (u < 0.5 ? 2 * u * u : 1 - 2 * (1 - u) ** 2);
  *   rest, with the opening it leaves.
  * @property {(opening: number) => void} [onEnd] Called when it comes to rest,
  *   with the opening it reaches.
+ * @property {(page: number) => void} [onNeeded] Called with the number of a
+ *   page that is not in the document, once each time it becomes wanted.
  */
 
 /**
@@ -58,7 +60,8 @@ export class Turning {
   goal = 0;
   /**
    * The faces to draw. A face is the same object for as long as nothing about
-   * it changes.
+   * it changes. An element whose panel has to be built again, since it is on
+   * another side of a leaf now, is taken out of the list before it is put back.
    *
    * @type {Signal<Face[]>}
    */
@@ -67,10 +70,13 @@ export class Turning {
   #options;
   /** @type {readonly Leaf[]} */
   #leaves;
+  #pages;
   /** Every face that has an element. @type {Face[]} */
   #known;
   /** Which of the mounted elements have loaded. @type {Set<HTMLElement>} */
   #loaded = new Set();
+  /** The missing pages that are wanted and were asked for. @type {Set<number>} */
+  #asked = new Set();
   /** The direction of the last turn. */
   #direction = 1;
   /** The spreads that the turn under way needs. */
@@ -88,11 +94,13 @@ export class Turning {
   constructor(options) {
     this.#options = options;
     this.#leaves = options.leaves;
+    this.#pages = options.pages;
     this.#known = facesOf(options.leaves, options.pages);
     this.goal = this.#correct(options.opening.peek());
     this.turned = this.goal;
     this.#mount();
     options.opening.set(this.goal);
+    this.#ask();
   }
 
   /** How many leaves the book has, the covers included. */
@@ -246,6 +254,7 @@ export class Turning {
       this.turned = this.goal;
       this.#mount();
       this.#options.onEnd?.(this.goal);
+      this.#ask();
     }
   }
 
@@ -272,6 +281,7 @@ export class Turning {
     const resting = this.#isResting();
     const added = leaves.length - this.#leaves.length;
     this.#leaves = leaves;
+    this.#pages = pages;
     this.#known = facesOf(leaves, pages);
     if (added < 0) {
       this.#cut(leaves.length);
@@ -283,6 +293,7 @@ export class Turning {
     if (!resting && this.#isResting()) {
       this.#options.onEnd?.(this.goal);
     }
+    this.#ask();
   }
 
   /**
@@ -319,6 +330,7 @@ export class Turning {
         this.#run = null;
         this.#mount();
         this.#options.onEnd?.(this.goal);
+        this.#ask();
       }
     }
   }
@@ -386,6 +398,7 @@ export class Turning {
     } else if (!this.#run) {
       onEnd?.(goal);
     }
+    this.#ask();
   }
 
   /**
@@ -414,6 +427,7 @@ export class Turning {
     if (!run) {
       this.#options.onStart?.(this.goal);
     }
+    this.#ask();
   }
 
   /**
@@ -496,10 +510,61 @@ export class Turning {
     this.#need(this.#needed.first + added, this.#needed.last + added);
   }
 
+  /**
+   * The spreads whose pages are wanted: at rest the open one and then its
+   * neighbours, and in a turn those that the turn needs.
+   *
+   * @returns {number[]}
+   */
+  #wantedSpreads() {
+    if (this.#isResting()) {
+      return [this.goal, this.goal + this.#direction, this.goal - this.#direction];
+    }
+    return [this.#needed.first, this.#needed.last];
+  }
+
+  /**
+   * Ask for the missing pages that have become wanted. One that was asked for
+   * before a turn stays asked for until the turn is over, so that it is not
+   * asked for again when it is still wanted then.
+   *
+   * Always the last thing done, since whoever is asked may turn the book. So
+   * after each page it looks afresh at what is wanted.
+   */
+  #ask() {
+    const { onNeeded } = this.#options;
+    /** @type {number | undefined} */
+    let next;
+    do {
+      const missing = this.#wantedSpreads()
+        .flatMap((spread) => pagesOf(this.#leaves, spread))
+        .filter((page) => !this.#pages.has(page));
+      for (const page of this.#asked) {
+        const isInBook = this.#leaves.some(({ front, back }) => front === page || back === page);
+        const isWanted = missing.includes(page) || !this.#isResting();
+        if (this.#pages.has(page) || !isInBook || !isWanted) {
+          this.#asked.delete(page);
+        }
+      }
+      next = missing.find((page) => !this.#asked.has(page));
+      if (next !== undefined) {
+        this.#asked.add(next);
+        onNeeded?.(next);
+      }
+    } while (next !== undefined);
+  }
+
   /** Bring `faces` in line with everything else. */
   #mount() {
     const before = this.faces.peek();
-    const mounted = new Set(before.map(({ element }) => element));
+    // A page that needs another panel counts as one that is not mounted.
+    const staying = before.filter((face) => this.#known.some((now) => sharePanel(face, now)));
+    const mounted = new Set(staying.map(({ element }) => element));
+    for (const { element } of before) {
+      if (!mounted.has(element)) {
+        this.#loaded.delete(element);
+      }
+    }
     const next = this.#isResting()
       ? facesAtRest(this.#known, mounted, this.#loaded, this.goal, this.#direction)
       : facesInTurn(this.#known, mounted, this.#needed, this.turned, this.goal);
@@ -520,6 +585,15 @@ export class Turning {
       }
     }
     if (faces.length !== before.length || faces.some((face, i) => face !== before[i])) {
+      if (
+        faces.some(
+          ({ element }) => before.some((face) => face.element === element) && !mounted.has(element),
+        )
+      ) {
+        // The old panel has to let go of the element before the new one can
+        // have it.
+        this.faces.set(staying);
+      }
       this.faces.set(faces);
     }
   }

@@ -38,6 +38,10 @@ function bookOf(count, { opening: at = 0, sides = "single", missing = [], load =
   const opening = Signal.of(at);
   /** @type {string[]} */
   const events = [];
+  /** @type {number[]} */
+  const asked = [];
+  /** What the test does when it is asked for a page. */
+  const answer = { page: (/** @type {number} */ _page) => {} };
   let leaves = leavesOf(pagesIn(count), sides);
   const book = new Turning({
     leaves,
@@ -46,6 +50,10 @@ function bookOf(count, { opening: at = 0, sides = "single", missing = [], load =
     turnTime: 1,
     onStart: (from) => events.push(`start ${from}`),
     onEnd: (to) => events.push(`end ${to}`),
+    onNeeded: (page) => {
+      asked.push(page);
+      answer.page(page);
+    },
   });
   const loadAll = () => {
     for (let before = -1; before !== book.faces.peek().length;) {
@@ -61,8 +69,11 @@ function bookOf(count, { opening: at = 0, sides = "single", missing = [], load =
     book,
     opening,
     events,
+    answer,
     pages,
     loadAll,
+    /** The pages asked for since the last call. */
+    asked: () => asked.splice(0),
     /** The mounted pages, in the order they are wanted. */
     mounted: () => book.faces.peek().map(({ page }) => page),
     /** Let `ms` pass, in frames of `frame`. */
@@ -942,6 +953,187 @@ describe("the mounted faces at rest", () => {
     const [cover] = t.book.faces.peek();
     assert.equal(cover.page, "back-cover");
     assert.equal(cover.leaf, 13);
+  });
+});
+
+describe("pages with other numbers", () => {
+  /** Give the element of one page the number of another. */
+  const renumber = (
+    /** @type {ReturnType<typeof bookOf>} */ t,
+    /** @type {number} */ from,
+    /** @type {number} */ to,
+  ) => {
+    const element = /** @type {HTMLElement} */ (t.pages.get(from));
+    t.pages.delete(from);
+    t.pages.set(to, element);
+    t.update();
+    return element;
+  };
+
+  it("stay loaded on the same side of another leaf", () => {
+    const t = bookOf(10, { opening: 4, sides: "double" });
+    /** @type {number[]} */
+    const lengths = [];
+    t.book.faces.subscribe({ next: () => lengths.push(t.book.faces.peek().length) });
+    lengths.length = 0;
+    const element = renumber(t, 7, 9);
+    assert.deepEqual(t.mounted(), [6, 8, 9, 4, 5]);
+    assert.equal(t.book.faces.peek()[2].element, element);
+    assert.deepEqual(lengths, [5], "it never left the list");
+  });
+
+  it("leave the list before they are back on the other side", () => {
+    const t = bookOf(10, { opening: 4, sides: "double" });
+    /** @type {HTMLElement[][]} */
+    const lists = [];
+    t.book.faces.subscribe({
+      next: () => lists.push(t.book.faces.peek().map(({ element }) => element)),
+    });
+    lists.length = 0;
+    const element = renumber(t, 8, 7);
+    // Page 9, a neighbour, is mounted and stays. Page 3 would be new.
+    assert.deepEqual(t.mounted(), [6, 7, 9, 4, 5]);
+    assert.deepEqual(
+      lists.map((elements) => elements.includes(element)),
+      [false, true],
+    );
+  });
+
+  it("have their neighbours wait when the open page changes side", () => {
+    const t = bookOf(10, { opening: 4, sides: "double", missing: [9] });
+    renumber(t, 6, 7);
+    t.pages.set(9, document.createElement("p"));
+    t.update();
+    assert.deepEqual(t.mounted(), [7, 8, 4, 5]);
+    t.loadAll();
+    assert.deepEqual(t.mounted(), [7, 8, 9, 4, 5]);
+  });
+
+  it("leave the list when a page becomes a cover", () => {
+    const t = bookOf(10, { opening: 1, sides: "double" });
+    let least = Infinity;
+    t.book.faces.subscribe({ next: () => (least = Math.min(least, t.book.faces.peek().length)) });
+    const element = /** @type {HTMLElement} */ (t.pages.get(1));
+    t.pages.delete(1);
+    t.pages.set("cover", element);
+    t.update();
+    assert.deepEqual(t.mounted(), [2, 3, "cover"]);
+    assert.equal(least, 2);
+  });
+});
+
+describe("a missing page", () => {
+  const all = Array.from({ length: 40 }, (_, i) => i + 1);
+
+  it("is asked for once, the open spread's before the neighbours'", () => {
+    const t = bookOf(12, { opening: 4, sides: "double", missing: all });
+    assert.deepEqual(t.asked(), [6, 7, 8, 9, 4, 5]);
+    t.update();
+    t.wait(200);
+    assert.deepEqual(t.asked(), []);
+  });
+
+  it("is asked for first on the way of the last turn", () => {
+    const t = bookOf(12, { opening: 6, sides: "double", missing: all });
+    t.asked();
+    t.write(4);
+    assert.deepEqual(t.asked(), [6, 7], "the goal's, as the run starts");
+    t.finish();
+    assert.deepEqual(t.asked(), [4, 5], "not 8 and 9, which stayed wanted");
+  });
+
+  it("is not asked for when a long jump passes it", () => {
+    const t = bookOf(20, { opening: 2, sides: "double", missing: all });
+    t.asked();
+    t.write(12);
+    t.finish();
+    assert.deepEqual(t.asked(), [22, 23, 24, 25, 20, 21]);
+  });
+
+  it("is asked for again once it was not wanted for a time", () => {
+    const t = bookOf(20, { opening: 2, sides: "double", missing: all });
+    t.asked();
+    t.write(12);
+    t.finish();
+    t.asked();
+    t.write(2);
+    assert.deepEqual(t.asked(), [2, 3]);
+    t.finish();
+    assert.deepEqual(t.asked(), [1, 4, 5]);
+  });
+
+  it("is not asked for again when it comes, and is when it is taken out", () => {
+    const t = bookOf(12, { opening: 4, sides: "double", missing: [7] });
+    assert.deepEqual(t.asked(), [7]);
+    t.pages.set(7, document.createElement("p"));
+    t.update();
+    assert.deepEqual(t.asked(), []);
+    t.pages.delete(7);
+    t.update();
+    assert.deepEqual(t.asked(), [7]);
+  });
+
+  it("is asked for again when it comes and goes in one run", () => {
+    const t = bookOf(20, { opening: 2, sides: "double", missing: [22] });
+    t.write(12);
+    t.begin();
+    t.pages.set(22, document.createElement("p"));
+    t.update();
+    t.pages.delete(22);
+    t.update();
+    assert.deepEqual(t.asked(), [22, 22]);
+  });
+
+  it("is asked for beside a held leaf that a long jump left blank", () => {
+    const t = bookOf(12, { opening: 4, sides: "double", missing: all });
+    t.asked();
+    t.write(7);
+    assert.deepEqual(t.asked(), [12, 13]);
+    t.begin();
+    while (t.book.turned < 6.2) t.wait(FRAME);
+    t.pull(1, 0.5);
+    assert.deepEqual(t.asked(), [10, 11]);
+  });
+
+  it("is asked for when a run is ended with the session", () => {
+    const t = bookOf(20, { opening: 2, sides: "double", missing: all });
+    t.asked();
+    t.write(12);
+    t.book.endSession();
+    assert.deepEqual(t.asked(), [22, 23, 24, 25, 20, 21]);
+  });
+
+  it("is asked for when the book grows to have it, and again after a cut", () => {
+    const t = bookOf(5, { opening: 3, sides: "double", missing: all });
+    assert.deepEqual(t.asked(), [4, 5, 6, 2, 3]);
+    t.update(6);
+    assert.deepEqual(t.asked(), [7]);
+    t.write(4);
+    t.begin();
+    t.update(5);
+    t.update(6);
+    assert.deepEqual(t.asked(), [7], "in a run too");
+  });
+
+  it("is not a cover, nor a side with no page", () => {
+    const t = bookOf(3, { opening: 1, missing: ["cover", "back-cover"] });
+    t.write(3);
+    t.finish();
+    assert.deepEqual(t.asked(), []);
+  });
+
+  it("may turn the book when it is asked for", () => {
+    const t = bookOf(20, { opening: 2, sides: "double", missing: all });
+    t.asked();
+    t.answer.page = (page) => {
+      if (page === 22) t.write(5);
+    };
+    t.write(12);
+    // Page 23 is of no use any more.
+    assert.deepEqual(t.asked(), [22, 8, 9]);
+    t.finish();
+    t.is("rest", 5, 5);
+    assert.deepEqual(t.asked(), [10, 11, 6, 7]);
   });
 });
 

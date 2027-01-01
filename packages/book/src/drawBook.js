@@ -1,9 +1,17 @@
 import * as THREE from "three";
 import { effects, onCleanup, Signal } from "justdom-signal";
-import { $, children, dom, InteractionContext, interactions, list, useFrame } from "justdom-three";
+import {
+  $,
+  children,
+  dom,
+  InteractionContext,
+  interactions,
+  keyedList,
+  useFrame,
+} from "justdom-three";
 import { BentSheet, LeafArc } from "./bentSheet.js";
 import { createStrip, edge, Hands } from "./edges.js";
-import { blurField, holdSize, warnIfTooLong } from "./pageElement.js";
+import { blurField, holdSize, loadLazyImages, warnIfTooLong } from "./pageElement.js";
 import { hingeHeight, leafAngles, stackHeight } from "./turn.js";
 
 /**
@@ -45,6 +53,9 @@ const SHADE_ORDER = 9e7;
  *
  * @typedef {{ face: Face, group: THREE.Object3D, angle: number, edgeAngle: number }} DrawnFace
  */
+
+/** The name of a page's group. @param {Face} face */
+const nameOf = ({ page }) => `book-page-${page}`;
 
 /**
  * Draw a book where its state says that its leaves are, and move the state on
@@ -207,6 +218,19 @@ export function drawBook(ctx, turning, placement, preset) {
     }
   };
 
+  /** Take the panels of pages that have other numbers now to their new leaves. */
+  const renumber = () => {
+    const faces = turning.faces.get();
+    for (const entry of drawn) {
+      const face = faces.find(({ element }) => element === entry.face.element);
+      if (face && face !== entry.face) {
+        entry.face = face;
+        entry.group.name = nameOf(face);
+        placeFace(entry);
+      }
+    }
+  };
+
   const follow = () => {
     const isMoving = turning.phase !== "rest" || turning.turned % 1 !== 0;
     if (isMoving === moving.peek()) {
@@ -237,6 +261,7 @@ export function drawBook(ctx, turning, placement, preset) {
     effects(() => {
       onCleanup(parts.dispose);
     }),
+    effects(renumber),
     children(
       $(spine),
       $(boards[0]),
@@ -252,12 +277,14 @@ export function drawBook(ctx, turning, placement, preset) {
       $(guards[1], [makeInteractive(() => moving.get())]),
       edge(ctx, strips[0], 1, hands),
       edge(ctx, strips[1], -1, hands),
-      list(
-        () => turning.faces.get(),
-        (face) => {
+      // By element, so that a page that is given another number keeps its
+      // panel. One that changes side leaves the list in between.
+      keyedList(
+        () => turning.faces.get().map((face) => /** @type {const} */ ([face.element, face])),
+        (face, element) => {
           /** @type {DrawnFace} */
           const entry = { face, group: new THREE.Object3D(), angle: 0, edgeAngle: 0 };
-          const { element, leaf, side } = face;
+          const { leaf, side } = face;
           const isFront = side === "front";
           return dom(
             ctx,
@@ -265,10 +292,11 @@ export function drawBook(ctx, turning, placement, preset) {
             [
               effects(() => {
                 onCleanup(holdSize(element, page));
+                onCleanup(loadLazyImages(element));
               }),
               effects((group) => {
                 entry.group = group;
-                group.name = `book-page-${face.page}`;
+                group.name = nameOf(face);
                 group.position.x = ((isFront ? 1 : -1) * width) / 2;
                 group.scale.setScalar(unit / PANEL_SCALE);
                 placeFace(entry);

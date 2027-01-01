@@ -70,8 +70,8 @@ import { Turning } from "./turning.js";
  *
  * A hand turns a leaf by the outer edge of a side: a press there turns it, and
  * a pull takes it along until it is let go. The strip that does this is as
- * wide as the preset's `edgeShare` says, 12% of the page in `hardcover`, which
- * is 58px of its 480. It lies over the page, so keep links, buttons and fields
+ * wide as the preset's `edgeShare` says, 24% of the page in `hardcover`, which
+ * is 116px of its 480. It lies over the page, so keep links, buttons and fields
  * clear of it: what is under it cannot be pressed in the scene. A side with no
  * leaf left to turn has no strip.
  *

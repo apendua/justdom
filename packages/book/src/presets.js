@@ -27,6 +27,6 @@ export const hardcover = {
   overhang: 0.004,
   board: "#6b2f2a",
   softness: 0.7,
-  edgeShare: 0.12,
+  edgeShare: 0.24,
   turnTime: 0.9,
 };

@@ -293,7 +293,7 @@ describe("where the parts of a book lie", () => {
         near(guard.min.z, 0, "under the book");
         near(guard.max.z, top + 2 * GAP, `the ${side} guard at ${turned}`);
         const strip = new THREE.Box3().setFromObject(book.part(`book-${side}-strip`));
-        const [inner, outer] = [0.88 * WIDTH, WIDTH];
+        const [inner, outer] = [0.76 * WIDTH, WIDTH];
         near(strip.min.x, way > 0 ? inner : -outer, "the strip from");
         near(strip.max.x, way > 0 ? outer : -inner, "the strip to");
         near(strip.max.y, height / 2, "the strip's top");

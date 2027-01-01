@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The strip that turns a page is twice as wide in `hardcover`: 24% of the page, along its outer edge",
+      "type": "minor",
+      "packageName": "justdom-book"
+    }
+  ],
+  "packageName": "justdom-book",
+  "email": "noreply@anthropic.com"
+}

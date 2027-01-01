@@ -4,11 +4,10 @@
 //
 //   node common/scripts/check-large-files.mjs <base> <head>
 import { execFileSync } from "node:child_process";
+import { extname } from "node:path";
+import { MEDIA_TYPES } from "./media-types.mjs";
 
 const LIMIT = 500_000;
-const MEDIA = /\.(mp3|wav|mp4|webm|mov)$/iu;
-/** No Git LFS pointer is larger. One stands for a file that is not in Git. */
-const POINTER = 1024;
 
 const git = (args, input) =>
   execFileSync("git", args, { encoding: "utf8", input, maxBuffer: 1 << 30 });
@@ -18,26 +17,58 @@ if (!base || !head) {
   console.error("Usage: check-large-files.mjs <base> <head>");
   process.exit(1);
 }
+const range = `${base}..${head}`;
 
-// Each object that the range adds, with one path it is found at.
-const added = git(["rev-list", "--objects", `${base}..${head}`]);
-const sizes = git(
-  ["cat-file", "--batch-check=%(objecttype) %(objectsize) %(objectname) %(rest)"],
-  added,
-);
+/** The size of every file content that the range adds, by its object's name. */
+const sizes = new Map();
+const objects = git(["rev-list", "--objects", "--no-object-names", range]);
+const described = git(["cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)"], objects);
+for (const line of described.split("\n").filter(Boolean)) {
+  const [object, type, size] = line.split(" ");
+  if (!Number.isInteger(Number(size))) throw new Error(`Git said: ${line}`);
+  if (type === "blob") sizes.set(object, Number(size));
+}
+
+/**
+ * Every name that each of them is given, with the commit that gives it. `-c`
+ * has a merge list what it changes itself, and not what its parents bring.
+ */
+const names = new Map();
+const changes = git(
+  ["diff-tree", "--stdin", "-r", "-c", "-z", "--root", "--no-renames", "--no-abbrev"],
+  git(["rev-list", range]),
+).split("\0");
+let commit;
+for (let i = 0; i < changes.length; i++) {
+  // A line on a change starts with colons, and its path is the next one.
+  if (!changes[i].startsWith(":")) {
+    commit = changes[i];
+    continue;
+  }
+  const object = changes[i].split(" ").at(-2);
+  const path = changes[++i];
+  if (sizes.has(object)) names.set(object, [...(names.get(object) ?? []), { commit, path }]);
+}
+
+const isMedia = ({ path }) => extname(path).toLowerCase() in MEDIA_TYPES;
+const isPointer = (object) =>
+  sizes.get(object) < 1024 &&
+  git(["cat-file", "blob", object]).startsWith("version https://git-lfs.github.com/spec/");
 
 let failed = false;
-for (const line of sizes.split("\n")) {
-  const [, size, object, path] = /^blob (\d+) (\S+) (.*)$/u.exec(line) ?? [];
-  if (!path || Number(size) <= (MEDIA.test(path) ? POINTER : LIMIT)) continue;
+for (const [object, size] of sizes) {
+  const found = names.get(object) ?? [];
+  if (size <= LIMIT && !(found.some(isMedia) && !isPointer(object))) continue;
   failed = true;
-  const commits = git(["log", "--format=%h %s", `--find-object=${object}`, `${base}..${head}`]);
-  console.error(`${path} (${Math.ceil(Number(size) / 1000)} kB) is in this branch's history:`);
-  for (const commit of commits.trim().split("\n")) console.error(`  ${commit}`);
+  console.error(`A file of ${Math.ceil(size / 1000)} kB (${object}), added here:`);
+  for (const { commit, path } of found) {
+    const subject = git(["log", "-1", "--format=%h %s", commit]).trim();
+    console.error(`  ${JSON.stringify(path)} in ${subject}`);
+  }
 }
 if (failed) {
   console.error(
-    "\nRemoving it in another commit is not enough: rewrite the commit that added it.\n" +
+    "\nRemoving it in another commit is not enough: rewrite the commits that add it.\n" +
       'CONTRIBUTING.md, under "Large files", says where such files go.',
   );
   process.exitCode = 1;

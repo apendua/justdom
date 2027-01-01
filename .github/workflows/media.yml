@@ -6,6 +6,13 @@
 # reviewer and to allow the `develop` branch alone. So a run waits for approval,
 # and always runs develop's copy of this file and of the script. The branch is
 # only ever read as data.
+#
+# The approval has to be a person's. Claude's sessions act on GitHub under the
+# maintainer's account, which GitHub cannot tell from the maintainer, so they
+# start runs here and never approve one.
+#
+# After a run that is refused or fails for good, delete its branch by hand:
+# until then, every new clone downloads the files.
 name: Upload media
 run-name: Upload ${{ inputs.branch }}
 on:

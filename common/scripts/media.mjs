@@ -29,16 +29,10 @@ import {
   writeFileSync,
 } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { MEDIA_TYPES } from "./media-types.mjs";
 
-/** Every file with one of these endings is media; .gitignore lists them too. */
-const TYPES = {
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".mp4": "video/mp4",
-  ".webm": "video/webm",
-  ".mov": "video/quicktime",
-};
-const PATTERNS = Object.keys(TYPES).map((ending) => `*${ending}`);
+/** Every file with a media ending is media; .gitignore lists the endings too. */
+const PATTERNS = Object.keys(MEDIA_TYPES).map((ending) => `*${ending}`);
 
 const BUCKET = process.env.R2_BUCKET || "justdom-media";
 const PUBLIC_URL = process.env.MEDIA_URL || "https://media.justdom.dev";
@@ -253,7 +247,7 @@ function send(path, hash) {
   if (there.status !== 404) {
     throw new Error(`The bucket refused a look at ${key}: ${there.message}`);
   }
-  const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
+  const type = MEDIA_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
   const sent = bucket(key, [
     `upload-file = ${quote(path)}`,
     `header = "x-amz-content-sha256: ${hash}"`,
@@ -345,7 +339,12 @@ The files are on the branch ${branch}. Commit the media.json files that changed,
 and start the upload, which waits for a maintainer's approval:
 
   gh api -X POST "repos/{owner}/{repo}/actions/workflows/media.yml/dispatches" \\
-    -f ref=develop -f "inputs[branch]=${branch}"`);
+    -f ref=develop -f "inputs[branch]=${branch}"
+
+The workflow deletes the branch after the upload. If it is refused or dropped,
+delete it by hand, or every new clone downloads the files:
+
+  git push origin --delete ${branch}`);
 }
 
 function drop(files) {

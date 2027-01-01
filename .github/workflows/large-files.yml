@@ -4,6 +4,8 @@
 name: Large files
 on:
   pull_request:
+    # `edited` is there for a change of base, which brings in other commits.
+    types: [opened, synchronize, reopened, edited]
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
   cancel-in-progress: true

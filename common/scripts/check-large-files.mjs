@@ -58,29 +58,33 @@ const isPointer = (object) =>
   sizes.get(object) < 1024 &&
   git(["cat-file", "blob", object]).startsWith("version https://git-lfs.github.com/spec/");
 
-let failed = false;
+let atTip = false;
+let added = false;
 // A pointer is fine in the history, from when media was in Git LFS. At the tip
 // it would stand where the file itself should be.
 const tip = git(["ls-tree", "-r", "-z", "--name-only", head]).split("\0");
 for (const path of tip) {
   if (!isMedia({ path })) continue;
-  failed = true;
+  atTip = true;
   console.error(`${JSON.stringify(path)} is in Git.`);
 }
 for (const [object, size] of sizes) {
   const found = names.get(object) ?? [];
   if (size <= LIMIT && !(found.some(isMedia) && !isPointer(object))) continue;
-  failed = true;
+  added = true;
   console.error(`A file of ${Math.ceil(size / 1000)} kB (${object}), added here:`);
   for (const { commit, path } of found) {
     const subject = git(["log", "-1", "--format=%h %s", commit]).trim();
     console.error(`  ${JSON.stringify(path)} in ${subject}`);
   }
 }
-if (failed) {
-  console.error(
-    "\nRemoving it in another commit is not enough: rewrite the commits that add it.\n" +
-      'CONTRIBUTING.md, under "Large files", says where such files go.',
-  );
+if (atTip) {
+  console.error("\nTake what is in Git out with `git rm --cached`, and send it off with media.mjs.");
+}
+if (added) {
+  console.error("\nRemoving an added file later is not enough: rewrite the commits that add it.");
+}
+if (atTip || added) {
+  console.error('\nCONTRIBUTING.md, under "Large files", says where such files go.');
   process.exitCode = 1;
 }

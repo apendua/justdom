@@ -49,6 +49,7 @@ describe("check-large-files.mjs", () => {
     git("mv", "old.png", "moved.png");
     commit("small");
     assert.match(check().output, /^"pointer\.mp4" is in Git\./u);
+    assert.doesNotMatch(check().output, /rewrite/u);
     git("rm", "-q", "pointer.mp4");
     commit("moved to the bucket");
     assert.deepEqual(check(), { code: 0, output: "" });

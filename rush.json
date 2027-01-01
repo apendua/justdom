@@ -16,8 +16,10 @@
   "eventHooks": {
     "preRushInstall": [],
     "postRushInstall": [],
-    // A build without the sound and video would be cached, and used again
-    // once they are there.
+    // Rush goes on when this fails. So each app with sound or video names
+    // them in config/rush-project.json as well, as inputs of its build: Git
+    // ignores them, and a build without them would otherwise be cached. The
+    // site needs none, since it is built every time.
     "preRushBuild": ["node common/scripts/media.mjs pull"],
     "postRushBuild": []
   },

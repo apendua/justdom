@@ -5,6 +5,7 @@
 //
 //   node common/scripts/media.mjs pull            # fetch what the lists name
 //   node common/scripts/media.mjs push [file...]  # upload new and changed files, and list them
+//   node common/scripts/media.mjs drop <file...> # delete files and take them off the lists
 //   node common/scripts/media.mjs status          # what `push` would do
 //   node common/scripts/media.mjs check <base>    # for CI: no media in Git since <base>
 //
@@ -63,19 +64,31 @@ function readLists() {
     if (!existsSync(list)) continue;
     const entries = JSON.parse(readFileSync(list, "utf8"));
     for (const [file, hash] of Object.entries(entries)) {
+      // Both end up in curl's config and name a file to write.
+      if (!/^[0-9a-f]{64}$/u.test(hash) || /^\/|[\\\n]|(^|\/)\.\.(\/|$)/u.test(file)) {
+        throw new Error(`${list} has an entry that cannot be: ${JSON.stringify(file)}`);
+      }
       listed[join(dirname(list), file)] = hash;
     }
   }
   return listed;
 }
 
-/** Writes one file's hash to its project's list, or takes the file off it. */
-function writeList(path, hash) {
+/** The folder of the project that a file is in. */
+function projectOf(path) {
   let project = dirname(path);
   while (!existsSync(join(project, "package.json"))) {
-    if (project === ".") throw new Error(`${path} is in no project.`);
+    if (project === "." || project.startsWith("..")) {
+      throw new Error(`${path} is in no project.`);
+    }
     project = dirname(project);
   }
+  return project;
+}
+
+/** Writes one file's hash to its project's list, or takes the file off it. */
+function writeList(path, hash) {
+  const project = projectOf(path);
   const list = join(project, "media.json");
   const entries = existsSync(list) ? JSON.parse(readFileSync(list, "utf8")) : {};
   const file = relative(project, path).split(sep).join("/");
@@ -108,16 +121,16 @@ function mediaHere() {
   return found;
 }
 
-/** What differs here from the lists because of a change made here. */
+/**
+ * The files that are new or changed here. One that is missing is for `pull` to
+ * fetch: nothing tells a deletion from a clean checkout, so `drop` asks for it.
+ */
 function changes(listed) {
   const changed = [];
   for (const path of new Set([...Object.keys(listed), ...mediaHere()])) {
     const hash = hashOf(path);
-    if (hash === listed[path] || hash === synced[path]) continue;
-    // Missing and never fetched is a file to pull, not one deleted here.
-    if (!hash && !synced[path]) continue;
-    const kind = !hash ? "deleted" : listed[path] ? "changed" : "new";
-    changed.push({ path, hash, kind });
+    if (!hash || hash === listed[path] || hash === synced[path]) continue;
+    changed.push({ path, hash, kind: listed[path] ? "changed" : "new" });
   }
   return changed;
 }
@@ -147,7 +160,11 @@ function pull(force) {
   for (const [path, hash] of Object.entries(synced)) {
     if (listed[path]) continue;
     // Left by another branch, or by a commit from before the file was dropped.
-    if (hashOf(path) === hash) rmSync(path);
+    // It is still in the bucket, so its name there is enough to get it back.
+    if (hashOf(path) === hash) {
+      rmSync(path);
+      console.log(`Removed ${path}, which no list names: ${keyOf(path, hash)}`);
+    }
     delete synced[path];
   }
 
@@ -242,12 +259,14 @@ function upload(path, hash) {
   }
 }
 
+/** A path from the command line, from the root. */
+const fromRoot = (file) => relative(root, resolve(start, file));
+
 function push(files) {
   const listed = readLists();
   let changed = changes(listed);
   if (files.length > 0) {
-    changed = files.map((file) => {
-      const path = relative(root, resolve(start, file));
+    changed = files.map(fromRoot).map((path) => {
       const hash = hashOf(path);
       if (!hash) throw new Error(`There is no ${path}.`);
       if (spawnSync("git", ["check-ignore", "-q", path]).status !== 0) {
@@ -256,22 +275,37 @@ function push(files) {
       return { path, hash, kind: listed[path] ? "changed" : "new" };
     });
   }
+  // Before anything is sent, since nothing can be taken back out of the bucket.
+  for (const { path } of changed) projectOf(path);
   const names = ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ACCOUNT_ID"];
   const missing = names.filter((name) => !process.env[name]);
-  if (missing.length > 0 && changed.some(({ hash }) => hash)) {
+  if (missing.length > 0 && changed.length > 0) {
     throw new Error(`To upload, set ${missing.join(", ")}.`);
   }
   for (const { path, hash, kind } of changed) {
-    if (hash) upload(path, hash);
+    upload(path, hash);
     writeList(path, hash);
-    if (hash) synced[path] = hash;
-    else delete synced[path];
+    synced[path] = hash;
     saveSynced();
     console.log(`${kind}: ${path}`);
   }
   console.log(
     changed.length > 0 ? "Commit the media.json files that changed." : "Nothing to upload.",
   );
+}
+
+function drop(files) {
+  const listed = readLists();
+  const paths = files.map(fromRoot);
+  const unknown = paths.find((path) => !listed[path]);
+  if (unknown) throw new Error(`No list names ${unknown}.`);
+  for (const path of paths) {
+    writeList(path);
+    rmSync(path, { force: true });
+    delete synced[path];
+    console.log(`dropped: ${path}`);
+  }
+  saveSynced();
 }
 
 function status() {
@@ -319,9 +353,13 @@ const [command, ...rest] = process.argv.slice(2);
 try {
   if (command === "pull") pull(rest.includes("--force"));
   else if (command === "push") push(rest);
+  else if (command === "drop" && rest.length > 0) drop(rest);
   else if (command === "status") status();
   else if (command === "check" && rest[0]) check(rest[0]);
-  else throw new Error("Usage: media.mjs pull [--force] | push [file...] | status | check <base>");
+  else
+    throw new Error(
+      "Usage: media.mjs pull [--force] | push [file...] | drop <file...> | status | check <base>",
+    );
 } catch (error) {
   console.error(error.message);
   process.exitCode = 1;

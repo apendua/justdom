@@ -124,21 +124,54 @@ describe("media.mjs", () => {
     assert.equal(read(SONG), "one");
   });
 
-  it("removes a file that its list has dropped, and drops one deleted here", async () => {
+  it("removes a file that its list no longer names, and says where it is", async () => {
     write(SONG, "one");
     await media(["push"]);
-    const before = read("app/media.json");
     rmSync(join(repo, "app/media.json"));
-    await media(["pull"]);
+    const pulled = await media(["pull"]);
     assert.equal(existsSync(join(repo, SONG)), false);
+    assert.ok(pulled.output.includes([...objects.keys()][0]));
+  });
 
-    write("app/media.json", before);
-    assert.equal((await media(["push"])).code, 0);
-    assert.equal(read("app/media.json"), before, "a file never fetched stays listed");
-    await media(["pull"]);
-    rmSync(join(repo, SONG));
+  it("keeps a missing file listed until it is dropped", async () => {
+    write(SONG, "one");
     await media(["push"]);
+    const listed = read("app/media.json");
+    rmSync(join(repo, SONG));
+    assert.equal((await media(["status"])).code, 0);
+    await media(["push"]);
+    assert.equal(read("app/media.json"), listed);
+    await media(["pull"]);
+    assert.equal(read(SONG), "one");
+
+    assert.equal((await media(["drop", "app/src/other.mp3"])).code, 1);
+    assert.equal((await media(["drop", SONG])).code, 0);
+    assert.equal(existsSync(join(repo, SONG)), false);
     assert.equal(existsSync(join(repo, "app/media.json")), false);
+  });
+
+  it("sends nothing when one of the files is in no project", async () => {
+    write(SONG, "one");
+    write("song.mp3", "two");
+    const pushed = await media(["push"]);
+    assert.equal(pushed.code, 1);
+    assert.match(pushed.output, /song\.mp3 is in no project/u);
+    assert.equal(objects.size, 0);
+  });
+
+  it("refuses a list that names a file elsewhere or a hash that is none", async () => {
+    const hash = "0".repeat(64);
+    for (const entry of [
+      { "../../x.mp3": hash },
+      { "/x.mp3": hash },
+      { "x.mp3": `${hash}\nurl` },
+    ]) {
+      write("app/media.json", JSON.stringify(entry));
+      const pulled = await media(["pull"]);
+      assert.equal(pulled.code, 1);
+      assert.match(pulled.output, /has an entry that cannot be/u);
+    }
+    assert.equal(requests.length, 0);
   });
 
   it("fails when the bucket lacks a file or serves another", async () => {

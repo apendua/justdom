@@ -12,7 +12,9 @@
   "operationSettings": [
     {
       "operationName": "build",
-      "outputFolderNames": ["dist"]
+      "outputFolderNames": ["dist"],
+      // Git ignores sound and video, so Rush has to be told to read them.
+      "dependsOnAdditionalFiles": ["src/**/*.{mp3,wav,mp4,webm,mov}"]
     }
   ]
 }

@@ -47,9 +47,10 @@ its files and the SHA-256 of each, which is also the file's name in the bucket.
 [`common/scripts/media.mjs`](common/scripts/media.mjs) moves them, with `curl`:
 
 ```
-node common/scripts/media.mjs pull     # fetch what is missing or out of date
-node common/scripts/media.mjs status   # list what is new, changed or deleted here
-node common/scripts/media.mjs push     # upload it, and update media.json
+node common/scripts/media.mjs pull          # fetch what is missing or out of date
+node common/scripts/media.mjs status        # list what is new or changed here
+node common/scripts/media.mjs push          # upload it, and update media.json
+node common/scripts/media.mjs drop <file>   # delete a file, and take it off media.json
 ```
 
 `rush build` pulls first. Pull by hand before starting a demo from a fresh clone, and after
@@ -61,6 +62,10 @@ itself, so `git status` does not show it. `push` takes the bucket's key from `R2
 `R2_SECRET_ACCESS_KEY` and `R2_ACCOUNT_ID`, which only maintainers and their Claude sessions have.
 In a pull request from a fork, link to the file, and a maintainer uploads it. Nothing in the bucket
 is ever replaced or deleted, so an old commit still builds.
+
+Rush takes a build's inputs from Git. So a project whose builds are cached also names its sound and
+video under `dependsOnAdditionalFiles` in its `config/rush-project.json`, as
+[`apps/book`](apps/book/config/rush-project.json) does.
 
 Images stay in Git, since most are small and change rarely. For one over 500 kB, add its path to
 `.gitignore` and name it to `push`:

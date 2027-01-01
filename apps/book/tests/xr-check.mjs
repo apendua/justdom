@@ -374,7 +374,10 @@ async function readStory(browser, url) {
   await hears("", "a second press stops it");
   /** @param {"pause" | "play"} what As the system does it, for a phone call. */
   const system = async (what) => {
-    await page.evaluate((what) => /** @type {any} */ (window).voice[what](), what);
+    await page.evaluate((what) => {
+      // Not waited for: with nothing to play, it settles once something has.
+      /** @type {any} */ (window).voice[what]()?.catch(() => {});
+    }, what);
     await frames(page, 5);
   };
   await page.click("#two .voice");
@@ -383,7 +386,10 @@ async function readStory(browser, url) {
   await hears("", "the button follows when the system pauses the voice");
   await system("play");
   await hears("en-7", "and when it resumes it");
-  await system("pause");
+  await page.click("#two .language");
+  await system("play");
+  await hears("", "but it has nothing to resume once the language is switched");
+  await page.click("#two .language");
 
   await page.setViewportSize({ width: 360, height: 740 });
   // The pages are fitted on the resize event.

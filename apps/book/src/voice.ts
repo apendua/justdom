@@ -73,6 +73,13 @@ export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voi
     audio.pause();
     show(null);
   };
+  /** Stop, and leave the system nothing to resume. */
+  const forget = () => {
+    stop();
+    latest = null;
+    audio.removeAttribute("src");
+    audio.load();
+  };
   const read = (button: HTMLButtonElement, page: number) => {
     const path = `./voice/${language}-${page}.mp3`;
     audio.src = RECORDINGS[path]!;
@@ -110,20 +117,20 @@ export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voi
   return {
     speak(next) {
       language = next;
-      stop();
+      forget();
     },
     followTurns() {
       const end = () => {
         // The open pages are marked by pictures.ts.
-        if (reading && !reading.closest("[data-open]")) {
-          stop();
+        if (latest && !latest.closest("[data-open]")) {
+          forget();
         }
       };
-      stop();
+      forget();
       book.addEventListener("bookturnend", end);
       return () => {
         book.removeEventListener("bookturnend", end);
-        stop();
+        forget();
       };
     },
   };

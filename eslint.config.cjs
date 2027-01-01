@@ -17,6 +17,7 @@ module.exports = [
   {
     files: [
       "apps/todo-ssr/src/client/**/*.js",
+      "packages/book/src/**/*.js",
       "packages/core/src/**/*.js",
       "packages/mirror/src/**/*.js",
       "packages/three/src/**/*.js",

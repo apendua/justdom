@@ -21,6 +21,11 @@
   },
   "projects": [
     {
+      "packageName": "justdom-book",
+      "projectFolder": "packages/book",
+      "versionPolicyName": "publishable"
+    },
+    {
       "packageName": "justdom-core",
       "projectFolder": "packages/core",
       "versionPolicyName": "publishable"

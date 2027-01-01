@@ -433,6 +433,14 @@ over the table as the head moves. Their reflections run up the two sides of the 
 middle clear. The pane is one quad with no texture and no second render of the scene. The Glass
 setting scales the reflection, and at its default the pane reflects what glass does.
 
+The plunger is drawn too (`components/PlungerView.ts`): a steel rod with a spring round it, in line
+with the ball, its tip through the lane's floor and its knob past the playfield's near edge. It has
+no collider. The ball rests on the lane's floor, and the table shoots it. `plunger.ts` has the rules
+for the rod. While the plunger is held the rod stands at the strength the shot would have, so a pull
+starts with a quick draw to 45% and creeps back from there. A shot snaps it home, a little past and
+back. A pull that ends with no shot lets it down gently, never past its rest, since the ball may be
+there.
+
 `style/lights.ts` sets the levels. Its header names the rules for each kind of lamp before the
 cases: a pass lamp lights while the ball is over it and fades over half a second, a halo flashes on
 a hit on its part, a lane latches, and a letter counts bumper hits. The ball put back by hand clears
@@ -555,6 +563,7 @@ the gamepad's actuator interfaces.
 | `physics/table.ts`          | The machine under Rapier: the world, the ball, the flippers, the step.                                                 |
 | `cabinet.ts`                | Everything built from one machine and theme, and the loop that runs it.                                                |
 | `shake.ts`                  | How far a nudge has moved the cabinet, for the scene to draw.                                                          |
+| `plunger.ts`                | How far back the plunger's rod stands, held, shot or let down, for the scene to draw.                                  |
 | `game/controls.ts`          | What the inputs' holds do to the table and the game, by one stated rule.                                               |
 | `game/Pickups.ts`           | The coins and drones that turn up during a game: when, where and for how long.                                         |
 | `game/Banks.ts`             | The stand-up targets' banks: which are lit, and the bonus for a whole one.                                             |
@@ -578,6 +587,7 @@ the gamepad's actuator interfaces.
 | `components/LampsView.ts`   | The lamps lit over the art, the light under the ball and its tail.                                                     |
 | `components/faces.ts`       | The tops of the caps and the slingshots, laid out for a theme's pictures.                                              |
 | `components/shade.ts`       | The shade as three draws it: over the art, under a moving part, and at a standing part's foot.                         |
+| `components/PlungerView.ts` | The plunger: its rod, spring and knob, moved each frame.                                                               |
 | `components/Glass.ts`       | The glass over the table and what it reflects.                                                                         |
 | `components/PickupsView.ts` | The coins and the drones, and what is seen of one as the ball meets it.                                                |
 | `components/Backglass.ts`   | The score panel.                                                                                                       |

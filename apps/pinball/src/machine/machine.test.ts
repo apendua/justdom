@@ -18,6 +18,7 @@ import {
   flipperBladePoints,
   flipperTip,
   gateLine,
+  laneFloor,
   layAlong,
   MIN_SLINGSHOT_THICKNESS,
   onPlayfield,
@@ -241,15 +242,10 @@ describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machi
   it("gives a weak shot somewhere to roll back to", () => {
     // A ball that does not make the top comes back down the lane, so the
     // lane needs a floor under the plunger's rest.
-    const [restX, restY] = machine.plunger.rest;
-    const floor = machine.walls.find(
-      (wall) =>
-        wall.from[1] === wall.to[1] &&
-        wall.from[1] < restY &&
-        Math.min(wall.from[0], wall.to[0]) <= restX &&
-        Math.max(wall.from[0], wall.to[0]) >= restX,
-    );
-    expect(floor).toBeDefined();
+    // `laneFloor` puts a lane with no floor at the ball, where nothing stands.
+    const floor = laneFloor(machine);
+    expect(machine.walls.map(({ from }) => from[1] + WALL_THICKNESS / 2)).toContain(floor);
+    expect(floor).toBeLessThanOrEqual(machine.plunger.rest[1] - machine.ballRadius);
   });
 });
 

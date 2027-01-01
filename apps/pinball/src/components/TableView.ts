@@ -44,6 +44,7 @@ import { layCapFace, slingshotTop } from "./faces.ts";
 import Glass from "./Glass.ts";
 import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
 import PickupsView from "./PickupsView.ts";
+import PlungerView from "./PlungerView.ts";
 import { drawShade, MovingShade, SHADE_LIFT, shadeFoot } from "./shade.ts";
 import { trackGeometry } from "./trackGeometry.ts";
 
@@ -54,7 +55,7 @@ import { trackGeometry } from "./trackGeometry.ts";
  * same measurements the physics took off it (`machine/geometry.ts`), and then
  * only the ball, the flippers and the flaps move: once a frame their poses are
  * read off the table into meshes already there, with nothing allocated on the
- * way.
+ * way. `PlungerView` draws the plunger and moves its rod the same way.
  *
  * Every colour but the ball's is the theme's (`decor.theme`). The playfield's
  * top is the theme's printed art (`decor.art`), drawn once
@@ -390,7 +391,8 @@ const TableView = component(
     sounds: THREE.Object3D,
     settings: Readonly<Pick<Settings, "shading" | "glass">>,
   ) => {
-    const { machine, decor, table, pickups, banks, lights, trail, lamps, shake } = cabinet.get();
+    const { machine, decor, table, pickups, banks, lights, trail, lamps, shake, rod } =
+      cabinet.get();
     const { parts, glow, shade, faces } = decor.theme;
     const box = slab(machine);
     const spanX = box.max[0] - box.min[0];
@@ -793,6 +795,7 @@ const TableView = component(
         LampsView(ctx, decor, lights, trail, table),
         PickupsView(ctx, pickups),
         ...flipperMeshes.map((mesh) => $(mesh)),
+        PlungerView(ctx, machine, materials.rail, parts, rod),
         $(ballShadow),
         $(ballMesh),
         Glass(ctx, machine, materials.rail, () => settings.glass),

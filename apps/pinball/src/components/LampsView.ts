@@ -5,6 +5,7 @@ import { DEGREES } from "../machine/geometry.ts";
 import type { BallPose, Table } from "../physics/table.ts";
 import type { Lights } from "../style/lights.ts";
 import type { Trail } from "../style/trail.ts";
+import { lampColors } from "../style/print.ts";
 import { lampHole, lampOutline } from "../style/shapes.ts";
 import type { Decor, Lamp, LampShape } from "../style/types.ts";
 
@@ -173,7 +174,7 @@ const LampsView = component(
     const glows = new THREE.InstancedMesh(plane, glowMaterial, lamps.length);
     const slot = lamps.map(() => ({ mesh: meshes[0], instance: 0 }));
     const filled = meshes.map(() => 0);
-    const lit = lamps.map((lamp) => new THREE.Color(theme.lit[lamp.color]));
+    const lit = lamps.map((lamp) => new THREE.Color(lampColors(theme, lamp).lit));
     const place = new THREE.Object3D();
     const dark = new THREE.Color(0);
     lamps.forEach((lamp, i) => {

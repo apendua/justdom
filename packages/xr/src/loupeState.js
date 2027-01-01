@@ -26,6 +26,7 @@ export const loupeLook = {
   crosshair: true,
   shadow: LOUPE_SHADOW,
   grow: true,
+  /** @type {boolean | "draggable"} */
   auto: true,
 };
 

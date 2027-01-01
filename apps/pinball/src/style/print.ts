@@ -2,7 +2,7 @@ import { DEGREES, flipperTip, onPlayfield, slab } from "../machine/geometry.ts";
 import type { Machine, Point } from "../machine/types.ts";
 import { cellMiddle, type Field, FIELD_STEP } from "./field.ts";
 import { lampHole, lampOutline } from "./shapes.ts";
-import type { Lamp, Painting, Theme, Turning } from "./types.ts";
+import type { Faces, Lamp, LampColors, Painting, Theme, Turning } from "./types.ts";
 
 /**
  * The printed playfield, as an SVG document over the machine's slab.
@@ -29,6 +29,19 @@ function lampPath(lamp: Lamp): string {
   const loop = (points: Point[]) => `M${points.map((p) => svgPoint(place(p))).join("L")}Z`;
   const hole = lampHole(lamp.shape);
   return loop(lampOutline(lamp.shape)) + (hole ? loop(hole) : "");
+}
+
+/** Which of a theme's faces a bumper has, by its place in the machine. */
+export function bumperFace({ caps }: Faces, bumper: number): number {
+  return bumper % caps.length;
+}
+
+/** The colours a theme gives a lamp: its own, but for a bumper with a face. */
+export function lampColors({ lit, unlit, faces }: Theme, lamp: Lamp): LampColors {
+  if (faces && lamp.kind === "hit" && lamp.part === "bumper") {
+    return faces.caps[bumperFace(faces, lamp.index)];
+  }
+  return { lit: lit[lamp.color], unlit: unlit[lamp.color] };
 }
 
 /** A small seeded generator, so the same machine prints the same stars. */
@@ -182,7 +195,7 @@ export function printArt(painting: Painting, theme: Theme, turning?: Turning): s
   add(
     `<line x1="${n(leftTip[0])}" y1="${n(-lineY)}" x2="${n(rightTip[0])}" y2="${n(-lineY)}" stroke="${print.drainLine}" stroke-width="0.15" stroke-dasharray="0.5 0.5" opacity="0.5"/>`,
   );
-  const apronY = (machine.drain + Math.min(left.pivot[1], right.pivot[1])) / 2 - 1;
+  const apronY = (machine.drain + Math.min(left.pivot[1], right.pivot[1])) / 2 - 2.2;
   const wordX = (-machine.width / 2 + leftTip[0]) / 2;
   const noteX = (machine.width / 2 + rightTip[0]) / 2;
   add(lettering(theme, theme.word, [wordX, apronY], 3.1, print.wordmark));
@@ -193,7 +206,7 @@ export function printArt(painting: Painting, theme: Theme, turning?: Turning): s
   // Every lamp, unlit.
   for (const lamp of lamps) {
     add(
-      `<path d="${lampPath(lamp)}" fill="${theme.unlit[lamp.color]}" fill-rule="evenodd" stroke="#000" stroke-opacity="0.5" stroke-width="0.08"/>`,
+      `<path d="${lampPath(lamp)}" fill="${lampColors(theme, lamp).unlit}" fill-rule="evenodd" stroke="#000" stroke-opacity="0.5" stroke-width="0.08"/>`,
     );
     if (lamp.kind === "letter") {
       const at: Point = [lamp.at[0], lamp.at[1] - lamp.size * 0.38];

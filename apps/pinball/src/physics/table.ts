@@ -23,6 +23,8 @@ import {
   slingshotFace,
   type SlingshotFace,
   slingshotPoints,
+  STAND_UP_HEIGHT,
+  STAND_UP_THICKNESS,
   type TrackLine,
   trackLine,
   WALL_THICKNESS,
@@ -168,6 +170,9 @@ const RUBBER_RESTITUTION = 0.9;
  */
 const FACE_MARGIN = 0.5;
 
+/** A stand-up target: a plastic plate on a leaf spring. */
+const STAND_UP_RESTITUTION = 0.45;
+
 /** Steel: a rail gives back little and lets the ball slide along it. */
 const RAIL_RESTITUTION = 0.2;
 const RAIL_FRICTION = 0.1;
@@ -210,6 +215,22 @@ function bouncy(desc: RAPIER.ColliderDesc, restitution: number): RAPIER.Collider
 
 export type Side = 0 | 1;
 
+/** Which way a player shoves the cabinet: to a side, or up the table. */
+export type Nudge = "left" | "right" | "up";
+
+/**
+ * What each nudge adds to the ball's velocity across the drawing, in
+ * centimetres a second (`Table.nudge`). Against the slope's pull of about a
+ * metre a second every second, a nudge to a side carries a ball coming down
+ * the middle onto a flipper, if it is given in time, and one up the table
+ * holds the ball back for a moment. Neither is a shot.
+ */
+export const NUDGES: Readonly<Record<Nudge, Point>> = {
+  left: [-40, 0],
+  right: [40, 0],
+  up: [0, 50],
+};
+
 /** A coin or a drone for the ball to meet (the header's rules). */
 export interface Target {
   readonly kind: "coin" | "drone";
@@ -230,7 +251,7 @@ export interface Target {
  * its steps so far, and whether a step has pushed.
  */
 interface Contact {
-  kind: "post" | "flipper" | "wall" | "rail" | "gate" | "slingshotSide";
+  kind: "post" | "standUp" | "flipper" | "wall" | "rail" | "gate" | "slingshotSide";
   index: number;
   score: number;
   collider: RAPIER.Collider;
@@ -243,9 +264,9 @@ interface Contact {
  *
  * Rapier starts a contact when the ball comes within reach of a part, a few
  * millimetres before it touches, and the contact pushes nothing until the ball
- * arrives, which for a slow ball can be several steps later. So a post, a wall,
- * a rail, a flap, a flipper or a slingshot contact waits before it is reported,
- * by these rules:
+ * arrives, which for a slow ball can be several steps later. So a post, a
+ * stand-up target, a wall, a rail, a flap, a flipper or a slingshot contact
+ * waits before it is reported, by these rules:
  *
  * - **It starts** waiting when Rapier starts the pair.
  * - **Each step** measures it. The step after the first one that pushed
@@ -294,6 +315,7 @@ export interface Hit {
     | "gate"
     | "slingshot"
     | "slingshotSide"
+    | "standUp"
     | "track"
     | Target["kind"];
   /**
@@ -341,6 +363,8 @@ export interface StepResult {
    * or null for none.
    */
   launched: number | null;
+  /** The way of the last `nudge` since the last frame, or null for none. */
+  nudged: Nudge | null;
 }
 
 export interface BallPose {
@@ -417,6 +441,7 @@ export class Table {
   private speed = 1;
   private readonly bumpers = new Map<number, number>();
   private readonly posts = new Map<number, number>();
+  private readonly standUps = new Map<number, number>();
   private readonly wallIndex = new Map<number, number>();
   /** Each rail's runs, by collider, to the rail's index. */
   private readonly railIndex = new Map<number, number>();
@@ -448,6 +473,7 @@ export class Table {
   private readonly lineAt: [number, number, number] = [0, 0, 0];
   private readonly lineWay: [number, number, number] = [0, 0, 0];
   private launchedStrength: number | null = null;
+  private nudgedWay: Nudge | null = null;
   private readonly events = new RAPIER.EventQueue(true);
   private accumulator = 0;
   private wasDrained = false;
@@ -456,6 +482,7 @@ export class Table {
     drained: false,
     flippers: [null, null],
     launched: null,
+    nudged: null,
   };
   private readonly slingshots = new Map<number, number>();
   /** One per slingshot, `null` for one left out for being too thin. */
@@ -540,6 +567,19 @@ export class Table {
       );
       const collider = this.world.createCollider(bouncy(desc, RUBBER_RESTITUTION), fixed);
       this.posts.set(collider.handle, index);
+    }
+    for (const [index, standUp] of machine.standUps.entries()) {
+      const { centre, length, angle } = wallPose(standUp);
+      const desc = RAPIER.ColliderDesc.cuboid(
+        length / 2,
+        STAND_UP_HEIGHT / 2,
+        STAND_UP_THICKNESS / 2,
+      )
+        .setTranslation(centre[0], STAND_UP_HEIGHT / 2, -centre[1])
+        .setRotation(turnAbout(angle / DEGREES, rotation()))
+        .setFriction(0.2);
+      const collider = this.world.createCollider(bouncy(desc, STAND_UP_RESTITUTION), fixed);
+      this.standUps.set(collider.handle, index);
     }
     this.faces = machine.slingshots.map(slingshotFace);
     this.inContact = machine.slingshots.map(() => false);
@@ -709,6 +749,21 @@ export class Table {
   }
 
   /**
+   * Shove the cabinet: the ball's velocity changes by `NUDGES[way]`, all at
+   * once, so it goes the way the shove does, as a ball does that a shoved wall
+   * or flipper pushes along. A real cabinet leaves a ball that touches nothing
+   * behind; here that ball is moved too, or most nudges would do nothing. One
+   * in a track is held between its rods and rolls on as it was: `ride` gives it
+   * the track's own speed on the next step, whatever it is given here.
+   */
+  nudge(way: Nudge): void {
+    this.nudgedWay = way;
+    const [x, y] = NUDGES[way];
+    const v = this.ball.linvel();
+    this.ball.setLinvel({ x: v.x + x, y: v.y, z: v.z - y }, true);
+  }
+
+  /**
    * Whether the ball is in the plunger lane, which is what the plunger can
    * reach: a ball's width either side of the plunger's rest and below the
    * lane's top, where it opens onto the playfield. Both come off the plunger
@@ -789,6 +844,8 @@ export class Table {
     this.result.drained = false;
     this.result.launched = this.launchedStrength;
     this.launchedStrength = null;
+    this.result.nudged = this.nudgedWay;
+    this.nudgedWay = null;
     for (let i = 0; i < this.raised.length; i++) {
       const raised = this.raised[i];
       this.result.flippers[i] = raised === this.reported[i] ? null : raised ? "up" : "down";
@@ -1204,6 +1261,7 @@ export class Table {
     }
     const bumper = this.bumpers.get(other);
     const post = this.posts.get(other);
+    const standUp = this.standUps.get(other);
     const flipper = this.flipperIndex.get(other);
     const wall = this.wallIndex.get(other);
     const rail = this.railIndex.get(other);
@@ -1213,6 +1271,9 @@ export class Table {
     } else if (post !== undefined) {
       const { score } = this.machine.posts[post];
       this.openContact("post", post, score, this.world.getCollider(other));
+    } else if (standUp !== undefined) {
+      const { score } = this.machine.standUps[standUp];
+      this.openContact("standUp", standUp, score, this.world.getCollider(other));
     } else if (flipper !== undefined) {
       if (this.rising[flipper]) {
         this.struck[flipper] = true;

@@ -11,6 +11,8 @@
  * writes one of these.
  */
 
+import type { LampColor, LampShape } from "../style/types.ts";
+
 /** A point in the drawing, in centimetres. */
 export type Point = readonly [x: number, y: number];
 
@@ -79,6 +81,19 @@ export interface Slingshot {
 }
 
 /**
+ * A stand-up target: a small upright plate whose face runs from `from` to `to`.
+ * It scores `score` when the ball hits it and lights up. The targets with the
+ * same `bank` are a set, and lighting the whole set is worth more
+ * (`game/Banks.ts`). It does not fold away, so the ball always bounces off it.
+ */
+export interface StandUp {
+  from: Point;
+  to: Point;
+  bank: number;
+  score: number;
+}
+
+/**
  * A rail: a steel rod at the height of the ball's middle, bent along
  * `points`, with a round end at each and a round joint at every point
  * between, so a ball runs along it without catching. A rail guides and
@@ -134,6 +149,23 @@ export interface Gate extends OnLevel {
   from: Point;
   to: Point;
   pass: Point;
+}
+
+/**
+ * A lamp the drawing puts on the playfield itself. A machine that lists any
+ * has these in place of most of the ones that `style/lamps.ts` places by rule:
+ * only the bumpers' halos and the word's letters are left to the rules. The
+ * angle is in degrees anticlockwise from +x, and `lights` says what lights it:
+ * the ball passing over it, the top lane it is in (numbered from the left), or
+ * a hit on a stand-up target, by its place in `standUps`.
+ */
+export interface Insert {
+  shape: Exclude<LampShape, "letter">;
+  at: Point;
+  size: number;
+  angle: number;
+  color: LampColor;
+  lights: { kind: "pass" } | { kind: "lane" | "target"; index: number };
 }
 
 /**
@@ -199,6 +231,7 @@ export interface Machine {
   bumpers: Bumper[];
   posts: Post[];
   slingshots: Slingshot[];
+  standUps: StandUp[];
   rails: Rail[];
   gates: Gate[];
   tracks: Track[];
@@ -206,6 +239,14 @@ export interface Machine {
   /** Left and right, in that order. */
   flippers: readonly [Flipper, Flipper];
   upperFlippers: UpperFlipper[];
+  /** The lamps the drawing places, or none to have them placed by rule. */
+  inserts: Insert[];
+  /**
+   * The corners of each plastic: a plate that covers a space closed in by
+   * walls, just under their tops. The ball never gets there, so the physics
+   * has none of them.
+   */
+  plastics: (readonly Point[])[];
   plunger: Plunger;
   /** How many balls a game gives. */
   balls: number;

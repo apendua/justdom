@@ -1,0 +1,32 @@
+name: Fetch the LFS files
+description: >-
+  Replaces the Git LFS pointers in the checkout with the files themselves, from
+  a cache where it can. `lfs: true` on actions/checkout would download every
+  file again in every job, and GitHub counts those downloads against the
+  account's monthly LFS bandwidth. When that runs out, LFS stops for the whole
+  account until the next month.
+runs:
+  using: composite
+  steps:
+    - name: Name the set of files
+      id: files
+      shell: bash
+      run: |
+        set -o pipefail
+        echo "hash=$(git lfs ls-files --long | cut -d ' ' -f 1 | sort | sha256sum | cut -d ' ' -f 1)" \
+          >> "$GITHUB_OUTPUT"
+    # A pull request that adds a file starts from the nearest older cache and
+    # downloads only what that one lacks.
+    - uses: actions/cache@v6
+      with:
+        path: .git/lfs/objects
+        key: lfs-${{ steps.files.outputs.hash }}
+        restore-keys: lfs-
+    - name: Check them out
+      shell: bash
+      run: |
+        git lfs install --local
+        git lfs pull
+        # Drop what the restored cache holds of older versions, so that the
+        # cache does not grow with every new take of a clip.
+        git lfs prune --recent

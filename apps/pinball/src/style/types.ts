@@ -35,6 +35,7 @@ export type Lamp = LampBase &
     | { kind: "pass" }
     | { kind: "hit"; part: "bumper" | "post"; index: number }
     | { kind: "lane"; index: number }
+    | { kind: "target"; index: number }
     | { kind: "letter"; index: number; glyph: string }
   );
 
@@ -68,6 +69,8 @@ export interface PartColors {
   rail: string;
   /** A one-way flap. */
   gate: string;
+  /** A deck's tint, which the playfield under it shows through. */
+  deck: string;
 }
 
 /**
@@ -78,6 +81,39 @@ export interface PartColors {
  */
 export type Lettering =
   { font: string } | { outlines: Readonly<Record<string, { width: number; path: string }>> };
+
+/** The colours of a lamp, lit and as it is printed on the playfield. */
+export interface LampColors {
+  lit: string;
+  unlit: string;
+}
+
+/**
+ * A picture under a theme's field art. It keeps its shape and covers the
+ * slab, and lines up with it at the near end, so a table shorter than the
+ * picture loses its far end.
+ */
+export interface Picture {
+  /** The file the scene loads. */
+  url: string;
+  /**
+   * The same picture small, as a `data:` URL for the menu's cards: an SVG drawn
+   * as an image loads no file.
+   */
+  card: string;
+}
+
+/**
+ * Pictures on top of the bumpers' caps and the slingshots, all in one file of
+ * six square cells, three across: a cap's face in each of the first two
+ * columns' four, row by row, and in the last column, two cells tall, the left
+ * slingshot's (`components/faces.ts`).
+ */
+export interface Faces {
+  url: string;
+  /** The colours of each face's bumper: of its cap's side and of its halo. */
+  caps: readonly [LampColors, LampColors, LampColors, LampColors];
+}
 
 /** What a theme has to go by when it paints the playfield. */
 export interface Painting {
@@ -125,6 +161,10 @@ export interface Theme {
   /** The colours of the lettering and of the line over the drain. */
   print: { wordmark: string; note: string; drainLine: string; glyph: string };
   tail: Tail;
+  /** A picture for `paint` to paint over, or for all of the field's art. */
+  picture?: Picture;
+  /** What is on the bumpers' caps and the slingshots, if not one plain colour. */
+  faces?: Faces;
   /** The field's own art, as SVG elements in the art's frame (`print.ts`). */
   paint(painting: Painting): string;
   /** What turns on the field, for a theme that has something that does. */
@@ -161,7 +201,7 @@ export interface Decor {
   /**
    * The printed playfield as an SVG document, drawn over the machine's slab
    * (`slab` in `machine/geometry.ts`) with the drawing's `y` running up the
-   * page, every lamp printed unlit.
+   * page, every lamp printed unlit. A theme with a picture has that under it.
    */
   art: string;
   /** What turns over the art, if the theme has something that does. */

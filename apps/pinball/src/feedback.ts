@@ -15,9 +15,9 @@ import type { Sounds } from "./sounds.ts";
  * The rule for the hands: a flipper is felt in the hand on its side, which is
  * the hand whose trigger works it, when its coil fires and when its blade
  * strikes the ball; what shakes the whole cabinet, a bumper, a slingshot, the
- * plunger's shot and the drain, is felt in both, and so are a coin and a
- * drone. A hand with no motors, a tracked hand or the page's mouse, feels
- * nothing, and neither does anything outside a session.
+ * plunger's shot, the drain, a nudge and a tilt, is felt in both, and so are a
+ * coin and a drone. A hand with no motors, a tracked hand or the page's mouse,
+ * feels nothing, and neither does anything outside a session.
  *
  * How hard a post, a wall, a rail, a flap, a flipper or a slingshot's side met
  * the ball decides how loud its noise is and how hard the hand is struck; such
@@ -57,6 +57,9 @@ export const SLINGSHOT: HapticEffect = { duration: 20, strongMagnitude: 0.25, we
 /** A coin picked up: a tick. */
 export const COIN: HapticEffect = { duration: 15, strongMagnitude: 0, weakMagnitude: 0.4 };
 
+/** A bank of targets finished, through the cabinet. */
+export const BANK: HapticEffect = { duration: 60, strongMagnitude: 0.3, weakMagnitude: 0.5 };
+
 /** A drone destroyed, through the cabinet: longer than a bumper's. */
 export const DRONE: HapticEffect = { duration: 90, strongMagnitude: 0.6, weakMagnitude: 0.4 };
 
@@ -65,6 +68,12 @@ export const PLUNGER: HapticEffect = { duration: 80, strongMagnitude: 0.9, weakM
 
 /** The ball lost: a long, low rumble. */
 export const DRAIN: HapticEffect = { duration: 350, strongMagnitude: 0.6, weakMagnitude: 0.1 };
+
+/** The cabinet shoved: a push back against the hands. */
+export const NUDGE: HapticEffect = { duration: 60, strongMagnitude: 0.6, weakMagnitude: 0.2 };
+
+/** The table tilted: a hard buzz. */
+export const TILT: HapticEffect = { duration: 500, strongMagnitude: 0.8, weakMagnitude: 0.8 };
 
 /** How loudly a track rings as the ball rolls off the end of it. */
 export const TRACK_RING = 0.7;
@@ -75,6 +84,10 @@ export interface Feedback {
    * presenting, or null on the page.
    */
   frame(result: StepResult, session: XRSession | null): void;
+  /** Sound and pulse a bank of targets finished, by the last one hit. */
+  bank(standUp: number, session: XRSession | null): void;
+  /** Sound and pulse the table's tilt, once, as it happens. */
+  tilt(session: XRSession | null): void;
 }
 
 /** How loud, or how hard, a contact of `impact` is, from 0 to 1. */
@@ -98,6 +111,9 @@ export function createFeedback(
     at.set(x, base + machine.ballRadius, -y);
 
   const where = (ball: BallPose): THREE.Vector3 => at.set(ball.x, ball.y, ball.z);
+
+  /** Where the cabinet's own noises come from. */
+  const middleOfTable: Point = [0, machine.length / 2];
 
   /** The middle of a run of the drawing, written into one scratch point. */
   const middle: [number, number] = [0, 0];
@@ -138,6 +154,11 @@ export function createFeedback(
   };
 
   return {
+    bank(standUp, session) {
+      const { from, to } = machine.standUps[standUp];
+      sounds.coin(onLevel(midpoint(from, to)));
+      feel(session, "both", BANK, 1);
+    },
     frame(result, session) {
       for (let i = 0; i < result.flippers.length; i++) {
         const move = result.flippers[i];
@@ -190,6 +211,7 @@ export function createFeedback(
           case "track":
             sounds.rail(where(hit.ball), TRACK_RING);
             break;
+          case "standUp":
           case "wall": {
             const strength = strengthOf(hit.impact);
             if (strength > 0) {
@@ -212,10 +234,18 @@ export function createFeedback(
         sounds.plunger(onLevel(machine.plunger.rest), 0.4 + 0.6 * strength);
         feel(session, "both", PLUNGER, strength);
       }
+      if (result.nudged !== null) {
+        sounds.nudge(onLevel(middleOfTable));
+        feel(session, "both", NUDGE, 1);
+      }
       if (result.drained) {
         sounds.drain(onLevel([0, machine.drain]));
         feel(session, "both", DRAIN, 1);
       }
+    },
+    tilt(session) {
+      sounds.tilt(onLevel(middleOfTable));
+      feel(session, "both", TILT, 1);
     },
   };
 }

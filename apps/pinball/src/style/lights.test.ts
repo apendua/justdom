@@ -59,8 +59,10 @@ function input(over: Partial<LightsInput> = {}): LightsInput {
     ball: away,
     raised: false,
     live: true,
+    tilted: false,
     hits: [],
     placed: false,
+    targets: [],
     flippers: [null, null],
     ...over,
   };
@@ -208,6 +210,15 @@ describe("the lights", () => {
     expect(lit).toBeGreaterThan(0.6);
   });
 
+  it("puts every lamp out on a tilted table, and lights them again after it", () => {
+    const lights = new Lights(lamps, BALL);
+    const tilted = { ball: pass.at, live: false, tilted: true };
+    lights.frame(input({ ...tilted, hits: [{ kind: "bumper", index: 0 }] }));
+    expect(Math.max(...lights.levels)).toBe(0);
+    lights.frame(input({ ball: pass.at }));
+    expect(level(lights, pass)).toBe(1);
+  });
+
   it("clears the goals when the ball is put back and dims every lamp for a moment", () => {
     const lights = new Lights(lamps, BALL);
     lights.frame(input({ ball: lanes[1].at, hits: [{ kind: "bumper", index: 0 }] }));
@@ -217,6 +228,19 @@ describe("the lights", () => {
     expect(level(lights, pass)).toBeCloseTo(0.2);
     idle(lights, DIM_FADE, { ball: pass.at });
     expect(level(lights, pass)).toBe(1);
+  });
+
+  it("lights a target's lamp as brightly as the bank has the target", () => {
+    const lamp = (index: number): Lamp => ({
+      ...base,
+      kind: "target",
+      index,
+      shape: "circle",
+      at: [index, 70],
+    });
+    const lights = new Lights([lamp(1), lamp(0)], BALL);
+    lights.frame(input({ targets: [0.15, 1] }));
+    expect([...lights.levels]).toEqual([1, expect.closeTo(0.15)]);
   });
 
   it("carries nothing into a new game started mid-ball", () => {

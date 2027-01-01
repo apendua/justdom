@@ -33,7 +33,7 @@ export const ARC_BASE = 78;
 
 /** The lane's divider stands here and its outer wall at `LANE_OUTER`. */
 export const LANE_INNER = 26.6;
-const LANE_OUTER = 31;
+export const LANE_OUTER = 31;
 
 /** Where the divider ends and the lane opens onto the arc. */
 const LANE_TOP = 72;
@@ -144,9 +144,12 @@ export const frame = {
     ...arc(ARC_CENTRE, ARC_RADIUS, 0, 180, 24),
   ],
   slingshots,
+  standUps: [],
   tracks: [],
   decks: [],
   upperFlippers: [],
+  inserts: [],
+  plastics: [],
   flippers: [
     { pivot: [-PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: -30, raised: 22 },
     { pivot: [PIVOT_X, 10], length: 7.5, baseRadius: 1.1, tipRadius: 0.65, rest: 210, raised: 158 },

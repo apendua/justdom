@@ -5,10 +5,12 @@ import {
   createDrainWaveform,
   createDroneWaveform,
   createFlipperWaveform,
+  createNudgeWaveform,
   createPlungerWaveform,
   createPostWaveform,
   createRailWaveform,
   createSlingshotWaveform,
+  createTiltWaveform,
 } from "./sounds.ts";
 
 /**
@@ -26,6 +28,8 @@ const waveforms = {
   drone: [createDroneWaveform, 0.45],
   plunger: [createPlungerWaveform, 0.3],
   drain: [createDrainWaveform, 0.8],
+  nudge: [createNudgeWaveform, 0.16],
+  tilt: [createTiltWaveform, 0.6],
 } as const;
 
 describe("the machine's noises", () => {

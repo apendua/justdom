@@ -64,6 +64,7 @@ export const tulip: Theme = {
     slingshot: c.delft,
     rail: "#8fa3b8",
     gate: c.delft,
+    deck: "#5aa0ff",
   },
   glow: "#ffe08a",
   lit: { amber: "#ffc531", coral: "#ff6a4d", cyan: "#5aa0ff", white: "#ffffff" },

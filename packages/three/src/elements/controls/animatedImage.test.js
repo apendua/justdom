@@ -639,6 +639,25 @@ describe("openFrames", () => {
     }
   });
 
+  test("a frame says its width and height, which three counts mipmap levels from", async () => {
+    // A `VideoFrame` has only `displayWidth` and `displayHeight`. Without
+    // the plain ones three allocates no storage for a texture whose first
+    // upload is a frame, and the picture is black.
+    const stub = stubDecoder([50, 80], { size: 48 });
+    try {
+      const source = await openFrames("/spinner.gif");
+      assert.ok(source);
+      const { image } = await source.decode(0);
+      const { width, height } = /** @type {{ width: number, height: number }} */ (
+        /** @type {unknown} */ (image)
+      );
+      assert.deepEqual([width, height], [48, 48]);
+      source.close();
+    } finally {
+      stub.restore();
+    }
+  });
+
   test("a picture of one frame is still", async () => {
     const stub = stubDecoder([50]);
     try {

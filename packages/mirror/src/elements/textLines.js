@@ -188,7 +188,9 @@ export function groupLineBoxes(rects) {
  * answering null. The search steps forward to the next character that does
  * report one; the characters skipped are blanks, and a blank at a line
  * boundary is trimmed off both lines regardless of which one it is called
- * part of.
+ * part of. When there are only blanks up to the end of the stretch being
+ * searched, they say nothing about the characters before them, so the search
+ * goes on there.
  *
  * @param {number} length How many characters the text node holds.
  * @param {number} lineCount How many line boxes it was laid out into.
@@ -201,19 +203,26 @@ export function findLineStarts(length, lineCount, lineOf) {
   for (let line = 1; line < lineCount; line++) {
     let low = starts[line - 1] + 1;
     let high = length;
+    let start = length;
     while (low < high) {
-      let at = (low + high) >> 1;
+      const middle = (low + high) >> 1;
+      let at = middle;
       let found = lineOf(at);
       while (found === null && at + 1 < high) {
         found = lineOf((at += 1));
       }
-      if (found !== null && found >= line) {
-        high = at;
-      } else {
+      if (found !== null && found < line) {
         low = at + 1;
+        continue;
+      }
+      // On this line or a later one, or nothing but blanks up to `high`.
+      // Either way an earlier start can only be before `middle`.
+      high = middle;
+      if (found !== null) {
+        start = at;
       }
     }
-    starts.push(low);
+    starts.push(start);
   }
   return starts;
 }

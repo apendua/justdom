@@ -910,9 +910,12 @@ export function createAnimationClock(container, emit, requestFrames, { held = ()
     /** @type {Map<Element, Map<string, Animated>>} */
     const seen = new Map();
     for (const animation of animations) {
-      // A pending animation is about to run — a start the events may not
-      // have announced yet.
-      if (animation.playState !== "running" && !animation.pending) {
+      // A pending animation is about to run, a start the events may not have
+      // announced yet, unless what it waits for is its pause. The rendering
+      // step completes a pause, so one made where the page is not rendered
+      // stays pending for good, and would be sampled every frame.
+      const { playState } = animation;
+      if (playState !== "running" && (playState === "paused" || !animation.pending)) {
         continue;
       }
       const effect = animation.effect;

@@ -279,6 +279,12 @@ export function slingshotPoints(machine: Machine, slingshot: Slingshot): Float32
   return new Float32Array(points);
 }
 
+/** How thick a stand-up target's plate is, in centimetres. */
+export const STAND_UP_THICKNESS = 0.6;
+
+/** How tall a stand-up target is: a little lower than the walls. */
+export const STAND_UP_HEIGHT = 2.8;
+
 /** How thick a rail's rod is, as a radius in centimetres. */
 export const RAIL_RADIUS = 0.3;
 
@@ -611,6 +617,10 @@ export function bounds(machine: Machine): { min: Point; max: Point } {
     take(slingshot.from);
     take(slingshot.to);
     take(slingshot.back);
+  }
+  for (const { from, to } of machine.standUps) {
+    take(from);
+    take(to);
   }
   for (const rail of machine.rails) {
     rail.points.forEach(take);

@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import { LANE_RAILS_X } from "../machine/crown.ts";
 import { kicker } from "../machine/cascade.ts";
 import { guides } from "../machine/frame.ts";
+import { novaMachine } from "../machine/nova.ts";
 import { TABLES } from "../machine/tables.ts";
 import { demoMachine, orbit } from "../test/demo.ts";
 import { distanceToRun, flipperTip } from "../machine/geometry.ts";
 import type { Machine, Point, Rail } from "../machine/types.ts";
 import { createField, reaches } from "./field.ts";
 import { dress, FIRST_THEME, THEMES } from "./themes.ts";
+import { lampColors } from "./print.ts";
 import type { Lamp } from "./types.ts";
 
 /** How far `p` is from a rail's rod line. */
@@ -270,5 +272,32 @@ describe("the shade", () => {
     }
     // Under the guides it is, since the ball never gets there.
     expect(shaded([-20, 8])).toBe(true);
+  });
+});
+
+describe("a theme with pictures", () => {
+  it("prints and lights each bumper's halo in the colours of its face", () => {
+    const { lamps, art } = dress(novaMachine, THEMES.orbit);
+    const { caps } = THEMES.orbit.faces!;
+    const halos = lamps.filter((lamp) => lamp.kind === "hit");
+    expect(halos.map((lamp) => lampColors(THEMES.orbit, lamp))).toEqual([...caps]);
+    for (const { unlit } of caps) {
+      expect(art).toContain(`fill="${unlit}"`);
+    }
+    const arrow = lamps.find((lamp) => lamp.shape === "arrow" && lamp.color === "cyan")!;
+    expect(lampColors(THEMES.orbit, arrow).lit).toBe(THEMES.orbit.lit.cyan);
+  });
+});
+
+describe("a theme on a machine with lamps of its own", () => {
+  it("leaves only the bumpers' halos and the letters to the rules", () => {
+    const { lamps } = dressed(novaMachine);
+    const byRule = lamps.filter((lamp) => lamp.kind === "hit" || lamp.kind === "letter");
+    const own = lamps.filter((lamp) => !byRule.includes(lamp));
+    expect(own).toEqual(novaMachine.inserts.map(({ lights, ...look }) => ({ ...look, ...lights })));
+    expect(byRule.flatMap((lamp) => (lamp.kind === "hit" ? [lamp.part] : []))).toEqual(
+      novaMachine.bumpers.map(() => "bumper"),
+    );
+    expect(byRule).toHaveLength(novaMachine.bumpers.length + THEMES[FIRST_THEME].word.length);
   });
 });

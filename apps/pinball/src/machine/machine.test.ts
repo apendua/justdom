@@ -20,10 +20,12 @@ import {
   gateLine,
   layAlong,
   MIN_SLINGSHOT_THICKNESS,
+  onPlayfield,
   postHeight,
   RAIL_RADIUS,
   railRuns,
   slingshotFace,
+  STAND_UP_THICKNESS,
   TRACK_DEPTH,
   TRACK_HOOP,
   TRACK_ROD,
@@ -35,10 +37,11 @@ import {
   wallPose,
   withinDeck,
 } from "./geometry.ts";
+import { novaMachine } from "./nova.ts";
 import { climb } from "./summit.ts";
 import { TABLES } from "./tables.ts";
 import type { Deck, Machine, Point, Rail, Wall } from "./types.ts";
-import { createField, reaches } from "../style/field.ts";
+import { cellMiddle, createField, reaches } from "../style/field.ts";
 import { faceOf } from "../test/faces.ts";
 
 /**
@@ -52,6 +55,15 @@ function distanceBetweenRuns(a: Point, b: Point, c: Point, d: Point): number {
     distanceToRun(c, a, b),
     distanceToRun(d, a, b),
   );
+}
+
+/** Whether an outline goes round `p`, by how often it crosses a line out of it. */
+function encloses(corners: readonly Point[], [x, y]: Point): boolean {
+  return corners.reduce((inside, [ax, ay], i) => {
+    const [bx, by] = corners[(i + 1) % corners.length];
+    const crosses = ay > y !== by > y && x < ax + ((y - ay) * (bx - ax)) / (by - ay);
+    return crosses ? !inside : inside;
+  }, false);
 }
 
 /**
@@ -176,8 +188,11 @@ describe.each<Machine>([demoMachine, ...Object.values(TABLES)])("the $name machi
 
   it("ends each guide over its flipper's pivot, clear of the blade's swing", () => {
     for (const [side, flipper] of machine.flippers.entries()) {
-      expect(machine.rails).toContain(guides[side]);
-      const end = guides[side].points[guides[side].points.length - 1];
+      // The guide is the rail that ends nearest the pivot.
+      const ends = machine.rails.filter(onPlayfield).map(({ points }) => points[points.length - 1]);
+      const off = ([x, y]: Point) => Math.hypot(x - flipper.pivot[0], y - flipper.pivot[1]);
+      const end = ends.reduce((a, b) => (off(a) < off(b) ? a : b));
+      expect(Math.sign(end[0])).toBe(side === 0 ? -1 : 1);
       // Over the pivot's round, on the side the guide comes from.
       expect(Math.abs(end[0])).toBeGreaterThan(Math.abs(flipper.pivot[0]));
       expect(Math.abs(end[0])).toBeLessThan(Math.abs(flipper.pivot[0]) + flipper.baseRadius);
@@ -277,6 +292,9 @@ describe.each<Machine>(RAISED)("the $name machine's upper level", (machine) => {
   });
 
   it("leaves a gap between a deck's flipper tips that the ball fits through once", () => {
+    if (machine.upperFlippers.length === 0) {
+      return;
+    }
     const [left, right] = [0, 1].map((side) =>
       machine.upperFlippers.find((flipper) => flipper.side === side)!,
     );
@@ -599,6 +617,73 @@ describe("a deck", () => {
     const machine = { ...demoMachine, decks: [square] };
     expect(postHeight(machine, { at: [5, 5], radius: 1, score: 0 })).toBe(7 - DECK_THICKNESS);
     expect(postHeight(machine, { at: [15, 5], radius: 1, score: 0 })).toBe(machine.partHeight);
+  });
+});
+
+describe("the Nova table's own parts", () => {
+  const { standUps, walls, inserts, bumpers } = novaMachine;
+  const ball = 2 * novaMachine.ballRadius;
+
+  it("stands every target in front of a wall, facing the open playfield", () => {
+    const field = createField(novaMachine);
+    for (const { from, to } of standUps) {
+      const length = Math.hypot(to[0] - from[0], to[1] - from[1]);
+      const middle: Point = [(from[0] + to[0]) / 2, (from[1] + to[1]) / 2];
+      const out: Point = [(to[1] - from[1]) / length, -(to[0] - from[0]) / length];
+      const off = Math.min(...walls.map((wall) => distanceToRun(middle, wall.from, wall.to)));
+      expect(off - WALL_THICKNESS / 2 - STAND_UP_THICKNESS / 2).toBeGreaterThanOrEqual(0);
+      expect(off).toBeLessThan(1);
+      const reach = novaMachine.ballRadius + STAND_UP_THICKNESS / 2 + 0.3;
+      expect(reaches(field, [middle[0] + out[0] * reach, middle[1] + out[1] * reach])).toBe(true);
+    }
+  });
+
+  it("leaves the ball room between any two bumpers", () => {
+    bumpers.forEach((a, i) => {
+      for (const b of bumpers.slice(i + 1)) {
+        const gap = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]) - a.radius - b.radius;
+        expect(gap).toBeGreaterThan(ball);
+      }
+    });
+  });
+
+  it("has its plastics where the ball never gets to", () => {
+    const field = createField(novaMachine);
+    for (const corners of novaMachine.plastics) {
+      let inside = 0;
+      for (let cell = 0; cell < field.cover.length; cell++) {
+        const at = cellMiddle(field, cell);
+        if (encloses(corners, at)) {
+          inside++;
+          expect(reaches(field, at), `${at}`).toBe(false);
+        }
+      }
+      expect(inside).toBeGreaterThan(50);
+    }
+  });
+
+  it("puts every lamp of its own where the ball can get to, overlapping none", () => {
+    const field = createField(novaMachine);
+    inserts.forEach((a, i) => {
+      expect(reaches(field, a.at), `${a.shape} at ${a.at}`).toBe(true);
+      for (const b of inserts.slice(i + 1)) {
+        const apart = Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
+        expect(apart, `${a.at} and ${b.at}`).toBeGreaterThan(a.size + b.size);
+      }
+    });
+  });
+
+  it("has a lamp for each target it names, and one in each top lane, from the left", () => {
+    const targets = inserts.flatMap(({ lights }) =>
+      lights.kind === "target" ? [lights.index] : [],
+    );
+    expect(new Set(targets).size).toBe(targets.length);
+    expect(targets.every((index) => index in standUps)).toBe(true);
+    const lanes = inserts.filter(({ lights }) => lights.kind === "lane");
+    expect(lanes.map(({ lights }) => lights.kind === "lane" && lights.index)).toEqual([0, 1, 2]);
+    expect(lanes.map(({ at }) => at[0])).toEqual(
+      lanes.map(({ at }) => at[0]).sort((a, b) => a - b),
+    );
   });
 });
 

@@ -3,7 +3,7 @@ import { XRControllerModelFactory } from "three/examples/jsm/webxr/XRControllerM
 import { XRHandModelFactory } from "three/examples/jsm/webxr/XRHandModelFactory.js";
 import { $, getXRSession, when } from "justdom-three";
 import { addDependency, component, effects, onCleanup, Stream } from "justdom-signal";
-import { backdropShown } from "./session.js";
+import { backdropShown, showBackdropColor } from "./session.js";
 
 /**
  * @import { Component } from "justdom-three";
@@ -60,7 +60,9 @@ export const Backdrop = component(
     // Never drawn: three needs a material to put the mesh in its order.
     const material = new THREE.MeshBasicMaterial({ color, colorWrite: false, depthWrite: false });
     onCleanup(() => material.dispose());
+    const css = material.color.getStyle();
     return $(new THREE.Mesh(backdropGeometry, material), [
+      effects(() => onCleanup(showBackdropColor(css))),
       effects((o) => {
         o.renderOrder = -1;
         o.frustumCulled = false;

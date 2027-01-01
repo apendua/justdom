@@ -87,6 +87,7 @@ export const coral: Theme = {
     slingshot: "#ffe3a3",
     rail: "#d8f0ee",
     gate: c.foam,
+    deck: c.foam,
   },
   glow: "#ffe9b0",
   lit: { amber: "#ffe08a", coral: "#ff8a70", cyan: c.foam, white: "#ffffff" },

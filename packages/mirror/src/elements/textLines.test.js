@@ -196,6 +196,23 @@ describe("findLineStarts", () => {
     };
     assert.deepEqual(findLineStarts(12, 2, lineOfIndex), [0, 7]);
   });
+
+  test("a line that starts just before a break in the source is found", () => {
+    // The browser broke this before the last "do", and the source has a line
+    // break and an indent after it, which leave no boxes.
+    const content = `
+              Smoczyca wyprostowała jedno skrzydło, potem drugie. Wypełniły jaskinię od ściany do
+              ściany.
+            `;
+    const expected = [0, content.indexOf("potem"), content.indexOf("do\n")];
+    const lineOfIndex = (/** @type {number} */ index) => {
+      if (/\s/.test(content[index]) && !/\S/.test(content[index - 1] ?? " ")) {
+        return null;
+      }
+      return expected.filter((start) => index >= start).length - 1;
+    };
+    assert.deepEqual(findLineStarts(content.length, 3, lineOfIndex), expected);
+  });
 });
 
 describe("trimLineRange", () => {

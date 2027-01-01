@@ -8,10 +8,16 @@ import type { Actions } from "./actions.ts";
  * trigger held across a hundred frames is one press and one release.
  *
  * The trigger is also what a ray presses a button with. A trigger pulled with
- * its hand's ray on one of the deck's buttons (`onButton`) is that button's
- * press and moves no flipper, until it is let go and pulled again: otherwise
- * the right hand pressing Left, or Plunger, would flip the right flipper too.
+ * its hand's ray on one of the deck's buttons or the menu's (`onButton`) is
+ * that button's press and moves no flipper, until it is let go and pulled
+ * again: otherwise the right hand pressing Left, or Plunger, would flip the
+ * right flipper too.
  * Where the ray goes while the trigger is held changes nothing.
+ *
+ * Either thumbstick nudges the table, by a flick: pushed further than
+ * `STICK_FLICK` to a side or forward it nudges that way once, by the axis it is
+ * further along, and it has to come back within `STICK_REST` before it nudges
+ * again. Pulled back it is nothing.
  *
  * A source can go while a button is down, when a controller sleeps or loses
  * tracking or the hands take over from it, and it then sends no release of
@@ -33,6 +39,10 @@ const GRIP = 1;
 const FACE = 4;
 const UPPER_FACE = 5;
 
+/** How far a thumbstick is pushed to nudge, and how near its rest it re-arms. */
+export const STICK_FLICK = 0.7;
+export const STICK_REST = 0.3;
+
 interface Pressed {
   trigger: boolean;
   /** Whether the trigger's press raised the flipper, for its release to lower. */
@@ -40,6 +50,8 @@ interface Pressed {
   grip: boolean;
   face: boolean;
   upperFace: boolean;
+  /** Whether the thumbstick is out, and has nudged already. */
+  flicked: boolean;
   /** The poll that last found the source. */
   seen: number;
 }
@@ -71,6 +83,7 @@ export class ControllerInput {
           grip: false,
           face: false,
           upperFace: false,
+          flicked: false,
           seen: 0,
         };
         this.pressed.set(source, state);
@@ -84,6 +97,7 @@ export class ControllerInput {
         buttons[FACE]?.pressed ?? false,
         buttons[UPPER_FACE]?.pressed ?? false,
       );
+      this.flick(state, source.gamepad?.axes);
     }
     this.pressed.forEach(this.letGoIfGone);
   }
@@ -100,6 +114,24 @@ export class ControllerInput {
       this.pressed.delete(source);
     }
   };
+
+  /** Nudge once for each push of the thumbstick out of its rest. */
+  private flick(state: Pressed, axes: readonly number[] | undefined): void {
+    // The `xr-standard` mapping has the thumbstick on the last two of four.
+    const x = axes?.[2] ?? 0;
+    const y = axes?.[3] ?? 0;
+    const out = Math.max(Math.abs(x), Math.abs(y));
+    if (out < STICK_REST) {
+      state.flicked = false;
+    } else if (out > STICK_FLICK && !state.flicked) {
+      state.flicked = true;
+      if (Math.abs(x) >= Math.abs(y)) {
+        this.actions.nudge(x < 0 ? "left" : "right");
+      } else if (y < 0) {
+        this.actions.nudge("up");
+      }
+    }
+  }
 
   /**
    * Take the buttons as the source's, acting on what changed; `lost` when

@@ -1,4 +1,5 @@
 import { makeNonReactive, onCleanup, useEffect, withComputation } from "justdom-signal";
+import { draggables } from "./draggables.js";
 import { createHold } from "./hold.js";
 import { asReader, InteractionContext, setLocalMatrix } from "./interactions.js";
 import { useFrame } from "./scene.js";
@@ -204,6 +205,17 @@ export function drag(ctx, options = {}) {
    * @returns {EntityEffect<T>}
    */
   const draggable = () => (object) => {
+    // What a hand's ray can be asked about (`isHandOnDraggable`): a drag
+    // the trigger starts, the one press the touch layer of `justdom-xr`
+    // makes of a hold.
+    if (buttons.includes("select")) {
+      draggables.set(object, isEnabled);
+      onCleanup(() => {
+        if (draggables.get(object) === isEnabled) {
+          draggables.delete(object);
+        }
+      });
+    }
     for (const button of buttons) {
       const start = /** @type {"selectstart" | "squeezestart"} */ (`${button}start`);
       const end = /** @type {"selectend" | "squeezeend"} */ (`${button}end`);

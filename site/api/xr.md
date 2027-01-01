@@ -71,6 +71,10 @@ then, so the page's own buttons, the one that starts the session among them, are
 always are. It learns of the session by wrapping the emulated `navigator.xr.requestSession`, so call
 it after `install` and before the page asks for a session. `offerHeadset` does both for `?touch`.
 
+Safari on an iPhone draws the page behind its status bar and its floating bottom bar, where nothing
+`position: fixed` can reach, the session's canvas included. So while a session is up the layer also
+covers the page there with the colour of the scene's `Backdrop`, or black without one.
+
 A finger on the scene aims the right controller through the pixel it landed on, from just behind the
 eye, as it lands, and presses nothing yet. The first finger down drives the right controller. It is
 undecided until it does one of the first four things here, or until a second finger makes the two a
@@ -123,9 +127,10 @@ pinch:
   dropped. It has `data-xr-loupe`, with `data-state` set to `hold` or `drag` while the finger holds,
   for a test or a script that looks for it. That is whether the finger holds, not whether the glass
   is in sight: it stays out of sight until its first copy, a frame after it is due, and with
-  `auto: false` (below) until the app gives a point, so its `display` tells whether it shows. The
-  layer cancels the browser's own long press, so a hold selects none of the page and opens no menu.
-  What the finger does next decides the press:
+  `auto: false` (below), or on a hold that did not start on a draggable with `auto: "draggable"`,
+  until the app gives a point, so its `display` tells whether it shows. The layer cancels the
+  browser's own long press, so a hold selects none of the page and opens no menu. What the finger
+  does next decides the press:
   - **Drag.** Moving more than 10 px from where it landed pulls the trigger where the finger landed,
     and a finger that only jitters in place never gets that far. From 2 frames after the trigger the
     ray follows the finger, the head stays where it is, and the lift, or the browser's cancel, lets
@@ -191,12 +196,13 @@ the key does. An app whose every control is a panel or a thing in the scene pass
 
 The touch layer imports three.js, which splits three's core into a chunk of its own,
 `three.core-<hash>.js`, shared with the scene's chunk, and `justdom-three/limits`, which lands in a
-small `limits-<hash>.js` chunk the same way. It also reads `isHandOnKey` from `justdom-three/page`,
-whose flags can land in a `flags-<hash>.js` chunk shared with the scene's, and offers `pageHud` from
-there, which can land in a `pageHud-<hash>.js` chunk the same way. A service worker that precaches
-the app should leave these out with the emulator's: `minesweeper` and `todo` add `"**/touch-*.js"`,
-`"**/three.core-*.js"` and `"**/limits-*.js"` to their `globIgnores`, and `minesweeper`, whose build
-splits the flags and `pageHud` off, adds `"**/flags-*.js"` and `"**/pageHud-*.js"` too.
+small `limits-<hash>.js` chunk the same way. It also reads `isHandOnKey` and `isHandOnDraggable`
+from `justdom-three/page`, whose flags can land in a `flags-<hash>.js` chunk shared with the
+scene's, and offers `pageHud` from there, which can land in a `pageHud-<hash>.js` chunk the same
+way. A service worker that precaches the app should leave these out with the emulator's:
+`minesweeper` and `todo` add `"**/touch-*.js"`, `"**/three.core-*.js"` and `"**/limits-*.js"` to
+their `globIgnores`, and `minesweeper`, whose build splits the flags and `pageHud` off, adds
+`"**/flags-*.js"` and `"**/pageHud-*.js"` too.
 
 ## `justdom-xr/loupe`
 
@@ -240,15 +246,15 @@ look, so a field left out goes back to its default and `configureLoupe()` restor
 applies at once, to a glass that shows too, so an app that follows a light and a dark theme calls it
 again as the theme flips. The glass keeps its size and its place beside the finger.
 
-| Option       | Default                          | What it sets                                                                                                                                                                                                |
-| ------------ | -------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `zoom`       | `LOUPE_ZOOM`, 1.5                | How much larger it shows things                                                                                                                                                                             |
-| `rim`        | `LOUPE_RIM`                      | One colour for its rim, or `{ hold, drag }`, one while the finger holds and one once it drags                                                                                                               |
-| `background` | `null`, the page's `body` colour | What it shows where the scene draws nothing                                                                                                                                                                 |
-| `crosshair`  | `true`                           | Whether a crosshair marks its middle                                                                                                                                                                        |
-| `shadow`     | `LOUPE_SHADOW`                   | Its CSS `box-shadow`                                                                                                                                                                                        |
-| `grow`       | `true`                           | Whether it grows into place, over 120 ms, as it shows                                                                                                                                                       |
-| `auto`       | `true`                           | Whether every hold shows it. With `false` it shows only while a finger holds or drags and the app has given a point with `focusLoupe`, and hides once the app gives `null`, so in the frame the app lets go |
+| Option       | Default                          | What it sets                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------ | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `zoom`       | `LOUPE_ZOOM`, 1.5                | How much larger it shows things                                                                                                                                                                                                                                                                                                                                                   |
+| `rim`        | `LOUPE_RIM`                      | One colour for its rim, or `{ hold, drag }`, one while the finger holds and one once it drags                                                                                                                                                                                                                                                                                     |
+| `background` | `null`, the page's `body` colour | What it shows where the scene draws nothing                                                                                                                                                                                                                                                                                                                                       |
+| `crosshair`  | `true`                           | Whether a crosshair marks its middle                                                                                                                                                                                                                                                                                                                                              |
+| `shadow`     | `LOUPE_SHADOW`                   | Its CSS `box-shadow`                                                                                                                                                                                                                                                                                                                                                              |
+| `grow`       | `true`                           | Whether it grows into place, over 120 ms, as it shows                                                                                                                                                                                                                                                                                                                             |
+| `auto`       | `true`                           | Whether every hold shows it. With `false` it shows only while a finger holds or drags and the app has given a point with `focusLoupe`, and hides once the app gives `null`, so in the frame the app lets go. With `"draggable"`, a hold that starts with its ray on something `drag()` would pick up with the trigger shows it as with `true`, and any other hold as with `false` |
 
 ## `justdom-xr/offer`
 
@@ -307,7 +313,8 @@ the module that makes the scene, never from the page's entry.
   renderer's clear colour and its scissor are left as they were. A clear shades nothing, where the
   sphere it replaces (up to justdom-xr 0.7.9) shaded the whole view once more. Like
   `scene.background`, and unlike that sphere, the backdrop is neither fogged nor tone-mapped. A
-  scene sets its `background` to the same colour for a VR session, where three honours it.
+  scene sets its `background` to the same colour for a VR session, where three honours it. On a
+  phone, the touch layer also covers the page round the canvas with this colour.
 - `inputModels(profiles?)` returns `createControllerModel` and `createHandModel` for `render()`'s
   options. Both read the WebXR input profiles when a controller or hand connects. With no argument
   they read them from three's default, the jsDelivr CDN, so a headset with no network draws neither.
@@ -375,6 +382,9 @@ This entry imports `justdom-three`, so import it only from a module that already
 - `canPresent()` resolves to whether the platform can open an `immersive-ar` or `immersive-vr`
   session. Ask it before making a scene, a renderer or an Enter button, and after installing the
   emulator, which is what answers it in a desktop browser.
+- `backdropColor` is a signal holding the CSS colour of the `Backdrop` the scene has mounted, or
+  null. `Backdrop` writes it through `showBackdropColor(css)`, which returns the function that takes
+  the colour back and leaves that of the last backdrop still up.
 - `xrSession` is a signal holding the session the page is shown in, or null. The scene writes it,
   through `enterSession(getXRSession(ctx))` or `xrSession.set`, and the page reads it, since a page
   is mounted before there is a renderer to ask.

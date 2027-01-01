@@ -2,6 +2,7 @@ import { effects, onCleanup, Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";
 import { addButtonRows } from "./buttons";
 import { fitPages } from "./fitPages";
+import { followKeys } from "./keys";
 import { addLanguageButtons } from "./language";
 import { placePictures, playOpenPictures } from "./pictures";
 import { addVoice } from "./voice";
@@ -17,25 +18,12 @@ fitPages(pages);
 /** Where the book is open. It stays there from one session to the next. */
 const opening = Signal.of(0);
 
-/** The arrow keys turn the book too, for a session in the emulator. */
-function followKeys(): () => void {
-  const turn = (event: KeyboardEvent) => {
-    const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
-    if (by) {
-      // The book corrects an opening past either end.
-      opening.set(opening.peek() + by);
-    }
-  };
-  window.addEventListener("keydown", turn);
-  return () => window.removeEventListener("keydown", turn);
-}
-
 /** What runs for as long as a session has the book up. */
 const whileUp = effects(() => {
   onCleanup(playOpenPictures(pages, opening));
   // After the pictures, which mark the open pages.
   onCleanup(voice.followTurns());
-  onCleanup(followKeys());
+  onCleanup(followKeys(opening));
 });
 
 /** One from each file of the type: a Polish letter is in another than an English one. */

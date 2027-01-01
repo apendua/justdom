@@ -1,5 +1,5 @@
 /**
- * Turns the pages of two books in a session on the emulated headset (IWER
+ * Turns the pages of three books in a session on the emulated headset (IWER
  * standing in for a Quest 3), with the real browser stack: vite-served pages
  * in headless Chromium, and the right controller's ray.
  *
@@ -28,6 +28,13 @@
  * - the button on a page switches the text to Polish;
  * - the other one reads its page aloud, until it is pressed again, the
  *   language is switched or the book is turned.
+ *
+ * On Genesis (`genesis/index.html`), whose pages are cut from a text that runs
+ * on:
+ *
+ * - no word of the text is lost or moved, and it fits its pages;
+ * - a link on the page of chapters turns the book to one far in, and a press
+ *   on the edge turns a leaf there.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -465,6 +472,76 @@ async function readStory(browser, url) {
   await page.close();
 }
 
+/** @param {import("playwright-core").Browser} browser @param {string} url */
+async function readGenesis(browser, url) {
+  const { page, complaints } = await open(browser, `${url}genesis/?emulator=bare`);
+
+  console.log("\n== a long text on the page");
+  await page.waitForSelector("#ARButton, #VRButton", { timeout: TIMEOUT });
+  const cut = await page.evaluate(async () => {
+    /** @param {Iterable<Element>} blocks */
+    const wordsIn = (blocks) =>
+      [...blocks].flatMap((block) => block.textContent?.match(/\S+/g) ?? []).join(" ");
+    const html = await (await fetch(location.pathname)).text();
+    const written = new DOMParser().parseFromString(html, "text/html");
+    const sheets = [...document.querySelectorAll(".page > .text")];
+    return {
+      count: sheets.length,
+      isWhole:
+        wordsIn(written.querySelectorAll("#text > p")) ===
+        wordsIn(sheets.flatMap((sheet) => [...sheet.children])),
+      tooLong: sheets
+        .filter((sheet) => {
+          const footer = /** @type {Element} */ (sheet.nextElementSibling);
+          return sheet.getBoundingClientRect().bottom > footer.getBoundingClientRect().top;
+        })
+        .map((sheet) => sheet.nextElementSibling?.textContent)
+        .join(" "),
+      chapters: document.querySelectorAll('.text > [id^="chapter-"]').length,
+    };
+  });
+  check(cut.count > 200 && cut.isWhole, `all of its words are on ${cut.count} pages, in order`);
+  check(cut.tooLong === "", `and no page is too long (${cut.tooLong})`);
+  check(cut.chapters === 50, `each chapter begins once (${cut.chapters})`);
+
+  console.log("\n== a long book in a session");
+  await enter(page);
+  const head = await headPosition(page);
+  /** Waits until the page is up and the book rests. @param {number} number */
+  const showsPage = async (number) => {
+    await page
+      .waitForSelector(`#book > :nth-child(${number + 1})[data-xr-portal]`, {
+        state: "attached",
+        timeout: TIMEOUT,
+      })
+      .catch(() => {});
+    await page.waitForTimeout(3000);
+    await loaded(page);
+    return page.isVisible(`#book > :nth-child(${number + 1})[data-xr-portal]`);
+  };
+  await page.keyboard.press("ArrowRight");
+  await showsPage(1);
+  await page.keyboard.press("ArrowRight");
+  await showsPage(3);
+  await aimAt(page, head, await onPage(page, 3, 'a[href="#chapter-24"]'));
+  await press(page, "trigger");
+  const number = await page.$eval("#chapter-24", (start) => {
+    const sheet = /** @type {Element} */ (start.closest("section"));
+    return [...(sheet.parentElement?.children ?? [])].indexOf(sheet);
+  });
+  check(await showsPage(number), `a link turns to chapter 24, on page ${number}`);
+  await shoot(page, "genesis-chapter-24");
+  await aimAt(page, head, await whereIs(page, "book-right-strip"));
+  await press(page, "trigger");
+  // The right-hand page of the next spread.
+  const next = number + (number % 2 ? 2 : 3);
+  check(await showsPage(next), `and a press on the edge turns on to page ${next}`);
+  await shoot(page, "genesis-next");
+
+  checkComplaints(complaints);
+  await page.close();
+}
+
 async function main() {
   const server = await createServer({
     root: HERE,
@@ -479,6 +556,7 @@ async function main() {
   try {
     await readAtlas(browser, url);
     await readStory(browser, url);
+    await readGenesis(browser, url);
   } finally {
     await closeAll(browser, server);
   }

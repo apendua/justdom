@@ -18,11 +18,11 @@ const FONT = 'system-ui, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
 const TARGET = "46px";
 
 export const BACKGLASS_WIDTH = 600;
-export const MENU_BUTTON_WIDTH = 150;
+export const MENU_BUTTON_WIDTH = 120;
 const DECK_WIDTH = 560;
 export const MENU_WIDTH = 680;
 /** The menu is one height on every tab, so that changing tab moves nothing. */
-const MENU_HEIGHT = 520;
+const MENU_HEIGHT = 616;
 
 export const panel = stylesheet`
   .${CLASS_NAME} {
@@ -230,6 +230,107 @@ export const row = stylesheet`
   }
 `;
 
+/** How many tables stand side by side, and how far apart. */
+const TABLE_COLUMNS = 3;
+const TABLE_GAP = 8;
+/** A card's height, which is also how far a press of an arrow scrolls. */
+const TABLE_CARD_HEIGHT = 174;
+export const TABLE_STEP = TABLE_CARD_HEIGHT + TABLE_GAP;
+
+/**
+ * The tables, in rows, in a window that scrolls once there are more rows than
+ * it has room for, which today's two are not. It takes the height the rest of
+ * the page leaves. A panel draws no scrollbar, so the browser's own is hidden
+ * and the bar beside the window is one a ray can press.
+ */
+export const tableScroll = {
+  root: stylesheet`
+    .${CLASS_NAME} {
+      flex: 1 1 0;
+      min-height: 0;
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+    }
+  `,
+  viewport: stylesheet`
+    .${CLASS_NAME} {
+      flex: 1 1 0;
+      min-width: 0;
+      overflow-x: hidden;
+      overflow-y: auto;
+      scrollbar-width: none;
+      border-radius: 14px;
+    }
+
+    .${CLASS_NAME}::-webkit-scrollbar {
+      display: none;
+    }
+  `,
+  bar: stylesheet`
+    .${CLASS_NAME} {
+      flex: 0 0 ${TARGET};
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+  `,
+  button: stylesheet`
+    .${CLASS_NAME} {
+      box-sizing: border-box;
+      flex: 0 0 ${TARGET};
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 17px;
+      background: ${palette.button};
+      border: 2px solid ${palette.buttonEdge};
+      border-radius: 12px;
+      color: ${palette.buttonText};
+      cursor: pointer;
+      user-select: none;
+    }
+
+    .${CLASS_NAME}:hover {
+      background: ${palette.buttonHover};
+    }
+  `,
+  track: stylesheet`
+    .${CLASS_NAME} {
+      position: relative;
+      flex: 1 1 0;
+      background: ${palette.well};
+      border-radius: 12px;
+    }
+  `,
+  thumb: stylesheet`
+    .${CLASS_NAME} {
+      position: absolute;
+      left: 6px;
+      right: 6px;
+      background: ${palette.buttonEdge};
+      border-radius: 8px;
+    }
+  `,
+  page: stylesheet`
+    .${CLASS_NAME} {
+      position: absolute;
+      left: 0;
+      right: 0;
+      cursor: pointer;
+    }
+  `,
+};
+
+export const tableGrid = stylesheet`
+  .${CLASS_NAME} {
+    display: grid;
+    grid-template-columns: repeat(${TABLE_COLUMNS}, minmax(0, 1fr));
+    grid-auto-rows: ${TABLE_CARD_HEIGHT}px;
+    gap: ${TABLE_GAP}px;
+  }
+`;
+
 export const tableCard = stylesheet`
   .${CLASS_NAME} {
     box-sizing: border-box;
@@ -263,7 +364,7 @@ export const tablePicture = stylesheet`
   .${CLASS_NAME} {
     display: block;
     width: 100%;
-    height: 120px;
+    height: 86px;
     object-fit: cover;
     border-radius: 8px;
   }
@@ -282,6 +383,13 @@ export const tableNote = stylesheet`
     padding: 2px 0 4px;
     font-size: 13px;
     color: ${palette.panelLabel};
+  }
+`;
+
+/** Between the start screen's choices and its button. */
+export const playGap = stylesheet`
+  .${CLASS_NAME} {
+    flex: 0 0 16px;
   }
 `;
 
@@ -548,12 +656,22 @@ export const backglass = stylesheet`
 /** The way to the menu, beside the backglass and read from as far away. */
 export const menuButton = stylesheet`
   .${CLASS_NAME}.${CLASS_NAME} {
+    flex-direction: column;
+    gap: 13px;
     width: ${MENU_BUTTON_WIDTH}px;
-    height: 130px;
+    height: ${MENU_BUTTON_WIDTH}px;
     padding: 0;
-    font-family: ${FONT};
-    font-size: 38px;
     border-radius: 18px;
+  }
+`;
+
+/** One of the three bars of the icon on the menu's button. */
+export const menuBar = stylesheet`
+  .${CLASS_NAME} {
+    width: 60px;
+    height: 10px;
+    border-radius: 5px;
+    background: ${palette.buttonText};
   }
 `;
 

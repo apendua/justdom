@@ -1,5 +1,6 @@
 import { component, on, set } from "justdom-signal";
 import { $, attr, branch, children, style, text } from "justdom-core";
+import { scrollable } from "justdom-three-ui";
 import { decorOf } from "../cabinet.ts";
 import type { Phase } from "../game/Game.ts";
 import { TABLE_IDS, TABLE_NOTES, type TableId, TABLES } from "../machine/tables.ts";
@@ -11,16 +12,20 @@ import {
   heading,
   menuScore,
   page,
+  playGap,
   quiet,
   row,
   spacer,
   stack,
   subheading,
   swatch,
+  TABLE_STEP,
   tableCard,
+  tableGrid,
   tableName,
   tableNote,
   tablePicture,
+  tableScroll,
   themeButton,
   themeName,
 } from "./styles.ts";
@@ -101,18 +106,24 @@ const GameTab = component(
         set("className", page),
         children(
           $("div", [set("className", heading), children(text`Choose a table`)]),
-          $("div", [
-            set("className", row),
-            attr({ role: "radiogroup", "aria-label": "Table" }),
-            children(...TABLE_IDS.map((id) => TableCard(id, settings))),
-          ]),
+          scrollable({
+            classes: tableScroll,
+            step: TABLE_STEP,
+            content: [
+              $("div", [
+                set("className", tableGrid),
+                attr({ role: "radiogroup", "aria-label": "Table" }),
+                children(...TABLE_IDS.map((id) => TableCard(id, settings))),
+              ]),
+            ],
+          }),
           $("div", [set("className", subheading), children(text`Theme`)]),
           $("div", [
             set("className", row),
             attr({ role: "radiogroup", "aria-label": "Theme" }),
             children(...THEME_IDS.map((id) => ThemeButton(id, settings))),
           ]),
-          $("div", [set("className", spacer)]),
+          $("div", [set("className", playGap)]),
           action("Play", play, "primary"),
         ),
       ]);

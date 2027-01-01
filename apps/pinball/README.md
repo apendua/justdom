@@ -23,10 +23,9 @@ head, a tap points the right controller and pulls its trigger, a hold and then a
 the finger landed on, and a long press is a press of the grip. `?emulator` on a phone gives the
 touch layer too. The keys are buttons along the bottom, ◀, Left, Plunger, ▲, Right and ▶, held as
 the keys are, and the arrows nudge the table; a tap on the scene is the right trigger, which presses
-what it lands on and otherwise flips the right flipper. The cabinet's own buttons take two fingers
-there, one for each controller. Without `?touch` a phone plays the page itself, with a finger on the
-buttons at the foot of the table. Each button takes a finger of its own, so one flipper can be held
-while the other flips.
+what it lands on and otherwise flips the right flipper. Without `?touch` a phone plays the page
+itself, with a finger on the buttons at the foot of the table. Each button takes a finger of its
+own, so one flipper can be held while the other flips.
 
 ## Playing
 
@@ -47,20 +46,20 @@ backglass, and a third within a second or so tilts it. The flippers then hang de
 scores until the ball drains, and the playfield goes dark. A nudge does nothing while the ball waits
 for the plunger.
 
-| Input                 | What it does                                                             |
-| --------------------- | ------------------------------------------------------------------------ |
-| Trigger, each hand    | That side's flipper, while held, or the button its ray is on             |
-| Grip, either hand     | Pull the plunger; let go to shoot                                        |
-| A or X                | New game, or carry on with a paused one                                  |
-| B or Y                | The menu, which pauses the game                                          |
-| A thumbstick          | Flicked left, right or forward: a nudge that way                         |
-| Shift keys, Z and /   | The flippers, on a keyboard                                              |
-| Space                 | The plunger, on a keyboard                                               |
-| X, B and .            | A nudge left, up and right, on a keyboard                                |
-| Enter or N            | New game or carry on, on a keyboard                                      |
-| Esc or P              | The menu, on a keyboard                                                  |
-| The deck              | The flippers, the plunger and the nudges, for a ray, a mouse or a finger |
-| Menu, up by the score | The menu, for a ray, a mouse or a finger                                 |
+| Input               | What it does                                                              |
+| ------------------- | ------------------------------------------------------------------------- |
+| Trigger, each hand  | That side's flipper, while held, or the button its ray is on              |
+| Grip, either hand   | Pull the plunger; let go to shoot                                         |
+| A or X              | New game, or carry on with a paused one                                   |
+| B or Y              | The menu, which pauses the game                                           |
+| A thumbstick        | Flicked left, right or forward: a nudge that way                          |
+| Shift keys, Z and / | The flippers, on a keyboard                                               |
+| Space               | The plunger, on a keyboard                                                |
+| X, B and .          | A nudge left, up and right, on a keyboard                                 |
+| Enter or N          | New game or carry on, on a keyboard                                       |
+| Esc or P            | The menu, on a keyboard                                                   |
+| The deck            | The flippers, the plunger and the nudges, for a mouse, a finger or a hand |
+| ☰, up by the score | The menu, for a ray, a mouse or a finger                                  |
 
 The playfield's lamps follow the ball. Arrows light as it runs past them, and a ring round a bumper
 or a post flashes when it is hit. In a game there are two things to light. Each bumper hit lights a
@@ -72,23 +71,26 @@ or not. While no ball is in play, the lamps run a slow wave.
 
 The backglass stands past the far end of the table with the table's name, the score, a lamp for each
 ball of the game (red for the one being played, amber for those to come), and a line saying what the
-machine is waiting for, or that it is about to tilt, or has. **Menu**, a button, hangs beside it
-while a ball is being played. The **deck** is the strip of buttons on the cabinet's near edge, in
+machine is waiting for, or that it is about to tilt, or has. **☰**, the menu's button, hangs beside
+it while a ball is being played. The **deck** is the strip of buttons on the cabinet's near edge, in
 one row: both flippers, the plunger with its charge along the foot of it, and an arrow for each way
-to nudge. A tracked hand has no grip and a phone has no keys, so the deck is how they pull the
-plunger. A trigger pulled with the ray on one of these buttons, or on Menu, presses that button and
-does not move the hand's own flipper.
+to nudge. A phone has no keys, so the deck is how it plays the page. In a session the deck is put
+away, since the controllers do all that it does, unless the player's bare hands are tracked: a hand
+has no grip to pull the plunger with (`input/deck.ts`). A trigger pulled, or a hand pinched, with
+the ray on one of these buttons, or on ☰, presses that button and does not move the hand's own
+flipper.
 
 ## The menu
 
 The menu floats in front of the table whenever no game is being played. In a headset it can be moved
 by its edges, and B or Y brings it back to its place. It has three tabs:
 
-- **Play** is the start screen: a card for each table, with a picture drawn from the table's own
-  data, a button for each theme, and **Play**. Choosing a card or a theme changes the table in front
-  of you at once, and the cards' pictures wear the chosen theme. With a game on, the tab is
-  **Game**: the score, **Resume**, **Restart** and **End game**. After the last ball it is the final
-  score, **Play again** and **Choose a table**.
+- **Play** is the start screen: a card for each table, three to a row, with a picture drawn from the
+  table's own data, a button for each theme, and **Play**. Choosing a card or a theme changes the
+  table in front of you at once, and the cards' pictures wear the chosen theme. Two rows of cards
+  fit; with more, the rows scroll, pulled by hand or by the arrows that then stand beside them. With
+  a game on, the tab is **Game**: the score, **Resume**, **Restart** and **End game**. After the
+  last ball it is the final score, **Play again** and **Choose a table**.
 - **Settings** has **Ball speed**, from half speed to one and a half, and **Wall bounce**, how much
   of its speed the ball keeps off a wall, from none, where it stays against the wall, to all of it;
   **Volume** and **Rumble**, each from nothing to full in tenths, both starting at full;
@@ -463,7 +465,7 @@ passed, steps the table by the same, and hands the game what the table reports, 
 the same for the noises and the rumble. `App.ts` derives the cabinet from the table and the theme
 settings, so choosing another of either disposes one and builds the next. The settings, the sounds,
 the menu, the panels, the keys and the controllers stay, and the panels read whichever cabinet
-stands now. Every input, the keys, the controllers, the deck's buttons and Menu, speaks to one
+stands now. Every input, the keys, the controllers, the deck's buttons and ☰, speaks to one
 `Actions` interface (`input/actions.ts`). The menu answers it, and hands the flippers and the
 plunger on to the cabinet's `game/controls.ts` while it is closed. Every input names itself on a
 hold, and the header there states the one rule for all of them: a flipper is up while anyone holds

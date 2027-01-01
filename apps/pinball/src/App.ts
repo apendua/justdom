@@ -38,6 +38,7 @@ import TableView from "./components/TableView.ts";
 import { Menu } from "./game/menu.ts";
 import { isAimedAt } from "./input/aim.ts";
 import { ControllerInput } from "./input/controllers.ts";
+import { deckIsOut } from "./input/deck.ts";
 import { bindKeys } from "./input/keyboard.ts";
 import { TABLES } from "./machine/tables.ts";
 import { palette } from "./palette.ts";
@@ -76,7 +77,8 @@ const MENU_BUTTON_X = (BACKGLASS_WIDTH / 2 + 16 + MENU_BUTTON_WIDTH / 2) / 1000;
  *
  * The panels stay mounted for the app's life. The menu takes turns with the
  * deck and the menu's button by their groups' `visible`, which takes a panel
- * out of the draw and out of the rays' way. A panel is built over several
+ * out of the draw and out of the rays' way, and the deck is out of a session
+ * too, but for a tracked hand (`input/deck.ts`). A panel is built over several
  * frames, so one mounted as it is asked for would come up late over a game just
  * paused.
  */
@@ -152,6 +154,9 @@ const App = effectsOnly((ctx: WeakKey) => {
     effects(() => {
       const session = getXRSession(ctx);
       enterSession(session);
+      // The page's pointers send no release once a session has started, and
+      // the deck they held a button of is put away.
+      cabinet.peek().controls.letGo();
       if (session) {
         useDiagnostics(ctx, diagnostics);
         useFrame(ctx, () => {
@@ -269,7 +274,7 @@ const App = effectsOnly((ctx: WeakKey) => {
           o.position.set(...deckAt(cabinet.get().machine));
           o.rotation.x = DECK_TILT;
         }),
-        set("visible", () => !menu.state.open),
+        set("visible", () => deckIsOut(menu.state.open, getXRSession(ctx) !== null, hands(ctx))),
         children(
           Deck(ctx, [
             set("pull", () => game().pull),

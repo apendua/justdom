@@ -641,8 +641,8 @@ const setups = {
   // different course every run.
   pinball: {
     page: { act: (page) => pinball(page) },
-    // The head looks down at the table, to have it whole between the
-    // backglass and the buttons on its near edge.
+    // The head looks down at the table, to have it whole from the backglass
+    // to its near edge.
     headset: {
       view: { pitch: -0.5, zoom: 0.9 },
       act: (page) => pinball(page),

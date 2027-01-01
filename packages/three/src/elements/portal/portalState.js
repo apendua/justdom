@@ -24,6 +24,7 @@
  * @import {KeyboardHost} from '../input/keyboardHost.js';
  * @import {bindPortalKeyboard} from './portalKeyboard.js';
  * @import {createPortalPump} from './portalPump.js';
+ * @import {OwnBox} from './portalNodes.js';
  */
 
 /**
@@ -86,6 +87,8 @@
  * @property {boolean} sawContent
  * @property {Set<Node>} pendingAttachments
  * @property {Set<Node>} pendingRemovals
+ * @property {OwnBox | null} ownBox The box of the root itself, for a panel
+ *   that draws it.
  * @property {ReturnType<typeof createPortalPump> | null} pump
  * @property {Effect} resizeEffect
  * @property {MutationObserver} mutationObserver

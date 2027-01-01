@@ -53,6 +53,7 @@ import { frameWork } from "../../frameTiming.js";
 import { claimRoot, createContainerElement, disconnect } from "./portalContainer.js";
 import {
   attach,
+  buildOwnBox,
   buildQueuedNode,
   countNodesLeft,
   commit,
@@ -106,8 +107,9 @@ import {
  *   the portal's own container plays — it is the panel's frame, what is
  *   drawn is what is inside it, its border box is the panel's size, it is
  *   what `getPortalRoot` finds and what the background click is dispatched
- *   on — so its own background and border are not mirrored; a panel that
- *   wants a card puts the card inside. Whatever it holds at the time is
+ *   on. Its own background and border are not drawn unless `ownBox` asks for
+ *   them; without it, a panel that wants a card puts the card inside.
+ *   Whatever it holds at the time is
  *   projected, and whatever changes in it afterwards is followed, the same
  *   observer either way. The portal marks it `data-xr-portal` while it
  *   watches and takes the mark off when disconnected, leaving the element
@@ -116,6 +118,18 @@ import {
  *   a portal given one does not `mount()`: the page owns the content. Not
  *   given, the portal makes a hidden container of its own on the body, and
  *   `mount()` is how content reaches it.
+ * @property {boolean} [ownBox] Whether the element given as `root` is drawn
+ *   as well as what is inside it: its background, border, corners, outline
+ *   and shadow, under all of its content, followed like any other
+ *   element's. False by default. With it on, a root with nothing in it is a
+ *   panel all the same, a card of one element: it is drawn and it loads,
+ *   where otherwise a panel waits for its first content. A press on the box
+ *   is a press on the panel's background, as it is without it. The root's
+ *   `::before` and `::after` are not drawn either way, and the root never
+ *   clips its content, to its box or to its corners, whatever its
+ *   `overflow`: a card that relies on that stays the root's child. It says
+ *   nothing about a panel with no `root`, whose container is the portal's
+ *   own. Not among the scene's `PanelOptions`, since it goes with the element.
  * @property {Partial<PortalKeyboardOptions> | false} [keyboard] A keyboard for
  *   the panel's text fields, spread over the one `PanelOptionsContext` has
  *   (see `PanelOptions`), or `false` for none whatever the context says.
@@ -344,6 +358,7 @@ function buildPortal(ctx, ownOptions = {}) {
   // below are for what neither of them said.
   const {
     root,
+    ownBox = false,
     keyboard: keyboardOption,
     opaqueToRays = true,
     budget = 5,
@@ -1094,6 +1109,13 @@ function buildPortal(ctx, ownOptions = {}) {
   state.pendingRemovals = new Set();
 
   /**
+   * The box of the root itself, for a panel that draws it, built with the
+   * first look at the root below and put in the scene by the commit that
+   * ends the mount (`placeOwnBox` in `portalNodes.js`).
+   */
+  state.ownBox = null;
+
+  /**
    * What spreads this portal's work across frames: the queue of nodes
    * waiting to be built, the tick that spends each frame's slice, and the
    * watcher that asks for frames whenever work lands in the channel. Null
@@ -1320,7 +1342,8 @@ function buildPortal(ctx, ownOptions = {}) {
   // where there are none, and everything that follows a flush follows this.
   // An empty one is a panel given nothing to mount, and is left to the
   // observer exactly like the portal's own container — the first child to
-  // arrive is the initial content then.
+  // arrive is the initial content then. Unless the panel draws the root's
+  // own box, which is content enough.
   //
   // In a microtask, which is when an observer's flush would have run: the
   // caller holds the handle by then, so what the first look sets off —
@@ -1337,12 +1360,15 @@ function buildPortal(ctx, ownOptions = {}) {
   // claim, the right one included.
   if (state.root) {
     queueMicrotask(() => {
-      if (state.released || !state.containerElement.firstChild) {
+      if (state.released || !(ownBox || state.containerElement.firstChild)) {
         return;
       }
       try {
         projectChanges(state, () => {
           state.sawContent = true;
+          if (ownBox) {
+            buildOwnBox(state);
+          }
           for (let node = state.containerElement.firstChild; node; node = node.nextSibling) {
             if (state.pump) {
               state.pump.enqueue(node);

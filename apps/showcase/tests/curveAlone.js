@@ -341,10 +341,12 @@ function picture(color) {
  * them.
  *
  * @param {boolean | Turn} curved
+ * @param {string} [ownBox] The style of the panel's root, for a panel that
+ *   draws its box too.
  */
-export async function mountPieces(curved) {
+export async function mountPieces(curved, ownBox) {
   const page = document.createElement("div");
-  page.style.cssText = `position:absolute;left:0;top:0;width:${PANEL.width}px;height:${PANEL.height}px`;
+  page.style.cssText = `position:absolute;left:0;top:0;width:${PANEL.width}px;height:${PANEL.height}px;${ownBox ?? ""}`;
   page.innerHTML = PIECES.map(({ color, html }) => html(`rgb(${color})`)).join("");
   document.body.append(page);
   await Promise.all([...page.querySelectorAll("img")].map((img) => img.decode()));
@@ -363,7 +365,12 @@ export async function mountPieces(curved) {
         : curved
           ? { shape: "cylinder", radius: RADIUS }
           : undefined;
-    const options = { loadingFrame: false, plugins: [svgElements()], curve };
+    const options = {
+      loadingFrame: /** @type {const} */ (false),
+      plugins: [svgElements()],
+      curve,
+      ownBox: ownBox !== undefined,
+    };
     useEffects(panel, [children(dom(ctx, page, [], options))]);
   });
   /** @type {THREE.WebGLRenderer} */
@@ -493,6 +500,47 @@ export async function misplaced(curved, moved) {
   }
   const colorAt = photograph(ABOVE);
   return pointsOff((point) => colorAt(placed(point)));
+}
+
+/** Points of the panel that no piece covers, and the corners among them. */
+const BARE = [
+  [3, 84, 0],
+  [130, 84, 0],
+  [270, 84, 0],
+  [397, 84, 0],
+  [330, 45, 0],
+];
+const CORNERS = [
+  [2, 2, 0],
+  [398, 2, 0],
+];
+
+/**
+ * Which points are off on a panel that draws its root's own box: pieces that
+ * are not drawn over it, bare points that do not show its colour, and
+ * corners it does not round.
+ *
+ * @param {boolean | Turn} curved
+ * @param {string} background The box's, all of one colour.
+ * @param {number[]} color
+ * @returns {Promise<string[]>}
+ */
+export async function ownBoxMisplaced(curved, background, color) {
+  const { photograph, placed } = await mountPieces(
+    curved,
+    `background:${background};border-radius:12px`,
+  );
+  const colorAt = photograph(ABOVE);
+  const drawn = (/** @type {number[]} */ point) => colorAt(placed(point));
+  return [
+    ...pointsOff(drawn),
+    ...BARE.filter((point) => !isNear(drawn(point), color)).map(
+      (point) => `the box at ${point}: ${drawn(point)}`,
+    ),
+    ...CORNERS.filter((point) => !isNear(drawn(point), [0, 0, 0])).map(
+      (point) => `a corner at ${point}: ${drawn(point)}`,
+    ),
+  ];
 }
 
 /**

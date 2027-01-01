@@ -88,6 +88,28 @@ test("everything on a leaf is drawn where it has turned to", async () => {
   }
 });
 
+test("the root's own box is drawn under everything on it, and bent with it", async () => {
+  // A colour, which the batch draws, and a picture, which the box draws itself.
+  const pixel =
+    "data:image/svg+xml," +
+    encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><path fill="#f08" d="M0 0h8v8H0z"/></svg>`,
+    );
+  for (const [background, color] of /** @type {const} */ ([
+    ["rgb(255,255,255)", [255, 255, 255]],
+    [`url("${pixel}")`, [255, 0, 62]],
+  ])) {
+    for (const curved of /** @type {const} */ ([
+      false,
+      true,
+      { hinge: "left", angle: 0.05, edgeAngle: 0.35 },
+      { hinge: "right", angle: 0.35, edgeAngle: 0.05 },
+    ])) {
+      assert.deepEqual(await call("ownBoxMisplaced", curved, background, [...color]), []);
+    }
+  }
+});
+
 test("a leaf shows its front and never its back", async () => {
   // Hollow towards its front, hollow towards its back, and landed.
   const turns = /** @type {const} */ ([

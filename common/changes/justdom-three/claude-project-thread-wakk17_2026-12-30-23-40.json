@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "A panel given `ownBox: true` draws the background, border, corners, outline and shadow of the element it mirrors, and an element with nothing in it is then a panel too",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

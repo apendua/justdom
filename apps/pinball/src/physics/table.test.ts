@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { demoMachine, orbit } from "../test/demo.ts";
 import { cascadeMachine, kicker } from "../machine/cascade.ts";
 import {
@@ -48,6 +48,16 @@ import {
  * drawing whose parts are all in the right place can still fail every one of
  * these, which is why `machine.test.ts` is not enough.
  */
+
+// Many of these follow dozens of balls down a table, which can take CI's
+// runner longer than the 5 s a test has by default.
+vi.setConfig({ testTimeout: 20_000 });
+
+// Every test here runs from start to end without letting go of the thread, and
+// so would the whole file. Vitest waits 60 s for an answer to its progress
+// report, and the answer can only be read between tests, so on a slow machine
+// the build failed with every test passed. A timer lets the answer in.
+afterEach(() => new Promise<void>((done) => setTimeout(done)));
 
 /** The ball's place in the drawing. */
 function where(table: Table): [x: number, y: number] {
@@ -1251,8 +1261,6 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
     expect(new Set(paths).size, paths.join("; ")).toBeGreaterThanOrEqual(4);
   });
 
-  // Drops a ball from all over the table and follows each one down, which can
-  // take CI's runner longer than the 5 s a test has by default.
   it("drains a ball put down anywhere it can get to, with the flippers down", () => {
     const field = createField(machine);
     const table = new Table(machine);
@@ -1277,7 +1285,7 @@ describe.each(Object.entries(TABLES))("the %s table under Rapier", (_, machine) 
     }
     expect(stuck).toEqual([]);
     table.dispose();
-  }, 20_000);
+  });
 });
 
 describe("the Crown table's lanes and orbits", () => {
@@ -1473,7 +1481,7 @@ describe("the Summit table's two levels", () => {
     }
     expect(stuck).toEqual([]);
     table.dispose();
-  }, 20_000);
+  });
 
   /** The deck's own rails, as a drawing of one level. */
   const deckAsPlayfield: Machine = {
@@ -1977,7 +1985,7 @@ describe("the Nova table", () => {
     }
     expect(stuck).toEqual([]);
     table.dispose();
-  }, 20_000);
+  });
 
   it("sends a shot up the left orbit over to the right, and one up the right into the lanes", () => {
     const table = new Table(novaMachine);

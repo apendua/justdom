@@ -3,6 +3,8 @@ export interface PointerHold {
   down(event: PointerEvent): void;
   up(event: PointerEvent): void;
   lost(event: PointerEvent): void;
+  /** Every pointer's hold is lost, as a session starts or ends. */
+  letGo(): void;
 }
 
 /**
@@ -14,6 +16,11 @@ export interface PointerHold {
  * or a loss from a pointer that never pressed is nothing. `onHeld` is told
  * whether any pointer holds the button, for the button to light by.
  *
+ * The page's pointers and a session's are not the same ones, and those of the
+ * one send no release once the other has begun. `letGo` loses every hold at
+ * that moment, and a release that comes after all is from a pointer that holds
+ * nothing.
+ *
  * Apart from a component so that the rule can be run without a panel.
  */
 export function pointerHold(
@@ -22,12 +29,12 @@ export function pointerHold(
   onHeld: (held: boolean) => void,
 ): PointerHold {
   const pointers = new Set<number>();
-  const letGo = (lost: boolean) => (event: PointerEvent) => {
-    if (!pointers.delete(event.pointerId)) {
+  const end = (by: number, lost: boolean) => {
+    if (!pointers.delete(by)) {
       return;
     }
     onHeld(pointers.size > 0);
-    release(event.pointerId, lost);
+    release(by, lost);
   };
   return {
     down(event) {
@@ -35,7 +42,8 @@ export function pointerHold(
       onHeld(true);
       press(event.pointerId);
     },
-    up: letGo(false),
-    lost: letGo(true),
+    up: (event) => end(event.pointerId, false),
+    lost: (event) => end(event.pointerId, true),
+    letGo: () => [...pointers].forEach((by) => end(by, true)),
   };
 }

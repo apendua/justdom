@@ -1,6 +1,6 @@
-import { component, effects, emit, on, type Op, set, store } from "justdom-signal";
+import { component, effects, emit, on, type Op, set, store, withComputation } from "justdom-signal";
 import { $, attr, children, renderText, style, text } from "justdom-core";
-import { dom, KEY_ATTRIBUTE } from "justdom-three";
+import { dom, getXRSession, KEY_ATTRIBUTE } from "justdom-three";
 import type { Holder, PlungerAction } from "../input/actions.ts";
 import type { Nudge, Side } from "../physics/table.ts";
 import { PANEL_SCALE } from "../placement.ts";
@@ -55,6 +55,11 @@ const Deck = component((ctx: WeakKey, operators: Op<DeckProps, DeckEvents>) => {
       on("pointerup", pointers.up),
       on("pointercancel", pointers.lost),
       on("pointerleave", pointers.lost),
+      effects(() => {
+        // Run again as a session starts or ends, and by nothing a release reads.
+        getXRSession(ctx);
+        withComputation(null, pointers.letGo);
+      }),
       children(text`${label}`, ...inside),
     ]);
   };

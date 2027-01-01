@@ -11,9 +11,24 @@ import {
   loupeFocus,
   loupeHook,
   loupeLook,
+  loupeShown,
 } from "./loupeState.js";
 
-export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM };
+export { LOUPE_RIM, LOUPE_SHADOW, LOUPE_ZOOM, loupeShown };
+
+/**
+ * Make the `?touch` finger's hold a drag where it is, as moving it past
+ * `SLOP_PX` would: the trigger goes down where the ray rests, at the
+ * controller's next step, and whatever `drag()` is on there starts. For an
+ * app control pressed during a still hold, such as a button that turns the
+ * thing under the finger, which then acts on it once its drag starts. A
+ * finger that is not a hold, or no finger, is left as it is.
+ *
+ * @returns {boolean} Whether there was a hold to make a drag.
+ */
+export function carryHold() {
+  return loupeHook.carry();
+}
 
 /**
  * How an app wants the magnifying glass to look and when it shows, for

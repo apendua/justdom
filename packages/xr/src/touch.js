@@ -11,7 +11,7 @@ import {
 import { pageCurtain } from "./curtain.js";
 import { hapticSwitch } from "./hapticSwitch.js";
 import { focusLoupe } from "./loupe.js";
-import { loupeFocus, loupeHook, loupeLook } from "./loupeState.js";
+import { loupeFocus, loupeHook, loupeLook, loupeShown } from "./loupeState.js";
 
 // The page's pointer and the touch layer go by the same limits: how far up
 // or down a drag tips the view, how far a finger may wander and still tap,
@@ -758,6 +758,21 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   };
 
   /**
+   * A hold becomes a drag: the trigger goes down where the ray rests, and
+   * the glass shows the drag. A move past `SLOP_PX` does it, and so does
+   * the app's `carryHold`.
+   *
+   * @param {Finger} held
+   */
+  const carry = (held) => {
+    held.kind = "drag";
+    if (isAiming(held.press)) {
+      pressDown(held.press, "trigger");
+      loupe.drag(held.x, held.y);
+    }
+  };
+
+  /**
    * Aim for a finger that has landed, or that has waited for the
    * controller, start its `HOLD_MS` clock, and press the key its ray is on
    * once it has rested there, if the finger is still undecided.
@@ -898,6 +913,13 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
   layer.append(surface);
   const haptic = hapticSwitch(surface);
   const loupe = holdLoupe(() => headset.appCanvas);
+  loupeHook.carry = () => {
+    if (finger?.kind !== "hold") {
+      return false;
+    }
+    carry(finger);
+    return true;
+  };
   // Over IWER's canvas, which it stands at 999.
   layer.style.cssText =
     "position:fixed;inset:0;z-index:1000;touch-action:none;display:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none";
@@ -987,11 +1009,7 @@ export function installTouch(headset, { buttons = [], pitch } = {}) {
       clearTimeout(finger.timer);
       unaim(finger);
     } else if (finger.kind === "hold" && away) {
-      finger.kind = "drag";
-      if (isAiming(finger.press)) {
-        pressDown(finger.press, "trigger");
-        loupe.drag(finger.x, finger.y);
-      }
+      carry(finger);
       return;
     }
     if (finger.kind === "look") {
@@ -1221,6 +1239,8 @@ function holdLoupe(scene) {
   let painting = null;
   /** Whether the glass shows: the finger holds, and the app wants it. */
   let shown = false;
+  // A layer installed over another starts with no glass.
+  loupeShown.set(false);
   /**
    * Whether the hold started with its ray on something `drag()` picks up
    * with the trigger, for `auto: "draggable"`.
@@ -1369,6 +1389,7 @@ function holdLoupe(scene) {
       return;
     }
     shown = showing;
+    loupeShown.set(shown);
     if (!shown) {
       element.style.display = "none";
       return;

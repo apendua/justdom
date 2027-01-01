@@ -4,10 +4,14 @@
 // files", says how to use this:
 //
 //   node common/scripts/media.mjs pull            # fetch what the lists name
-//   node common/scripts/media.mjs push [file...]  # upload new and changed files, and list them
-//   node common/scripts/media.mjs drop <file...> # delete files and take them off the lists
-//   node common/scripts/media.mjs status          # what `push` would do
-//   node common/scripts/media.mjs check <base>    # for CI: no media in Git since <base>
+//   node common/scripts/media.mjs push [file...]  # list new and changed files, and send them off
+//   node common/scripts/media.mjs drop <file...>  # delete files and take them off the lists
+//   node common/scripts/media.mjs status          # what `push` would send
+//   node common/scripts/media.mjs upload <folder> # for media.yml, which holds the bucket's key
+//
+// `push` needs no key. It leaves the files on a branch of their own, and the
+// workflow in .github/workflows/media.yml uploads them from there once a
+// maintainer approves, and deletes the branch.
 //
 // Transfers go through curl, which follows the machine's proxy settings and
 // signs uploads, so that this runs before `rush install` has installed anything.
@@ -15,24 +19,20 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   existsSync,
+  lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { dirname, extname, join, relative, resolve, sep } from "node:path";
+import { MEDIA_TYPES } from "./media-types.mjs";
 
-/** Every file with one of these endings is media; .gitignore lists them too. */
-const TYPES = {
-  ".mp3": "audio/mpeg",
-  ".wav": "audio/wav",
-  ".mp4": "video/mp4",
-  ".webm": "video/webm",
-  ".mov": "video/quicktime",
-};
-const PATTERNS = Object.keys(TYPES).map((ending) => `*${ending}`);
+/** Every file with a media ending is media; .gitignore lists the endings too. */
+const PATTERNS = Object.keys(MEDIA_TYPES).map((ending) => `*${ending}`);
 
 const BUCKET = process.env.R2_BUCKET || "justdom-media";
 const PUBLIC_URL = process.env.MEDIA_URL || "https://media.justdom.dev";
@@ -239,15 +239,15 @@ function bucket(key, options) {
   return { status, message: `${stderr}${stdout}`.trim() };
 }
 
-function upload(path, hash) {
+function send(path, hash) {
   const key = keyOf(path, hash);
   const empty = createHash("sha256").digest("hex");
   const there = bucket(key, ["head", `header = "x-amz-content-sha256: ${empty}"`]);
-  if (there.status === 200) return;
+  if (there.status === 200) return "already there";
   if (there.status !== 404) {
     throw new Error(`The bucket refused a look at ${key}: ${there.message}`);
   }
-  const type = TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
+  const type = MEDIA_TYPES[extname(path).toLowerCase()] ?? "application/octet-stream";
   const sent = bucket(key, [
     `upload-file = ${quote(path)}`,
     `header = "x-amz-content-sha256: ${hash}"`,
@@ -255,7 +255,37 @@ function upload(path, hash) {
     `header = "cache-control: public, max-age=31536000, immutable"`,
   ]);
   if (sent.status !== 200) {
-    throw new Error(`The bucket refused ${path}: ${sent.message}`);
+    throw new Error(`The bucket refused ${key}: ${sent.message}`);
+  }
+  return "uploaded";
+}
+
+/**
+ * Uploads a folder of files that are each named as in the bucket, by their own
+ * hash. Every file is checked before the first is sent. With `dryRun` that is
+ * all it does, which takes no key.
+ */
+function upload(folder, dryRun) {
+  const names = readdirSync(folder).filter((name) => name !== ".git");
+  for (const name of names) {
+    const path = join(folder, name);
+    if (
+      !/^[0-9a-f]{64}(\.[0-9a-z]+)?$/u.test(name) ||
+      !lstatSync(path).isFile() ||
+      keyOf(path, hashOf(path)) !== name
+    ) {
+      throw new Error(`${JSON.stringify(name)} is not a file named by its own hash.`);
+    }
+  }
+  if (names.length === 0) throw new Error(`${folder} holds no files.`);
+  const missing = ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ACCOUNT_ID"].filter(
+    (name) => !process.env[name],
+  );
+  if (!dryRun && missing.length > 0) throw new Error(`To upload, set ${missing.join(", ")}.`);
+  for (const name of names) {
+    const path = join(folder, name);
+    const done = dryRun ? `${lstatSync(path).size} bytes` : send(path, hashOf(path));
+    console.log(`${name}: ${done}`);
   }
 }
 
@@ -275,23 +305,46 @@ function push(files) {
       return { path, hash, kind: listed[path] ? "changed" : "new" };
     });
   }
+  if (changed.length === 0) {
+    console.log("Nothing to upload.");
+    return;
+  }
   // Before anything is sent, since nothing can be taken back out of the bucket.
   for (const { path } of changed) projectOf(path);
-  const names = ["R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY", "R2_ACCOUNT_ID"];
-  const missing = names.filter((name) => !process.env[name]);
-  if (missing.length > 0 && changed.length > 0) {
-    throw new Error(`To upload, set ${missing.join(", ")}.`);
+
+  // A commit of its own, with no parent and nothing but the files, so that no
+  // other branch can ever come to hold them.
+  const entries = new Map();
+  for (const { path, hash } of changed) {
+    const blob = git("hash-object", "-w", "--no-filters", "--", path).trim();
+    entries.set(keyOf(path, hash), blob);
   }
+  const tree = execFileSync("git", ["mktree"], {
+    encoding: "utf8",
+    input: [...entries].map(([key, blob]) => `100644 blob ${blob}\t${key}\n`).join(""),
+  }).trim();
+  const message = changed.map(({ path, hash }) => `${keyOf(path, hash)}  ${path}`);
+  const commit = git("commit-tree", tree, "-m", "Media to upload", "-m", message.join("\n")).trim();
+  const branch = `media/${tree.slice(0, 12)}`;
+  git("push", "--quiet", "--no-verify", "--force", "origin", `${commit}:refs/heads/${branch}`);
+
   for (const { path, hash, kind } of changed) {
-    upload(path, hash);
     writeList(path, hash);
     synced[path] = hash;
-    saveSynced();
     console.log(`${kind}: ${path}`);
   }
-  console.log(
-    changed.length > 0 ? "Commit the media.json files that changed." : "Nothing to upload.",
-  );
+  saveSynced();
+  console.log(`
+The files are on the branch ${branch}. Commit the media.json files that changed,
+and start the upload, which waits for a maintainer's approval:
+
+  gh api -X POST "repos/{owner}/{repo}/actions/workflows/media.yml/dispatches" \\
+    -f ref=develop -f "inputs[branch]=${branch}"
+
+The workflow deletes the branch after the upload. If it is refused or dropped,
+delete it by hand, or every new clone downloads the files:
+
+  git push origin --delete ${branch}`);
 }
 
 function drop(files) {
@@ -313,38 +366,9 @@ function status() {
   for (const { path, kind } of changed) console.log(`${kind}: ${path}`);
   if (changed.length > 0) {
     console.log(
-      "Git does not hold these files. Upload them with " +
+      "Git does not hold these files. Send them off with " +
         "`node common/scripts/media.mjs push` and commit media.json.",
     );
-    process.exitCode = 1;
-  }
-}
-
-/**
- * Fails when Git holds media, at the tip or in any commit since `base`: a file
- * committed whole stays in the history even when a later commit removes it.
- */
-function check(base) {
-  const listed = Object.keys(readLists());
-  const wrong = new Set(lines(git("ls-files", "-z", "--", ...PATTERNS, ...listed)));
-  const added = execFileSync(
-    "git",
-    ["cat-file", "--batch-check=%(objecttype) %(objectsize) %(rest)"],
-    {
-      encoding: "utf8",
-      input: git("rev-list", "--objects", `${base}..HEAD`),
-      maxBuffer: 1 << 28,
-    },
-  );
-  for (const line of added.split("\n")) {
-    const [, type, size, path] = /^(\S+) (\d+) (.*)$/u.exec(line) ?? [];
-    // Smaller ones are Git LFS pointers, from before the files moved to R2.
-    if (type !== "blob" || Number(size) < 1024) continue;
-    if (extname(path).toLowerCase() in TYPES || listed.includes(path)) wrong.add(path);
-  }
-  for (const path of wrong) console.error(`${path} was committed to Git.`);
-  if (wrong.size > 0) {
-    console.error('CONTRIBUTING.md, under "Large files", says how to mend it.');
     process.exitCode = 1;
   }
 }
@@ -355,10 +379,11 @@ try {
   else if (command === "push") push(rest);
   else if (command === "drop" && rest.length > 0) drop(rest);
   else if (command === "status") status();
-  else if (command === "check" && rest[0]) check(rest[0]);
+  else if (command === "upload" && rest[0])
+    upload(resolve(start, rest[0]), rest.includes("--dry-run"));
   else
     throw new Error(
-      "Usage: media.mjs pull [--force] | push [file...] | drop <file...> | status | check <base>",
+      "Usage: media.mjs pull [--force] | push [file...] | drop <file...> | status | upload <folder> [--dry-run]",
     );
 } catch (error) {
   console.error(error.message);

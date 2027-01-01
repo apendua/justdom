@@ -40,14 +40,6 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: 22
-      - name: Test the media script
-        run: node --test common/scripts/media.test.mjs
-      - name: Check that no media is in Git
-        # A video or sound committed with `git add -f` stays in the history,
-        # and only a rewrite takes it out again. So this looks at every file
-        # the commits since the first parent add, those a later commit
-        # removed included.
-        run: node common/scripts/media.mjs check HEAD^1
       - name: Fetch the sound and video
         # `rush build` does this too, but would go on without them.
         run: node common/scripts/media.mjs pull

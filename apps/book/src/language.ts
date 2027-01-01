@@ -8,9 +8,9 @@ const OTHER: Record<Language, { language: Language; name: string }> = {
 
 /**
  * Put a button in every row, which switches the whole book between English and
- * Polish. The markup holds the text in both, and from here
- * on only the one that is shown stays in the document: a page is drawn sooner
- * without the other, though it is hidden.
+ * Polish. The markup holds the text in both, and from here on only the one that
+ * is shown stays in the document: a page is drawn sooner without the other,
+ * though it is hidden.
  *
  * @param onSwitch Is told the language that the book is in from now on.
  */

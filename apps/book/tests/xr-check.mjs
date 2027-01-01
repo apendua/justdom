@@ -26,7 +26,7 @@
  *   turns, and after it they all move again;
  * - a link on the contents page and the arrow keys turn it;
  * - the button on a page switches the text to Polish;
- * - the other one reads the open pages aloud, until it is pressed again, the
+ * - the other one reads its page aloud, until it is pressed again, the
  *   language is switched or the book is turned.
  *
  * The script fails if any of them does not happen, or if a page throws or the
@@ -343,7 +343,10 @@ async function readStory(browser, url) {
       .flatMap((sheet, i) => (sheet.querySelector(".language + .voice") ? [i] : []))
       .join(" "),
   );
-  check(rows === "1 3 5 7 9 11 13 15 16", `both buttons are on odd pages and the last: ${rows}`);
+  check(
+    rows === "1 3 4 5 7 8 9 11 12 13 15 16",
+    `both buttons are on every page with text: ${rows}`,
+  );
   const files = await page.evaluate(async () => {
     const audio = /** @type {any} */ (window).voice;
     const names = [];
@@ -369,6 +372,18 @@ async function readStory(browser, url) {
   await hears("en-7", "another page's reads that one instead");
   await page.click("#two .voice");
   await hears("", "a second press stops it");
+  /** @param {"pause" | "play"} what As the system does it, for a phone call. */
+  const system = async (what) => {
+    await page.evaluate((what) => /** @type {any} */ (window).voice[what](), what);
+    await frames(page, 5);
+  };
+  await page.click("#two .voice");
+  await hears("en-7", "and a third starts it again");
+  await system("pause");
+  await hears("", "the button follows when the system pauses the voice");
+  await system("play");
+  await hears("en-7", "and when it resumes it");
+  await system("pause");
 
   await page.setViewportSize({ width: 360, height: 740 });
   // The pages are fitted on the resize event.
@@ -420,7 +435,7 @@ async function readStory(browser, url) {
 
   await aimAt(page, head, await onPage(page, 7, "#two .voice"));
   await press(page, "trigger");
-  await hears("pl-7", "the button beside it reads the pages in Polish");
+  await hears("pl-7", "the button beside it reads the page in Polish");
   await frames(page, 30);
   await shoot(page, "story-voice");
 

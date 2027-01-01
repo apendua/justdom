@@ -32,16 +32,17 @@ export interface Voice {
 }
 
 /**
- * Put a button in every row that reads the open pages aloud: the page it is
- * on, and the text on the one to its left. A second press stops it. One
- * reading ends where another begins.
+ * Put a button in every row that reads the page it is on aloud. A second press
+ * stops it. One reading ends where another begins.
  *
  * @param rows The rows, with the number of the page each is on.
  */
 export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voice {
   let language: Language = "en";
-  /** The button whose pages are being read. */
+  /** The button whose page is being read. */
   let reading: HTMLButtonElement | null = null;
+  /** The button whose page was read last, which the system may resume. */
+  let latest: HTMLButtonElement | null = null;
   const audio = new Audio();
 
   const buttons = [...rows].map(([row, page]) => {
@@ -64,6 +65,7 @@ export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voi
     reading = button;
     for (const each of buttons) {
       each.toggleAttribute("data-reading", each === button);
+      each.lang = language;
       each.ariaLabel = NAMES[language][each === button ? "stop" : "play"];
     }
   };
@@ -74,6 +76,7 @@ export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voi
   const read = (button: HTMLButtonElement, page: number) => {
     const path = `./voice/${language}-${page}.mp3`;
     audio.src = RECORDINGS[path]!;
+    latest = button;
     show(button);
     audio.play().catch((error: DOMException) => {
       // Cut short by a stop or by another reading, which has shown itself.
@@ -83,11 +86,25 @@ export function addVoice(book: HTMLElement, rows: Map<HTMLElement, number>): Voi
       }
     });
   };
-  audio.addEventListener("ended", stop);
+  // The voice also stops at its end, and the system can pause and resume it: a
+  // phone call does, or the lock screen. These events come late, when another
+  // press may have changed it again.
+  audio.addEventListener("pause", () => audio.paused && show(null));
+  audio.addEventListener("play", () => audio.paused || show(latest));
+  audio.addEventListener("error", stop);
   // Safari lets a sound start only from a press on the page itself, and a
   // press in a session is not one. Loading it in one, such as the press that
   // starts the session, lifts that from then on.
-  window.addEventListener("click", () => audio.load(), { once: true, capture: true });
+  const unlock = (event: MouseEvent) => {
+    // A press in a session arrives as a click too, and lifts nothing.
+    if (event.isTrusted) {
+      window.removeEventListener("click", unlock, true);
+      if (audio.paused) {
+        audio.load();
+      }
+    }
+  };
+  window.addEventListener("click", unlock, true);
 
   show(null);
   return {

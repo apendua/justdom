@@ -24,9 +24,8 @@ The text is in `index.html` in English and in Polish, in one `<div lang="en">` a
 a page is drawn sooner without the other. Its button switches the whole book, in the scene as on the
 page.
 
-The buttons are at the foot of every right-hand page, one row for each pair of pages that lies open
-(`src/buttons.ts`). The story ends on a left-hand page that faces the back cover, so that page has a
-row too. They are on the spine's side, since a press near a page's outer edge turns the page.
+The buttons are at the foot of every page that has text (`src/buttons.ts`). They are on the spine's
+side, since a press near a page's outer edge turns the page.
 
 On a screen narrower than a page, such as a phone's, the pages shrink to its width
 (`src/fitPages.ts`). In a session they have their full size again, since the book draws them from
@@ -34,18 +33,18 @@ there.
 
 ## The voice
 
-The button beside the language's reads the open pages aloud, the left one and then the right, in the
-language that is shown. A second press stops it, and so does switching the language or turning the
-book to other pages. A leaf that is pulled and falls back does not.
+The button beside the language's reads its page aloud, in the language that is shown. A second press
+stops it, and so does switching the language, turning the book to other pages, and starting or
+ending a session. A leaf that is pulled and falls back does not.
 
-The recordings are in `src/voice`, named by the language and the number of the page that the button
-is on: `pl-5.mp3` is pages 4 and 5 in Polish. They are kept in Git LFS, and none is fetched before
-its button is pressed. **A change to the text in `index.html` needs the recording of its pages made
-again**, which nothing checks. They were made with ElevenLabs' `eleven_v4`, in English by the voice
-"Melanie - Soothing Bedtime Storyteller" (`D0obDczYiGCSgZpNN4XU`) and in Polish by "Agnieszka - Soft
-and Lyrical" (`73Iw2lbVd27GNnvvfXaU`), from the text as it is printed, with `[pause]` after "Chapter
-one." and `[long pause]` after the chapter's name. Then each was brought to about -18.5 LUFS, and to
-64 kbit/s in mono.
+The recordings are in `src/voice`, named by the language and the number of the page: `pl-5.mp3` is
+page 5 in Polish. They are kept in Git LFS, and none is fetched before its button is pressed. **A
+change to the text in `index.html` needs the recording of its page made again**, which nothing
+checks. They were made with ElevenLabs' `eleven_v4`, in English by the voice "Melanie - Soothing
+Bedtime Storyteller" (`D0obDczYiGCSgZpNN4XU`) and in Polish by "Agnieszka - Soft and Lyrical"
+(`73Iw2lbVd27GNnvvfXaU`), from the text as it is printed, with `[pause]` after "Chapter one." and
+`[long pause]` after the chapter's name. Then each was brought to about -18.5 LUFS, and to 64 kbit/s
+in mono.
 
 ## The pictures
 
@@ -81,10 +80,9 @@ for a reader whose system asks for reduced motion.
   edge, pulls a leaf and lets it fall back, presses a link and a button, and turns to a page that
   does not exist yet. In the story it checks which pictures move, that the text fits its pages in
   both languages and the pages a phone, that one button switches to Polish, and that the other plays
-  the recording of the open pages and stops when it should. `SHOTS=<dir>` also photographs the
-  sessions, and `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull
-  request that changes this app or a package it imports runs it, from
-  `.github/workflows/driven.yml`.
+  the recording of its page and stops when it should. `SHOTS=<dir>` also photographs the sessions,
+  and `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull request that
+  changes this app or a package it imports runs it, from `.github/workflows/driven.yml`.
 - `node tests/shoot.mjs` photographs the atlas with its leaves held at any fraction of a turn, for a
   person to look at. `BOOK=story` does the same with the story, and `PINS=0,1.5,2` picks the
   positions.

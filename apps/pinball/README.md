@@ -472,8 +472,9 @@ hold, and the header there states the one rule for all of them: a flipper is up 
 it, and the plunger is held by the inputs holding the pull the game is charging, the first being the
 one whose pull the game took, so two grips shoot on the last to open, a key let go while a grip is
 closed shoots nothing, and a grip resting closed while the ball is out never blocks the keys. A hold
-lost rather than let go, a key as the window loses focus, a controller that goes, a session that
-ends, drops its hold, and the last one dropped ends the charge without a shot.
+lost rather than let go, a key as the window loses focus, a controller that goes, a deck's button as
+a session starts, a session that ends, drops its hold, and the last one dropped ends the charge
+without a shot.
 
 ## Coins and drones
 

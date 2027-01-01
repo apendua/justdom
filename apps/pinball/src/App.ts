@@ -154,9 +154,6 @@ const App = effectsOnly((ctx: WeakKey) => {
     effects(() => {
       const session = getXRSession(ctx);
       enterSession(session);
-      // The page's pointers send no release once a session has started, and
-      // the deck they held a button of is put away.
-      cabinet.peek().controls.letGo();
       if (session) {
         useDiagnostics(ctx, diagnostics);
         useFrame(ctx, () => {

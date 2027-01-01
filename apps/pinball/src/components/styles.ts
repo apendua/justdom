@@ -479,8 +479,8 @@ export const stack = stylesheet`
 /* Settings. */
 
 /**
- * As close together as lets all of the Settings tab, a session's two switches
- * included, into `MENU_HEIGHT`.
+ * Close together, since all of the Settings tab, a session's two switches
+ * included, has to fit into `MENU_HEIGHT`.
  */
 export const setting = stylesheet`
   .${CLASS_NAME} {

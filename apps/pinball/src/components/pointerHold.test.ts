@@ -53,4 +53,15 @@ describe("a button held by pointers", () => {
     hold.lost(pointer(3));
     expect(calls.at(-1)).toBe("lost 3");
   });
+
+  it("loses every hold at once, and hears no release after that", () => {
+    const { calls, hold, pointer } = setUp();
+    hold.down(pointer(1));
+    hold.down(pointer(2));
+    hold.letGo();
+    expect(calls.slice(4)).toEqual(["held true", "lost 1", "held false", "lost 2"]);
+    hold.up(pointer(1));
+    hold.letGo();
+    expect(calls).toHaveLength(8);
+  });
 });

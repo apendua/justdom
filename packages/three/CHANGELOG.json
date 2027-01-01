@@ -2,6 +2,24 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.51.0",
+      "tag": "justdom-three_v0.51.0",
+      "date": "Fri, 01 Jan 2027 00:12:32 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "The `click` that a press on a control sends to the page can be cancelled, as a mouse's can: `preventDefault` now keeps the browser from following a link"
+          },
+          {
+            "comment": "A panel can bend like a turning leaf of a book, with `curve: { shape: \"leaf\", hinge, angle, edgeAngle, lift }`, and `leafPoint` is the arc it bends in"
+          },
+          {
+            "comment": "A panel given `ownBox: true` draws the background, border, corners, outline and shadow of the element it mirrors, and an element with nothing in it is then a panel too"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.50.0",
       "tag": "justdom-three_v0.50.0",
       "date": "Thu, 31 Dec 2026 15:23:25 GMT",

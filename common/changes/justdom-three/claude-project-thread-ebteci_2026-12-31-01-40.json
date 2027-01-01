@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The `click` that a press on a control sends to the page can be cancelled, as a mouse's can: `preventDefault` now keeps the browser from following a link",
+      "type": "minor",
+      "packageName": "justdom-three"
+    }
+  ],
+  "packageName": "justdom-three",
+  "email": "noreply@anthropic.com"
+}

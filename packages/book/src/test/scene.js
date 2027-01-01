@@ -1,5 +1,6 @@
 import * as THREE from "three";
 import {
+  CameraContext,
   InteractionContext,
   InteractionManager,
   PanelOptionsContext,
@@ -35,31 +36,44 @@ export function markup(count, content = () => "") {
 
 /**
  * A scene with no renderer but its events and its frames, which the test
- * runs, and one hand.
+ * runs, one hand, and a camera over the canvas, for a mouse.
  *
  * @param {PanelOptions} [panelOptions]
  */
 export function testScene(panelOptions) {
-  const xr = new THREE.EventDispatcher();
-  const renderer = /** @type {THREE.WebGLRenderer} */ (/** @type {unknown} */ ({ xr }));
+  const xr = Object.assign(new THREE.EventDispatcher(), { getSession: () => null });
+  const canvas = document.createElement("canvas");
+  canvas.style.width = canvas.style.height = "100px";
+  const renderer = /** @type {THREE.WebGLRenderer} */ (
+    /** @type {unknown} */ ({ xr, domElement: canvas })
+  );
+  // Half a metre up, looking straight down on a square metre.
+  const camera = new THREE.PerspectiveCamera(90, 1, 0.01, 10);
+  camera.position.z = 0.5;
+  camera.updateMatrixWorld();
   const manager = new InteractionManager();
   let ctx = InteractionContext.set(RendererContext.set({}, renderer), manager);
+  ctx = CameraContext.set(ctx, camera);
   if (panelOptions) {
     ctx = PanelOptionsContext.set(ctx, panelOptions);
   }
   const root = new THREE.Scene();
 
-  const hand = /** @type {THREE.XRTargetRaySpace} */ (
-    /** @type {unknown} */ (new THREE.Object3D())
-  );
   /** @type {Set<XRFrameRequestCallback>} */
   const casts = new Set();
-  manager
-    .addController(hand, (cast) => {
-      casts.add(cast);
-      return () => casts.delete(cast);
-    })
-    .subscribe({});
+  const addHand = () => {
+    const hand = /** @type {THREE.XRTargetRaySpace} */ (
+      /** @type {unknown} */ (new THREE.Object3D())
+    );
+    manager
+      .addController(hand, (cast) => {
+        casts.add(cast);
+        return () => casts.delete(cast);
+      })
+      .subscribe({});
+    return hand;
+  };
+  const hand = addHand();
 
   const noFrame = /** @type {XRFrame} */ (/** @type {unknown} */ ({}));
   let now = 1000;
@@ -67,7 +81,10 @@ export function testScene(panelOptions) {
   const self = {
     ctx,
     xr,
+    canvas,
     root,
+    hand,
+    addHand,
     /** Run a frame, `ms` after the last one. */
     frame(ms = FRAME) {
       now += ms;
@@ -107,16 +124,16 @@ export function testScene(panelOptions) {
         subscription.unsubscribe();
       };
     },
-    /** Point the hand straight down at a place. @param {number} x @param {number} y */
-    aim(x, y) {
-      hand.position.set(x, y, 1);
-      hand.updateMatrixWorld(true);
-      hand.dispatchEvent(/** @type {never} */ ({ type: "move" }));
+    /** Point a hand straight down at a place. @param {number} x @param {number} y */
+    aim(x, y, by = hand) {
+      by.position.set(x, y, 1);
+      by.updateMatrixWorld(true);
+      by.dispatchEvent(/** @type {never} */ ({ type: "move" }));
       self.frame(0);
     },
-    /** @param {"selectstart" | "selectend"} type */
-    trigger(type) {
-      hand.dispatchEvent(/** @type {never} */ ({ type, data: null }));
+    /** @param {"selectstart" | "selectend" | "disconnected"} type */
+    trigger(type, by = hand) {
+      by.dispatchEvent(/** @type {never} */ ({ type, data: null }));
     },
     press() {
       self.trigger("selectstart");

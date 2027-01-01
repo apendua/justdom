@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { effects, onCleanup, Signal } from "justdom-signal";
 import { $, children, dom, InteractionContext, interactions, list, useFrame } from "justdom-three";
 import { BentSheet, LeafArc } from "./bentSheet.js";
+import { createStrip, edge, Hands } from "./edges.js";
 import { blurField, holdSize, warnIfTooLong } from "./pageElement.js";
 import { hingeHeight, leafAngles, stackHeight } from "./turn.js";
 
@@ -23,6 +24,13 @@ const PANEL_SCALE = 0.01;
 export const GAP = 0.0003;
 /** How far the shadow on a turning leaf lies above its paper: over the page. */
 const SHADE_GAP = 3 * GAP;
+/**
+ * How far above a side's top leaf the guard ends and the strip lies: both over
+ * the page there, and the strip over the guard. Close to the page, so that a
+ * slanted ray meets the strip where it would meet the page.
+ */
+const GUARD_GAP = 2 * GAP;
+const STRIP_GAP = 3 * GAP;
 /** How far the paper blocks keep from the spine, so that they never meet. */
 const INSET = 0.0006;
 /**
@@ -61,8 +69,9 @@ export function drawBook(ctx, turning, placement, preset) {
   const { makeInteractive } = interactions(ctx);
 
   const parts = createParts(preset, width, height);
-  const { boards, blocks, spine, paper, shades, guard } = parts;
+  const { boards, blocks, spine, paper, shades, guards, strips } = parts;
   const arc = new LeafArc(width);
+  const hands = new Hands(turning, parts.group, width);
 
   /** @type {DrawnFace[]} */
   const drawn = [];
@@ -71,6 +80,7 @@ export function drawBook(ctx, turning, placement, preset) {
   /** What `place` last drew. */
   let placedAt = NaN;
   let placedCount = 0;
+  let placedGoal = NaN;
   /** Whether a leaf is in the air, or about to be. */
   const moving = Signal.of(false);
 
@@ -157,16 +167,39 @@ export function drawBook(ctx, turning, placement, preset) {
       : turned > leaf && (leaf === leafCount - 1 || turned < leaf + 2);
   };
 
-  const place = () => {
+  /** What takes the rays on each side: the guard, and the strip over it. */
+  const placeSides = () => {
     const { turned, leafCount } = turning;
-    if (turned === placedAt && leafCount === placedCount) {
+    for (let i = 0; i < 2; i += 1) {
+      // The leaves that lie on the side, and the one on top.
+      const count = i === 0 ? leafCount - Math.ceil(turned) : Math.floor(turned);
+      const top = i === 0 ? leafCount - count : count - 1;
+      const height = count > 0 ? stackHeight(count - 1, preset) + thicknessOf(top) : 0;
+      guards[i].scale.z = height + GUARD_GAP;
+      strips[i].position.z = height + STRIP_GAP;
+      const has = turning.canTurn(i === 0 ? 1 : -1);
+      if (strips[i].visible !== has) {
+        strips[i].visible = has;
+        // What a still hand points at has changed.
+        manager.updateIntersections();
+      }
+    }
+  };
+
+  const place = () => {
+    const { turned, leafCount, goal } = turning;
+    // The goal too, since the strips go by it: a leaf that is let go where it
+    // lands moves the goal alone.
+    if (turned === placedAt && leafCount === placedCount && goal === placedGoal) {
       return;
     }
     if (leafCount !== placedCount) {
-      guard.scale.z = stackHeight(leafCount - 1, preset) + boardThickness + SHADE_GAP;
+      hands.setThickness(stackHeight(leafCount - 1, preset) + boardThickness);
     }
     placedAt = turned;
     placedCount = leafCount;
+    placedGoal = goal;
+    placeSides();
     placeBoards();
     placePaper();
     for (let i = 0; i < drawn.length; i += 1) {
@@ -195,6 +228,7 @@ export function drawBook(ctx, turning, placement, preset) {
     ...placement,
     effects(() => {
       useFrame(ctx, (time) => {
+        hands.follow();
         turning.tick(time);
         place();
         follow();
@@ -214,7 +248,10 @@ export function drawBook(ctx, turning, placement, preset) {
       $(shades[1].mesh),
       // A panel that is bent takes no rays, so without this a press would go
       // through the turning leaf to the page under it.
-      $(guard, [makeInteractive(() => moving.get())]),
+      $(guards[0], [makeInteractive(() => moving.get())]),
+      $(guards[1], [makeInteractive(() => moving.get())]),
+      edge(ctx, strips[0], 1, hands),
+      edge(ctx, strips[1], -1, hands),
       list(
         () => turning.faces.get(),
         (face) => {
@@ -344,14 +381,19 @@ function createParts(preset, width, height) {
     return shade;
   });
 
-  // As thick as the book, so that a ray along the pages meets it too. It is
-  // not drawn, and a ray still meets it.
-  /** @type {THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial, XREventMap>} */
-  const guard = new THREE.Mesh(
-    new THREE.BoxGeometry(2 * width, height, 1).translate(0, 0, 0.5),
-    new THREE.MeshBasicMaterial({ visible: false }),
-  );
-  guard.name = "book-guard";
+  // One a side, as thick as what lies there, so that a ray along the pages
+  // meets it too, and a higher side does not stand in the way of the strip on
+  // the lower one. They are not drawn, and a ray still meets them.
+  const guardGeometry = new THREE.BoxGeometry(width, height, 1).translate(0, 0, 0.5);
+  const guardMaterial = new THREE.MeshBasicMaterial({ visible: false });
+  const guards = [1, -1].map((way) => {
+    /** @type {THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial, XREventMap>} */
+    const guard = new THREE.Mesh(guardGeometry, guardMaterial);
+    guard.name = way > 0 ? "book-right-guard" : "book-left-guard";
+    guard.position.x = (way * width) / 2;
+    return guard;
+  });
+  const strips = [createStrip(1, preset), createStrip(-1, preset)];
 
   const group = new THREE.Group();
   group.name = "book";
@@ -363,7 +405,8 @@ function createParts(preset, width, height) {
     spine,
     paper,
     shades,
-    guard,
+    guards,
+    strips,
     dispose() {
       boardGeometry.dispose();
       blockGeometry.dispose();
@@ -371,9 +414,13 @@ function createParts(preset, width, height) {
       boardMaterial.dispose();
       topMaterial.dispose();
       sideMaterial.dispose();
-      guard.geometry.dispose();
-      guard.material.dispose();
+      guardGeometry.dispose();
+      guardMaterial.dispose();
       paper.dispose();
+      for (const strip of strips) {
+        strip.geometry.dispose();
+        strip.material.dispose();
+      }
       for (const shade of shades) {
         shade.dispose();
       }

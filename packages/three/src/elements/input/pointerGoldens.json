@@ -15,7 +15,7 @@
     "> trigger opens",
     "pointerup #leaf bubbles - button 0 at 70,40 pointer 1 mouse primary",
     "mouseup #leaf bubbles - button 0 at 70,40",
-    "click #leaf bubbles - button 0 at 70,40",
+    "click #leaf bubbles cancelable button 0 at 70,40",
     "= #leaf hover",
     "> aim away",
     "pointerout #leaf bubbles cancelable button -1 at 70,40 related none pointer 1 mouse primary",
@@ -44,7 +44,7 @@
     "> trigger opens",
     "pointerup #icon bubbles - button 0 at 60,60 pointer 1 mouse primary",
     "mouseup #icon bubbles - button 0 at 60,60",
-    "click #icon bubbles - button 0 at 60,60",
+    "click #icon bubbles cancelable button 0 at 60,60",
     "= #card hover, #icon hover"
   ],
   "release off the element": [
@@ -454,7 +454,7 @@
     "= #leaf hover active",
     "> second trigger opens",
     "pointerup #leaf bubbles - button 0 at 100,40 pointer 2 mouse",
-    "click #leaf bubbles - button 0 at 100,40",
+    "click #leaf bubbles cancelable button 0 at 100,40",
     "= #leaf hover active",
     "> second hand aims at #far",
     "pointerout #leaf bubbles cancelable button -1 at 250,220 related #far pointer 2 mouse",
@@ -465,7 +465,7 @@
     "> first trigger opens",
     "pointerup #leaf bubbles - button 0 at 70,40 pointer 1 mouse primary",
     "mouseup #leaf bubbles - button 0 at 70,40",
-    "click #leaf bubbles - button 0 at 70,40",
+    "click #leaf bubbles cancelable button 0 at 70,40",
     "= #leaf hover, #far hover"
   ],
   "a press on the top card of a pile": [
@@ -484,7 +484,7 @@
     "> trigger opens",
     "pointerup #p3 bubbles - button 0 at 100,70 pointer 1 mouse primary",
     "mouseup #p3 bubbles - button 0 at 100,70",
-    "click #p3 bubbles - button 0 at 100,70",
+    "click #p3 bubbles cancelable button 0 at 100,70",
     "= #p3 hover",
     "> aim where only #p1 and #p2 overlap",
     "pointerout #p3 bubbles cancelable button -1 at 60,50 related #p2 pointer 1 mouse primary",
@@ -503,7 +503,7 @@
     "> trigger opens",
     "pointerup #p2 bubbles - button 0 at 60,50 pointer 1 mouse primary",
     "mouseup #p2 bubbles - button 0 at 60,50",
-    "click #p2 bubbles - button 0 at 60,50",
+    "click #p2 bubbles cancelable button 0 at 60,50",
     "= #p2 hover"
   ],
   "a move over an element removed before the commit": [

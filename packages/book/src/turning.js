@@ -1,5 +1,5 @@
 import { Signal } from "justdom-signal";
-import { facesAtRest, facesInTurn, facesOf } from "./pages.js";
+import { facesAtRest, facesInTurn, facesOf, spreadOf } from "./pages.js";
 
 /**
  * @import { Face, Leaf, PageKey } from "./pages.js";
@@ -114,6 +114,17 @@ export class Turning {
    */
   canTurn(way) {
     return way > 0 ? this.goal < this.#leaves.length : this.goal > 0;
+  }
+
+  /**
+   * The opening at which something in a page is seen.
+   *
+   * @param {Node} node
+   * @returns {number | null} Null when it is in none of the book's pages.
+   */
+  openingOf(node) {
+    const face = this.#known.find(({ element }) => element.contains(node));
+    return face ? spreadOf(face) : null;
   }
 
   /**

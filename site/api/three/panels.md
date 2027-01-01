@@ -121,7 +121,9 @@ These hold still while the hand holds something draggable, as `:hover` does unde
 up at the release.
 
 **Cancels.** A page that cancels `pointerdown` hears no `mousedown`, `mousemove` or `mouseup` from
-that hand until its trigger opens, and hears the `click` all the same. A press that becomes a scroll
+that hand until its trigger opens, and hears the `click` all the same. A page can cancel that
+`click` too, and the browser then does not act on it: it follows no link and ticks no checkbox. The
+`click` a press on the panel's background sends cannot be cancelled. A press that becomes a scroll
 or a drag and drop is taken from the page the way a browser takes one: the page hears
 `pointercancel` where the press went, the pointer leaves what it was over on every panel, and
 nothing more of that hand is sent, `pointerup` and `mouseup` included, until the trigger opens; then

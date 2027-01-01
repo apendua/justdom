@@ -1,6 +1,7 @@
 import { effects, onCleanup, Signal, Stream, withComputation } from "justdom-signal";
 import { RendererContext } from "justdom-three";
 import { drawBook } from "./drawBook.js";
+import { followLinks } from "./links.js";
 import { leavesOf, readPages } from "./pages.js";
 import { hardcover } from "./presets.js";
 import { Turning } from "./turning.js";
@@ -47,6 +48,19 @@ import { Turning } from "./turning.js";
  * in development the console names the page. A page that wants clipping puts
  * its content in one child with the page's size and `overflow: clip`.
  *
+ * A hand turns a leaf by the outer edge of a side: a press there turns it, and
+ * a pull takes it along until it is let go. The strip that does this is as
+ * wide as the preset's `edgeShare` says, 12% of the page in `hardcover`, which
+ * is 58px of its 480. It lies over the page, so keep links, buttons and fields
+ * clear of it: what is under it cannot be pressed in the scene. A side with no
+ * leaf left to turn has no strip.
+ *
+ * A click on a link to an id in one of the pages, such as `<a href="#nile">`,
+ * turns the book to that page, and the browser does not scroll. A link to
+ * anything else is left alone, and so is one that its `target` or `download`
+ * sends elsewhere, and a click whose default was prevented before it reached
+ * `source`.
+ *
  * While a leaf turns, the pages take no presses, and a field that has the
  * focus loses it. To put away a keyboard that is up for a field of a page, the
  * book sends the page's element a `click` that does not bubble, which a
@@ -88,6 +102,9 @@ export function book(ctx, source, placement = [], options = {}) {
           effects(() => {
             const to = opening.get();
             withComputation(null, () => turning.open(to));
+          }),
+          effects(() => {
+            onCleanup(followLinks(source, turning));
           }),
           effects(() => {
             const { xr } = RendererContext.get(ctx);

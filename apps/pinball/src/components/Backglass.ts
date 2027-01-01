@@ -3,6 +3,7 @@ import { $, attr, children, list, renderText, text } from "justdom-core";
 import { dom } from "justdom-three";
 import type { Phase } from "../game/Game.ts";
 import { PANEL_SCALE } from "../placement.ts";
+import type { Theme } from "../style/types.ts";
 import {
   backglass,
   ballLamp,
@@ -17,6 +18,8 @@ import {
 } from "./styles.ts";
 
 interface BackglassProps {
+  /** The theme's own colours for it, if it has any. */
+  look: Theme["backglass"];
   /** The name of the table. */
   table: string;
   phase: Phase;
@@ -39,7 +42,16 @@ const DIGITS = 7;
  */
 const Backglass = component((ctx: WeakKey, operators: Op<BackglassProps>) => {
   const props = store<BackglassProps>(
-    { table: "", phase: "off", score: 0, ball: 0, balls: 0, warned: false, tilted: false },
+    {
+      look: undefined,
+      table: "",
+      phase: "off",
+      score: 0,
+      ball: 0,
+      balls: 0,
+      warned: false,
+      tilted: false,
+    },
     operators,
   );
   const line = () => {
@@ -72,6 +84,12 @@ const Backglass = component((ctx: WeakKey, operators: Op<BackglassProps>) => {
     ctx,
     $("div", [
       set("className", renderText`${panel} ${backglass}`),
+      attr("style", () => {
+        const { look } = props;
+        return look
+          ? `background:${look.panel};border:12px solid ${look.edge};border-radius:4px;color:${look.ink};--ink:${look.ink};--well:${look.well};--slant:normal;--name:${look.font}`
+          : "";
+      }),
       children(
         $("div", [
           set("className", ends),

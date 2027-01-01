@@ -29,10 +29,18 @@ export interface OnLevel {
 }
 
 /**
+ * A part that may stand out from the others of its kind: `accent` picks one of
+ * the theme's `accents`, and a theme without any gives it its usual colour.
+ */
+export interface Accented {
+  accent?: number;
+}
+
+/**
  * A straight run of wall between two points. The ball bounces off its side;
  * the wall is `Machine.partHeight` tall.
  */
-export interface Wall {
+export interface Wall extends Accented {
   from: Point;
   to: Point;
 }
@@ -41,7 +49,7 @@ export interface Wall {
  * A pop bumper: a round target that kicks the ball away the moment it is
  * touched, at `kick` centimetres a second, and scores `score`.
  */
-export interface Bumper extends OnLevel {
+export interface Bumper extends OnLevel, Accented {
   at: Point;
   radius: number;
   kick: number;
@@ -86,7 +94,7 @@ export interface Slingshot {
  * same `bank` are a set, and lighting the whole set is worth more
  * (`game/Banks.ts`). It does not fold away, so the ball always bounces off it.
  */
-export interface StandUp {
+export interface StandUp extends Accented {
   from: Point;
   to: Point;
   bank: number;
@@ -119,8 +127,10 @@ export interface Rail extends OnLevel {
  * It scores `score` each time the ball goes in at its first point and out at
  * its last, and the other way through as well if it is `bothWays`.
  */
-export interface Track {
+export interface Track extends Accented {
   points: readonly RaisedPoint[];
+  /** From which of its points on it is drawn as a solid chute, not as rods. */
+  chuteFrom?: number;
   score: number;
   bothWays?: boolean;
 }

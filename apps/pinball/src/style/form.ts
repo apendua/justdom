@@ -59,7 +59,7 @@ const art =
   bar(c.blue, 1.1, [6.1, 21.8], [26, 21.8]) +
   ring(c.red, 4.4, -15.6, 13.6, 10.6) +
   // The apron under the outlanes, which is plain.
-  shape(c.maple, [-29, 15], [-7.9, 2.5], [-7.9, -11], [-29, -11]) +
+  shape(c.maple, [-29, 25], [-26, 14.5], [-7.9, 2.7], [-7.9, -11], [-29, -11]) +
   // On the left plastic, and then the right one.
   shape(c.red, [-27, 59], [-23, 59], [-23, 49], [-27, 49]) +
   shape(c.yellow, [-27, 49], [-23.6, 49], [-19.6, 39], [-27, 39]) +
@@ -71,16 +71,6 @@ const art =
   stripes +
   `</svg>`;
 const url = `data:image/svg+xml,${encodeURIComponent(art)}`;
-
-/** One plain colour to each cell of the pictures' file. */
-const faces =
-  `<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64" viewBox="0 0 3 2">` +
-  [c.red, c.blue, c.yellow, c.black]
-    .map((fill, i) => `<rect x="${i % 2}" y="${i >> 1}" width="1" height="1" fill="${fill}"/>`)
-    .join("") +
-  `<rect x="2" width="1" height="2" fill="${c.yellow}"/></svg>`;
-
-const cap = (lit: string) => ({ lit, unlit: "#c9bfab" });
 
 export const form: Theme = {
   name: "Form",
@@ -102,6 +92,15 @@ export const form: Theme = {
     gate: "#9aa0a8",
     deck: c.white,
   },
+  accents: [c.red, c.blue, c.yellow, c.black, c.white],
+  rim: "#262523",
+  backglass: {
+    panel: "#eae2d2",
+    edge: c.black,
+    ink: c.black,
+    well: "#d3c9b5",
+    font: "Futura, Jost, 'Century Gothic', sans-serif",
+  },
   glow: "#ffdf9a",
   lit: { amber: c.yellow, coral: c.red, cyan: c.blue, white: "#ffffff" },
   unlit: { amber: "#c9a55a", coral: "#b06a5e", cyan: "#7b8fb0", white: "#b3a183" },
@@ -109,9 +108,5 @@ export const form: Theme = {
   print: { wordmark: "none", note: "#a3967e", drainLine: c.black, glyph: c.white },
   tail: { color: c.black, length: 14, width: 0.7, blend: "ink" },
   picture: { url, card: url },
-  faces: {
-    url: `data:image/svg+xml,${encodeURIComponent(faces)}`,
-    caps: [cap(c.red), cap(c.blue), cap(c.yellow), cap(c.black)],
-  },
   paint: () => "",
 };

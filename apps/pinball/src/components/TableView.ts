@@ -25,7 +25,7 @@ import {
   WALL_THICKNESS,
   wallPose,
 } from "../machine/geometry.ts";
-import type { Gate, Machine, Point, Post } from "../machine/types.ts";
+import type { Accented, Gate, Machine, Point, Post } from "../machine/types.ts";
 import { palette } from "../palette.ts";
 import type { Settings } from "../settings.ts";
 import {
@@ -45,7 +45,7 @@ import Glass from "./Glass.ts";
 import LampsView, { DECK_ORDER, SHADE_ORDER } from "./LampsView.ts";
 import PickupsView from "./PickupsView.ts";
 import { drawShade, MovingShade, SHADE_LIFT, shadeFoot } from "./shade.ts";
-import { trackGeometry } from "./trackGeometry.ts";
+import { chuteGeometry, trackGeometry } from "./trackGeometry.ts";
 
 /**
  * The machine, drawn.
@@ -391,7 +391,10 @@ const TableView = component(
     settings: Readonly<Pick<Settings, "shading" | "glass">>,
   ) => {
     const { machine, decor, table, pickups, banks, lights, trail, lamps, shake } = cabinet.get();
-    const { parts, glow, shade, faces } = decor.theme;
+    const { parts, glow, shade, faces, accents, rim } = decor.theme;
+    /** The colour of a part that stands out, if the theme has one for it. */
+    const accentOf = ({ accent }: Accented) =>
+      accent === undefined ? undefined : accents?.[accent];
     const box = slab(machine);
     const spanX = box.max[0] - box.min[0];
     const spanY = box.max[1] - box.min[1];
@@ -432,9 +435,9 @@ const TableView = component(
       (_, index): LampColors | undefined => faces?.caps[bumperFace(faces, index)],
     );
     const caps = capColors.map(
-      (own) =>
+      (own, index) =>
         new THREE.MeshStandardMaterial({
-          color: own?.lit ?? parts.cap,
+          color: own?.lit ?? accentOf(machine.bumpers[index]) ?? parts.cap,
           emissive: own?.lit ?? glow,
           emissiveIntensity: 0,
           roughness: 0.4,
@@ -474,15 +477,20 @@ const TableView = component(
     );
     // One per stand-up target, as bright as its bank has it.
     const targetPlates = machine.standUps.map(
-      () =>
+      (standUp) =>
         new THREE.MeshStandardMaterial({
-          color: parts.slingshot,
+          color: accentOf(standUp) ?? parts.slingshot,
           vertexColors: true,
           emissive: glow,
           emissiveIntensity: 0,
           roughness: 0.5,
         }),
     );
+    const accentWalls = (accents ?? []).map(shadedLambert);
+    const chutes = (accents ?? [parts.rail]).map(
+      (color) => new THREE.MeshLambertMaterial({ color, side: THREE.DoubleSide }),
+    );
+    const rimMaterial = lambert(rim ?? parts.cabinet);
     const geometries: THREE.BufferGeometry[] = [];
     const keep = <T extends THREE.BufferGeometry>(geometry: T): T => {
       geometries.push(geometry);
@@ -510,6 +518,9 @@ const TableView = component(
         ...targetPlates,
         ...capFaces,
         ...slingFaces,
+        ...accentWalls,
+        ...chutes,
+        rimMaterial,
       ]) {
         material.dispose();
       }
@@ -676,7 +687,7 @@ const TableView = component(
         ),
         ...machine.walls.map((wall) => {
           const { centre, length, angle } = wallPose(wall);
-          return $(new THREE.Mesh(wallGeometry, materials.wall), [
+          return $(new THREE.Mesh(wallGeometry, accentWalls[wall.accent ?? -1] ?? materials.wall), [
             effects((o) => {
               o.position.set(centre[0], machine.partHeight / 2, -centre[1]);
               o.rotation.y = angle;
@@ -789,6 +800,29 @@ const TableView = component(
         ...machine.tracks.map((track) =>
           $(new THREE.Mesh(keep(trackGeometry(machine, track)), materials.rail)),
         ),
+        ...machine.tracks.flatMap((track) => {
+          const chute = chuteGeometry(track);
+          return chute
+            ? [$(new THREE.Mesh(keep(chute), chutes[track.accent ?? 0] ?? chutes[0]))]
+            : [];
+        }),
+        // The frame stands on the cabinet's edge, up to the glass.
+        ...(rim
+          ? (
+              [
+                [box.min[0] - 1.5, centreZ, 3, spanY + 6, machine.glassHeight],
+                [box.max[0] + 1.5, centreZ, 3, spanY + 6, machine.glassHeight],
+                [centreX, -box.max[1] - 1.5, spanX, 3, machine.partHeight + 1],
+                [centreX, -box.min[1] + 1.5, spanX, 3, machine.glassHeight],
+              ] as const
+            ).map(([x, z, wide, long, tall]) =>
+              $(new THREE.Mesh(keep(new THREE.BoxGeometry(wide, tall, long)), rimMaterial), [
+                effects((o) => {
+                  o.position.set(x, tall / 2 - FLOOR_THICKNESS, z);
+                }),
+              ]),
+            )
+          : []),
         ...gateHinges.map((hinge) => $(hinge)),
         LampsView(ctx, decor, lights, trail, table),
         PickupsView(ctx, pickups),

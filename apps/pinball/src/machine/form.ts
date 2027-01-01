@@ -13,6 +13,9 @@ import type { Insert, Machine, Point, Slingshot, StandUp, Track, Wall } from "./
  * right, to leave the right flipper a shot at the climb's mouth.
  */
 
+/** The theme's accents, by what they are in Form's. */
+const [RED, BLUE, YELLOW, BLACK, WHITE] = [0, 1, 2, 3, 4];
+
 const mirror = ([x, y]: Point): Point => [-x, y];
 
 const chain = (points: readonly Point[]): Wall[] =>
@@ -21,7 +24,7 @@ const chain = (points: readonly Point[]): Wall[] =>
 /** The hook: most of a circle, open at the lower left. */
 const HOOK_CENTRE: Point = [3.5, 78];
 const HOOK_RADIUS = 14.2;
-const hook = arc(HOOK_CENTRE, HOOK_RADIUS, -58, 205, 30);
+const hook = arc(HOOK_CENTRE, HOOK_RADIUS, -58, 205, 30).map((wall) => ({ ...wall, accent: RED }));
 const HOOK_ENDS: Point[] = [-58, 205].map(
   (angle) => arcPoints(HOOK_CENTRE, HOOK_RADIUS, angle, angle, 1)[0],
 );
@@ -44,14 +47,16 @@ export const formTrack: Track = {
     round(30, 6.1),
     round(0, 5.9),
     round(-25, 5.7),
-    [14.5, 56.7, 5.4],
-    [4, 50.4, 5.1],
-    [-6.5, 44.3, 4.8],
-    [-16, 38.8, 4.5],
-    [-19.4, 35.4, 4.3],
-    [-20, 31, 4],
+    [14.5, 54.8, 5.4],
+    [4, 48.2, 5.1],
+    [-6.5, 41.7, 4.8],
+    [-15.8, 36, 4.5],
+    [-19.2, 32.9, 4.3],
+    [-19.9, 29, 4],
   ],
   score: 500,
+  chuteFrom: 11,
+  accent: BLUE,
 };
 
 /** Both sides of the climb where it is too low to pass under. */
@@ -147,16 +152,19 @@ export const formMachine: Machine = {
     },
   ],
   standUps: [
-    ...bankOf(0, [-24.2, 49], [-24, 64], 5, 1.9),
-    ...bankOf(1, [12.8, 50.2], [23.5, 35], 6, 2.2),
+    ...bankOf(0, [-24.2, 49], [-24, 64], 5, 1.9).map((standUp) => ({ ...standUp, accent: WHITE })),
+    ...bankOf(1, [12.8, 50.2], [23.5, 35], 6, 2.2).map((standUp, i) => ({
+      ...standUp,
+      accent: i % 2 && i < 5 ? BLACK : WHITE,
+    })),
   ],
   // Red, blue, yellow, black and white, down from the top.
   bumpers: [
-    bumper([7.5, 75.8], 2.4),
-    bumper([4, 68.6], 2.4),
-    bumper([0.5, 61.4], 2.4),
-    bumper([-3, 54.2], 2.4),
-    bumper([-6.5, 47], 2.4),
+    { ...bumper([7.2, 77.3], 2.4), accent: RED },
+    { ...bumper([3.8, 70.1], 2.4), accent: BLUE },
+    { ...bumper([0.4, 62.9], 2.4), accent: YELLOW },
+    { ...bumper([-3, 55.7], 2.4), accent: BLACK },
+    { ...bumper([-6.4, 48.5], 2.4), accent: WHITE },
   ],
   posts: [
     ...HOOK_ENDS.map((at) => post(at, 0.6)),

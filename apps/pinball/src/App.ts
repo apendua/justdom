@@ -234,6 +234,9 @@ const App = effectsOnly((ctx: WeakKey) => {
         children(
           Backglass(ctx, [
             set({
+              get look() {
+                return theme().backglass;
+              },
               get table() {
                 return cabinet.get().machine.name;
               },

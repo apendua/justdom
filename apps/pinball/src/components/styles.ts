@@ -43,10 +43,11 @@ export const wordmark = stylesheet`
   .${CLASS_NAME} {
     font-size: 27px;
     font-weight: 800;
-    font-style: italic;
+    font-family: var(--name, inherit);
+    font-style: var(--slant, italic);
     line-height: 1.2;
     text-transform: uppercase;
-    color: ${palette.score};
+    color: var(--ink, ${palette.score});
   }
 `;
 
@@ -692,14 +693,14 @@ export const score = stylesheet`
     line-height: 1.15;
     text-align: right;
     white-space: nowrap;
-    color: ${palette.score};
+    color: var(--ink, ${palette.score});
   }
 `;
 
 /** The digits the score has not reached. */
 export const scoreUnlit = stylesheet`
   .${CLASS_NAME} {
-    color: ${palette.wellEdge};
+    color: var(--well, ${palette.wellEdge});
   }
 `;
 

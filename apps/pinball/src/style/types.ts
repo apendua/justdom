@@ -148,6 +148,12 @@ export interface Theme {
    */
   occlusion: number;
   parts: PartColors;
+  /** The colours the parts that stand out take (`Accented`). */
+  accents?: readonly string[];
+  /** The colour of a raised frame round the cabinet, or none for no frame. */
+  rim?: string;
+  /** The backglass's own colours, in place of the panels'. */
+  backglass?: { panel: string; edge: string; ink: string; well: string; font: string };
   /** What a bumper's cap, a slingshot and the ball's glow light in. */
   glow: string;
   /** The colour a lamp of each colour lights in, and is printed in unlit. */

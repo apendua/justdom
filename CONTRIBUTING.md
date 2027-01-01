@@ -41,32 +41,52 @@ node common/scripts/install-run-rush.js build
 
 ## Large files
 
-Sound and video are kept in [Git LFS](https://git-lfs.com): every `.mp3`, `.wav`, `.mp4`, `.webm`
-and `.mov`, by the rules in [`.gitattributes`](.gitattributes). Install `git-lfs` and run
-`git lfs install --skip-repo` once on your machine, before cloning if you can. `rush install` adds
-the hook that uploads the files on a push
-([`common/git-hooks/pre-push`](common/git-hooks/pre-push)).
-
-In a clone made without `git-lfs`, those files are small text pointers until `git lfs pull`, and a
-video committed there goes into the history whole. CI fails a pull request when any of its commits
-holds such a file, even one mended later, so rewrite the commit that added it:
-`git add --renormalize <file>` and amend.
-
-Images stay in plain Git, since most are small and change rarely. Add one over 500 kB to LFS by its
-path, before its first commit:
+Git holds no sound or video. Every file with one of the endings in
+[`media-types.mjs`](common/scripts/media-types.mjs) is in a public Cloudflare R2 bucket, served at
+`https://media.justdom.dev`. A `media.json` in each project lists its files and the SHA-256 of each,
+which is also the file's name in the bucket. [`common/scripts/media.mjs`](common/scripts/media.mjs)
+moves them, with `curl`:
 
 ```
-git lfs track --filename apps/book/src/pictures/map.png
+node common/scripts/media.mjs pull          # fetch what is missing or out of date
+node common/scripts/media.mjs status        # list what is new or changed here
+node common/scripts/media.mjs push          # send it off, and update media.json
+node common/scripts/media.mjs drop <file>   # delete a file, and take it off media.json
+```
+
+`rush install` and `rush build` pull as well, so either one fetches what a fresh clone or another
+branch needs. Both go on when a file cannot be fetched, and say which. Fetching needs no key, so a
+fork builds as it is. It leaves a file you have changed alone, unless you add `--force`.
+
+To add or replace a file:
+
+1. Put it in place. Git ignores it, so `git status` does not show it.
+2. Run `push`. It lists the file in `media.json`, leaves it on a `media/...` branch of its own, and
+   prints a command.
+3. Commit `media.json`, and run that command. It starts the
+   [Upload media](.github/workflows/media.yml) workflow, which waits for a maintainer to approve,
+   uploads the file and deletes the branch. Only that workflow has the bucket's key.
+4. Run the pull request's checks again if they ran before the upload, since they fetch the file.
+
+In a pull request from a fork, link to the file, and a maintainer does this. Never put the file on
+the pull request's own branch. Nothing in the bucket is ever replaced or deleted, so an old commit
+still builds.
+
+Rush takes a build's inputs from Git. So a project whose builds are cached also names its sound and
+video under `dependsOnAdditionalFiles` in its `config/rush-project.json`, as
+[`apps/book`](apps/book/config/rush-project.json) does.
+
+Images stay in Git, since most are small and change rarely. For one over 500 kB, add its path to
+`.gitignore` and name it to `push`:
+
+```
+node common/scripts/media.mjs push apps/book/src/pictures/map.png
 ```
 
 The "No large files" check reads every commit of a pull request, drafts too, and fails on any file
-over 500 kB and on any sound or video that is not an LFS pointer. A file that a later commit removes
-still counts, since it stays in the history. Rewrite the commit that added it.
-
-GitHub counts every download of an LFS file against the account's monthly bandwidth, CI's included.
-So a workflow that needs the files gets them with the
-[`lfs-files`](.github/actions/lfs-files/action.yml) action, which caches them, and not with
-`lfs: true` on `actions/checkout`.
+over 500 kB and on any sound or video. A file that a later commit removes still counts, since it
+stays in the history, so rewrite the commit that added it. Commits from before 2027 have these files
+in Git LFS, and may no longer find them there.
 
 ## The patch on three
 

@@ -1,13 +1,17 @@
 import { effects, onCleanup, Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";
+import { addButtonRows } from "./buttons";
 import { fitPages } from "./fitPages";
 import { addLanguageButtons } from "./language";
 import { placePictures, playOpenPictures } from "./pictures";
+import { addVoice } from "./voice";
 import "./story.css";
 
 const pages = document.querySelector<HTMLElement>("#book")!;
 placePictures(pages);
-addLanguageButtons(pages);
+const rows = addButtonRows(pages);
+const voice = addVoice(pages, rows);
+addLanguageButtons(pages, rows.keys(), voice.speak);
 fitPages(pages);
 
 /** Where the book is open. It stays there from one session to the next. */
@@ -29,6 +33,8 @@ function followKeys(): () => void {
 /** What runs for as long as a session has the book up. */
 const whileUp = effects(() => {
   onCleanup(playOpenPictures(pages, opening));
+  // After the pictures, which mark the open pages.
+  onCleanup(voice.followTurns());
   onCleanup(followKeys());
 });
 

@@ -3,11 +3,12 @@
 //   node --test common/scripts/check-large-files.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
+import { MEDIA_TYPES } from "./media-types.mjs";
 
 const script = fileURLToPath(new URL("./check-large-files.mjs", import.meta.url));
 
@@ -36,11 +37,21 @@ beforeEach(() => {
 afterEach(() => rmSync(repo, { recursive: true }));
 
 describe("check-large-files.mjs", () => {
-  it("passes small files, LFS pointers, and a large file that the base has", () => {
+  it("knows the endings that .gitignore lists", () => {
+    const ignored = readFileSync(new URL("../../.gitignore", import.meta.url), "utf8").split("\n");
+    for (const ending of Object.keys(MEDIA_TYPES))
+      assert.ok(ignored.includes(`*${ending}`), ending);
+  });
+
+  it("passes small files, LFS pointers in the history, and a large file that the base has", () => {
     write("small.png", 500_000);
     writeFileSync(join(repo, "pointer.mp4"), "version https://git-lfs.github.com/spec/v1\n");
     git("mv", "old.png", "moved.png");
     commit("small");
+    assert.match(check().output, /^"pointer\.mp4" is in Git\./u);
+    assert.doesNotMatch(check().output, /rewrite/u);
+    git("rm", "-q", "pointer.mp4");
+    commit("moved to the bucket");
     assert.deepEqual(check(), { code: 0, output: "" });
   });
 

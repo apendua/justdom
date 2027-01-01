@@ -42,7 +42,8 @@ address but left off the demos page and out of `npm run screenshots`, as `apps/s
 `build` sends VitePress's output to stdout with `2>&1`. VitePress draws its progress on stderr, and
 Rush counts anything on stderr as a warning, which fails `rush build`.
 
-The clips and screenshots are committed under `public/screenshots/`, which VitePress serves at
+The clips and screenshots are under `public/screenshots/`, the screenshots in Git and the clips
+outside it ([CONTRIBUTING.md](../CONTRIBUTING.md#large-files)), which VitePress serves at
 `/screenshots/`. `demos/` shows up to two looping clips of a demo above its links: the demo as a
 page, `public/screenshots/demos/<app>.mp4`, and the demo in a session in the emulated headset,
 `<app>.headset.mp4`, which opens it under `?emulator`. Each clip shows when it and the still beside
@@ -67,7 +68,7 @@ clip. In both showcase clips, the wait for each panel to load and build up is cu
 the clip goes from one whole panel to the next. It also takes the todo app on a page and in an
 emulated headset for the guide. Run it by hand when a demo changes how it looks or behaves, after
 `rush build --to justdom-site`. With app folder names after `--` it records only those, and `guide`
-names the guide's two.
+names the guide's two. Upload new clips with `node ../common/scripts/media.mjs push`.
 
 The clips are H.264 MP4, 960 pixels wide, encoded by `ffmpeg`, which has to be on the `PATH` and
 built with libx264 (the Debian and Ubuntu packages are). Each plays muted and loops in a `<video>`

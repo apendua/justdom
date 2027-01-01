@@ -7,3 +7,7 @@
 # are committed. The command is defined in common/config/rush/command-line.json
 # and uses the "rush-lint-staged" autoinstaller.
 node common/scripts/install-run-rush.js lint-staged || exit $?
+
+# Git ignores sound and video, so say when one here is not uploaded. It may
+# have nothing to do with this commit, so this does not stop it.
+node common/scripts/media.mjs status || true

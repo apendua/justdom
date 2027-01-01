@@ -1,8 +1,0 @@
-#!/bin/sh
-# Empty on purpose. `rush install` replaces Git's hooks, Git LFS's among them,
-# with one wrapper for each file in this folder. Its wrapper runs
-# `git lfs pre-push` after the file, when git-lfs is installed, and that is
-# what uploads the LFS files a push names. Without this file there would be no
-# pre-push hook, and a push would leave them behind.
-#
-# Leave stdin alone here: `git lfs pre-push` reads the pushed refs from it.

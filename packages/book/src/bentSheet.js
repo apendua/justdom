@@ -131,7 +131,7 @@ export class BentSheet {
 }
 
 /** How much darker the sides of a block are than its top. */
-export const SIDE = 0.7;
+const SIDE = 0.7;
 /** And its top where it stands upright, as the paper of a turning leaf is. */
 export const UPRIGHT = 0.7;
 /**
@@ -144,7 +144,7 @@ const LOOSENESS = 0.5;
 /**
  * The leaves that lie on one side, as one body: its top is bent as the open
  * page on it, and its foot lies on the cover. Its back and the side at the
- * spine are left out, since the cover and the seam hide them.
+ * spine are left out, since the covers and the book's spine hide them.
  */
 export class PaperBlock {
   /** @type {THREE.Mesh<THREE.BufferGeometry, THREE.MeshBasicMaterial>} */

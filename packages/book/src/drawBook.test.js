@@ -264,9 +264,10 @@ describe("where the parts of a book lie", () => {
         near(position.getZ(last + 2), cover, `${name}'s foot there`);
         return position.getZ(0);
       });
-      const bound = Math.max(...heights);
-      assert.equal(part("book-seam").visible, bound > 0);
-      if (bound > 0) near(part("book-seam").scale.z, bound - BOARD - GAP, "the seam");
+      // The seam shows between two pages, a little over the paper of both.
+      const isBetween = expected.blocks.every((count) => count > 0);
+      assert.equal(part("book-seam").visible, isBetween);
+      if (isBetween) near(part("book-seam").position.z, Math.min(...heights) + GAP / 2, "the seam");
 
       // The spine covers both boards, whichever is higher.
       const spine = part("book-spine");

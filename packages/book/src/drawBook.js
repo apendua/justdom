@@ -10,15 +10,7 @@ import {
   leafPoint,
   useFrame,
 } from "justdom-three";
-import {
-  BentSheet,
-  LeafArc,
-  COLUMNS,
-  OPEN_COLUMNS,
-  PaperBlock,
-  SIDE,
-  UPRIGHT,
-} from "./bentSheet.js";
+import { BentSheet, LeafArc, COLUMNS, OPEN_COLUMNS, PaperBlock, UPRIGHT } from "./bentSheet.js";
 import { createStrip, edge, Hands } from "./edges.js";
 import { blurField, holdSize, loadLazyImages, warnIfTooLong } from "./pageElement.js";
 import { createShape, hingeHeight, leafAngles, openAngles, shapeAt, stackHeight } from "./turn.js";
@@ -48,8 +40,10 @@ const SHADE_GAP = 3 * GAP;
  */
 const GUARD_GAP = 2 * GAP;
 const STRIP_GAP = 3 * GAP;
-/** How far the paper blocks keep from the spine, so that they never meet. */
-const INSET = 0.0006;
+/** How wide the seam is, which shows as a hairline between two open pages. */
+const SEAM_WIDTH = 0.0008;
+/** How dark it is, as a share of the paper's colour: a crease, not a gap. */
+const SEAM_SHADE = 0.36;
 /**
  * The shadow draws past every world panel's slot, since it lies over a page,
  * and short of the strips of a draggable panel, which draw at 1e8.
@@ -201,6 +195,7 @@ export function drawBook(ctx, turning, placement, preset) {
     // The leaves that lie on each side, the covers left out.
     const onRight = last - Math.max(1, Math.ceil(turned));
     const onLeft = Math.min(last, Math.floor(turned)) - 1;
+    let lower = Infinity;
     for (let i = 0; i < 2; i += 1) {
       const count = i === 0 ? onRight : onLeft;
       blocks[i].mesh.visible = count > 0;
@@ -215,11 +210,15 @@ export function drawBook(ctx, turning, placement, preset) {
         blocks[i].follow(open, top, thickness, boardThickness + lift, Math.tan(tilt));
         restShades[i].mesh.position.z = top - paperThickness / 2;
         restShades[i].follow(open);
-        // Short of the top, so that it never shows over a page that slopes down.
-        seam.scale.z = top - GAP - boardThickness;
+        lower = Math.min(lower, top);
       }
     }
-    seam.visible = onRight > 0 || onLeft > 0;
+    // A little over the paper, which would else show as a pale line between the
+    // two pages.
+    seam.visible = onRight > 0 && onLeft > 0;
+    if (seam.visible) {
+      seam.position.z = lower + GAP / 2;
+    }
 
     const leaf = Math.floor(turned);
     const inAir = turned !== leaf && !isBoard(leaf);
@@ -455,11 +454,14 @@ function createParts(preset, width, height) {
   // What stands under the gutter is drawn a little deeper than it is, by how
   // steeply it is seen: an upright side seen from straight above would else
   // show through the pages in places.
-  const deeper = { polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 };
-  const boardMaterial = new THREE.MeshBasicMaterial({ color: preset.board, ...deeper });
-  const sideMaterial = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(preset.paper).multiplyScalar(SIDE),
-    ...deeper,
+  const boardMaterial = new THREE.MeshBasicMaterial({
+    color: preset.board,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const seamMaterial = new THREE.MeshBasicMaterial({
+    color: new THREE.Color(preset.paper).multiplyScalar(SEAM_SHADE),
   });
 
   const boardWidth = width + overhang;
@@ -483,13 +485,9 @@ function createParts(preset, width, height) {
     return block;
   });
 
-  // What the leaves are bound to, in the gap between the blocks.
-  const seam = new THREE.Mesh(
-    new THREE.BoxGeometry(2 * INSET, height, 1).translate(0, 0, 0.5),
-    sideMaterial,
-  );
+  // What is seen of the seam between two pages.
+  const seam = new THREE.Mesh(new THREE.PlaneGeometry(SEAM_WIDTH, height), seamMaterial);
   seam.name = "book-seam";
-  seam.position.z = boardThickness;
 
   const spine = new THREE.Mesh(
     new THREE.BoxGeometry(boardThickness, boardHeight, 1),
@@ -576,7 +574,7 @@ function createParts(preset, width, height) {
       seam.geometry.dispose();
       spine.geometry.dispose();
       boardMaterial.dispose();
-      sideMaterial.dispose();
+      seamMaterial.dispose();
       guardGeometry.dispose();
       guardMaterial.dispose();
       paper.dispose();

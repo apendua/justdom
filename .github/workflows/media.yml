@@ -1,0 +1,104 @@
+# Uploads sound, video and other large files to the Cloudflare R2 bucket.
+# `node common/scripts/media.mjs push` leaves them on a branch of their own and
+# prints the command that starts this.
+#
+# The bucket's key is in the `media` environment, which has to have a required
+# reviewer and to allow the `develop` branch alone. So a run waits for approval,
+# and always runs develop's copy of this file and of the script. The branch is
+# only ever read as data.
+name: Upload media
+run-name: Upload ${{ inputs.branch }}
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: The branch that `media.mjs push` made
+        required: true
+        type: string
+permissions: {}
+jobs:
+  look:
+    name: Look at the files
+    if: github.ref == 'refs/heads/develop'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.look.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/heads/${{ inputs.branch }}
+          path: incoming
+          persist-credentials: false
+          # Enough to see whether the commit has a parent.
+          fetch-depth: 2
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - id: look
+        # The approver reads this summary. A branch with a history is not one
+        # that `media.mjs push` made, and must not be deleted below.
+        run: |
+          set -o pipefail
+          if [ "$(git -C incoming rev-list --count HEAD)" != 1 ]; then
+            echo "::error::This branch has a history, so it is not one for upload."
+            exit 1
+          fi
+          node common/scripts/media.mjs upload incoming --dry-run | tee "$RUNNER_TEMP/files"
+          {
+            echo "### To upload"
+            echo
+            git -C incoming log -1 --format=%B | sed 's/^/    /'
+            echo
+            sed 's/^/    /' "$RUNNER_TEMP/files"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "commit=$(git -C incoming rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  upload:
+    name: Upload them
+    needs: look
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: media
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+      # The commit that was looked at, even if the branch has moved since.
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.look.outputs.commit }}
+          path: incoming
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: node common/scripts/media.mjs upload incoming
+        env:
+          R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+
+  clean-up:
+    name: Delete the branch
+    needs: [look, upload]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Delete it, unless it has moved
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+          COMMIT: ${{ needs.look.outputs.commit }}
+        run: |
+          now="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$BRANCH" --jq .object.sha)"
+          if [ "$now" = "$COMMIT" ]; then
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/git/refs/heads/$BRANCH"
+          else
+            echo "::warning::$BRANCH has moved since, so it is left."
+          fi

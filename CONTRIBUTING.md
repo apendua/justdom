@@ -59,6 +59,10 @@ path, before its first commit:
 git lfs track --filename apps/book/src/pictures/map.png
 ```
 
+The "No large files" check reads every commit of a pull request, drafts too, and fails on any file
+over 500 kB and on any sound or video that is not an LFS pointer. A file that a later commit removes
+still counts, since it stays in the history. Rewrite the commit that added it.
+
 GitHub counts every download of an LFS file against the account's monthly bandwidth, CI's included.
 So a workflow that needs the files gets them with the
 [`lfs-files`](.github/actions/lfs-files/action.yml) action, which caches them, and not with

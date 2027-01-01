@@ -73,8 +73,8 @@ for a reader whose system asks for reduced motion.
 ## A long book
 
 http://localhost:5173/demos/book/genesis/?emulator is the book of Genesis, in some 230 pages. It is
-there to show that a book's length costs nothing while a leaf turns. All of its pages are in the
-document, and only the open ones and those beside them are drawn.
+there to see how a long book performs. All of its pages are in the document, and only the open ones
+and those beside them are drawn.
 
 Nobody set its pages by hand. The text is one `<article>` in `genesis/index.html`, and
 `src/cutIntoPages.ts` cuts it between two lines wherever a page is full, in the reader's own browser

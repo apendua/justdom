@@ -32,7 +32,8 @@
  * On Genesis (`genesis/index.html`), whose pages are cut from a text that runs
  * on:
  *
- * - no word of the text is lost or moved, and it fits its pages;
+ * - no word of the text is lost or moved, it fits its pages, and its lines are
+ *   the ones that were measured;
  * - a link on the page of chapters turns the book to one far in, and a press
  *   on the edge turns a leaf there.
  *
@@ -485,7 +486,32 @@ async function readGenesis(browser, url) {
     const html = await (await fetch(location.pathname)).text();
     const written = new DOMParser().parseFromString(html, "text/html");
     const sheets = [...document.querySelectorAll(".page > .text")];
+    // Put the text back as it was before it was cut, to lay it out again.
+    const text = document.importNode(/** @type {Element} */ (written.querySelector("#text")), true);
+    document.querySelector("#book")?.prepend(text);
+    /** @param {Element} block */
+    const layoutOf = (block) => {
+      const { lineHeight, textIndent } = getComputedStyle(block);
+      const lines = Math.round(block.getBoundingClientRect().height / parseFloat(lineHeight));
+      return { lines, textIndent };
+    };
+    const measured = [...text.children].map(layoutOf);
+    text.remove();
+    /** @type {typeof measured} */
+    const printed = [];
+    for (const block of sheets.flatMap((sheet) => [...sheet.children])) {
+      const layout = layoutOf(block);
+      if (block.classList.contains("continued")) {
+        printed[printed.length - 1].lines += layout.lines;
+      } else {
+        printed.push(layout);
+      }
+    }
     return {
+      changed: measured.filter(
+        ({ lines, textIndent }, i) =>
+          printed[i]?.lines !== lines || printed[i].textIndent !== textIndent,
+      ).length,
       count: sheets.length,
       isWhole:
         wordsIn(written.querySelectorAll("#text > p")) ===
@@ -502,40 +528,47 @@ async function readGenesis(browser, url) {
   });
   check(cut.count > 200 && cut.isWhole, `all of its words are on ${cut.count} pages, in order`);
   check(cut.tooLong === "", `and no page is too long (${cut.tooLong})`);
+  check(cut.changed === 0, `each paragraph has the lines it was measured with (${cut.changed})`);
   check(cut.chapters === 50, `each chapter begins once (${cut.chapters})`);
 
   console.log("\n== a long book in a session");
   await enter(page);
   const head = await headPosition(page);
-  /** Waits until the page is up and the book rests. @param {number} number */
-  const showsPage = async (number) => {
-    await page
-      .waitForSelector(`#book > :nth-child(${number + 1})[data-xr-portal]`, {
-        state: "attached",
-        timeout: TIMEOUT,
-      })
-      .catch(() => {});
-    await page.waitForTimeout(3000);
+  await page.evaluate(() =>
+    document.querySelector("#book")?.addEventListener("bookturnend", (event) => {
+      /** @type {any} */ (window).restsAt = /** @type {CustomEvent} */ (event).detail.opening;
+    }),
+  );
+  /** Whether a turn ends with the book open at a page. @param {number} number */
+  const turnsTo = async (number) => {
+    const turned = await page
+      .waitForFunction(
+        (opening) => /** @type {any} */ (window).restsAt === opening,
+        Math.floor(number / 2) + 1,
+        { timeout: TIMEOUT / 4, polling: 100 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
     await loaded(page);
-    return page.isVisible(`#book > :nth-child(${number + 1})[data-xr-portal]`);
+    return turned;
   };
   await page.keyboard.press("ArrowRight");
-  await showsPage(1);
+  await turnsTo(1);
   await page.keyboard.press("ArrowRight");
-  await showsPage(3);
+  await turnsTo(3);
   await aimAt(page, head, await onPage(page, 3, 'a[href="#chapter-24"]'));
   await press(page, "trigger");
   const number = await page.$eval("#chapter-24", (start) => {
     const sheet = /** @type {Element} */ (start.closest("section"));
     return [...(sheet.parentElement?.children ?? [])].indexOf(sheet);
   });
-  check(await showsPage(number), `a link turns to chapter 24, on page ${number}`);
+  check(await turnsTo(number), `a link turns to chapter 24, on page ${number}`);
   await shoot(page, "genesis-chapter-24");
   await aimAt(page, head, await whereIs(page, "book-right-strip"));
   await press(page, "trigger");
-  // The right-hand page of the next spread.
-  const next = number + (number % 2 ? 2 : 3);
-  check(await showsPage(next), `and a press on the edge turns on to page ${next}`);
+  check(await turnsTo(number + 2), `and a press on the edge turns on to page ${number + 2}`);
   await shoot(page, "genesis-next");
 
   checkComplaints(complaints);

@@ -31,6 +31,10 @@ sup {
   vertical-align: 7px;
   color: #7a2424;
 }
+/* As after another paragraph, also where it is the first on its page. */
+.text > p {
+  text-indent: 1.3em;
+}
 #text p[id],
 .text p[id] {
   /* As tall as the number of the chapter. */

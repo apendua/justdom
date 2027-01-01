@@ -8,7 +8,9 @@ body {
   font-family: "EB Garamond", Georgia, serif;
 }
 .about {
-  max-width: 640px;
+  box-sizing: border-box;
+  max-width: 1008px;
+  margin: 0 auto;
   padding: 32px 16px 16px;
   color: #e8e0cc;
   font-size: 20px;
@@ -25,8 +27,29 @@ body {
 #book {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 16px;
-  padding: 16px;
+  /* Two abreast at most, as they lie in the book. */
+  max-width: 976px;
+  margin: 0 auto;
+  padding: 16px 0;
+  text-size-adjust: 100%;
+  -webkit-text-size-adjust: 100%;
+}
+/* As small as a narrow screen needs them (see fitPages.ts). In a session the
+   pages are drawn from here, at the size of a page of the book. */
+#book:not([data-in-session]) > section {
+  zoom: var(--page-zoom, 1);
+}
+/* They are wider than a phone then, which would widen the page under the scene. */
+#book[data-in-session] {
+  overflow-x: clip;
+}
+/* The markup has the text in both languages. See language.ts, which takes the
+   one that is not shown out of the document. */
+#book[data-language="en"] div[lang="pl"],
+#book[data-language="pl"] div[lang="en"] {
+  display: none;
 }
 #book > section {
   width: 480px;
@@ -86,9 +109,9 @@ h2 small {
 }
 .cap {
   float: left;
-  margin: 3px 9px 0 0;
+  margin: 0 9px 0 0;
   font:
-    400 70px/56px "Uncial Antiqua",
+    400 58px/56px "Uncial Antiqua",
     serif;
   color: #7a2424;
 }
@@ -149,6 +172,31 @@ a:hover {
     400 30px/38px "Uncial Antiqua",
     serif;
   color: #7a2424;
+}
+/* On the spine's side, since what is near the outer edge turns the page. */
+.language {
+  position: absolute;
+  bottom: 16px;
+  padding: 6px 12px;
+  border: 1px solid #cbb78d;
+  border-radius: 8px;
+  background: #f4ead3;
+  color: #7a2424;
+  font:
+    italic 18px/24px "EB Garamond",
+    serif;
+  cursor: pointer;
+}
+.right .language {
+  left: 54px;
+}
+.left .language {
+  right: 54px;
+}
+.language[data-xr-hover],
+.language:hover {
+  background: #7a2424;
+  color: #f4ead3;
 }
 #book > .cover {
   background: #5c1f22;

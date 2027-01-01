@@ -1,10 +1,14 @@
 import { effects, onCleanup, Signal } from "justdom-signal";
 import { installEmulator } from "justdom-xr/offer";
+import { fitPages } from "./fitPages";
+import { addLanguageButtons } from "./language";
 import { placePictures, playOpenPictures } from "./pictures";
 import "./story.css";
 
 const pages = document.querySelector<HTMLElement>("#book")!;
 placePictures(pages);
+addLanguageButtons(pages);
+fitPages(pages);
 
 /** Where the book is open. It stays there from one session to the next. */
 const opening = Signal.of(0);
@@ -28,12 +32,15 @@ const whileUp = effects(() => {
   onCleanup(followKeys());
 });
 
+/** One from each file of the type: a Polish letter is in another than an English one. */
+const LETTERS = "aą";
+
 Promise.all([
   installEmulator({ touch: {} }),
   // The type is loaded before the session, so that no page is drawn twice.
-  document.fonts.load('20px "EB Garamond"'),
-  document.fonts.load('italic 20px "EB Garamond"'),
-  document.fonts.load('30px "Uncial Antiqua"'),
+  document.fonts.load('20px "EB Garamond"', LETTERS),
+  document.fonts.load('italic 20px "EB Garamond"', LETTERS),
+  document.fonts.load('30px "Uncial Antiqua"', LETTERS),
 ])
   .then(() => Promise.all([import("./xr"), import("justdom-book")]))
   .then(([xr, { book }]) =>

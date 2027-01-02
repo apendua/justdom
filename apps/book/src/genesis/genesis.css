@@ -1,0 +1,94 @@
+/* On top of story.css, which draws the paper. */
+
+/* The text before it is cut, as wide as it is on a page. */
+#text {
+  /* Also on a screen that is narrower. */
+  flex: none;
+  width: 372px;
+}
+#text,
+.text {
+  font-size: 21px;
+  line-height: 27px;
+}
+#book .page:has(> .text) {
+  padding-top: 50px;
+}
+.running {
+  position: absolute;
+  top: 20px;
+  left: 0;
+  width: 100%;
+  text-align: center;
+  font-size: 16px;
+  font-style: italic;
+  line-height: 20px;
+  color: #8a7354;
+}
+/* Each line of a paragraph is as tall as the others, whatever is in it. */
+sup {
+  margin-right: 2px;
+  font-size: 12px;
+  line-height: 0;
+  vertical-align: 7px;
+  color: #7a2424;
+}
+/* As after another paragraph, also where it is the first on its page. */
+.text > p {
+  text-indent: 1.3em;
+}
+#text p[id],
+.text p[id] {
+  /* As tall as the number of the chapter. */
+  min-height: 54px;
+  margin-top: 18px;
+  text-indent: 0;
+}
+.cap {
+  margin-right: 8px;
+  font-size: 50px;
+  line-height: 54px;
+}
+/* Lines of a poem, which hang where one is too long for the page. */
+p.verse {
+  padding-left: 2.6em;
+  text-indent: -1.3em;
+}
+p.verse.in {
+  text-indent: 0;
+}
+p.gap {
+  margin-top: 14px;
+}
+p.continued,
+.text p.continued {
+  text-indent: 0;
+}
+.text > p:first-child {
+  margin-top: 0;
+}
+.source {
+  padding-top: 430px;
+  font-size: 18px;
+  font-style: italic;
+  line-height: 26px;
+  color: #6a563c;
+}
+/* Clear of the outer edge, which turns the page. */
+.chapters {
+  display: grid;
+  grid-template-columns: repeat(5, 54px);
+  gap: 0 8px;
+}
+.chapters a {
+  font-size: 24px;
+  line-height: 46px;
+  text-align: center;
+  text-decoration: none;
+}
+.frame {
+  position: absolute;
+  inset: 26px;
+  border: 3px double #b8934f;
+  border-radius: 10px;
+}

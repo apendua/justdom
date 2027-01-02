@@ -1,5 +1,5 @@
 /**
- * Turns the pages of two books in a session on the emulated headset (IWER
+ * Turns the pages of three books in a session on the emulated headset (IWER
  * standing in for a Quest 3), with the real browser stack: vite-served pages
  * in headless Chromium, and the right controller's ray.
  *
@@ -27,7 +27,19 @@
  * - a link on the contents page and the arrow keys turn it;
  * - the button on a page switches the text to Polish;
  * - the other one reads its page aloud, until it is pressed again, the
- *   language is switched or the book is turned.
+ *   language is switched or the book is turned;
+ * - a squeeze on the book brings it to the controller, it goes where that goes
+ *   while the other one turns a page, and it stays where it is let go;
+ * - a bare hand that closes on it carries it too, until the hand opens.
+ *
+ * On Genesis (`genesis/index.html`), whose pages are cut from a text that runs
+ * on:
+ *
+ * - no word of the text is lost or moved, it fits its pages, and its lines are
+ *   the ones that were measured;
+ * - a link on the page of chapters turns the book to one far in, and a press
+ *   on the edge turns a leaf there;
+ * - it is carried as the story is.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -449,6 +461,10 @@ async function readStory(browser, url) {
   await opensAt(4);
   await hears("", "and the voice stops once the book is turned");
   check((await moving()) === "5", `an arrow key turns back, to the embers: ${await moving()}`);
+  await carry(page, head, "story", async () => {
+    await opensAt(6);
+    return page.isVisible("#book > :nth-child(7)[data-open]");
+  });
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForTimeout(300);
@@ -460,6 +476,224 @@ async function readStory(browser, url) {
   );
   await page.waitForSelector("#book:not([data-in-session])", { timeout: TIMEOUT }).catch(() => {});
   check((await moving()) === all, `after it every picture moves again: on ${await moving()}`);
+
+  checkComplaints(complaints);
+  await page.close();
+}
+
+/**
+ * Takes the open book by a controller and by a bare hand.
+ *
+ * @param {Page} page
+ * @param {[number, number, number]} head
+ * @param {string} name The book's, for the photographs.
+ * @param {() => Promise<boolean>} turnsOn Whether the turn that began ends at
+ *   the next pages.
+ */
+async function carry(page, head, name, turnsOn) {
+  /** @param {[number, number, number]} a @param {[number, number, number]} b */
+  const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  /** In the frame the scene is laid out in. */
+  const spine = () => whereIs(page, "book");
+  /**
+   * Put an emulated input somewhere, as it is turned.
+   *
+   * @param {"controllers" | "hands"} kind
+   * @param {"left" | "right"} side
+   * @param {[number, number, number]} at
+   */
+  const move = async (kind, side, at) => {
+    await page.evaluate(
+      ([kind, side, x, y, z]) => {
+        const { position } = /** @type {any} */ (window).xrDevice[kind][side];
+        Object.assign(position, { x, y, z });
+      },
+      /** @type {const} */ ([kind, side, ...at.map((v, i) => v + head[i])]),
+    );
+    await frames(page, 4);
+  };
+
+  console.log("\n== the book in a hand");
+  const first = await spine();
+  await aimAt(page, head, await whereIs(page, "book", [0.1, 0]));
+  await hold(page, "squeeze", 1);
+  // It is a quarter of a second on its way.
+  await page.waitForTimeout(600);
+  await frames(page, 4);
+  const grip = /** @type {[number, number, number]} */ ([0.05, -0.2, -0.05]);
+  const held = await spine();
+  check(
+    apart(held, grip) < 0.25 && apart(held, grip) < apart(first, grip) - 0.15,
+    `a squeeze brings it to the controller: ${apart(held, grip).toFixed(2)} m from it`,
+  );
+
+  await move("controllers", "right", [0.05, -0.1, -0.35]);
+  const carried = await spine();
+  const way = /** @type {[number, number, number]} */ ([held[0], held[1] + 0.1, held[2] - 0.3]);
+  check(apart(carried, way) < 0.002, "and it goes where the controller goes");
+  await shoot(page, `${name}-held`);
+
+  const strip = await whereIs(page, "book-right-strip");
+  await page.evaluate(
+    ([x, y, z]) => {
+      // Straight down on it.
+      const { position, quaternion } = /** @type {any} */ (window).xrDevice.controllers.left;
+      Object.assign(position, { x, y, z });
+      Object.assign(quaternion, { x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 });
+    },
+    /** @type {const} */ ([strip[0] + head[0], strip[1] + head[1] + 0.3, strip[2] + head[2]]),
+  );
+  await frames(page, 4);
+  for (const value of [1, 0]) {
+    await page.evaluate((value) => {
+      /** @type {any} */ (window).xrDevice.controllers.left.updateButtonValue("trigger", value);
+    }, value);
+    await frames(page, 4);
+  }
+  check(await turnsOn(), "the other controller turns a page meanwhile");
+
+  await hold(page, "squeeze", 0);
+  const left = await spine();
+  await move("controllers", "right", [0.3, -0.3, 0]);
+  check(apart(await spine(), left) < 0.002, "let go, it stays where it is");
+
+  /** @param {"open" | "fist"} pose */
+  const shape = async (pose) => {
+    await page.evaluate((pose) => {
+      const device = /** @type {any} */ (window).xrDevice;
+      device.primaryInputMode = "hand";
+      device.hands.right.poseId = pose;
+    }, pose);
+    await frames(page, 6);
+  };
+  await shape("open");
+  await move("hands", "right", left);
+  check(apart(await spine(), left) < 0.002, "an open hand at the book leaves it there");
+  await shape("fist");
+  const inFist = await spine();
+  await move("hands", "right", [left[0] - 0.1, left[1] + 0.05, left[2]]);
+  const moved = await spine();
+  const along = /** @type {[number, number, number]} */ ([
+    inFist[0] - 0.1,
+    inFist[1] + 0.05,
+    inFist[2],
+  ]);
+  check(
+    apart(inFist, left) < 0.03 && apart(moved, along) < 0.002,
+    `closed on it, the bare hand carries it (${apart(moved, along).toFixed(3)} m off)`,
+  );
+  await shoot(page, `${name}-in-hand`);
+  await shape("open");
+  const put = await spine();
+  await move("hands", "right", [0.3, -0.3, 0]);
+  check(apart(await spine(), put) < 0.002, "and puts it down as it opens");
+}
+
+/** @param {import("playwright-core").Browser} browser @param {string} url */
+async function readGenesis(browser, url) {
+  const { page, complaints } = await open(browser, `${url}genesis/?emulator=bare`);
+
+  console.log("\n== a long text on the page");
+  await page.waitForSelector("#ARButton, #VRButton", { timeout: TIMEOUT });
+  const cut = await page.evaluate(async () => {
+    /** @param {Iterable<Element>} blocks */
+    const wordsIn = (blocks) =>
+      [...blocks].flatMap((block) => block.textContent?.match(/\S+/g) ?? []).join(" ");
+    const html = await (await fetch(location.pathname)).text();
+    const written = new DOMParser().parseFromString(html, "text/html");
+    const sheets = [...document.querySelectorAll(".page > .text")];
+    // Put the text back as it was before it was cut, to lay it out again.
+    const text = document.importNode(/** @type {Element} */ (written.querySelector("#text")), true);
+    document.querySelector("#book")?.prepend(text);
+    /** @param {Element} block */
+    const layoutOf = (block) => {
+      const { lineHeight, textIndent } = getComputedStyle(block);
+      const lines = Math.round(block.getBoundingClientRect().height / parseFloat(lineHeight));
+      return { lines, textIndent };
+    };
+    const measured = [...text.children].map(layoutOf);
+    text.remove();
+    /** @type {typeof measured} */
+    const printed = [];
+    for (const block of sheets.flatMap((sheet) => [...sheet.children])) {
+      const layout = layoutOf(block);
+      if (block.classList.contains("continued")) {
+        printed[printed.length - 1].lines += layout.lines;
+      } else {
+        printed.push(layout);
+      }
+    }
+    return {
+      changed: measured.filter(
+        ({ lines, textIndent }, i) =>
+          printed[i]?.lines !== lines || printed[i].textIndent !== textIndent,
+      ).length,
+      count: sheets.length,
+      isWhole:
+        wordsIn(written.querySelectorAll("#text > p")) ===
+        wordsIn(sheets.flatMap((sheet) => [...sheet.children])),
+      tooLong: sheets
+        .filter((sheet) => {
+          const footer = /** @type {Element} */ (sheet.nextElementSibling);
+          return sheet.getBoundingClientRect().bottom > footer.getBoundingClientRect().top;
+        })
+        .map((sheet) => sheet.nextElementSibling?.textContent)
+        .join(" "),
+      chapters: document.querySelectorAll('.text > [id^="chapter-"]').length,
+    };
+  });
+  check(cut.count > 200 && cut.isWhole, `all of its words are on ${cut.count} pages, in order`);
+  check(cut.tooLong === "", `and no page is too long (${cut.tooLong})`);
+  check(cut.changed === 0, `each paragraph has the lines it was measured with (${cut.changed})`);
+  check(cut.chapters === 50, `each chapter begins once (${cut.chapters})`);
+  // The narrowest phone there is, which a page of the book is wider than.
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.reload({ waitUntil: "load" });
+  await page.waitForSelector("#ARButton, #VRButton", { state: "attached", timeout: TIMEOUT });
+  const onPhone = await page.$$eval(".page > .text", (sheets) => sheets.length);
+  check(onPhone === cut.count, `a phone 320px wide cuts it at the same places (${onPhone} pages)`);
+  await page.setViewportSize({ width: 1100, height: 800 });
+
+  console.log("\n== a long book in a session");
+  await enter(page);
+  const head = await headPosition(page);
+  await page.evaluate(() =>
+    document.querySelector("#book")?.addEventListener("bookturnend", (event) => {
+      /** @type {any} */ (window).restsAt = /** @type {CustomEvent} */ (event).detail.opening;
+    }),
+  );
+  /** Whether a turn ends with the book open at a page. @param {number} number */
+  const turnsTo = async (number) => {
+    const turned = await page
+      .waitForFunction(
+        (opening) => /** @type {any} */ (window).restsAt === opening,
+        Math.floor(number / 2) + 1,
+        { timeout: TIMEOUT / 4, polling: 100 },
+      )
+      .then(
+        () => true,
+        () => false,
+      );
+    await loaded(page);
+    return turned;
+  };
+  await page.keyboard.press("ArrowRight");
+  await turnsTo(1);
+  await page.keyboard.press("ArrowRight");
+  await turnsTo(3);
+  await aimAt(page, head, await onPage(page, 3, 'a[href="#chapter-24"]'));
+  await press(page, "trigger");
+  const number = await page.$eval("#chapter-24", (start) => {
+    const sheet = /** @type {Element} */ (start.closest("section"));
+    return [...(sheet.parentElement?.children ?? [])].indexOf(sheet);
+  });
+  check(await turnsTo(number), `a link turns to chapter 24, on page ${number}`);
+  await shoot(page, "genesis-chapter-24");
+  await aimAt(page, head, await whereIs(page, "book-right-strip"));
+  await press(page, "trigger");
+  check(await turnsTo(number + 2), `and a press on the edge turns on to page ${number + 2}`);
+  await shoot(page, "genesis-next");
+  await carry(page, head, "genesis", () => turnsTo(number + 4));
 
   checkComplaints(complaints);
   await page.close();
@@ -479,6 +713,7 @@ async function main() {
   try {
     await readAtlas(browser, url);
     await readStory(browser, url);
+    await readGenesis(browser, url);
   } finally {
     await closeAll(browser, server);
   }

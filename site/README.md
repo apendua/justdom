@@ -37,7 +37,9 @@ the site, and `scripts/copy-demos.mjs` copies each app's `dist` into `dist/demos
 VitePress has built. Each app builds for that path with `base: "/demos/<app>/"` in its
 `vite.config.mts`. To serve another demo, add the app here as a dependency and set its `base` to
 match. A demo whose `package.json` says `"justdom-site": { "listed": false }` is served at its
-address but left off the demos page and out of `npm run screenshots`, as `apps/slides` is.
+address but left off the demos page and out of `npm run screenshots`, as `apps/slides` is. Further
+pages of a demo get a line with links of their own under its links: list each as a `path` and a
+`title` in `"justdom-site": { "pages": [] }`, as `apps/book` does.
 
 `build` sends VitePress's output to stdout with `2>&1`. VitePress draws its progress on stderr, and
 Rush counts anything on stderr as a warning, which fails `rush build`.

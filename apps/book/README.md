@@ -17,6 +17,11 @@ npm run build      # what `rush build` runs
 `justdom-xr`'s touch layer, for a phone. The button at the bottom of the page starts the session. In
 one, the left and right arrow keys turn the book too.
 
+A hand can pick the book up (`src/holdInHand.ts`): squeeze the grip of a controller, or close a bare
+hand, on the book or pointing at it. It goes where the hand goes until that lets go, and the other
+hand can turn its pages meanwhile. In the emulator, the squeeze is on the panel of each controller.
+A phone's touch layer has no way to hold it.
+
 ## The text
 
 The text is in `index.html` in English and in Polish, in one `<div lang="en">` and one
@@ -70,19 +75,36 @@ nobody to see it. `src/pictures.ts` marks the open pages on `bookturnend` and cl
 `bookturnstart`. By those marks it pauses the clips, and the stylesheet the drawings. Nothing moves
 for a reader whose system asks for reduced motion.
 
+## A long book
+
+http://localhost:5173/demos/book/genesis/?emulator is the book of Genesis, in some 230 pages. It is
+there to see how a long book performs. All of its pages are in the document, and only the open ones
+and those beside them are drawn.
+
+Nobody set its pages by hand. The text is one `<article>` in `genesis/index.html`, and
+`src/cutIntoPages.ts` cuts it between two lines wherever a page is full, in the reader's own browser
+once the type has loaded. It takes any text whose blocks each have one line height. Its leaves are
+half as thick as the story's.
+
+The text is the World English Bible, which is in the public domain, from
+[open-bibles](https://github.com/seven1m/open-bibles) (`eng-web.usfx.xml`), without the translators'
+notes. Nothing else in it may be changed under that name.
+
 ## The test pages
 
 - `tests/atlas.html` is an atlas of forty pages, at
   http://localhost:5173/demos/book/tests/atlas.html?emulator. Its last 34 pages are written only
   when the book asks for them, 300 ms later. A line at the top says where the book is open and how
   many turns started and ended. `&sides=single` prints one side of each leaf.
-- `node tests/xr-check.mjs` plays both books on the emulated headset. In the atlas it presses an
-  edge, pulls a leaf and lets it fall back, presses a link and a button, and turns to a page that
+- `node tests/xr-check.mjs` plays all three books on the emulated headset. In the atlas it presses
+  an edge, pulls a leaf and lets it fall back, presses a link and a button, and turns to a page that
   does not exist yet. In the story it checks which pictures move, that the text fits its pages in
   both languages and the pages a phone, that one button switches to Polish, and that the other plays
-  the recording of its page and stops when it should. `SHOTS=<dir>` also photographs the sessions,
-  and `CHROMIUM=<path>` points it at a Chromium other than the one it looks for. A pull request that
-  changes this app or a package it imports runs it, from `.github/workflows/driven.yml`.
+  the recording of its page and stops when it should. In Genesis it checks that no word is lost
+  between the pages, and turns to a chapter far in. It carries both of them by a controller and by a
+  bare hand. `SHOTS=<dir>` also photographs the sessions, and `CHROMIUM=<path>` points it at a
+  Chromium other than the one it looks for. A pull request that changes this app or a package it
+  imports runs it, from `.github/workflows/driven.yml`.
 - `node tests/shoot.mjs` photographs the atlas with its leaves held at any fraction of a turn, for a
   person to look at. `BOOK=story` does the same with the story, and `PINS=0,1.5,2` picks the
   positions.

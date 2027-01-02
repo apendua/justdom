@@ -9,6 +9,7 @@ export default defineConfig({
     // three.js and justdom-three, in the chunk that draws the book.
     chunkSizeWarningLimit: 1024,
     rollupOptions: {
+      input: ["index.html", "genesis/index.html"],
       // The emulator's icons open with "use client", which Rollup drops with
       // a warning, and a warning fails the build here.
       onwarn(warning, warn) {

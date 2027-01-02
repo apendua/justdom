@@ -50,6 +50,18 @@ export function listedDemo(manifest) {
 }
 
 /**
+ * The further pages of a demo that the demos page links under its own, from
+ * its package.json: `"justdom-site": { "pages": [{ "path": "genesis/",
+ * "title": "..." }] }`, where the path is the page's under the demo's address.
+ *
+ * @param {{ "justdom-site"?: { pages?: { path: string, title: string }[] } }} manifest
+ * @returns {{ path: string, title: string }[]}
+ */
+export function demoPages(manifest) {
+  return manifest["justdom-site"]?.pages ?? [];
+}
+
+/**
  * The demos, which are the site's "workspace:*" dependencies under `apps/`:
  * Rush builds them before the site for that reason, and the site serves each
  * one at `/demos/<slug>/`, where the slug is its folder's name. The site's

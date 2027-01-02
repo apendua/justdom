@@ -1,0 +1,11 @@
+{
+  "changes": [
+    {
+      "comment": "The leaves and the covers are bound along one seam: the lower side of an open book hangs from the top of the higher one, instead of lying in a pile of its own. Open pages arch out of the gutter, by the preset's new `arch`",
+      "type": "minor",
+      "packageName": "justdom-book"
+    }
+  ],
+  "packageName": "justdom-book",
+  "email": "noreply@anthropic.com"
+}

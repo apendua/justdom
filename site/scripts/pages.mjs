@@ -11,7 +11,16 @@
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import { fileURLToPath } from "node:url";
-import { demos, demoViewport, projects, readJson, root, screenshots, site } from "./projects.mjs";
+import {
+  demoPages,
+  demos,
+  demoViewport,
+  projects,
+  readJson,
+  root,
+  screenshots,
+  site,
+} from "./projects.mjs";
 
 /** Where a link to a file the site does not render goes instead. */
 export const repositoryUrl = "https://github.com/apendua/justdom";
@@ -106,13 +115,20 @@ export function readmeSummary(markdown) {
  * beside it is its last frame, the still, which the site's stylesheet, in
  * .vitepress/config.mjs, shows in its place to a reader who asks for
  * reduced motion. A demo that draws a headset session also gets a link that
- * opens it under the emulator, so it can be played without a headset.
+ * opens it under the emulator, so it can be played without a headset. Each
+ * further page of the demo's has a line with its title and its own links.
  *
  * The links to the demo are plain anchors with a target, so that VitePress's
  * router leaves them to the browser: the demo is a page of its own, not one
  * of the site's.
  *
- * @param {{ slug: string, title: string, folder: string, headset: boolean }} demo
+ * @param {{
+ *   slug: string,
+ *   title: string,
+ *   folder: string,
+ *   headset: boolean,
+ *   pages?: { path: string, title: string }[],
+ * }} demo
  * @param {{ page: boolean, headset: boolean }} recorded whether
  *   public/screenshots/demos/ holds each clip and its still: the page's
  *   `<slug>.mp4` and `<slug>.webp`, and the headset's `<slug>.headset.mp4`
@@ -121,8 +137,11 @@ export function readmeSummary(markdown) {
  */
 export function demoLinks(demo, recorded) {
   const href = `/demos/${demo.slug}/`;
-  const opens = `href="${href}" target="_self"`;
-  const opensEmulated = `href="${href}?emulator" target="_blank" rel="noopener"`;
+  const opening = (/** @type {string} */ address) => `href="${address}" target="_self"`;
+  const openingEmulated = (/** @type {string} */ address) =>
+    `href="${address}?emulator" target="_blank" rel="noopener"`;
+  const opens = opening(href);
+  const opensEmulated = openingEmulated(href);
   /**
    * @param {string} name the clip's file name, less its ending
    * @param {string} anchor the attributes of the link it is
@@ -150,6 +169,13 @@ export function demoLinks(demo, recorded) {
       (demo.headset ? `<a ${opensEmulated}>Play in a tab with an emulated headset</a> · ` : "") +
       `[Source](${repositoryUrl}/tree/develop/${demo.folder})`,
     "",
+    ...(demo.pages ?? []).flatMap(({ path, title }) => [
+      `${title}: <a ${opening(href + path)}>Open the page</a>` +
+        (demo.headset
+          ? ` · <a ${openingEmulated(href + path)}>Play in a tab with an emulated headset</a>`
+          : ""),
+      "",
+    ]),
   ];
 }
 
@@ -250,6 +276,7 @@ function main() {
         title: title ?? fallback ?? folder,
         summary,
         headset: "justdom-xr" in dependencies,
+        pages: demoPages(manifest),
       };
     })
     .sort(demoOrder);

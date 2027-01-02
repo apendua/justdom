@@ -59,14 +59,17 @@ Promise.all([
   .then(() => {
     printText();
     fitPages(pages);
-    return Promise.all([import("../xr"), import("justdom-book")]);
+    return Promise.all([import("../xr"), import("../holdInHand"), import("justdom-book")]);
   })
-  .then(([xr, { book, hardcover }]) =>
+  .then(([xr, { holdInHand }, { book, hardcover }]) => {
+    const preset = { ...hardcover, paperThickness: PAPER_THICKNESS };
+    // Two pages a leaf, and a cover on each side of them.
+    const leafCount = Math.ceil((pages.children.length - 2) / 2) + 2;
     xr.start((ctx, placement) =>
-      book(ctx, pages, [...placement, whileUp], {
+      book(ctx, pages, [...placement, whileUp, holdInHand(ctx, { opening, leafCount, preset })], {
         opening,
-        preset: { ...hardcover, paperThickness: PAPER_THICKNESS },
+        preset,
       }),
-    ),
-  )
+    );
+  })
   .catch((err) => console.error("Could not start the book:", err));

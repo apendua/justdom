@@ -35,7 +35,10 @@
  * - no word of the text is lost or moved, it fits its pages, and its lines are
  *   the ones that were measured;
  * - a link on the page of chapters turns the book to one far in, and a press
- *   on the edge turns a leaf there.
+ *   on the edge turns a leaf there;
+ * - a squeeze on the book brings it to the controller, it goes where that goes
+ *   while the other one turns a page, and it stays where it is let go;
+ * - a bare hand that closes on it carries it too, until the hand opens.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -473,6 +476,113 @@ async function readStory(browser, url) {
   await page.close();
 }
 
+/**
+ * Takes the open book by a controller and by a bare hand.
+ *
+ * @param {Page} page
+ * @param {[number, number, number]} head
+ * @param {() => Promise<boolean>} turnsOn Whether the turn that began ends at
+ *   the next pages.
+ */
+async function carry(page, head, turnsOn) {
+  /** @param {[number, number, number]} a @param {[number, number, number]} b */
+  const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
+  /** In the frame the scene is laid out in. */
+  const spine = () => whereIs(page, "book");
+  /**
+   * Put an emulated input somewhere, as it is turned.
+   *
+   * @param {"controllers" | "hands"} kind
+   * @param {"left" | "right"} side
+   * @param {[number, number, number]} at
+   */
+  const move = async (kind, side, at) => {
+    await page.evaluate(
+      ([kind, side, x, y, z]) => {
+        const { position } = /** @type {any} */ (window).xrDevice[kind][side];
+        Object.assign(position, { x, y, z });
+      },
+      /** @type {const} */ ([kind, side, ...at.map((v, i) => v + head[i])]),
+    );
+    await frames(page, 4);
+  };
+
+  console.log("\n== the book in a hand");
+  const first = await spine();
+  await aimAt(page, head, await whereIs(page, "book", [0.1, 0]));
+  await hold(page, "squeeze", 1);
+  // It is a quarter of a second on its way.
+  await page.waitForTimeout(600);
+  await frames(page, 4);
+  const grip = /** @type {[number, number, number]} */ ([0.05, -0.2, -0.05]);
+  const held = await spine();
+  check(
+    apart(held, grip) < 0.25 && apart(held, grip) < apart(first, grip) - 0.15,
+    `a squeeze brings it to the controller: ${apart(held, grip).toFixed(2)} m from it`,
+  );
+
+  await move("controllers", "right", [0.05, -0.1, -0.35]);
+  const carried = await spine();
+  const way = /** @type {[number, number, number]} */ ([held[0], held[1] + 0.1, held[2] - 0.3]);
+  check(apart(carried, way) < 0.002, "and it goes where the controller goes");
+  await shoot(page, "genesis-held");
+
+  const strip = await whereIs(page, "book-right-strip");
+  await page.evaluate(
+    ([x, y, z]) => {
+      // Straight down on it.
+      const { position, quaternion } = /** @type {any} */ (window).xrDevice.controllers.left;
+      Object.assign(position, { x, y, z });
+      Object.assign(quaternion, { x: -Math.SQRT1_2, y: 0, z: 0, w: Math.SQRT1_2 });
+    },
+    /** @type {const} */ ([strip[0] + head[0], strip[1] + head[1] + 0.3, strip[2] + head[2]]),
+  );
+  await frames(page, 4);
+  for (const value of [1, 0]) {
+    await page.evaluate((value) => {
+      /** @type {any} */ (window).xrDevice.controllers.left.updateButtonValue("trigger", value);
+    }, value);
+    await frames(page, 4);
+  }
+  check(await turnsOn(), "the other controller turns a page meanwhile");
+
+  await hold(page, "squeeze", 0);
+  const left = await spine();
+  await move("controllers", "right", [0.3, -0.3, 0]);
+  check(apart(await spine(), left) < 0.002, "let go, it stays where it is");
+
+  /** @param {"open" | "fist"} pose */
+  const shape = async (pose) => {
+    await page.evaluate((pose) => {
+      const device = /** @type {any} */ (window).xrDevice;
+      device.primaryInputMode = "hand";
+      device.hands.right.poseId = pose;
+    }, pose);
+    await frames(page, 6);
+  };
+  await shape("open");
+  await move("hands", "right", left);
+  check(apart(await spine(), left) < 0.002, "an open hand at the book leaves it there");
+  await shape("fist");
+  const inFist = await spine();
+  await move("hands", "right", [left[0] - 0.1, left[1] + 0.05, left[2]]);
+  const moved = await spine();
+  const along = /** @type {[number, number, number]} */ ([
+    inFist[0] - 0.1,
+    inFist[1] + 0.05,
+    inFist[2],
+  ]);
+  check(
+    apart(inFist, left) < 0.03 && apart(moved, along) < 0.002,
+    `closed on it, the bare hand carries it (${apart(moved, along).toFixed(3)} m off)`,
+  );
+  await shoot(page, "genesis-in-hand");
+  await shape("open");
+  const put = await spine();
+  await move("hands", "right", [0.3, -0.3, 0]);
+  check(apart(await spine(), put) < 0.002, "and puts it down as it opens");
+}
+
 /** @param {import("playwright-core").Browser} browser @param {string} url */
 async function readGenesis(browser, url) {
   const { page, complaints } = await open(browser, `${url}genesis/?emulator=bare`);
@@ -577,6 +687,7 @@ async function readGenesis(browser, url) {
   await press(page, "trigger");
   check(await turnsTo(number + 2), `and a press on the edge turns on to page ${number + 2}`);
   await shoot(page, "genesis-next");
+  await carry(page, head, () => turnsTo(number + 4));
 
   checkComplaints(complaints);
   await page.close();

@@ -31,5 +31,13 @@
     "typescript": "^7.0.2",
     "vite": "^7.1.9",
     "vitest": "^3.2.4"
+  },
+  "justdom-site": {
+    "pages": [
+      {
+        "path": "genesis/",
+        "title": "A long book, Genesis in 227 pages"
+      }
+    ]
   }
 }

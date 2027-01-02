@@ -99,6 +99,18 @@ test("a demo that draws a headset session links to it under the emulator, in a n
   ]);
 });
 
+test("a further page of a demo has a line of its own under the demo's links", () => {
+  const pages = [{ path: "long/", title: "A long one" }];
+  const demo = { slug: "euclid", title: "Euclid", folder: "apps/euclid", headset: true, pages };
+  const recorded = { page: false, headset: false };
+  const line = 'A long one: <a href="/demos/euclid/long/" target="_self">Open the page</a>';
+  const emulated =
+    ' · <a href="/demos/euclid/long/?emulator" target="_blank" rel="noopener">' +
+    "Play in a tab with an emulated headset</a>";
+  assert.deepEqual(demoLinks(demo, recorded).slice(2), [line + emulated, ""]);
+  assert.deepEqual(demoLinks({ ...demo, headset: false }, recorded).slice(2), [line, ""]);
+});
+
 test("a recorded headset clip follows the page clip and opens the demo under the emulator", () => {
   const demo = { slug: "euclid", title: "Euclid", folder: "apps/euclid", headset: true };
   const lines = demoLinks(demo, { page: true, headset: true });

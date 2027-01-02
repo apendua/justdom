@@ -26,11 +26,14 @@ const PALM = 0.03;
  */
 const CLOSED = 1.2;
 const OPEN = 1.45;
-const FINGERS = ["index", "middle", "ring", "pinky"] as const;
+/** The tip and the knuckle of each finger. */
+const FINGERS = [
+  ["index-finger-tip", "index-finger-phalanx-proximal"],
+  ["middle-finger-tip", "middle-finger-phalanx-proximal"],
+  ["ring-finger-tip", "ring-finger-phalanx-proximal"],
+  ["pinky-finger-tip", "pinky-finger-phalanx-proximal"],
+] as const;
 
-const _tip = new THREE.Vector3();
-const _knuckle = new THREE.Vector3();
-const _wrist = new THREE.Vector3();
 const _at = new THREE.Vector3();
 const _nearest = new THREE.Vector3();
 const _ray = new THREE.Ray();
@@ -57,16 +60,15 @@ function closedness({ hand: { joints } }: ControllerHandle): number | null {
   if (!wrist?.visible) {
     return null;
   }
-  _wrist.copy(wrist.position);
   let most = 0;
-  for (const finger of FINGERS) {
-    const tip = joints[`${finger}-finger-tip`];
-    const knuckle = joints[`${finger}-finger-phalanx-proximal`];
+  for (let i = 0; i < FINGERS.length; i += 1) {
+    const tip = joints[FINGERS[i][0]];
+    const knuckle = joints[FINGERS[i][1]];
     if (!tip || !knuckle) {
       return null;
     }
-    const reach = _tip.copy(tip.position).distanceTo(_wrist);
-    most = Math.max(most, reach / _knuckle.copy(knuckle.position).distanceTo(_wrist));
+    const reach = tip.position.distanceTo(wrist.position);
+    most = Math.max(most, reach / knuckle.position.distanceTo(wrist.position));
   }
   return most;
 }

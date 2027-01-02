@@ -194,6 +194,26 @@ export function drawBook(ctx, turning, placement, preset) {
     spine.scale.z = high - low + boardThickness;
   };
 
+  /**
+   * How far the paper of a turning leaf is lifted, when the side that faces up
+   * has no page on it: to where that page would be. Otherwise the page that is
+   * drawn on the leaf under it would show through as the two lie close.
+   *
+   * @param {number} leaf
+   * @param {number} level The cosine of its angle: 1 before it turns, 0
+   *   upright, and -1 as it lands.
+   */
+  const blankRise = (leaf, level) => {
+    const up = level > 0 ? "front" : "back";
+    for (let i = 0; i < drawn.length; i += 1) {
+      const { face } = drawn[i];
+      if (face.leaf === leaf && face.side === up) {
+        return 0;
+      }
+    }
+    return Math.abs(level) * (paperThickness / 2 + GAP);
+  };
+
   const placePaper = () => {
     const { turned, leafCount } = turning;
     const last = leafCount - 1;
@@ -233,7 +253,7 @@ export function drawBook(ctx, turning, placement, preset) {
     if (inAir) {
       const bend = anglesOf(leaf);
       const z = heightOf(leaf);
-      paper.mesh.position.z = z;
+      paper.mesh.position.z = z + blankRise(leaf, Math.cos(bend.spine));
       arc.bend(bend);
       paper.follow(arc);
       for (let i = 0; i < 2; i += 1) {

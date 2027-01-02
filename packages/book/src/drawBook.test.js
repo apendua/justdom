@@ -288,6 +288,25 @@ describe("where the parts of a book lie", () => {
     });
   }
 
+  it("lifts the paper of a leaf with a blank side up to where its page would be", async () => {
+    // Four leaves, of which the third has page 3 on its front and nothing behind.
+    const book = await drawn(3);
+    for (const [turned, under, lifted] of /** @type {const} */ ([
+      // Both begin to turn with a page up, and the first lands with one up too.
+      [1.001, 1, 0],
+      [1.999, 0, 0],
+      [2.001, 0, 0],
+      // The blank one covers page 2, which is drawn over its own paper.
+      [2.999, 1, PAPER / 2 + GAP],
+    ])) {
+      await book.hold(turned);
+      const { left, right, arch } = shapeOf(turned, 4);
+      const { lift } = turned % 1 < 0.5 ? right : left;
+      const rest = BOARD + under * PAPER + PAPER / 2 + lift - arch.dip;
+      near(book.part("book-paper").position.z, rest + lifted, `at ${turned}`, 0.1 * PAPER);
+    }
+  });
+
   it("bends each page with its leaf, from its own hinge", async () => {
     const book = await drawn(4, "double", () => BOX);
     await book.hold(1.3);

@@ -1,6 +1,11 @@
 # Change Log - @apendua/sound
 
-This log was last generated on Fri, 01 Jan 2027 00:12:32 GMT and should not be manually modified.
+This log was last generated on Sat, 02 Jan 2027 11:21:45 GMT and should not be manually modified.
+
+## 0.2.23
+Sat, 02 Jan 2027 11:21:45 GMT
+
+_Version update only_
 
 ## 0.2.22
 Fri, 01 Jan 2027 00:12:32 GMT

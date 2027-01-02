@@ -1,6 +1,13 @@
 # Change Log - justdom-three
 
-This log was last generated on Fri, 01 Jan 2027 00:12:32 GMT and should not be manually modified.
+This log was last generated on Sat, 02 Jan 2027 11:21:45 GMT and should not be manually modified.
+
+## 0.52.0
+Sat, 02 Jan 2027 11:21:45 GMT
+
+### Minor changes
+
+- A panel bent as a leaf takes rays while it is bent too, where its new `isAtRest` says that it lies still
 
 ## 0.51.0
 Fri, 01 Jan 2027 00:12:32 GMT

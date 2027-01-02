@@ -1,6 +1,13 @@
 # Change Log - justdom-xr
 
-This log was last generated on Fri, 01 Jan 2027 00:12:32 GMT and should not be manually modified.
+This log was last generated on Fri, 01 Jan 2027 22:15:52 GMT and should not be manually modified.
+
+## 0.12.0
+Fri, 01 Jan 2027 22:15:52 GMT
+
+### Minor changes
+
+- An app can show controls of its own with the touch layer's magnifying glass through the loupeShown signal, and make a still hold a drag with carryHold
 
 ## 0.11.1
 Fri, 01 Jan 2027 00:12:32 GMT

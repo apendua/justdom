@@ -36,8 +36,13 @@ Promise.all([
   document.fonts.load('italic 20px "EB Garamond"', LETTERS),
   document.fonts.load('30px "Uncial Antiqua"', LETTERS),
 ])
-  .then(() => Promise.all([import("./xr"), import("justdom-book")]))
-  .then(([xr, { book }]) =>
-    xr.start((ctx, placement) => book(ctx, pages, [...placement, whileUp], { opening })),
+  .then(() => Promise.all([import("./xr"), import("./holdInHand"), import("justdom-book")]))
+  .then(([xr, { holdInHand }, { book, hardcover: preset }]) =>
+    xr.start((ctx, placement) =>
+      book(ctx, pages, [...placement, whileUp, holdInHand(ctx, { opening, pages, preset })], {
+        opening,
+        preset,
+      }),
+    ),
   )
   .catch((err) => console.error("Could not start the book:", err));

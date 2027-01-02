@@ -27,7 +27,10 @@
  * - a link on the contents page and the arrow keys turn it;
  * - the button on a page switches the text to Polish;
  * - the other one reads its page aloud, until it is pressed again, the
- *   language is switched or the book is turned.
+ *   language is switched or the book is turned;
+ * - a squeeze on the book brings it to the controller, it goes where that goes
+ *   while the other one turns a page, and it stays where it is let go;
+ * - a bare hand that closes on it carries it too, until the hand opens.
  *
  * On Genesis (`genesis/index.html`), whose pages are cut from a text that runs
  * on:
@@ -36,9 +39,7 @@
  *   the ones that were measured;
  * - a link on the page of chapters turns the book to one far in, and a press
  *   on the edge turns a leaf there;
- * - a squeeze on the book brings it to the controller, it goes where that goes
- *   while the other one turns a page, and it stays where it is let go;
- * - a bare hand that closes on it carries it too, until the hand opens.
+ * - it is carried as the story is.
  *
  * The script fails if any of them does not happen, or if a page throws or the
  * console says something about a book. It is kept out of
@@ -460,6 +461,10 @@ async function readStory(browser, url) {
   await opensAt(4);
   await hears("", "and the voice stops once the book is turned");
   check((await moving()) === "5", `an arrow key turns back, to the embers: ${await moving()}`);
+  await carry(page, head, "story", async () => {
+    await opensAt(6);
+    return page.isVisible("#book > :nth-child(7)[data-open]");
+  });
 
   await page.setViewportSize({ width: 360, height: 740 });
   await page.waitForTimeout(300);
@@ -481,10 +486,11 @@ async function readStory(browser, url) {
  *
  * @param {Page} page
  * @param {[number, number, number]} head
+ * @param {string} name The book's, for the photographs.
  * @param {() => Promise<boolean>} turnsOn Whether the turn that began ends at
  *   the next pages.
  */
-async function carry(page, head, turnsOn) {
+async function carry(page, head, name, turnsOn) {
   /** @param {[number, number, number]} a @param {[number, number, number]} b */
   const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
   /** In the frame the scene is laid out in. */
@@ -525,7 +531,7 @@ async function carry(page, head, turnsOn) {
   const carried = await spine();
   const way = /** @type {[number, number, number]} */ ([held[0], held[1] + 0.1, held[2] - 0.3]);
   check(apart(carried, way) < 0.002, "and it goes where the controller goes");
-  await shoot(page, "genesis-held");
+  await shoot(page, `${name}-held`);
 
   const strip = await whereIs(page, "book-right-strip");
   await page.evaluate(
@@ -576,7 +582,7 @@ async function carry(page, head, turnsOn) {
     apart(inFist, left) < 0.03 && apart(moved, along) < 0.002,
     `closed on it, the bare hand carries it (${apart(moved, along).toFixed(3)} m off)`,
   );
-  await shoot(page, "genesis-in-hand");
+  await shoot(page, `${name}-in-hand`);
   await shape("open");
   const put = await spine();
   await move("hands", "right", [0.3, -0.3, 0]);
@@ -687,7 +693,7 @@ async function readGenesis(browser, url) {
   await press(page, "trigger");
   check(await turnsTo(number + 2), `and a press on the edge turns on to page ${number + 2}`);
   await shoot(page, "genesis-next");
-  await carry(page, head, () => turnsTo(number + 4));
+  await carry(page, head, "genesis", () => turnsTo(number + 4));
 
   checkComplaints(complaints);
   await page.close();

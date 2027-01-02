@@ -63,10 +63,8 @@ Promise.all([
   })
   .then(([xr, { holdInHand }, { book, hardcover }]) => {
     const preset = { ...hardcover, paperThickness: PAPER_THICKNESS };
-    // Two pages a leaf, and a cover on each side of them.
-    const leafCount = Math.ceil((pages.children.length - 2) / 2) + 2;
     xr.start((ctx, placement) =>
-      book(ctx, pages, [...placement, whileUp, holdInHand(ctx, { opening, leafCount, preset })], {
+      book(ctx, pages, [...placement, whileUp, holdInHand(ctx, { opening, pages, preset })], {
         opening,
         preset,
       }),

@@ -84,8 +84,8 @@ function palmOf(handle: ControllerHandle): THREE.Object3D | null {
 export interface HoldOptions {
   /** Where the book is open. */
   opening: Signal<number>;
-  /** How many leaves it has, the covers included. */
-  leafCount: number;
+  /** Its covers and pages, as `book` takes them, two to a leaf and none missing. */
+  pages: HTMLElement;
   preset: BookPreset;
 }
 
@@ -101,12 +101,13 @@ export interface HoldOptions {
  */
 export const holdInHand = (
   ctx: WeakKey,
-  { opening, leafCount, preset }: HoldOptions,
+  { opening, pages, preset }: HoldOptions,
 ): EntityEffect<THREE.Group> =>
   effects((book: THREE.Group) => {
     const { stopPropagation } = interactions(ctx);
     const { page, width, paperThickness, boardThickness } = preset;
     const height = (page.height * width) / page.width;
+    const leafCount = Math.ceil((pages.children.length - 2) / 2) + 2;
     const thickness = 2 * boardThickness + (leafCount - 2) * paperThickness;
     let hold: Hold | null = null;
 
@@ -195,9 +196,9 @@ export const holdInHand = (
     }
 
     // The page under the ray would else take the grip for a right-click.
-    const pages = book as unknown as THREE.Object3D<XREventMap>;
-    pages.addEventListener("squeezestart", stopPropagation);
-    onCleanup(() => pages.removeEventListener("squeezestart", stopPropagation));
+    const target = book as unknown as THREE.Object3D<XREventMap>;
+    target.addEventListener("squeezestart", stopPropagation);
+    onCleanup(() => target.removeEventListener("squeezestart", stopPropagation));
 
     /** Whether each hand was last seen closed. One that comes closed is not closing. */
     const wasClosed = hands.map(() => true);

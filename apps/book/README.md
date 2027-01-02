@@ -17,6 +17,11 @@ npm run build      # what `rush build` runs
 `justdom-xr`'s touch layer, for a phone. The button at the bottom of the page starts the session. In
 one, the left and right arrow keys turn the book too.
 
+A hand can pick the book up (`src/holdInHand.ts`): squeeze the grip of a controller, or close a bare
+hand, on the book or pointing at it. It goes where the hand goes until that lets go, and the other
+hand can turn its pages meanwhile. In the emulator, the squeeze is on the panel of each controller.
+A phone's touch layer has no way to hold it.
+
 ## The text
 
 The text is in `index.html` in English and in Polish, in one `<div lang="en">` and one
@@ -81,11 +86,6 @@ Nobody set its pages by hand. The text is one `<article>` in `genesis/index.html
 once the type has loaded. It takes any text whose blocks each have one line height. Its leaves are
 half as thick as the story's.
 
-A hand can pick it up (`src/holdInHand.ts`): squeeze the grip of a controller, or close a bare hand,
-on the book or pointing at it. It goes where the hand goes until that lets go, and the other hand
-can turn its pages meanwhile. In the emulator, the squeeze is on the panel of each controller. A
-phone's touch layer has no way to hold it.
-
 The text is the World English Bible, which is in the public domain, from
 [open-bibles](https://github.com/seven1m/open-bibles) (`eng-web.usfx.xml`), without the translators'
 notes. Nothing else in it may be changed under that name.
@@ -101,10 +101,10 @@ notes. Nothing else in it may be changed under that name.
   does not exist yet. In the story it checks which pictures move, that the text fits its pages in
   both languages and the pages a phone, that one button switches to Polish, and that the other plays
   the recording of its page and stops when it should. In Genesis it checks that no word is lost
-  between the pages, turns to a chapter far in, and carries the book by a controller and by a bare
-  hand. `SHOTS=<dir>` also photographs the sessions, and `CHROMIUM=<path>` points it at a Chromium
-  other than the one it looks for. A pull request that changes this app or a package it imports runs
-  it, from `.github/workflows/driven.yml`.
+  between the pages, and turns to a chapter far in. It carries both of them by a controller and by a
+  bare hand. `SHOTS=<dir>` also photographs the sessions, and `CHROMIUM=<path>` points it at a
+  Chromium other than the one it looks for. A pull request that changes this app or a package it
+  imports runs it, from `.github/workflows/driven.yml`.
 - `node tests/shoot.mjs` photographs the atlas with its leaves held at any fraction of a turn, for a
   person to look at. `BOOK=story` does the same with the story, and `PINS=0,1.5,2` picks the
   positions.

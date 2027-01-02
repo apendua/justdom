@@ -2,6 +2,26 @@
   "name": "justdom-book",
   "entries": [
     {
+      "version": "0.2.0",
+      "tag": "justdom-book_v0.2.0",
+      "date": "Sat, 02 Jan 2027 11:21:45 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "The leaves and the covers are bound along one seam: the lower side of an open book hangs from the top of the higher one, instead of lying in a pile of its own. Open pages arch out of the gutter, by the preset's new `arch`"
+          }
+        ],
+        "dependency": [
+          {
+            "comment": "Updating dependency \"justdom-three\" to `0.52.0`"
+          },
+          {
+            "comment": "Updating dependency \"justdom-three\" to `^0.52.0`"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.1.0",
       "tag": "justdom-book_v0.1.0",
       "date": "Fri, 01 Jan 2027 00:12:32 GMT",

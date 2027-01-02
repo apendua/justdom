@@ -2,6 +2,18 @@
   "name": "justdom-three",
   "entries": [
     {
+      "version": "0.52.0",
+      "tag": "justdom-three_v0.52.0",
+      "date": "Sat, 02 Jan 2027 11:21:45 GMT",
+      "comments": {
+        "minor": [
+          {
+            "comment": "A panel bent as a leaf takes rays while it is bent too, where its new `isAtRest` says that it lies still"
+          }
+        ]
+      }
+    },
+    {
       "version": "0.51.0",
       "tag": "justdom-three_v0.51.0",
       "date": "Fri, 01 Jan 2027 00:12:32 GMT",

@@ -1,6 +1,13 @@
 # Change Log - justdom-book
 
-This log was last generated on Fri, 01 Jan 2027 00:12:32 GMT and should not be manually modified.
+This log was last generated on Sat, 02 Jan 2027 11:21:45 GMT and should not be manually modified.
+
+## 0.2.0
+Sat, 02 Jan 2027 11:21:45 GMT
+
+### Minor changes
+
+- The leaves and the covers are bound along one seam: the lower side of an open book hangs from the top of the higher one, instead of lying in a pile of its own. Open pages arch out of the gutter, by the preset's new `arch`
 
 ## 0.1.0
 Fri, 01 Jan 2027 00:12:32 GMT
